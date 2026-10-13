@@ -90,6 +90,13 @@ constexpr bool is_nullable() NOEXCEPT
     return is_same_type<Key, chain::point> || database::keys::is_search<Key>;
 }
 
+// Multimap keys repeat, so bucket lengths are not collision counts.
+template <typename Table>
+constexpr bool is_multimap() NOEXCEPT
+{
+    return is_same_type<Table, database::table::outs>;
+}
+
 template <typename Key>
 constexpr bool is_null(const Key& key) NOEXCEPT
 {
@@ -173,6 +180,7 @@ void executor::scan_collisions(const std::string& name, size_t records,
     constexpr auto empty = unmask_right<filter>(m);
     constexpr auto nullable = is_nullable<key_t>();
     constexpr auto linked = is_linked<key_t>();
+    constexpr auto multimap = is_multimap<Table>();
 
     if (is_zero(buckets))
         return;
@@ -281,64 +289,85 @@ void executor::scan_collisions(const std::string& name, size_t records,
     lengths.clear();
     lengths.shrink_to_fit();
 
-    // Expected distribution is poisson if hash keyed, perfect if link keyed.
     const auto keyed = index - nulls;
     const auto load = to_double(keyed) / buckets;
-    const auto whole = std::floor(load);
-    const auto part = load - whole;
-    const auto perfect = [&](size_t length) NOEXCEPT
+    const auto divisor = to_double(std::max(keyed, one));
+    const auto empty_load = is_zero(keyed);
+    const auto filled = to_double(buckets - frequencies.front()) / buckets;
+    const auto fill_expect = linked ? std::min(load, 1.0) :
+        1.0 - std::exp(-load);
+
+    if constexpr (multimap)
     {
-        const auto size = to_double(length);
-        if (size == whole) return (1.0 - part) * buckets;
-        if (size == whole + 1.0) return part * buckets;
-        return 0.0;
-    };
-
-    logger(BS_COLLISIONS_LENGTHS);
-    auto poisson = std::exp(-load);
-    auto squares = 0.0;
-    auto hits = 0.0;
-    auto longest = zero;
-    for (size_t length{}; length < frequencies.size(); ++length)
+        distributions.push_back(std::format(BS_COLLISIONS_MULTIMAP_ROW,
+            name, to_grouped(buckets), to_grouped(keyed), load, filled,
+            fill_expect));
+    }
+    else
     {
-        if (is_nonzero(length))
-            poisson *= load / to_double(length);
+        // Expected distribution is poisson if hash keyed, perfect if linked.
+        const auto whole = std::floor(load);
+        const auto part = load - whole;
+        const auto perfect = [&](size_t length) NOEXCEPT
+        {
+            const auto size = to_double(length);
+            if (size == whole) return (1.0 - part) * buckets;
+            if (size == whole + 1.0) return part * buckets;
+            return 0.0;
+        };
 
-        const auto occurrences = frequencies.at(length);
-        if (is_zero(occurrences))
-            continue;
+        logger(BS_COLLISIONS_LENGTHS);
+        auto poisson = std::exp(-load);
+        auto squares = 0.0;
+        auto hits = 0.0;
+        auto longest = zero;
+        for (size_t length{}; length < frequencies.size(); ++length)
+        {
+            if (is_nonzero(length))
+                poisson *= load / to_double(length);
 
-        const auto size = to_double(length);
-        squares += to_double(occurrences) * size * size;
-        hits += to_double(occurrences) * size * (size + 1.0) / 2.0;
-        longest = length;
-        const auto expect = linked ? perfect(length) : poisson * buckets;
-        logger(std::format(BS_COLLISIONS_LENGTHS_ROW, length,
-            to_grouped(occurrences),
-            to_grouped(to_integer<size_t>(std::round(expect)))));
+            const auto occurrences = frequencies.at(length);
+            if (is_zero(occurrences))
+                continue;
+
+            const auto size = to_double(length);
+            squares += to_double(occurrences) * size * size;
+            hits += to_double(occurrences) * size * (size + 1.0) / 2.0;
+            longest = length;
+            const auto expect = linked ? perfect(length) : poisson * buckets;
+            logger(std::format(BS_COLLISIONS_LENGTHS_ROW, length,
+                to_grouped(occurrences),
+                to_grouped(to_integer<size_t>(std::round(expect)))));
+        }
+
+        auto dispersion = 0.0;
+        if (!empty_load)
+            dispersion = (squares / buckets - load * load) / load;
+
+        const auto walked = hits / divisor;
+        auto dispersion_expect = 1.0;
+        auto walk_expect = 1.0 + load / 2.0;
+        if (linked && empty_load)
+        {
+            dispersion_expect = 0.0;
+            walk_expect = 0.0;
+        }
+        else if (linked)
+        {
+            const auto lower = (1.0 - part) * whole * (whole + 1.0) / 2.0;
+            const auto upper = part * (whole + 1.0) * (whole + 2.0) / 2.0;
+            dispersion_expect = part * (1.0 - part) / load;
+            walk_expect = (lower + upper) / load;
+        }
+
+        distributions.push_back(std::format(BS_COLLISIONS_DISTRIBUTION_ROW,
+            name, to_grouped(buckets), to_grouped(keyed), load, filled,
+            fill_expect, dispersion, dispersion_expect, walked, walk_expect,
+            longest));
     }
 
     if constexpr (nullable)
         logger(std::format(BS_COLLISIONS_NULLS, to_grouped(nulls)));
-
-    const auto divisor = to_double(std::max(keyed, one));
-    const auto empty_load = is_zero(keyed);
-    const auto filled = to_double(buckets - frequencies.front()) / buckets;
-    const auto dispersion = empty_load ? 0.0 :
-        (squares / buckets - load * load) / load;
-    const auto walked = hits / divisor;
-    const auto fill_expect = linked ? std::min(load, 1.0) :
-        1.0 - std::exp(-load);
-    const auto dispersion_expect = !linked ? 1.0 : empty_load ? 0.0 :
-        part * (1.0 - part) / load;
-    const auto walk_expect = !linked ? 1.0 + load / 2.0 : empty_load ? 0.0 :
-        ((1.0 - part) * whole * (whole + 1.0) / 2.0 +
-            part * (whole + 1.0) * (whole + 2.0) / 2.0) / load;
-
-    distributions.push_back(std::format(BS_COLLISIONS_DISTRIBUTION_ROW,
-        name, to_grouped(buckets), to_grouped(keyed), load, filled,
-        fill_expect, dispersion, dispersion_expect, walked, walk_expect,
-        longest));
 
     if constexpr (filtered)
     {
