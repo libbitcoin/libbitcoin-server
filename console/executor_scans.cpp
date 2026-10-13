@@ -207,7 +207,7 @@ void executor::scan_collisions(const std::string& name, size_t records,
     auto fp_model = 0.0;
     auto walk_model = 0.0;
 
-    const auto progress = [&]() NOEXCEPT
+    const auto progress = [&]()
     {
         const auto keyed = index - nulls;
         const auto window = keyed - window_start;
