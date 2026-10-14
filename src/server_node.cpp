@@ -294,68 +294,68 @@ session_accounting::ptr server_node::attach_accounting_session() NOEXCEPT
 
 session_admin::ptr server_node::attach_admin_session() NOEXCEPT
 {
-    return net::attach<session_admin>(*this, config_,
+    return net::attach_service<session_admin>(*this, config_,
         config_.server.admin, service::admin);
 }
 
 session_native::ptr server_node::attach_native_session() NOEXCEPT
 {
-    return net::attach<session_native>(*this, config_,
+    return net::attach_service<session_native>(*this, config_,
         config_.server.native, service::native);
 }
 
 session_bitcoind::ptr server_node::attach_bitcoind_session() NOEXCEPT
 {
-    return net::attach<session_bitcoind>(*this, config_,
+    return net::attach_service<session_bitcoind>(*this, config_,
         config_.server.bitcoind, service::bitcoind);
 }
 
 session_btcd::ptr server_node::attach_btcd_session() NOEXCEPT
 {
-    return net::attach<session_btcd>(*this, config_,
+    return net::attach_service<session_btcd>(*this, config_,
         config_.server.btcd, service::btcd);
 }
 
 session_electrum::ptr server_node::attach_electrum_session() NOEXCEPT
 {
-    return net::attach<session_electrum>(*this, config_,
+    return net::attach_service<session_electrum>(*this, config_,
         config_.server.electrum, service::electrum);
 }
 
 session_sparrow::ptr server_node::attach_sparrow_session() NOEXCEPT
 {
-    return net::attach<session_sparrow>(*this, config_,
+    return net::attach_service<session_sparrow>(*this, config_,
         config_.server.sparrow, service::sparrow);
 }
 
 session_esplora::ptr server_node::attach_esplora_session() NOEXCEPT
 {
-    return net::attach<session_esplora>(*this, config_,
+    return net::attach_service<session_esplora>(*this, config_,
         config_.server.esplora, service::esplora);
 }
 
 session_stratum_v1::ptr server_node::attach_stratum_v1_session() NOEXCEPT
 {
-    return net::attach<session_stratum_v1>(*this, config_,
+    return net::attach_service<session_stratum_v1>(*this, config_,
         config_.server.stratum_v1, service::stratum_v1);
 }
 
 session_stratum_v2::ptr server_node::attach_stratum_v2_session() NOEXCEPT
 {
-    return net::attach<session_stratum_v2>(*this, config_,
+    return net::attach_service<session_stratum_v2>(*this, config_,
         config_.server.stratum_v2, service::stratum_v2);
 }
 
 session_stratum_sl::ptr server_node::attach_stratum_sl_session() NOEXCEPT
 {
-    return net::attach<session_stratum_sl>(*this, config_,
+    return net::attach_service<session_stratum_sl>(*this, config_,
         config_.server.stratum_sl, service::stratum_sl);
 }
 
 session_zmq::ptr
 server_node::attach_zmq_session() NOEXCEPT
 {
-    return net::attach<session_zmq>(*this, config_,
+    return net::attach_service<session_zmq>(*this, config_,
         config_.server.zmq, service::zmq);
 }
 
