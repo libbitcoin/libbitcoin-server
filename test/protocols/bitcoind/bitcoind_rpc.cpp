@@ -3056,7 +3056,6 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__unknown_block__not_found)
 
 // scanblocks
 
-// The fixture runs with block filters disabled.
 BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__bad_action__invalid)
 {
     const auto response = rpc("scanblocks", "[\"status\", []]");
@@ -4325,9 +4324,26 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getblockfilter__unfiltered__misc_error)
     BC_REQUIRE(has_code(rpc("getblockfilter", hash_param(test::block0_hash)), -1));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__unfiltered__misc_error)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__unfiltered__no_blocks)
+{
+    BC_REQUIRE(rpc("scanblocks", "[\"start\", [\"raw(51)\"]]").at("result").at("relevant_blocks").as_array().empty());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// address index disabled
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(bitcoind_unindexed_tests, bitcoind_no_address_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__unindexed__misc_error)
 {
     BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [\"raw(51)\"]]"), -1));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__unindexed_mempool__misc_error)
+{
+    BC_REQUIRE(has_code(rpc("getdescriptoractivity", "[[], [\"raw(51)\"]]"), -1));
 }
 
 BC_AUTO_TEST_SUITE_END()
