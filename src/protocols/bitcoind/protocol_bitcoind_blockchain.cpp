@@ -2241,6 +2241,14 @@ void protocol_bitcoind_blockchain::handle_import_mempool(const code& ec,
 
     for (const auto& [name, value]: options.value_or(object_t{}))
     {
+        if (name != "use_current_time" &&
+            name != "apply_fee_delta_priority" &&
+            name != "apply_unbroadcast_set")
+        {
+            send_error(error::bitcoind::invalid_parameter);
+            return;
+        }
+
         if (!std::holds_alternative<boolean_t>(value.value()))
         {
             send_error(error::bitcoind::type_error);
