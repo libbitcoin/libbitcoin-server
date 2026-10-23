@@ -2560,10 +2560,19 @@ void protocol_bitcoind_blockchain::next_import(
     submit(tx, test, BIND(handle_import, _1, _2, txs, index, gate));
 }
 
-void protocol_bitcoind_blockchain::handle_import(const code&, size_t,
+void protocol_bitcoind_blockchain::handle_import(const code& ec, size_t,
     const chain::transactions_cptr& txs, size_t index,
     const gate_t::ptr& gate) NOEXCEPT
 {
+    const auto& query = archive();
+    if (ec == network::error::service_stopped ||
+        ec == node::error::pooling_disabled ||
+        query.is_fault() || query.is_full())
+    {
+        POST(fail, error::bitcoind::misc_error, gate);
+        return;
+    }
+
     POST(next_import, txs, add1(index), gate);
 }
 
