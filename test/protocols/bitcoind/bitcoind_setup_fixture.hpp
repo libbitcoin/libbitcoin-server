@@ -718,7 +718,23 @@ struct zmq_bound_setup_fixture
     }
 };
 
-// Configured with credential scoped to single rest method -- for tests that
+struct zmq_unkeyed_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline zmq_unkeyed_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.zmq.binds = { { "127.0.0.1:28332" } };
+            config.server.zmq.safes = { { "127.0.0.1:28333" } };
+        })
+    {
+    }
+};
+
+/// Configured with credential scoped to single rest method -- for tests that
 // verify rest and rpc method names are permitted separately.
 struct bitcoind_rest_credential_setup_fixture
   : bitcoind_setup_fixture
