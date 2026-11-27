@@ -699,6 +699,19 @@ def canary_for(service: Service) -> Callable:
     return canary_http
 
 
+def answering(service: Service, limit: float = 120.0) -> Optional[str]:
+    """None once the service answers a fresh exchange within the limit, else
+    its last problem. Connections queued beyond its connection limit are
+    accepted and closed a few at a time, so a burst can hold it for a while."""
+    probe = canary_for(service)
+    end = time.monotonic() + limit
+    while True:
+        problem = probe(service, REACT)
+        if problem is None or time.monotonic() >= end:
+            return problem
+        time.sleep(1)
+
+
 def canaries(services: Iterable[Service], wait: float = REACT) -> list:
     """Every service answers a fresh, valid exchange on its main transport."""
     problems = []
@@ -823,6 +836,14 @@ class Process:
             if used >= threshold:
                 busy.append((tid, round(used, 2)))
         return busy
+
+    def anonymous_kb(self) -> int:
+        """Resident anonymous memory (heap), not the mapped store."""
+        with open(f"/proc/{self.pid}/status") as f:
+            for line in f:
+                if line.startswith("RssAnon:"):
+                    return int(line.split()[1])
+        return 0
 
     def rss_mb(self) -> float:
         try:
