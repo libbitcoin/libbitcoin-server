@@ -187,6 +187,21 @@ interface Unit {
 // The maximum target of a standard channel, any difficulty the server sets.
 const MAXIMUM_TARGET = (1n << 256n) - 1n;
 
+// The refusal of a websocket, read from its service's http address, which
+// answers a request without authorization with 401 where it is required.
+async function refusal(url: string): Promise<string> {
+  const address = httpUrl(url);
+  try {
+    const response = await fetch(address);
+    if (response.status === 401 || response.status === 403) {
+      return `Not authorized. Sign in at ${address}, then start again.`;
+    }
+  } catch {
+    // Unreachable, or a response that is not readable cross-origin.
+  }
+  return `Cannot connect to ${url}.`;
+}
+
 function reason(error: unknown): string {
   if (Array.isArray(error)) return String(error[1] ?? error[0] ?? 'rejected');
   if (error && typeof error === 'object' && 'message' in error) {
@@ -196,7 +211,7 @@ function reason(error: unknown): string {
 }
 
 // The http url of a service url (ws or wss on the same port).
-function httpUrl(url: string): string {
+export function httpUrl(url: string): string {
   return url.replace(/^ws/i, 'http');
 }
 
@@ -319,7 +334,7 @@ class Miner {
       else if (event.data instanceof ArrayBuffer) this.receiveFrame(new Uint8Array(event.data));
     };
     socket.onerror = () => {
-      if (this.socket === socket) this.lose(`Cannot connect to ${settings.url}.`);
+      this.refused(socket, settings.url);
     };
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
@@ -392,6 +407,17 @@ class Miner {
     return next;
   }
 
+  // A websocket that fails is refused for authorization where the http
+  // address of its service refuses so, else the service is unreachable.
+  private refused(socket: WebSocket, url: string) {
+    if (this.socket !== socket) return;
+    this.socket = undefined;
+    socket.close();
+    void refusal(url).then((why) => {
+      if (this.wanted && !this.socket) this.lose(why);
+    });
+  }
+
   private async call(settings: MinerSettings, method: string, params: unknown[], signal: AbortSignal) {
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
     if (settings.password) headers.Authorization = `Basic ${base64(`${settings.user ?? ''}:${settings.password}`)}`;
@@ -433,7 +459,7 @@ class Miner {
       if (typeof event.data === 'string') this.receiveBtcd(socket, event.data);
     };
     socket.onerror = () => {
-      if (this.socket === socket) this.lose(`Cannot connect to ${settings.url}.`);
+      this.refused(socket, settings.url);
     };
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
@@ -490,7 +516,8 @@ class Miner {
     const template = message.error ? undefined : parseTemplate(message.result);
     if (!template) {
       if (id === RENEW) return undefined;
-      const why = `Template refused: ${reason(message.error ?? 'invalid template')}`;
+      const refusal = reason(message.error ?? 'invalid template');
+      const why = refusal === 'unauthorized' ? 'Not authorized.' : `Template refused: ${refusal}`;
       if (this.subscribed) this.lose(why);
       else this.fail(why);
       return undefined;
@@ -710,7 +737,7 @@ class Miner {
     }
 
     if (id === AUTHORIZE) {
-      if (error || message.result !== true) this.fail(`Worker not authorized: ${reason(error)}`);
+      if (error || message.result !== true) this.fail('Not authorized.');
       return;
     }
 

@@ -14,6 +14,7 @@ import { useBlockHeader, useServerConfiguration } from '@/lib/hooks/useBlockchai
 import { useNow } from '@/lib/hooks/useNow';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import {
+  httpUrl,
   isTemplate,
   miner,
   type MinerProtocol,
@@ -276,7 +277,9 @@ function MinerDetail({
       <JobPanel state={state} settings={settings} address={address} tag={tag} now={now} />
 
       {state.status === 'failed' && state.message && (
-        <Notice title="Mining stopped">{state.message}</Notice>
+        <Notice title="Mining stopped" error>
+          {state.message}
+        </Notice>
       )}
       {state.status === 'connecting' && state.message && (
         <Notice title="Connection lost">{state.message}</Notice>
@@ -390,7 +393,10 @@ function JobPanel({
         <div className="min-w-0">
           <h2 className="text-accent text-lg font-semibold">{protocolName(settings.protocol)}</h2>
           <p className="text-textMuted text-sm break-all">
-            <span className="font-mono">{settings.url || '—'}</span> · {formatInteger(settings.threads)} threads
+            <span className="font-mono">
+              {(settings.protocol === 'bitcoind' ? httpUrl(settings.url) : settings.url) || '—'}
+            </span>{' '}
+            · {formatInteger(settings.threads)} threads
             {state.simd !== undefined && <> · {state.simd ? 'WebAssembly SIMD' : 'JavaScript'}</>}
           </p>
         </div>
@@ -478,10 +484,11 @@ function Outcome({ share }: { share: Share }) {
   return <span className="text-sky-300">Accepted</span>;
 }
 
-function Notice({ title, children }: { title: string; children: ReactNode }) {
+function Notice({ title, error = false, children }: { title: string; error?: boolean; children: ReactNode }) {
+  const tone = error ? 'border-red-500/60 bg-red-500/10' : 'border-accentSecondary/40 bg-accentSecondary/10';
   return (
-    <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-      <p className="text-accent font-semibold">{title}</p>
+    <div className={`${tone} text-textPrimary rounded-xl border px-4 py-3 text-sm`}>
+      <p className={`${error ? 'text-red-500' : 'text-accent'} font-semibold`}>{title}</p>
       <p className="text-textMuted mt-1 break-words">{children}</p>
     </div>
   );
