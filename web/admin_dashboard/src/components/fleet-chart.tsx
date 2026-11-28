@@ -223,18 +223,19 @@ export function FleetChart({
                   fillOpacity={faded(layer.key) ? 0.06 : layer.slot === undefined ? 0.2 : 0.3}
                 />
               ))}
-            {layers.map((layer) => (
-              <path
-                key={`line-${layer.key}`}
-                d={line(layer.upper)}
-                fill="none"
-                stroke={bandColor(layer.slot)}
-                strokeOpacity={faded(layer.key) ? 0.2 : 1}
-                strokeWidth={stacked ? 1.5 : 2}
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-            ))}
+            {!stacked &&
+              layers.map((layer) => (
+                <path
+                  key={`line-${layer.key}`}
+                  d={line(layer.upper)}
+                  fill="none"
+                  stroke={bandColor(layer.slot)}
+                  strokeOpacity={faded(layer.key) ? 0.2 : 1}
+                  strokeWidth={2}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                />
+              ))}
             {showFleet && (
               <path
                 d={line(sums)}

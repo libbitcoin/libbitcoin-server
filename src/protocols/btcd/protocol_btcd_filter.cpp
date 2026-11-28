@@ -55,7 +55,7 @@ void protocol_btcd::handle_load_tx_filter(const code& ec,
         return;
 
     hashes keys{};
-    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_))
+    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_, false))
     {
         send_error(error::btcd::invalid_parameter);
         return;
@@ -177,9 +177,9 @@ void protocol_btcd::handle_notify_received(const code& ec,
         return;
 
     hashes keys{};
-    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_))
+    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_, true))
     {
-        send_error(error::btcd::invalid_parameter);
+        send_error(error::btcd::invalid_address_or_key);
         return;
     }
 
@@ -260,9 +260,9 @@ void protocol_btcd::handle_stop_notify_received(const code& ec,
         return;
 
     hashes keys{};
-    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_))
+    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_, true))
     {
-        send_error(error::btcd::invalid_parameter);
+        send_error(error::btcd::invalid_address_or_key);
         return;
     }
 
@@ -291,7 +291,7 @@ void protocol_btcd::handle_notify_spent(const code& ec,
     chain::points points{};
     if (btcd::filter_points(points, outpoints))
     {
-        send_error(error::btcd::invalid_parameter);
+        send_error(error::btcd::deserialization_error);
         return;
     }
 
@@ -351,7 +351,7 @@ void protocol_btcd::handle_stop_notify_spent(const code& ec,
     chain::points points{};
     if (btcd::filter_points(points, outpoints))
     {
-        send_error(error::btcd::invalid_parameter);
+        send_error(error::btcd::deserialization_error);
         return;
     }
 
@@ -391,11 +391,16 @@ void protocol_btcd::handle_rescan(const code& ec, btcd_interface::rescan,
     }
 
     hashes keys{};
-    chain::points points{};
-    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_) ||
-        btcd::filter_points(points, outpoints))
+    if (btcd::filter_keys(keys, addresses, p2kh_, p2sh_, witness_, false))
     {
         send_error(error::btcd::invalid_parameter);
+        return;
+    }
+
+    chain::points points{};
+    if (btcd::filter_points(points, outpoints))
+    {
+        send_error(error::btcd::deserialization_error);
         return;
     }
 

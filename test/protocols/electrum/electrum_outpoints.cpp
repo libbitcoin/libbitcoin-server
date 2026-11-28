@@ -374,8 +374,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__one_spender__expected
     BC_REQUIRE_EQUAL(history.at("spender_txhash").as_string(), encode_hash(hash10));
 }
 
-// Requires network::proxy write queueing.
-BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__two_spenders__one_notification)
+BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__two_spenders__confirmed_spender)
 {
     BC_REQUIRE(handshake(electrum::version::v1_7));
 
@@ -398,7 +397,6 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__two_spenders__one_not
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block2a.hash()), true));
     const auto hash1 = encode_hash(test::block1a.transactions_ptr()->at(0)->hash(false));
     const auto hash2 = encode_hash(test::block2a.transactions_ptr()->at(0)->hash(false));
-    const auto hash3 = encode_hash(test::block3a.transactions_ptr()->at(0)->hash(false));
 
     // block1a tx0 output0 [confirmed 1]
     constexpr auto request = R"({{"id":1107,"method":"blockchain.outpoint.subscribe","params":["{}",0]}})" "\n";
@@ -407,7 +405,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__two_spenders__one_not
     REQUIRE_NO_THROW_TRUE(response.at("result").is_object());
 
     // spent by block2a tx0 input0 [confirmed 2]
-    // spent by block3a tx0 input1 [unconfirmed]
+    // block3a tx0 input1 is not pooled [unknown]
     const auto& result = response.at("result").as_object();
     REQUIRE_NO_THROW_TRUE(result.at("funder_height").is_int64());
     REQUIRE_NO_THROW_TRUE(result.at("spender_height").is_int64());
@@ -415,28 +413,8 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__two_spenders__one_not
     BC_REQUIRE_EQUAL(result.at("funder_height").as_int64(), 1);
     BC_REQUIRE_EQUAL(result.at("spender_height").as_int64(), 2);
     BC_REQUIRE_EQUAL(result.at("spender_txhash").as_string(), hash2);
-
-    const auto notification = receive();
-    REQUIRE_NO_THROW_TRUE(notification.at("method").is_string());
-    REQUIRE_NO_THROW_TRUE(notification.at("params").is_array());
-    BC_REQUIRE_EQUAL(notification.at("method").as_string(), "blockchain.outpoint.subscribe");
-    
-    const auto& params = notification.at("params").as_array();
-    BC_REQUIRE_EQUAL(params.size(), 3u);
-    BC_REQUIRE(params.at(0).is_string());
-    BC_REQUIRE(params.at(1).is_number());
-    BC_REQUIRE(params.at(2).is_object());
-
-    const auto& spender = params.at(2).as_object();
-    REQUIRE_NO_THROW_TRUE(spender.at("funder_height").is_int64());
-    REQUIRE_NO_THROW_TRUE(spender.at("spender_height").is_int64());
-    REQUIRE_NO_THROW_TRUE(spender.at("spender_txhash").is_string());
-    BC_REQUIRE_EQUAL(spender.at("funder_height").as_int64(), 1);
-    BC_REQUIRE_EQUAL(spender.at("spender_height").as_int64(), 0); // unconfirmed rooted
-    BC_REQUIRE_EQUAL(spender.at("spender_txhash").as_string(), hash3);
 }
 
-// Requires network::proxy write queueing.
 BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__not_found_progressive__expected_notifications)
 {
     BC_REQUIRE(handshake(electrum::version::v1_7));
@@ -468,11 +446,12 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__not_found_progressive
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
     REQUIRE_NO_THROW_TRUE(response.at("result").as_object().empty());
 
-    // block1a tx0 output0 [unconfirmed]
+    // block1a tx0 output0 [confirmed]
     BC_REQUIRE(query_.set(test::block1a, database::context{ 0, 1, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1a.hash()), true));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::block1a.hash()).value });
 
     // always same
     const auto notification1 = receive();
@@ -491,21 +470,19 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__not_found_progressive
     BC_REQUIRE_EQUAL(params1.at(0).as_string(), hash1);
     BC_REQUIRE_EQUAL(params1.at(1).as_int64(), tx1_index0);
 
-    // Outpoint exists now, but unconfirmed and with no spender.
+    // Outpoint exists now, confirmed and with no spender.
     const auto& history1 = params1.at(2).as_object();
     REQUIRE_NO_THROW_TRUE(history1.at("funder_height").is_int64());
-    BC_REQUIRE_EQUAL(history1.at("funder_height").as_int64(), -1); // outpoint unconfirmed
+    BC_REQUIRE_EQUAL(history1.at("funder_height").as_int64(), 1); // outpoint confirmed at 1
     BC_REQUIRE(!history1.contains("spender_txhash"));
     BC_REQUIRE(!history1.contains("spender_height"));
 
-    // spend by block2a tx0 input0 [unconfirmed]
+    // spend by block2a tx0 input0 [confirmable]
     BC_REQUIRE(query_.set(test::block2a, database::context{ 0, 2, 0 }, {}, false, false));
-
-    // confirm outpoint block1a tx0 input0 [confirmed]
-    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1a.hash()), true));
+    BC_REQUIRE(test::pool_tx(query_, *test::block2a.transactions_ptr()->at(0), config_.bitcoin));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::transaction{ query_.to_tx(test::block2a.transactions_ptr()->at(0)->hash(false)).value });
 
     // always same
     const auto notification2 = receive();
@@ -529,22 +506,24 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__not_found_progressive
     REQUIRE_NO_THROW_TRUE(history2.at("spender_height").is_int64());
     REQUIRE_NO_THROW_TRUE(history2.at("spender_txhash").is_string());
     BC_REQUIRE_EQUAL(history2.at("funder_height").as_int64(), 1); // outpoint confirmed at 1
-    BC_REQUIRE_EQUAL(history2.at("spender_height").as_int64(), 0); // unconfirmed block2a spender
+    BC_REQUIRE_EQUAL(history2.at("spender_height").as_int64(), 0); // confirmable block2a spender
     BC_REQUIRE_EQUAL(history2.at("spender_txhash").as_string(), hash2);
 
-    // spent by block3a tx0 input1 [unconfirmed]
+    // spent by block3a tx0 input1 [confirmable]
     BC_REQUIRE(query_.set(test::block3a, database::context{ 0, 3, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_tx(query_, *test::block3a.transactions_ptr()->at(0), config_.bitcoin));
 
-    // spent by tx4 input0 [unconfirmed]
+    // spent by tx4 input0 [confirmable]
     BC_REQUIRE(query_.set(test::tx4));
+    BC_REQUIRE(test::pool_tx(query_, test::tx4, config_.bitcoin));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::transaction{ query_.to_tx(test::tx4.hash(false)).value });
 
     // tx4 reports before block1a.tx0 (both rooted) due to text hash sort.
     BC_REQUIRE_LT(hash4, hash2);
 
-    // tx4 (unconfirmed) spends block1a (confirmed), so height is rooted (0).
+    // tx4 (confirmable) spends block1a (confirmed), so height is rooted (0).
 
     // always same
     const auto notification3 = receive();
@@ -572,7 +551,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__not_found_progressive
     BC_REQUIRE_EQUAL(history3.at("spender_txhash").as_string(), hash4);
 
     // Multiple notifications sent given multiple spender changes.
-    // block3a (unconfirmed) spends block1a (confirmed), so height rooted (0).
+    // block3a (confirmable) spends block1a (confirmed), so height rooted (0).
     
     // always same
     const auto notification4 = receive();
@@ -603,7 +582,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__not_found_progressive
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block2a.hash()), true));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::block2a.hash()).value });
 
     // always same
     const auto notification5 = receive();
@@ -661,6 +640,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__transaction_notify__f
     BC_REQUIRE_EQUAL(response2.at("result").as_object().at("funder_height").as_int64(), 1);
 
     BC_REQUIRE(query_.set(test::tx4));
+    BC_REQUIRE(test::pool_tx(query_, test::tx4, 2));
     notify(node::chases::transaction{ query_.to_tx(test::tx4.hash(false)).value });
 
     const auto notification = receive();

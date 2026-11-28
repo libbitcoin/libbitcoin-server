@@ -179,11 +179,21 @@ BC_AUTO_TEST_SUITE_END()
 // address/unconfirmed (unconfirmed)
 // ----------------------------------------------------------------------------
 
-BC_FIXTURE_TEST_SUITE(native_unconfirmed_tests, native_unconfirmed_setup_fixture)
+BC_FIXTURE_TEST_SUITE(native_unconfirmed_tests, native_pooled_address_setup_fixture)
+
+static const chain::transaction& pooled_parent() NOEXCEPT
+{
+    return *test::mock_block11.transactions_ptr()->front();
+}
+
+static const chain::transaction& pooled_child() NOEXCEPT
+{
+    return *test::mock_block12.transactions_ptr()->front();
+}
 
 static std::string unconfirmed() NOEXCEPT
 {
-    const auto& output = *test::tx4.outputs_ptr()->front();
+    const auto& output = *pooled_child().outputs_ptr()->front();
     return encode_hash(sha256_hash(output.script().to_data(false)));
 }
 
@@ -193,8 +203,8 @@ BC_AUTO_TEST_CASE(native__address_unconfirmed__json__unconfirmed_outputs)
     BC_REQUIRE(response.is_array());
 
     const auto& outputs = response.as_array();
-    BC_REQUIRE(contains(outputs, value_from(chain::outpoint{ chain::point{ test::tx4.hash(false), 0 }, 0x08 })));
-    BC_REQUIRE(contains(outputs, value_from(chain::outpoint{ chain::point{ test::tx5.hash(false), 0 }, 0x85 })));
+    BC_REQUIRE(contains(outputs, value_from(chain::outpoint{ chain::point{ pooled_parent().hash(false), 0 }, 0x10 })));
+    BC_REQUIRE(contains(outputs, value_from(chain::outpoint{ chain::point{ pooled_child().hash(false), 0 }, 0x10 })));
 }
 
 BC_AUTO_TEST_SUITE_END()

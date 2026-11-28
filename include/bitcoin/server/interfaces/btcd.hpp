@@ -70,7 +70,13 @@ struct btcd_methods
         method<"stopnotifyreceived", nullable<value_t>>{ "addresses" },
         method<"notifyspent", nullable<value_t>>{ "outpoints" },
         method<"stopnotifyspent", nullable<value_t>>{ "outpoints" },
-        method<"rescan", string_t, nullable<value_t>, nullable<value_t>, nullopt<""_t>>{ "beginblock", "addresses", "outpoints", "endblock" }
+        method<"rescan", string_t, nullable<value_t>, nullable<value_t>, nullopt<""_t>>{ "beginblock", "addresses", "outpoints", "endblock" },
+
+        /// Generation (no cpu miner).
+        method<"generate", number_t>{ "numblocks" },
+        method<"getgenerate">{},
+        method<"gethashespersec">{},
+        method<"setgenerate", boolean_t, nullopt<-1.0>>{ "generate", "genproclimit" }
     };
 
     /// Method names as reported by help.
@@ -117,6 +123,10 @@ struct btcd_methods
     using notify_spent = at<23>;
     using stop_notify_spent = at<24>;
     using rescan = at<25>;
+    using generate = at<26>;
+    using get_generate = at<27>;
+    using get_hashes_per_sec = at<28>;
+    using set_generate = at<29>;
 };
 
 } // namespace interface

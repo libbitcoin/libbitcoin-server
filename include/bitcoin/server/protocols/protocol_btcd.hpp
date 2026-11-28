@@ -157,6 +157,14 @@ protected:
         double verbose, double skip, double count, double prevouts,
         bool reverse, const network::rpc::array_t& filteraddrs) NOEXCEPT;
     void handle_version(const code& ec, btcd_interface::version) NOEXCEPT;
+    void handle_generate(const code& ec, btcd_interface::generate,
+        double numblocks) NOEXCEPT;
+    void handle_get_generate(const code& ec,
+        btcd_interface::get_generate) NOEXCEPT;
+    void handle_get_hashes_per_sec(const code& ec,
+        btcd_interface::get_hashes_per_sec) NOEXCEPT;
+    void handle_set_generate(const code& ec, btcd_interface::set_generate,
+        bool generate, double genproclimit) NOEXCEPT;
 
     /// Handlers (subscription).
     void handle_notify_blocks(const code& ec,

@@ -32,7 +32,8 @@ using namespace network::rpc;
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 code filter_keys(hashes& out, const std::optional<value_t>& addresses,
-    uint8_t p2kh, uint8_t p2sh, const std::string& witness) NOEXCEPT
+    uint8_t p2kh, uint8_t p2sh, const std::string& witness,
+    bool strict) NOEXCEPT
 {
     if (!addresses.has_value())
         return error::success;
@@ -48,7 +49,12 @@ code filter_keys(hashes& out, const std::optional<value_t>& addresses,
 
         const auto value = std::get<string_t>(item.value());
         if (const auto ec = output_script(script, value, p2kh, p2sh, witness))
-            return ec;
+        {
+            if (strict)
+                return ec;
+
+            continue;
+        }
 
         out.push_back(script.hash());
     }

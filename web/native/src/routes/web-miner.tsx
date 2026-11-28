@@ -1,12 +1,29 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { FitHash } from '@/components/fit-hash';
 import { HashrateChart } from '@/components/hashrate-chart';
-import { MiningSettings, type PageSettings } from '@/components/mining-settings';
+import {
+  DEFAULT_SERVICE,
+  MiningSettings,
+  protocolName,
+  serviceOf,
+  type PageSettings,
+  type ServiceSettings,
+} from '@/components/mining-settings';
 import { AddressQRCode } from '@/components/qr-code';
+import { addressToScript } from '@/lib/api/providers/libbitcoin-mapper';
 import { useBlockHeader, useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import { useNow } from '@/lib/hooks/useNow';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
-import { miner, type MinerSettings, type MinerState, type Share } from '@/lib/mining/miner';
+import {
+  isPrompted,
+  isTemplate,
+  miner,
+  type MinerProtocol,
+  type MinerSettings,
+  type MinerState,
+  type Share,
+} from '@/lib/mining/miner';
 import {
   formatDifficulty,
   formatDuration,
@@ -23,6 +40,8 @@ const LINK = 'text-accent hover:text-accentSecondary';
 
 const STORAGE_KEY = 'libbitcoin.miner';
 
+const PROTOCOLS: MinerProtocol[] = ['v1', 'v2', 'bitcoind', 'btcd'];
+
 // A share is expected slower than this, in seconds, before a warning shows.
 const SLOW = 60 * 60;
 
@@ -38,76 +57,152 @@ function maximumThreads(): number {
 
 function defaults(): PageSettings {
   return {
-    url: '',
-    worker: 'browser',
-    password: '',
+    ...DEFAULT_SERVICE,
     threads: Math.max(1, cores() - 1),
     address: '',
     tag: '',
     protocol: 'v1',
+    services: {},
   };
 }
 
-function load(): PageSettings {
-  const base = defaults();
+// The selected protocol of the tab, else the one last selected in any tab.
+const PROTOCOL_KEY = `${STORAGE_KEY}.protocol`;
+
+function serviceKey(protocol: MinerProtocol): string {
+  return `${STORAGE_KEY}.${protocol}`;
+}
+
+// Settings are a convenience, mining works without them.
+function read(storage: () => Storage, key: string): unknown {
   try {
-    const saved = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<PageSettings>;
-    return {
-      url: typeof saved.url === 'string' ? saved.url : base.url,
-      worker: typeof saved.worker === 'string' && saved.worker ? saved.worker : base.worker,
-      password: typeof saved.password === 'string' ? saved.password : base.password,
-      address: typeof saved.address === 'string' ? saved.address : base.address,
-      tag: typeof saved.tag === 'string' ? saved.tag : base.tag,
-      protocol: saved.protocol === 'v2' ? 'v2' : 'v1',
-      threads:
-        typeof saved.threads === 'number' && saved.threads >= 1
-          ? Math.min(saved.threads, maximumThreads())
-          : base.threads,
-    };
+    return JSON.parse(storage().getItem(key) ?? 'null');
   } catch {
-    return base;
+    return null;
   }
 }
 
-function save(settings: PageSettings) {
+function write(storage: () => Storage, key: string, value: unknown) {
   try {
-    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    storage().setItem(key, JSON.stringify(value));
   } catch {
     // Settings are a convenience, mining works without them.
   }
 }
 
+const local = () => globalThis.localStorage;
+const session = () => globalThis.sessionStorage;
+
+function toProtocol(value: unknown): MinerProtocol | undefined {
+  return PROTOCOLS.find((protocol) => protocol === value);
+}
+
+function toThreads(value: unknown, fallback: number): number {
+  return typeof value === 'number' && value >= 1 ? Math.min(value, maximumThreads()) : fallback;
+}
+
+// The settings of a protocol, with those not saved from the fallback.
+function loadService(value: unknown, fallback: ServiceSettings): ServiceSettings | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const saved = value as Partial<ServiceSettings>;
+  return {
+    url: typeof saved.url === 'string' ? saved.url : fallback.url,
+    worker: typeof saved.worker === 'string' && saved.worker ? saved.worker : fallback.worker,
+    password: typeof saved.password === 'string' ? saved.password : fallback.password,
+    address: typeof saved.address === 'string' ? saved.address : fallback.address,
+    tag: typeof saved.tag === 'string' ? saved.tag : fallback.tag,
+    threads: toThreads(saved.threads, fallback.threads),
+  };
+}
+
+// The settings of each protocol are saved apart. Settings saved before that
+// (one object for all protocols) are taken as those of each protocol.
+function loadServices(): PageSettings['services'] {
+  const legacy = (read(local, STORAGE_KEY) ?? {}) as Partial<PageSettings>;
+  const shared = loadService(legacy, serviceOf(defaults())) ?? serviceOf(defaults());
+  const services: PageSettings['services'] = {};
+  for (const protocol of PROTOCOLS) {
+    const saved = read(local, serviceKey(protocol));
+    const service =
+      loadService(saved, shared) ??
+      loadService(legacy.services?.[protocol], shared) ??
+      (protocol === toProtocol(legacy.protocol) ? shared : undefined);
+    if (service) services[protocol] = service;
+  }
+  return services;
+}
+
+function load(): PageSettings {
+  const services = loadServices();
+  const protocol =
+    toProtocol(read(session, PROTOCOL_KEY)) ??
+    toProtocol(read(local, PROTOCOL_KEY)) ??
+    toProtocol((read(local, STORAGE_KEY) as Partial<PageSettings> | null)?.protocol) ??
+    'v1';
+  return { ...defaults(), ...services[protocol], protocol, services };
+}
+
+// Saves the settings of the selected protocol only, so a tab mining another
+// protocol is not overwritten.
+function save(settings: PageSettings) {
+  const protocol = settings.protocol ?? 'v1';
+  write(local, serviceKey(protocol), serviceOf(settings));
+  write(local, PROTOCOL_KEY, protocol);
+  write(session, PROTOCOL_KEY, protocol);
+}
+
 // Mines the node's block templates in this browser, as a client of its stratum
-// v1 service over a websocket. Mining continues across page navigation.
+// v1 or v2 service, or of the templates of its bitcoind or btcd service, each
+// over a websocket. Mining continues across page navigation.
 export function WebMinerPage() {
   usePageTitle('Web Miner');
   const state = useSyncExternalStore(miner.subscribe, miner.getSnapshot, miner.getSnapshot);
   const [settings, setSettings] = useState<PageSettings>(load);
   const configuration = useServerConfiguration().data;
-  // Stratum v2 is chosen only where the node advertises it.
-  const v2 = configuration?.server.stratum_v2;
-  const protocol = settings.protocol === 'v2' && v2 ? 'v2' : 'v1';
-  const stratum = protocol === 'v2' ? v2 : configuration?.server.stratum_v1;
-  const advertised = serviceSocketUrl(stratum);
-  const payout = stratum?.payout_address;
-  const coinbaseTag = stratum?.coinbase_tag;
+  // Protocols other than stratum v1 are chosen only where the node advertises
+  // them. A template protocol pays the page's own address.
+  const server = configuration?.server;
+  const services = {
+    v1: server?.stratum_v1,
+    v2: server?.stratum_v2,
+    bitcoind: server?.bitcoind,
+    btcd: server?.btcd,
+  };
+  const protocols = PROTOCOLS.filter((value) => value === 'v1' || services[value] !== undefined);
+  const protocol = protocols.find((value) => value === settings.protocol) ?? 'v1';
+  const template = isTemplate(protocol);
+  const service = services[protocol];
+  const payout = template ? undefined : service?.payout_address;
+  const coinbaseTag = template ? undefined : service?.coinbase_tag;
+  const wallet = configuration?.wallet;
   const [editing, setEditing] = useState(false);
   // Events are newer than the last tick of the clock.
   const now = Math.max(useNow(1_000), Date.now());
   const running = state.status === 'connecting' || state.status === 'waiting' || state.status === 'mining';
 
-  useEffect(() => {
-    save(settings);
-  }, [settings]);
-
-  // The node's advertised service and payout take precedence over the page.
-  const effective = (page: PageSettings): MinerSettings => ({
-    url: advertised ?? page.url,
-    worker: payout ? page.worker : page.address,
-    password: page.password,
-    threads: page.threads,
-    protocol,
-  });
+  // The miner settings of the page's protocol. The node's advertised service
+  // and payout take precedence over the page. A stratum identity is the
+  // username where the node pays its own address, else the payout address,
+  // with any username after a dot. A prompted credential is the browser's, so
+  // its identity is the payout.
+  const effective = (page: PageSettings): MinerSettings => {
+    const chosen = protocols.find((value) => value === page.protocol) ?? 'v1';
+    const each = services[chosen];
+    const templated = isTemplate(chosen);
+    const prompted = isPrompted(chosen);
+    const pays = templated ? undefined : each?.payout_address;
+    const named = page.worker ? `${page.address}.${page.worker}` : page.address;
+    return {
+      url: serviceSocketUrl(each) ?? page.url,
+      worker: prompted ? (pays ? DEFAULT_SERVICE.worker : page.address) : pays ? page.worker : named,
+      password: prompted ? '' : page.password,
+      threads: page.threads,
+      protocol: chosen,
+      payout: templated && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
+      tag: templated ? page.tag : undefined,
+      user: templated && !prompted ? page.worker : undefined,
+    };
+  };
 
   const toggle = () => {
     if (running) miner.stop();
@@ -118,6 +213,7 @@ export function WebMinerPage() {
 
   // Saved settings apply to a running miner by restarting it.
   const onSave = (next: PageSettings) => {
+    save(next);
     setSettings(next);
     setEditing(false);
     if (running) miner.start(effective(next));
@@ -136,6 +232,7 @@ export function WebMinerPage() {
           <button
             type="button"
             onClick={() => {
+              setSettings((current) => ({ ...current, services: loadServices() }));
               setEditing(true);
             }}
             className={`${HEADER_ACTION} disabled:cursor-not-allowed`}
@@ -146,7 +243,7 @@ export function WebMinerPage() {
           <button
             type="button"
             onClick={toggle}
-            disabled={!running && (!current.url || !current.worker)}
+            disabled={!running && (!current.url || !current.worker || (template && !current.payout))}
             className={`${HEADER_ACTION} disabled:cursor-not-allowed`}
           >
             {running ? 'Stop' : 'Start'}
@@ -166,9 +263,18 @@ export function WebMinerPage() {
       <MiningSettings
         open={editing}
         settings={settings}
-        require={{ url: !advertised, address: !payout, tag: !coinbaseTag }}
-        protocols={v2 !== undefined}
-        wallet={configuration?.wallet}
+        require={(value) => {
+          const each = services[value];
+          const template = isTemplate(value);
+          return {
+            url: !serviceSocketUrl(each),
+            payout: template ? undefined : each?.payout_address ?? undefined,
+            tag: template ? undefined : each?.coinbase_tag ?? undefined,
+            prompted: isPrompted(value),
+          };
+        }}
+        protocols={protocols}
+        wallet={wallet}
         network={configuration?.network}
         maximum={maximumThreads()}
         onSave={onSave}
@@ -205,6 +311,7 @@ function MinerDetail({
   now: number;
 }) {
   const perShare = shareSeconds(state.difficulty, state.hashrate);
+  const template = isTemplate(settings.protocol);
   const insecure =
     globalThis.location?.protocol === 'https:' && settings.url.trim().toLowerCase().startsWith('ws://');
   return (
@@ -212,18 +319,28 @@ function MinerDetail({
       <JobPanel state={state} settings={settings} address={address} tag={tag} now={now} />
 
       {state.status === 'failed' && state.message && (
-        <Notice title="Mining stopped">{state.message}</Notice>
+        <Notice title="Mining stopped" error>
+          {state.message}
+          {state.signin && <SignIn address={state.signin} settings={settings} />}
+        </Notice>
       )}
       {state.status === 'connecting' && state.message && (
         <Notice title="Connection lost">{state.message}</Notice>
       )}
       {insecure && !running && (
         <Notice title="Secure websocket required">
-          A page served over https can only reach a wss:// stratum service. Bind a safe stratum
-          endpoint with a certificate and use its wss:// address.
+          A page served over https can only reach a wss:// service. Bind a safe endpoint with a
+          certificate and use its wss:// address.
         </Notice>
       )}
-      {state.status === 'mining' && state.hashrate > 0 && perShare > SLOW && (
+      {state.status === 'mining' && state.hashrate > 0 && perShare > SLOW && template && (
+        <Notice title="Blocks are out of reach">
+          At {formatHashrate(state.hashrate)} and network difficulty {formatDifficulty(state.difficulty)}{' '}
+          this browser is expected to find a block every {formatDuration(perShare)}. Block templates
+          are mined to the network target, with no shares below it.
+        </Notice>
+      )}
+      {state.status === 'mining' && state.hashrate > 0 && perShare > SLOW && !template && (
         <Notice title="Shares are out of reach">
           At {formatHashrate(state.hashrate)} and difficulty {formatDifficulty(state.difficulty)} this
           browser is expected to find a share every {formatDuration(perShare)}. The share difficulty
@@ -236,7 +353,7 @@ function MinerDetail({
           <Stat label="Hashrate" value={running ? formatHashrate(state.hashrate) : '—'} />
           <Stat label="Difficulty" value={formatDifficulty(state.difficulty)} />
           <Stat
-            label="Per share"
+            label={template ? 'Per block' : 'Per share'}
             value={state.status === 'mining' && state.hashrate > 0 ? formatDuration(perShare) : '—'}
           />
           <Stat label="Accepted" value={formatInteger(state.accepted)} />
@@ -246,30 +363,28 @@ function MinerDetail({
       </div>
 
       <div className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
-        <h3 className="text-accent mb-3 text-lg font-semibold">Recent shares</h3>
+        <h3 className="text-accent mb-3 text-lg font-semibold">{template ? 'Recent blocks' : 'Recent shares'}</h3>
         {state.shares.length === 0 ? (
           <p className="text-textMuted text-sm">
-            {running ? 'No share found yet.' : 'Start mining to submit shares.'}
+            {running
+              ? template
+                ? 'No block found yet.'
+                : 'No share found yet.'
+              : template
+                ? 'Start mining to submit blocks.'
+                : 'Start mining to submit shares.'}
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full table-fixed text-sm tabular-nums">
-              <colgroup>
-                <col className="sm:w-24" />
-                <col className="hidden w-24 sm:table-column" />
-                <col className="hidden w-28 sm:table-column" />
-                <col className="w-20" />
-                <col className="hidden sm:table-column" />
-                <col className="w-24" />
-              </colgroup>
+            <table className="w-full text-sm tabular-nums">
               <thead className="text-textMuted text-left">
                 <tr>
-                  <th className="py-1 pr-4 font-normal">Found</th>
-                  <th className="hidden py-1 pr-4 font-normal sm:table-cell">Template</th>
-                  <th className="hidden py-1 pr-4 font-normal sm:table-cell">Nonce</th>
-                  <th className="py-1 pr-4 text-right font-normal">Difficulty</th>
+                  <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Found</th>
+                  <th className="hidden w-px py-1 pr-4 font-normal sm:table-cell">Template</th>
+                  <th className="hidden w-px py-1 pr-4 font-normal sm:table-cell">Nonce</th>
+                  <th className="w-px py-1 pr-4 text-right font-normal">Difficulty</th>
                   <th className="hidden py-1 pr-4 pl-4 font-normal sm:table-cell">Hash</th>
-                  <th className="py-1 text-right font-normal">Result</th>
+                  <th className="w-px py-1 text-right font-normal">Result</th>
                 </tr>
               </thead>
               <tbody>
@@ -311,9 +426,7 @@ function JobPanel({
     <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
       <div className="border-accent/30 bg-surface/80 space-y-4 rounded-xl border p-6">
         <div className="min-w-0">
-          <h2 className="text-accent text-lg font-semibold">
-            {settings.protocol === 'v2' ? 'Stratum v2' : 'Stratum v1'}
-          </h2>
+          <h2 className="text-accent text-lg font-semibold">{protocolName(settings.protocol)}</h2>
           <p className="text-textMuted text-sm break-all">
             <span className="font-mono">{settings.url || '—'}</span> · {formatInteger(settings.threads)} threads
             {state.simd !== undefined && <> · {state.simd ? 'WebAssembly SIMD' : 'JavaScript'}</>}
@@ -334,7 +447,7 @@ function JobPanel({
             <Item label="Network difficulty">{formatDifficulty(job.networkDifficulty)}</Item>
             <Item label="Job">
               <span className="font-mono">{job.id}</span>
-              {job.clean && settings.protocol !== 'v2' && <span className="text-textMuted"> · clean</span>}
+              {job.clean && (settings.protocol ?? 'v1') === 'v1' && <span className="text-textMuted"> · clean</span>}
             </Item>
             <Item label="Received">{formatShortRelativeTime(Math.floor(job.received / 1000), now)}</Item>
             <Item label="Previous block" wide>
@@ -369,19 +482,23 @@ function ShareRow({ share, now }: { share: Share; now: number }) {
   return (
     <tr className="border-accent/10 border-t">
       <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(Math.floor(share.time / 1000), now)}</td>
-      <td className="hidden py-1 pr-4 sm:table-cell">{share.height === undefined ? '—' : formatInteger(share.height)}</td>
+      <td className="hidden py-1 pr-4 whitespace-nowrap sm:table-cell">{share.height === undefined ? '—' : formatInteger(share.height)}</td>
       <td className="hidden py-1 pr-4 font-mono sm:table-cell">{share.nonce}</td>
       <td className="py-1 pr-4 text-right">{formatDifficulty(share.difficulty)}</td>
-      <td className="hidden truncate py-1 pr-4 pl-4 font-mono whitespace-nowrap sm:table-cell" title={share.hash}>
+      <td
+        data-fit
+        className="hidden max-w-0 overflow-hidden py-1 pr-4 pl-4 font-mono whitespace-nowrap sm:table-cell"
+        title={share.hash}
+      >
         {share.block ? (
           <Link to={blockByHashPath(share.hash)} className={LINK}>
-            {share.hash}
+            <FitHash value={share.hash} />
           </Link>
         ) : (
-          share.hash
+          <FitHash value={share.hash} />
         )}
       </td>
-      <td className="truncate py-1 text-right whitespace-nowrap">
+      <td className="py-1 text-right whitespace-nowrap">
         <Outcome share={share} />
       </td>
     </tr>
@@ -403,12 +520,89 @@ function Outcome({ share }: { share: Share }) {
   return <span className="text-sky-300">Accepted</span>;
 }
 
-function Notice({ title, children }: { title: string; children: ReactNode }) {
+function Notice({ title, error = false, children }: { title: string; error?: boolean; children: ReactNode }) {
+  const tone = error ? 'border-red-500/60 bg-red-500/10' : 'border-accentSecondary/40 bg-accentSecondary/10';
   return (
-    <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-      <p className="text-accent font-semibold">{title}</p>
+    <div className={`${tone} text-textPrimary rounded-xl border px-4 py-3 text-sm`}>
+      <p className={`${error ? 'text-red-500' : 'text-accent'} font-semibold`}>{title}</p>
       <p className="text-textMuted mt-1 break-words">{children}</p>
     </div>
+  );
+}
+
+// Seconds between attempts to open the service's websocket while signing in.
+const SIGNIN_POLL = 2;
+
+// Signs in at a service in a popup, where the browser prompts for its
+// credential, which it then sends with the service's websocket upgrade. The
+// popup closes once a websocket of the service is accepted, and mining starts
+// again, as it does when the popup is closed.
+function signIn(address: string, settings: MinerSettings) {
+  const popup = globalThis.open('', 'libbitcoin-signin', 'popup,width=480,height=360');
+  if (!popup) {
+    globalThis.open(address, '_blank', 'noreferrer');
+    return;
+  }
+
+  // A popup left at the service from an earlier sign in is not readable.
+  try {
+    const note = popup.document.createElement('p');
+    note.style.cssText = 'font: 14px system-ui, sans-serif; margin: 24px;';
+    note.textContent = `Sign in to ${address} when the browser asks. This window closes once you are signed in.`;
+    popup.document.title = 'Sign in';
+    popup.document.body.replaceChildren(note);
+  } catch {
+    // The browser's own prompt names the service.
+  }
+
+  popup.location.href = address;
+
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearInterval(timer);
+    if (!popup.closed) popup.close();
+    miner.start(settings);
+  };
+
+  const timer = setInterval(() => {
+    if (popup.closed) {
+      finish();
+      return;
+    }
+
+    const probe = new WebSocket(settings.url);
+    probe.onopen = () => {
+      probe.close();
+      finish();
+    };
+    probe.onerror = () => {
+      probe.close();
+    };
+  }, SIGNIN_POLL * 1000);
+}
+
+// A link to sign in at a service (see signIn).
+function SignIn({ address, settings }: { address: string; settings: MinerSettings }) {
+  return (
+    <>
+      {' '}
+      Sign in at{' '}
+      <a
+        href={address}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(event) => {
+          event.preventDefault();
+          signIn(address, settings);
+        }}
+        className="text-accent underline"
+      >
+        {address}
+      </a>
+      , then start again.
+    </>
   );
 }
 

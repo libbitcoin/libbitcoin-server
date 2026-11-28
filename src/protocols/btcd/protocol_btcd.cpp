@@ -86,6 +86,12 @@ void protocol_btcd::start() NOEXCEPT
     SUBSCRIBE_BTCD(handle_stop_notify_spent, _1, _2, _3);
     SUBSCRIBE_BTCD(handle_rescan, _1, _2, _3, _4, _5, _6);
 
+    // Generation methods.
+    SUBSCRIBE_BTCD(handle_generate, _1, _2, _3);
+    SUBSCRIBE_BTCD(handle_get_generate, _1, _2);
+    SUBSCRIBE_BTCD(handle_get_hashes_per_sec, _1, _2);
+    SUBSCRIBE_BTCD(handle_set_generate, _1, _2, _3, _4);
+
     // Publish served method names (e.g. for control subgroup help).
     register_methods(btcd_interface::names);
 
@@ -273,6 +279,7 @@ void protocol_btcd::handle_authenticate(const code& ec,
 
     if (authorized())
     {
+        set_username(username);
         send_result({});
         return;
     }

@@ -1,20 +1,64 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { NetworkParams } from '@/lib/api/client';
 import { isAddress } from '@/lib/api/providers/libbitcoin-mapper';
-import type { MinerSettings } from '@/lib/mining/miner';
+import type { MinerProtocol, MinerSettings } from '@/lib/mining/miner';
 import { closeOnBackdrop } from '@/lib/utils/dialog';
 
-/** Miner settings of the page, with the payout fields the node may supply. */
+/** The settings of a miner protocol, those of the dialog. */
+export interface ServiceSettings {
+  url: string;
+  worker: string;
+  password: string;
+  address: string;
+  tag: string;
+  threads: number;
+}
+
+/** Miner settings of the page, with the payout fields the node may supply.
+ * The fields are those of the protocol, which are kept apart from those of
+ * each other protocol. */
 export interface PageSettings extends MinerSettings {
   address: string;
   tag: string;
+  services: Partial<Record<MinerProtocol, ServiceSettings>>;
 }
 
-/** Page settings required as the node does not advertise them. */
-export interface RequiredSettings {
+/** The service and credentials of a protocol never configured. */
+export const DEFAULT_SERVICE = { url: '', worker: 'browser', password: '' };
+
+/** The settings of the page's protocol. */
+export function serviceOf(settings: PageSettings): ServiceSettings {
+  const { url, worker, password, address, tag, threads } = settings;
+  return { url, worker, password, address, tag, threads };
+}
+
+/** The settings with those of their protocol kept, and those of the protocol.
+ * A protocol never configured keeps the payout address, tag and threads. */
+export function withProtocol(settings: PageSettings, protocol: MinerProtocol): PageSettings {
+  const services = { ...settings.services, [settings.protocol ?? 'v1']: serviceOf(settings) };
+  return { ...settings, ...(services[protocol] ?? DEFAULT_SERVICE), services, protocol };
+}
+
+/** The fields of a protocol: whether its service url is entered, the payout
+ * address and coinbase tag the node advertises (not entered), and whether its
+ * credential is prompted by the browser (not entered). */
+export interface ProtocolFields {
   url: boolean;
-  address: boolean;
-  tag: boolean;
+  payout?: string;
+  tag?: string;
+  prompted?: boolean;
+}
+
+const PROTOCOLS: Record<MinerProtocol, string> = {
+  v1: 'Stratum v1',
+  v2: 'Stratum v2',
+  bitcoind: 'GBT (bitcoind)',
+  btcd: 'GBT (btcd)',
+};
+
+/** The name of a miner protocol. */
+export function protocolName(protocol: MinerProtocol = 'v1'): string {
+  return PROTOCOLS[protocol];
 }
 
 const INPUT =
@@ -34,8 +78,8 @@ export function MiningSettings({
 }: {
   open: boolean;
   settings: PageSettings;
-  require: RequiredSettings;
-  protocols?: boolean;
+  require: (protocol: MinerProtocol) => ProtocolFields;
+  protocols: MinerProtocol[];
   wallet?: NetworkParams;
   network?: string;
   maximum: number;
@@ -58,25 +102,30 @@ export function MiningSettings({
     setDraft((current) => ({ ...current, [key]: value }));
   };
 
+  // The username is the whole identity where the node pays its own address.
+  const fields = require(draft.protocol ?? 'v1');
+  const prompted = fields.prompted === true;
+  const username = fields.payout !== undefined && !prompted;
   const wrongAddress =
-    require.address && wallet !== undefined && draft.address.trim() !== '' && !isAddress(draft.address, wallet);
+    !fields.payout && wallet !== undefined && draft.address.trim() !== '' && !isAddress(draft.address, wallet);
 
   const missing =
     wrongAddress ||
-    (require.url && !draft.url.trim()) ||
-    (require.address && !draft.address.trim()) ||
-    (require.tag && !draft.tag.trim()) ||
-    (!require.address && !draft.worker.trim());
+    (fields.url && !draft.url.trim()) ||
+    (!fields.payout && !draft.address.trim()) ||
+    (!fields.tag && !draft.tag.trim()) ||
+    (username && !draft.worker.trim());
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({
+    const trimmed = {
       ...draft,
       url: draft.url.trim(),
       worker: draft.worker.trim(),
       address: draft.address.trim(),
       tag: draft.tag.trim(),
-    });
+    };
+    onSave(withProtocol(trimmed, trimmed.protocol ?? 'v1'));
   };
 
   return (
@@ -92,22 +141,26 @@ export function MiningSettings({
         <h2 id="mining-settings-title" className="text-accent text-lg font-semibold">
           Settings
         </h2>
-        {protocols && (
+        {protocols.length > 1 && (
           <Field label="Protocol">
             <select
               className={INPUT}
               value={draft.protocol ?? 'v1'}
               onChange={(event) => {
-                change('protocol', event.target.value === 'v2' ? 'v2' : 'v1');
+                const protocol = protocols.find((value) => value === event.target.value) ?? 'v1';
+                setDraft((current) => withProtocol(current, protocol));
               }}
             >
-              <option value="v1">Stratum v1</option>
-              <option value="v2">Stratum v2</option>
+              {protocols.map((value) => (
+                <option key={value} value={value}>
+                  {protocolName(value)}
+                </option>
+              ))}
             </select>
           </Field>
         )}
-        {require.url && (
-          <Field label="Stratum service">
+        {fields.url && (
+          <Field label="Service">
             <input
               className={INPUT}
               value={draft.url}
@@ -119,46 +172,42 @@ export function MiningSettings({
             />
           </Field>
         )}
-        {require.address && (
-          <Field label="Payout address">
+        <Field label="Payout address">
+          <input
+            className={`${INPUT} disabled:opacity-60`}
+            value={fields.payout ?? draft.address}
+            disabled={fields.payout !== undefined}
+            spellCheck={false}
+            onChange={(event) => {
+              change('address', event.target.value);
+            }}
+          />
+          {wrongAddress && <span className="block text-xs text-rose-300">Not a {network ?? 'node'} address.</span>}
+        </Field>
+        <Field label="Coinbase tag">
+          <input
+            className={`${INPUT} disabled:opacity-60`}
+            value={fields.tag ?? draft.tag}
+            disabled={fields.tag !== undefined}
+            spellCheck={false}
+            onChange={(event) => {
+              change('tag', event.target.value);
+            }}
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
+          <Field label="Username">
             <input
-              className={INPUT}
-              value={draft.address}
+              className={`${INPUT} disabled:opacity-60`}
+              value={prompted ? 'prompted' : draft.worker}
+              disabled={prompted}
               spellCheck={false}
+              placeholder={username ? undefined : 'optional'}
               onChange={(event) => {
-                change('address', event.target.value);
+                change('worker', event.target.value);
               }}
             />
-            {wrongAddress && (
-              <span className="block text-xs text-rose-300">Not a {network ?? 'node'} address.</span>
-            )}
           </Field>
-        )}
-        {require.tag && (
-          <Field label="Coinbase tag">
-            <input
-              className={INPUT}
-              value={draft.tag}
-              spellCheck={false}
-              onChange={(event) => {
-                change('tag', event.target.value);
-              }}
-            />
-          </Field>
-        )}
-        <div className={require.address ? '' : 'grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]'}>
-          {!require.address && (
-            <Field label="Worker">
-              <input
-                className={INPUT}
-                value={draft.worker}
-                spellCheck={false}
-                onChange={(event) => {
-                  change('worker', event.target.value);
-                }}
-              />
-            </Field>
-          )}
           <Field label="Threads">
             <input
               className={INPUT}
@@ -174,11 +223,12 @@ export function MiningSettings({
         </div>
         <Field label="Password">
           <input
-            className={INPUT}
+            className={`${INPUT} disabled:opacity-60`}
             type="password"
-            value={draft.password}
+            value={prompted ? '' : draft.password}
+            disabled={prompted}
             autoComplete="off"
-            placeholder="optional"
+            placeholder={prompted ? undefined : 'optional'}
             onChange={(event) => {
               change('password', event.target.value);
             }}

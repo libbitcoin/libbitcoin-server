@@ -38,6 +38,8 @@ static const code invalid_parameter{ server::error::btcd::invalid_parameter };
 static const code invalid_params{ server::error::btcd::invalid_params };
 static const code internal{ server::error::btcd::internal_error };
 static const code block_not_found{ server::error::btcd::invalid_address_or_key };
+static const code invalid_address{ server::error::btcd::invalid_address_or_key };
+static const code decode_hex{ server::error::btcd::deserialization_error };
 
 // mock_block10 chains onto block9 and pays found_address from its second
 // transaction only (its other outputs pay distinct key/script hashes), so
@@ -271,6 +273,42 @@ BC_AUTO_TEST_CASE(btcd_rpc__getcfilterheader__filters_disabled__block_not_found)
 {
     const auto result = rpc_error("getcfilterheader", std::format(R"(["{}",0])", block9));
     BC_REQUIRE_EQUAL(result, block_not_found.value());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__getgenerate__default__false)
+{
+    const auto response = rpc("getgenerate");
+    REQUIRE_NO_THROW_FALSE(response.at("result").as_bool());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__gethashespersec__default__zero)
+{
+    const auto response = rpc("gethashespersec");
+    BC_REQUIRE_EQUAL(response.at("result").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__setgenerate__false__null_result)
+{
+    const auto response = rpc("setgenerate", "[false]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__setgenerate__zero_limit__null_result)
+{
+    const auto response = rpc("setgenerate", "[true,0]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__setgenerate__true__internal)
+{
+    BC_REQUIRE_EQUAL(rpc_error("setgenerate", "[true]"), internal.value());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__generate__blocks__internal)
+{
+    BC_REQUIRE_EQUAL(rpc_error("generate", "[1]"), internal.value());
 }
 
 BC_AUTO_TEST_CASE(btcd_rpc__getcurrentnet__mainnet__magic)
@@ -552,10 +590,11 @@ BC_AUTO_TEST_CASE(btcd_rpc__loadtxfilter__null_lists__null_result)
     REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
-BC_AUTO_TEST_CASE(btcd_rpc__loadtxfilter__invalid_address__invalid_argument)
+BC_AUTO_TEST_CASE(btcd_rpc__loadtxfilter__invalid_address__null_result)
 {
-    const auto result = rpc_error("loadtxfilter", std::format(R"([true,["{}"],[]])", bogus_address));
-    BC_REQUIRE_EQUAL(result, invalid_parameter.value());
+    const auto response = rpc("loadtxfilter", std::format(R"([true,["{}"],[]])", bogus_address));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
 BC_AUTO_TEST_CASE(btcd_rpc__loadtxfilter__valid_outpoint__null_result)
@@ -829,10 +868,10 @@ BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__filteraddrs__filtered_vin_vou
 // deprecated
 // ----------------------------------------------------------------------------
 
-BC_AUTO_TEST_CASE(btcd_rpc__notifyreceived__invalid_address__invalid_parameter)
+BC_AUTO_TEST_CASE(btcd_rpc__notifyreceived__invalid_address__invalid_address)
 {
     const auto result = rpc_error("notifyreceived", std::format(R"([["{}"]])", bogus_address));
-    BC_REQUIRE_EQUAL(result, invalid_parameter.value());
+    BC_REQUIRE_EQUAL(result, invalid_address.value());
 }
 
 BC_AUTO_TEST_CASE(btcd_rpc__notifyreceived__valid_address__null_result)
@@ -842,6 +881,12 @@ BC_AUTO_TEST_CASE(btcd_rpc__notifyreceived__valid_address__null_result)
     REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
+BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyreceived__invalid_address__invalid_address)
+{
+    const auto result = rpc_error("stopnotifyreceived", std::format(R"([["{}"]])", bogus_address));
+    BC_REQUIRE_EQUAL(result, invalid_address.value());
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyreceived__default__null_result)
 {
     const auto response = rpc("stopnotifyreceived", std::format(R"([["{}"]])", found_address));
@@ -849,10 +894,10 @@ BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyreceived__default__null_result)
     REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
-BC_AUTO_TEST_CASE(btcd_rpc__notifyspent__invalid_outpoint__invalid_parameter)
+BC_AUTO_TEST_CASE(btcd_rpc__notifyspent__invalid_outpoint__decode_hex)
 {
     const auto result = rpc_error("notifyspent", R"([[{"hash":"00"}]])");
-    BC_REQUIRE_EQUAL(result, invalid_parameter.value());
+    BC_REQUIRE_EQUAL(result, decode_hex.value());
 }
 
 BC_AUTO_TEST_CASE(btcd_rpc__notifyspent__valid_outpoint__null_result)
@@ -861,6 +906,12 @@ BC_AUTO_TEST_CASE(btcd_rpc__notifyspent__valid_outpoint__null_result)
     const auto response = rpc("notifyspent", std::format(request, coinbase_txid(test::block1)));
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
     REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyspent__invalid_outpoint__decode_hex)
+{
+    const auto result = rpc_error("stopnotifyspent", R"([[{"hash":"00"}]])");
+    BC_REQUIRE_EQUAL(result, decode_hex.value());
 }
 
 BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyspent__default__null_result)
@@ -1130,9 +1181,19 @@ BC_AUTO_TEST_CASE(btcd_rpc__rescan__invalid_endblock__deserialization)
     BC_REQUIRE_EQUAL(rpc_error("rescan", std::format(R"(["{}",[],[],"not-a-hash"])", block9)), deserialization.value());
 }
 
-BC_AUTO_TEST_CASE(btcd_rpc__rescan__bogus_address__invalid_parameter)
+BC_AUTO_TEST_CASE(btcd_rpc__rescan__bogus_address__rescan_finished_then_result)
 {
-    BC_REQUIRE_EQUAL(rpc_error("rescan", std::format(R"(["{}",["{}"],[],""])", block9, bogus_address)), invalid_parameter.value());
+    send("rescan", std::format(R"(["{}",["{}"],[],""])", block9, bogus_address));
+    const auto finished = receive_notification();
+    const auto response = receive_notification();
+
+    BC_REQUIRE_EQUAL(as_text(finished.at("method")), "rescanfinished");
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__rescan__malformed_outpoint__decode_hex)
+{
+    BC_REQUIRE_EQUAL(rpc_error("rescan", std::format(R"(["{}",[],[{{"hash":"00"}}],""])", block9)), decode_hex.value());
 }
 
 // bitcoind interface methods (bridged into the ws dispatcher)
@@ -1382,17 +1443,6 @@ BC_AUTO_TEST_CASE(btcd_rpc__help__overridden_method__listed_once)
 
 // validation
 // ----------------------------------------------------------------------------
-
-BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyreceived__bogus_address__invalid_parameter)
-{
-    const auto result = rpc_error("stopnotifyreceived", std::format(R"([["{}"]])", bogus_address));
-    BC_REQUIRE_EQUAL(result, invalid_parameter.value());
-}
-
-BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyspent__bogus_outpoint__invalid_parameter)
-{
-    BC_REQUIRE_EQUAL(rpc_error("stopnotifyspent", R"([[{"hash":"00"}]])"), invalid_parameter.value());
-}
 
 BC_AUTO_TEST_CASE(btcd_rpc__rescanblocks__not_array__invalid_params)
 {

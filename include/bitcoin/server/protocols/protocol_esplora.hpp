@@ -262,6 +262,19 @@ private:
     void do_get_address(const system::hash_digest& key,
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_receipts(const code& ec,
+        const database::address_totals& chain, size_t chain_txs,
+        const database::pool_receipts& receipts, size_t mempool_txs,
+        const system::hash_digest& key,
+        const std::optional<std::string>& address,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_get_totals(const code& ec,
+        const database::address_totals& worst,
+        const database::address_totals& best,
+        const database::address_totals& chain, size_t chain_txs,
+        size_t mempool_txs, const system::hash_digest& key,
+        const std::optional<std::string>& address,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec,
         const database::address_totals& chain, size_t chain_txs,
         const database::address_totals& mempool, size_t mempool_txs,

@@ -42,6 +42,59 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
+// bitcoind names the deployments of bip9 bits zero to two csv, segwit and
+// taproot, and marks as required (!) a rule a client cannot ignore.
+struct named_deployment
+{
+    std::string_view name;
+    const chain::chain_state::deployment& deployment;
+    bool required;
+};
+
+using named_deployments = std::array<named_deployment, 8>;
+
+static named_deployments to_named(const system::settings& bitcoin) NOEXCEPT
+{
+    return
+    {{
+        { "csv", bitcoin.bip9_bit0_deployment, false },
+        { "segwit", bitcoin.bip9_bit1_deployment, true },
+        { "taproot", bitcoin.bip9_bit2_deployment, false },
+        { "bip54_timewarp", bitcoin.bip54_timewarp_deployment, true },
+        { "bip54_timespan", bitcoin.bip54_timespan_deployment, true },
+        { "bip54_sigops", bitcoin.bip54_sigops_deployment, true },
+        { "bip54_txsize", bitcoin.bip54_txsize_deployment, true },
+        { "bip54_coinbase", bitcoin.bip54_coinbase_deployment, true }
+    }};
+}
+
+// The flags of the deployments named by the rules of the request.
+static uint32_t to_declared(const object_t& request,
+    const named_deployments& named) NOEXCEPT
+{
+    uint32_t declared{};
+    const auto rules = request.find("rules");
+    if (rules == request.end())
+        return declared;
+
+    const auto names = std::get_if<array_t>(&rules->second.value());
+    if (is_null(names))
+        return declared;
+
+    for (const auto& rule: *names)
+    {
+        const auto name = std::get_if<string_t>(&rule.value());
+        if (is_null(name))
+            continue;
+
+        for (const auto& item: named)
+            if (*name == item.name)
+                declared |= item.deployment.flags;
+    }
+
+    return declared;
+}
+
 // Start.
 // ----------------------------------------------------------------------------
 
@@ -60,6 +113,20 @@ void protocol_bitcoind_mining::start() NOEXCEPT
     SUBSCRIBE_BITCOIND(handle_get_prioritised_transactions, _1, _2);
     SUBSCRIBE_BITCOIND(handle_prioritise_transaction, _1, _2);
     submit_t::start();
+}
+
+void protocol_bitcoind_mining::stopping(const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (!miner_.empty())
+        mining()->remove(miner_);
+
+    submit_t::stopping(ec);
+}
+
+std::string protocol_bitcoind_mining::service() const NOEXCEPT
+{
+    return "bitcoind";
 }
 
 // Mining methods.
@@ -271,58 +338,68 @@ void protocol_bitcoind_mining::handle_submit_block(const code& ec,
         return;
     }
 
-    submit_block(header, block, gate());
+    submit_block(header, block, options().trust_blocks, gate());
 }
 
 // bip22: null when accepted, otherwise duplicate, inconclusive or reject token.
-void protocol_bitcoind_mining::handle_submitted(const hash_digest&,
+void protocol_bitcoind_mining::handle_submitted(const hash_digest& hash,
     submission outcome, const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
+    std::string result{};
     switch (outcome)
     {
         case submission::accepted:
         {
-            send_result(null_t{});
+            result = "submitted";
             break;
         }
         case submission::duplicate:
         {
-            send_result(string_t{ "duplicate" });
+            result = "duplicate";
             break;
         }
         case submission::duplicate_inconclusive:
         {
-            send_result(string_t{ "duplicate-inconclusive" });
+            result = "duplicate-inconclusive";
             break;
         }
         case submission::duplicate_invalid:
         {
-            send_result(string_t{ "duplicate-invalid" });
+            result = "duplicate-invalid";
             break;
         }
         case submission::inconclusive:
         {
-            send_result(string_t{ "inconclusive" });
+            result = "inconclusive";
             break;
         }
         case submission::bad_parent:
         {
-            send_result(string_t{ "bad-prevblk" });
+            result = "bad-prevblk";
             break;
         }
         case submission::rejected:
         {
-            send_result(string_t{ error::bitcoind::reject(ec) });
+            result = error::bitcoind::reject(ec);
             break;
         }
         case submission::failed:
         {
-            send_error(error::bitcoind::internal_error);
+            result = "failed";
             break;
         }
     }
+
+    record_submitted(hash, outcome, result);
+
+    if (outcome == submission::failed)
+        send_error(error::bitcoind::internal_error);
+    else if (outcome == submission::accepted)
+        send_result(null_t{});
+    else
+        send_result(string_t{ result });
 }
 
 // The response defers to organize completion (see dispatch).
@@ -395,22 +472,9 @@ void protocol_bitcoind_mining::handle_get_block_template(const code& ec,
         }
     }
 
-    auto segwit = false;
-    const auto rules = template_request.find("rules");
-    if (rules != template_request.end())
-    {
-        const auto names = std::get_if<array_t>(&rules->second.value());
-        if (!is_null(names))
-        {
-            segwit = std::ranges::any_of(*names, [](const auto& rule) NOEXCEPT
-            {
-                const auto name = std::get_if<string_t>(&rule.value());
-                return !is_null(name) && *name == "segwit";
-            });
-        }
-    }
-
-    if (!segwit)
+    const auto& bitcoin = system_settings();
+    const auto declared = to_declared(template_request, to_named(bitcoin));
+    if (!to_bool(declared & bitcoin.bip9_bit1_deployment.flags))
     {
         send_error(error::bitcoind::invalid_parameter);
         return;
@@ -421,25 +485,27 @@ void protocol_bitcoind_mining::handle_get_block_template(const code& ec,
     if (longpollid != template_request.end() &&
         is_current(sequence, longpollid->second))
     {
-        arm_longpoll(sequence);
+        arm_longpoll(sequence, declared);
         return;
     }
 
-    get_template(BIND(handle_template, _1, _2, gate()));
+    get_template(BIND(handle_template, _1, _2, declared, gate()));
 }
 
 void protocol_bitcoind_mining::handle_template(const code& ec,
-    const node::block_template::cptr& held, const gate_t::ptr& gate) NOEXCEPT
+    const node::block_template::cptr& held, uint32_t declared,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     if (stopped())
         return;
 
-    POST(do_template, ec, held, gate);
+    POST(do_template, ec, held, declared, gate);
 }
 
 // A template not over the confirmed top is requested again.
 void protocol_bitcoind_mining::do_template(const code& ec,
-    const node::block_template::cptr& held, const gate_t::ptr& gate) NOEXCEPT
+    const node::block_template::cptr& held, uint32_t declared,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using namespace chain;
@@ -462,7 +528,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
     const auto& query = archive();
     if (held->previous != query.get_top_confirmed_hash())
     {
-        get_template(BIND(handle_template, _1, _2, gate));
+        get_template(BIND(handle_template, _1, _2, declared, gate));
         return;
     }
 
@@ -508,20 +574,33 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         });
     }
 
-    // bitcoind names bip9 bit zero rules csv, and marks as required (!) a rule
-    // a client cannot ignore.
+    // A deployment is a rule once active, and available while signaled.
     array_t rules{};
-    if (ctx.is_enabled(flags::bip68_rule))
-        rules.emplace_back(string_t{ "csv" });
+    object_t available{};
+    for (const auto& item: to_named(bitcoin))
+    {
+        const string_t name{ item.name };
+        const auto& deployment = item.deployment;
+        if (to_bool(ctx.flags & deployment.flags))
+        {
+            if (item.required && !to_bool(declared & deployment.flags))
+            {
+                send_error(error::bitcoind::invalid_parameter);
+                return;
+            }
 
-    if (bip141)
-        rules.emplace_back(string_t{ "!segwit" });
+            rules.emplace_back(item.required ? "!" + name : name);
+        }
+        else if (chain_state::is_signal(ctx.version,
+            bitcoin.bip9_version_base, deployment.bit))
+        {
+            available.emplace(name, deployment.bit);
+        }
+    }
 
-    if (ctx.is_enabled(flags::bip341_rule))
-        rules.emplace_back(string_t{ "taproot" });
-
-    const auto bits = ctx.work_required;
-    const auto minimum = add1(ctx.median_time_past);
+    const auto minimum = minimum_timestamp(ctx, bitcoin);
+    const auto current = std::max(unix_time(), minimum);
+    const auto bits = work_required(ctx, current, bitcoin);
     const auto subsidy = block::subsidy(height,
         bitcoin.subsidy_interval_blocks, bitcoin.initial_subsidy(),
         bitcoin.forks.bip42);
@@ -532,9 +611,9 @@ void protocol_bitcoind_mining::do_template(const code& ec,
     object_t result
     {
         { "capabilities", array_t{} },
-        { "version", chain_state::signal_version(bitcoin) },
+        { "version", ctx.version },
         { "rules", std::move(rules) },
-        { "vbavailable", object_t{} },
+        { "vbavailable", std::move(available) },
         { "vbrequired", to64(zero) },
         { "previousblockhash", previous },
         { "transactions", std::move(transactions) },
@@ -553,7 +632,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         { "noncerange", string_t{ "00000000ffffffff" } },
         { "sigoplimit", to64(bip141 ? max_fast_sigops : max_block_sigops) },
         { "sizelimit", to64(bip141 ? max_block_weight : max_block_size) },
-        { "curtime", std::max(unix_time(), minimum) },
+        { "curtime", current },
         { "bits", encode_base16(to_big_endian(bits)) },
         { "height", to64(height) }
     };
@@ -567,6 +646,10 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         result.emplace("default_witness_commitment",
             encode_base16(splice(prefix, held->commitment)));
     }
+
+    height_ = height;
+    difficulty_ = header{ 0, {}, {}, 0, bits, 0 }.difficulty();
+    register_miner();
 
     finish_template(result);
     send_result(std::move(result));
@@ -615,11 +698,15 @@ bool protocol_bitcoind_mining::is_current(uint64_t& sequence,
         sequence == template_generation();
 }
 
-void protocol_bitcoind_mining::arm_longpoll(uint64_t sequence) NOEXCEPT
+void protocol_bitcoind_mining::arm_longpoll(uint64_t sequence,
+    uint32_t declared) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    const auto poll = emplace_shared<longpoll>(longpoll{ sequence, gate() });
+    const auto poll = emplace_shared<longpoll>(longpoll
+    {
+        sequence, declared, gate()
+    });
     const auto race = emplace_shared<longpoll_race>(
         BIND(handle_longpoll_complete, _1, poll));
 
@@ -630,18 +717,19 @@ void protocol_bitcoind_mining::arm_longpoll(uint64_t sequence) NOEXCEPT
 }
 
 // Invoked on the node strand.
-bool protocol_bitcoind_mining::handle_longpoll_event(const code& ec,
+// The event code is not a call status.
+bool protocol_bitcoind_mining::handle_longpoll_event(const code&,
     node::event_value value, const longpoll::ptr& poll,
     const longpoll_race::ptr& race) NOEXCEPT
 {
-    if (ec)
+    const auto chase = node::to_chase(value);
+    if (chase == node::chase::stop)
     {
-        race->finish(ec);
+        race->finish(network::error::service_stopped);
         return false;
     }
 
-    if (node::to_chase(value) == node::chase::template_ &&
-        longpoll_done(*poll))
+    if (chase == node::chase::template_ && longpoll_done(*poll))
     {
         race->finish(error::success);
         return false;
@@ -704,13 +792,60 @@ void protocol_bitcoind_mining::do_longpoll_complete(const code& ec,
     if (ec || stopped())
         return;
 
-    get_template(BIND(handle_template, _1, _2, poll->gate));
+    get_template(BIND(handle_template, _1, _2, poll->declared, poll->gate));
 }
 
 bool protocol_bitcoind_mining::longpoll_done(
     const longpoll& poll) const NOEXCEPT
 {
     return template_generation() > poll.sequence;
+}
+
+// Miners registry.
+// ----------------------------------------------------------------------------
+// A connection that requests a template or submits a block is a channel of
+// the registry, until it stops.
+
+void protocol_bitcoind_mining::register_miner() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (!miner_.empty())
+    {
+        mining()->set_difficulty(miner_, difficulty_);
+        return;
+    }
+
+    miner_ = miners::to_id(identifier(), {});
+    mining()->add(
+    {
+        .id = miner_,
+        .service = service(),
+        .transport = websocket() ? miners::to_transport(false, true,
+            secure()) : (secure() ? "https" : "http"),
+        .address = opposite().to_string(),
+        .client = client(),
+        .workers = username().empty() ? string_list{} :
+            string_list{ username() },
+        .connected = miners::now(),
+        .difficulty = difficulty_
+    });
+}
+
+// A submitted block is a share of the network difficulty.
+void protocol_bitcoind_mining::record_submitted(const hash_digest& hash,
+    submission outcome, const std::string& result) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    register_miner();
+
+    const auto accepted = outcome == submission::accepted;
+    mining()->add_share(miner_,
+    {
+        miners::now(), height_, difficulty_, result
+    }, accepted);
+
+    if (accepted || outcome == submission::duplicate)
+        mining()->add_block({ hash, height_, miners::now(), miner_ });
 }
 
 BC_POP_WARNING()

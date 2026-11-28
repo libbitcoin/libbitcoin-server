@@ -10,6 +10,7 @@ import {
   submitSharesStandard,
   type ServerMessage,
 } from './sv2';
+import { blockHex, EXTRANONCE_SIZE, parseTemplate, templateJob, type Template } from './template';
 import {
   bitsTarget,
   buildHeader,
@@ -30,7 +31,18 @@ import {
   type Job,
 } from './stratum';
 
-export type MinerProtocol = 'v1' | 'v2';
+export type MinerProtocol = 'v1' | 'v2' | 'bitcoind' | 'btcd';
+
+// A protocol of block templates (getblocktemplate), mined to the block target.
+export function isTemplate(protocol?: MinerProtocol): boolean {
+  return protocol === 'bitcoind' || protocol === 'btcd';
+}
+
+/** True if the protocol's credential is prompted by the browser, which sends
+ * it with the websocket upgrade, not entered. */
+export function isPrompted(protocol?: MinerProtocol): boolean {
+  return protocol === 'v2' || protocol === 'bitcoind';
+}
 
 export interface MinerSettings {
   url: string;
@@ -38,6 +50,11 @@ export interface MinerSettings {
   password: string;
   threads: number;
   protocol?: MinerProtocol;
+  // The coinbase output script (hex) and tag of a template protocol.
+  payout?: string;
+  tag?: string;
+  // The username authenticated with the password (btcd).
+  user?: string;
 }
 
 export interface HashrateSample {
@@ -76,6 +93,8 @@ export interface MinerJob {
 export interface MinerState {
   status: MinerStatus;
   message?: string;
+  // The address to sign in at, of a service that refused authorization.
+  signin?: string;
   settings?: MinerSettings;
   started?: number;
   difficulty?: number;
@@ -111,9 +130,20 @@ const ANSWER = 30;
 const RETRY = 5;
 const RETRY_CAP = 60;
 
+// Seconds between template requests, for changes (time, work) not polled.
+const REFRESH = 30;
+
+// Seconds between polls of the bitcoind chain height, for a new block.
+const POLL = 5;
+
 const SUBSCRIBE = 1;
 const AUTHORIZE = 2;
 const SUGGEST = 3;
+const TEMPLATE = 4;
+const RENEW = 5;
+const AUTHENTICATE = 6;
+const NOTIFY = 7;
+const HEIGHT = 8;
 
 const initial: MinerState = {
   status: 'stopped',
@@ -160,10 +190,29 @@ interface Unit {
   job?: Job;
   extranonce2?: string;
   standard?: StandardJob;
+  template?: Template;
 }
+
+// The fault of a service refusing authorization.
+const UNAUTHORIZED = 'Not authorized.';
 
 // The maximum target of a standard channel, any difficulty the server sets.
 const MAXIMUM_TARGET = (1n << 256n) - 1n;
+
+// The refusal of a websocket, read from its service's http address, which
+// answers a request without authorization with 401 where it is required.
+async function refusal(url: string): Promise<{ message: string; signin?: string }> {
+  const address = httpUrl(url);
+  try {
+    const response = await fetch(address);
+    if (response.status === 401 || response.status === 403) {
+      return { message: UNAUTHORIZED, signin: address };
+    }
+  } catch {
+    // Unreachable, or a response that is not readable cross-origin.
+  }
+  return { message: `Cannot connect to ${url}.` };
+}
 
 function reason(error: unknown): string {
   if (Array.isArray(error)) return String(error[1] ?? error[0] ?? 'rejected');
@@ -173,10 +222,25 @@ function reason(error: unknown): string {
   return typeof error === 'string' ? error : 'rejected';
 }
 
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+// The http url of a service url (ws or wss on the same port).
+export function httpUrl(url: string): string {
+  return url.replace(/^ws/i, 'http');
+}
+
 class Miner {
   private state: MinerState = initial;
   private listeners = new Set<() => void>();
   private socket?: WebSocket;
+  private template?: Template;
+  // A block has been found on the template, so it is not mined further.
+  private solved = false;
+  private height?: number;
+  private renewal?: ReturnType<typeof setInterval>;
+  private templates = 0;
   private workers: Worker[] = [];
   private units = new Map<number, Unit>();
   private assigned = new Map<Worker, number>();
@@ -227,6 +291,7 @@ class Miner {
       ...initial,
       ...carried(this.state, settings),
       status: 'connecting',
+      signin: undefined,
       settings,
       started: Date.now(),
     });
@@ -245,6 +310,12 @@ class Miner {
     this.standardJobs.clear();
     this.previous = undefined;
     this.standard = undefined;
+    this.template = undefined;
+    if (isTemplate(settings.protocol)) {
+      this.connectTemplate(settings);
+      return;
+    }
+
     let socket: WebSocket;
     try {
       socket = new WebSocket(settings.url);
@@ -272,13 +343,17 @@ class Miner {
       else if (event.data instanceof ArrayBuffer) this.receiveFrame(new Uint8Array(event.data));
     };
     socket.onerror = () => {
-      if (this.socket === socket) this.lose(`Cannot connect to ${settings.url}.`);
+      this.refused(socket, settings.url);
     };
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
       this.lose(event.reason ? `Disconnected: ${event.reason}` : 'Disconnected by the server.');
     };
 
+    this.clock();
+  }
+
+  private clock() {
     if (!this.timer) {
       this.timer = setInterval(() => {
         this.sample();
@@ -286,18 +361,189 @@ class Miner {
     }
   }
 
+  // Templates are requested over a websocket: btcd's authenticated in band
+  // and notified of each block, bitcoind's authorized by its upgrade and polled
+  // for the chain height. Templates are also requested again at an interval.
+  private connectTemplate(settings: MinerSettings) {
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(settings.url);
+    } catch (error) {
+      this.fail(error instanceof Error ? error.message : 'Invalid service URL.');
+      return;
+    }
+
+    const btcd = settings.protocol === 'btcd';
+    this.socket = socket;
+    socket.onopen = () => {
+      if (!btcd) this.request(socket, TEMPLATE, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      else if (settings.password) this.request(socket, AUTHENTICATE, 'authenticate', [settings.user ?? '', settings.password]);
+      else this.notify(socket);
+    };
+    socket.onmessage = (event: MessageEvent) => {
+      if (typeof event.data === 'string') this.receiveTemplate(socket, event.data);
+    };
+    socket.onerror = () => {
+      this.refused(socket, settings.url);
+    };
+    socket.onclose = (event) => {
+      if (this.socket !== socket) return;
+      this.lose(event.reason ? `Disconnected: ${event.reason}` : 'Disconnected by the server.');
+    };
+
+    let polls = 0;
+    this.renewal = setInterval(() => {
+      polls += 1;
+      if (polls % (REFRESH / POLL) === 0) this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      else if (!btcd) this.request(socket, HEIGHT, 'getmininginfo', []);
+    }, POLL * 1000);
+    this.clock();
+  }
+
+  // A websocket that fails is refused for authorization where the http
+  // address of its service refuses so, else the service is unreachable.
+  private refused(socket: WebSocket, url: string) {
+    if (this.socket !== socket) return;
+    this.socket = undefined;
+    socket.close();
+    void refusal(url).then(({ message, signin }) => {
+      if (this.wanted && !this.socket) this.lose(message, signin);
+    });
+  }
+
+  private notify(socket: WebSocket) {
+    this.request(socket, NOTIFY, 'notifyblocks', []);
+    this.request(socket, TEMPLATE, 'getblocktemplate', [{ rules: ['segwit'] }]);
+  }
+
+  private request(socket: WebSocket | undefined, id: number, method: string, params: unknown[]) {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ jsonrpc: '1.0', id, method, params }));
+  }
+
+  // Each frame is one json-rpc response or notification.
+  private receiveTemplate(socket: WebSocket, data: string) {
+    let message: unknown;
+    try {
+      message = JSON.parse(data);
+    } catch {
+      return;
+    }
+
+    if (!message || typeof message !== 'object') return;
+    const value = message as Record<string, unknown>;
+    if (value.method === 'blockconnected') {
+      this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      return;
+    }
+
+    if (value.id === AUTHENTICATE) {
+      if (value.error) this.fail(UNAUTHORIZED);
+      else this.notify(socket);
+      return;
+    }
+
+    // bitcoind "blocks" is the height of the chain top.
+    if (value.id === HEIGHT) {
+      const blocks = (value.result as { blocks?: unknown } | undefined)?.blocks;
+      const height = this.template?.height;
+      if (typeof blocks === 'number' && height !== undefined && blocks + 1 !== height)
+        this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      return;
+    }
+
+    if (value.id === NOTIFY) return;
+    if (value.id === TEMPLATE || value.id === RENEW) {
+      this.templated(value.id, value);
+      return;
+    }
+
+    this.submitted(Number(value.id), value);
+  }
+
+  // The template of a response, else the response is a fault of the service.
+  private templated(id: number, message: Record<string, unknown>): Template | undefined {
+    const template = message.error ? undefined : parseTemplate(message.result);
+    if (!template) {
+      if (id === RENEW) return undefined;
+      const refusal = reason(message.error ?? 'invalid template');
+      const why = refusal === 'unauthorized' ? UNAUTHORIZED : `Template refused: ${refusal}`;
+      if (this.subscribed) this.lose(why);
+      else this.fail(why);
+      return undefined;
+    }
+
+    this.setTemplate(template);
+    return template;
+  }
+
+  // bip22: a submitted block is accepted by a null result, else its reason.
+  private submitted(id: number, message: Record<string, unknown>) {
+    const key = this.pending.get(id)?.key;
+    if (key === undefined) return;
+    this.pending.delete(id);
+    const { result, error } = message;
+    const accepted = !error && result === null;
+    const why = typeof result === 'string' ? result : reason(error);
+    this.update({
+      accepted: this.state.accepted + (accepted ? 1 : 0),
+      rejected: this.state.rejected + (accepted ? 0 : 1),
+      shares: this.state.shares.map((share) =>
+        share.key === key
+          ? { ...share, outcome: accepted ? 'accepted' : 'rejected', reason: accepted ? undefined : why }
+          : share
+      ),
+    });
+  }
+
+  private submitBlock(id: number, hex: string) {
+    this.request(this.socket, id, 'submitblock', [hex]);
+  }
+
+  // A template is mined to its block target, as a job of the coinbase that
+  // pays the payout script. A renewal of the same work within the refresh
+  // interval keeps the current job.
+  private setTemplate(template: Template) {
+    const settings = this.state.settings;
+    const current = this.template;
+    if (
+      current &&
+      current.longpollid === template.longpollid &&
+      current.bits === template.bits &&
+      current.previous === template.previous &&
+      template.time - current.time < REFRESH
+    )
+      return;
+
+    this.template = template;
+    this.solved = false;
+    this.extranonce1 = '';
+    this.extranonce2Size = EXTRANONCE_SIZE;
+    this.subscribed = true;
+    this.attempts = 0;
+    this.setTarget(bitsTarget(template.bits));
+    const id = (++this.templates).toString(16).padStart(8, '0');
+    this.setJob(templateJob(template, id, settings?.payout ?? '', settings?.tag ?? ''), template.height);
+  }
+
   stop() {
     this.wanted = false;
     if (this.retry) clearTimeout(this.retry);
     this.retry = undefined;
-    const socket = this.socket;
-    this.socket = undefined;
-    socket?.close();
+    this.close();
     this.unanswered();
     this.halt();
     if (this.state.status !== 'stopped' && this.state.status !== 'failed') {
       this.update({ status: 'stopped', message: undefined, hashrate: 0 });
     }
+  }
+
+  // Closes the socket of the connection.
+  private close() {
+    if (this.renewal) clearInterval(this.renewal);
+    this.renewal = undefined;
+    const socket = this.socket;
+    this.socket = undefined;
+    socket?.close();
   }
 
   // Shares awaiting an answer are given up on.
@@ -313,16 +559,15 @@ class Miner {
   }
 
   // A connection that had worked is retried while mining is wanted, a first
-  // connection that fails is a fault of the settings.
-  private lose(message: string) {
-    if (!this.subscribed || !this.wanted) {
-      this.fail(message);
+  // connection that fails or one refused authorization is a fault of the
+  // settings.
+  private lose(message: string, signin?: string) {
+    if (!this.subscribed || !this.wanted || message === UNAUTHORIZED) {
+      this.fail(message, signin);
       return;
     }
 
-    const socket = this.socket;
-    this.socket = undefined;
-    socket?.close();
+    this.close();
     this.unanswered();
     this.halt(false);
     const seconds = Math.min(RETRY_CAP, RETRY * 2 ** this.attempts);
@@ -351,16 +596,14 @@ class Miner {
     this.job = undefined;
   }
 
-  private fail(message: string) {
+  private fail(message: string, signin?: string) {
     this.wanted = false;
     if (this.retry) clearTimeout(this.retry);
     this.retry = undefined;
-    const socket = this.socket;
-    this.socket = undefined;
-    socket?.close();
+    this.close();
     this.unanswered();
     this.halt();
-    this.update({ status: 'failed', message, hashrate: 0 });
+    this.update({ status: 'failed', message, signin, hashrate: 0 });
   }
 
   private send(id: number, method: string, params: unknown[]) {
@@ -427,7 +670,7 @@ class Miner {
     }
 
     if (id === AUTHORIZE) {
-      if (error || message.result !== true) this.fail(`Worker not authorized: ${reason(error)}`);
+      if (error || message.result !== true) this.fail(UNAUTHORIZED);
       return;
     }
 
@@ -538,12 +781,23 @@ class Miner {
     });
   }
 
-  // The standard job becomes current with its previous block.
+  // The standard job becomes current with its previous block. A job of the
+  // same header fields as the last, at a later time (as issued again for a
+  // new difficulty), is searched from after the last time searched, as its
+  // nonce spaces at earlier times have been.
   private activate(job: number, ntime: number) {
     const known = this.standardJobs.get(job);
     const previous = this.previous;
     if (!known || !previous) return;
-    this.standard = { job, version: known.version, merkle: known.merkle, previous: previous.previous, ntime, bits: previous.bits };
+    const last = this.standard;
+    const same =
+      last !== undefined &&
+      last.version === known.version &&
+      last.bits === previous.bits &&
+      sameBytes(last.merkle, known.merkle) &&
+      sameBytes(last.previous, previous.previous);
+    const base = same ? Math.max(ntime, last.ntime + this.timeCounter) : ntime;
+    this.standard = { job, version: known.version, merkle: known.merkle, previous: previous.previous, ntime: base, bits: previous.bits };
     this.timeCounter = 0;
     this.update({
       status: 'mining',
@@ -582,14 +836,15 @@ class Miner {
     });
   }
 
-  private setJob(job: Job) {
+  private setJob(job: Job, height = coinbaseHeight(job)) {
     this.job = job;
+    this.height = height;
     this.update({
       status: 'mining',
       jobs: this.state.jobs + 1,
       job: {
         id: job.id,
-        height: coinbaseHeight(job),
+        height,
         tag: coinbaseTag(job),
         previous: previousHash(job),
         networkDifficulty: targetDifficulty(bitsTarget(job.bits)),
@@ -633,15 +888,16 @@ class Miner {
     }
 
     const job = this.job;
-    if (!job) return undefined;
+    if (!job || this.solved) return undefined;
     const extranonce2 = extranonce(this.extranonceCounter++, this.extranonce2Size);
     return {
       header: buildHeader(job, this.extranonce1, extranonce2),
       id: job.id,
       bits: job.bits,
-      height: coinbaseHeight(job),
+      height: this.height,
       job,
       extranonce2,
+      template: this.template,
     };
   }
 
@@ -689,9 +945,23 @@ class Miner {
     // Checked here too, as the target may have changed since.
     if (value > this.target) return;
     const block = value <= bitsTarget(unit.bits);
+
+    // The workers stop on the first block of a template, until the next.
+    if (unit.template) {
+      if (unit.template !== this.template || this.solved) return;
+      this.solved = true;
+      for (const worker of this.workers) this.post(worker, { type: 'stop' });
+      this.units.clear();
+      this.assigned.clear();
+    }
+
     const key = ++this.shareKey;
     const standard = unit.standard;
-    if (standard && this.channel !== undefined) {
+    if (unit.template && unit.job && unit.extranonce2 !== undefined) {
+      const id = ++this.requestId;
+      this.pending.set(id, { key, sent: Date.now() });
+      this.submitBlock(id, blockHex(header, unit.job, unit.extranonce2, unit.template));
+    } else if (standard && this.channel !== undefined) {
       const sequence = ++this.sequence;
       this.pending.set(sequence, { key, sent: Date.now() });
       this.socket?.send(submitSharesStandard(this.channel, sequence, standard.job, nonce, standard.ntime, standard.version));
@@ -724,7 +994,7 @@ class Miner {
     const time = Date.now();
     for (const entry of this.pending.values()) {
       if (time - entry.sent > ANSWER * 1000) {
-        this.lose(`No answer from the stratum service for ${String(ANSWER)} seconds.`);
+        this.lose(`No answer from the service for ${String(ANSWER)} seconds.`);
         return;
       }
     }

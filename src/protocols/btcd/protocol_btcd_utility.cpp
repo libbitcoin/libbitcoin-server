@@ -412,6 +412,48 @@ void protocol_btcd::do_send_stopped(const code& ec,
         send_result(null_t{});
 }
 
+void protocol_btcd::handle_generate(const code& ec,
+    btcd_interface::generate, double) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    send_error_message(error::btcd::internal_error, "No CPU miner");
+}
+
+void protocol_btcd::handle_get_generate(const code& ec,
+    btcd_interface::get_generate) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    send_result(false);
+}
+
+void protocol_btcd::handle_get_hashes_per_sec(const code& ec,
+    btcd_interface::get_hashes_per_sec) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    send_result(0);
+}
+
+void protocol_btcd::handle_set_generate(const code& ec,
+    btcd_interface::set_generate, bool generate, double genproclimit) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    if (!generate || is_zero(genproclimit))
+    {
+        send_result(null_t{});
+        return;
+    }
+
+    send_error_message(error::btcd::internal_error, "No CPU miner");
+}
+
 void protocol_btcd::handle_version(const code& ec,
     btcd_interface::version) NOEXCEPT
 {

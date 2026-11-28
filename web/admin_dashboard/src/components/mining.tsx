@@ -23,7 +23,7 @@ import {
   formatShortRelativeTime,
 } from '@/lib/mining/format';
 
-// The node's mining console: the channels of its stratum services, by
+// The node's mining console: the channels of its mining services, by
 // service, the detail of the one chosen, and the blocks they found.
 export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
   const mining = useSyncExternalStore(metrics.subscribeMining, metrics.getMining, metrics.getMining);
@@ -35,7 +35,13 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
   const channels = useMemo(() => mining?.channels ?? [], [mining]);
   const channel = channels.find((entry) => entry.id === chosen) ?? channels[0];
   const fleet = channels.reduce((sum, entry) => sum + entry.hashrate, 0);
-  const services = [...new Set(channels.map((entry) => entry.service))];
+  // The list is by hashrate: services by their total, channels within each.
+  const ranked = [...channels].sort((a, b) => b.hashrate - a.hashrate || a.id.localeCompare(b.id));
+  const totals = new Map<string, number>();
+  for (const entry of channels) totals.set(entry.service, (totals.get(entry.service) ?? 0) + entry.hashrate);
+  const services = [...totals.keys()].sort(
+    (a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b)
+  );
 
   // Pins and hidden channels are forgotten as their channels close.
   useEffect(() => {
@@ -63,7 +69,7 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-accent text-2xl font-semibold">Mining</h1>
-          <p className="text-textMuted text-sm">The channels of the node&apos;s stratum services.</p>
+          <p className="text-textMuted text-sm">The channels of the node&apos;s mining services.</p>
         </div>
         <p className="text-textMuted text-sm">
           Fleet <strong className="text-textPrimary text-lg tabular-nums">{formatHashrate(fleet)}</strong> ·{' '}
@@ -96,13 +102,17 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
 
           <div className="flex flex-wrap items-start gap-6">
             <nav
-              aria-label="Channels"
+              aria-labelledby="mining-channels-title"
               className="border-accent/30 bg-surface/80 flex min-w-0 flex-[1_1_380px] flex-col gap-1 rounded-2xl border p-2"
             >
+              <h2 id="mining-channels-title" className="text-accent px-3 pt-3 pb-1 text-lg font-semibold">
+                Channels
+              </h2>
               <SeriesRow
                 label="Fleet"
+                detail={`${String(channels.length)} channels`}
                 color="var(--theme-text-primary)"
-                rate={formatHashrate(series.current)}
+                rate={formatHashrate(fleet)}
                 visible={!hidden.has(FLEET)}
                 onHide={() => {
                   setHidden((current) => toggle(current, FLEET));
@@ -110,7 +120,8 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
               />
               {series.others > 0 && (
                 <SeriesRow
-                  label={`Other (${String(series.others)})`}
+                  label="Other"
+                  detail={`${String(series.others)} channels`}
                   color="var(--theme-text-muted)"
                   rate={formatHashrate(
                     channels
@@ -130,7 +141,7 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
               {services.map((service) => (
                 <div key={service} className="flex flex-col gap-1">
                   <p className="text-accentSecondary px-3 pt-2 pb-1 text-xs tracking-wide uppercase">{service}</p>
-                  {channels
+                  {ranked
                     .filter((entry) => entry.service === service)
                     .map((entry) => {
                       const slot = slots[entry.id];
@@ -197,9 +208,9 @@ function channelDot(channel: MiningChannel, mining: AdminMiningFrame | null): st
   return result === 'invalid' ? 'bg-rose-300' : 'bg-amber-300';
 }
 
-// The workers of a channel, or its identifier without any.
+// The workers of a channel, or its address without any.
 function channelName(channel: MiningChannel): string {
-  return channel.workers.length > 0 ? channel.workers.join(', ') : channel.id;
+  return channel.workers.length > 0 ? channel.workers.join(', ') : channel.address;
 }
 
 function EyeIcon({ open }: { open: boolean }) {
@@ -233,10 +244,12 @@ function EyeIcon({ open }: { open: boolean }) {
 
 const ICON_BUTTON = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition';
 
-// A summed series of the fleet chart (the fleet, or other), its name in its
-// chart color, its rate, and a button to hide it from the chart.
+// A summed series of the fleet chart (the fleet, or other), laid out as a
+// channel: its name in its chart color, its detail and rate, and a button to
+// hide it from the chart.
 function SeriesRow({
   label,
+  detail,
   color,
   rate,
   dimmed = false,
@@ -245,6 +258,7 @@ function SeriesRow({
   onHide,
 }: {
   label: string;
+  detail: string;
   color: string;
   rate: string;
   dimmed?: boolean;
@@ -256,15 +270,21 @@ function SeriesRow({
     <div
       onMouseEnter={() => onFocus?.(true)}
       onMouseLeave={() => onFocus?.(false)}
-      className={`flex items-center gap-3 rounded-xl border border-transparent py-1 pr-1.5 pl-3 transition ${dimmed ? 'opacity-50' : ''}`}
+      className={`flex items-center gap-2 rounded-xl border border-transparent py-1 pr-1.5 pl-3 transition ${dimmed ? 'opacity-50' : ''}`}
     >
-      <span
-        className={`min-w-0 flex-1 truncate font-semibold ${visible ? '' : 'line-through opacity-50'}`}
-        style={{ color }}
-      >
-        {label}
+      <span className="flex min-w-0 flex-1 items-center gap-3 py-1.5">
+        <span className="h-2.5 w-2.5 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span
+            className={`block truncate font-semibold ${visible ? '' : 'line-through opacity-50'}`}
+            style={{ color }}
+          >
+            {label}
+          </span>
+          <span className="text-textMuted block truncate text-xs">{detail}</span>
+        </span>
+        <span className="text-textPrimary text-sm font-medium whitespace-nowrap tabular-nums">{rate}</span>
       </span>
-      <span className="text-textPrimary text-sm font-medium whitespace-nowrap tabular-nums">{rate}</span>
       <span className="h-8 w-8 shrink-0" aria-hidden />
       <button
         type="button"
@@ -314,7 +334,6 @@ function ChannelRow({
   visible: boolean;
   onHide: () => void;
 }) {
-  const icon = ICON_BUTTON;
   return (
     <div
       onMouseEnter={() => {
@@ -352,7 +371,7 @@ function ChannelRow({
         aria-pressed={pinned}
         aria-label={pinned ? `Unpin ${name}` : `Pin ${name} in color`}
         title={pinnable ? (pinned ? 'Unpin' : 'Pin in color') : 'All colors are pinned'}
-        className={`${icon} disabled:opacity-30 ${
+        className={`${ICON_BUTTON} disabled:opacity-30 ${
           pinned ? 'border-accent/50 bg-accent/15 text-accent' : 'text-textMuted hover:text-accent border-transparent'
         }`}
       >
@@ -364,7 +383,7 @@ function ChannelRow({
         aria-pressed={!visible}
         aria-label={visible ? `Hide ${name} from the fleet chart` : `Show ${name} in the fleet chart`}
         title={visible ? 'Hide from the fleet chart' : 'Show in the fleet chart'}
-        className={`${icon} text-textMuted hover:text-accent border-transparent`}
+        className={`${ICON_BUTTON} text-textMuted hover:text-accent border-transparent`}
       >
         <EyeIcon open={visible} />
       </button>
@@ -400,9 +419,15 @@ function Detail({
   );
 }
 
+// A template (gbt) channel submits blocks, not shares, so has no hashrate.
+function isTemplate(channel: MiningChannel): boolean {
+  return channel.service === 'bitcoind' || channel.service === 'btcd';
+}
+
 function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }) {
   const history = channel.history.map(([time, rate]) => ({ time, rate }));
   const rejections = Object.entries(channel.rejections);
+  const template = isTemplate(channel);
   return (
     <>
       <div className="border-accent/30 bg-surface/80 space-y-5 rounded-2xl border p-5">
@@ -422,7 +447,7 @@ function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }
           <Stat label="Accepted" value={formatInteger(channel.accepted)} />
           <Stat label="Rejected" value={formatInteger(channel.rejected)} />
           <Stat
-            label="Last share"
+            label={template ? 'Last block' : 'Last share'}
             value={channel.last_share === null ? '—' : formatShortRelativeTime(channel.last_share / 1000, now)}
           />
         </dl>
@@ -432,13 +457,13 @@ function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }
             {rejections.map(([reason, count]) => `${reason} ${formatInteger(count)}`).join(' · ')}
           </p>
         )}
-        <HashrateChart history={history} span={1800} />
+        {!template && <HashrateChart history={history} span={1800} />}
       </div>
 
       <div className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
-        <h3 className="text-accent mb-3 text-lg font-semibold">Recent shares</h3>
+        <h3 className="text-accent mb-3 text-lg font-semibold">{template ? 'Recent blocks' : 'Recent shares'}</h3>
         {channel.shares.length === 0 ? (
-          <p className="text-textMuted text-sm">No share submitted yet.</p>
+          <p className="text-textMuted text-sm">{template ? 'No block submitted yet.' : 'No share submitted yet.'}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm tabular-nums">

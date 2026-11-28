@@ -21,7 +21,7 @@
 using namespace system;
 
 static const code not_implemented{ server::error::electrum::method_not_found };
-static const code bad_request{ server::error::electrum::bad_request };
+static const code invalid_args{ server::error::electrum::invalid_args };
 
 BC_FIXTURE_TEST_SUITE(sparrow_tests, sparrow_ten_block_setup_fixture)
 
@@ -96,21 +96,21 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__not_indexed__met
     BC_REQUIRE_EQUAL(get_error(request), not_implemented.value());
 }
 
-BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__not_subscribed__null)
+BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__not_subscribed__address)
 {
     BC_REQUIRE(handshake(electrum::version::v1_4));
 
     const auto response = get(R"({"id":905,"method":"blockchain.silentpayments.unsubscribe","params":["0000000000000000000000000000000000000000000000000000000000000001","020000000000000000000000000000000000000000000000000000000000000002"]})" "\n");
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
-    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_string());
 }
 
-BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__invalid_scan_key__bad_request)
+BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__invalid_scan_key__invalid_args)
 {
     BC_REQUIRE(handshake(electrum::version::v1_4));
 
     const auto request = R"({"id":906,"method":"blockchain.silentpayments.unsubscribe","params":["0000000000000000000000000000000000000000000000000000000000000000","020000000000000000000000000000000000000000000000000000000000000002"]})" "\n";
-    BC_REQUIRE_EQUAL(get_error(request), bad_request.value());
+    BC_REQUIRE_EQUAL(get_error(request), invalid_args.value());
 }
 
 BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__pipelined_request__own_ids)
@@ -124,7 +124,7 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__pipelined_requ
     BC_REQUIRE_MESSAGE(response2.is_object() && response2.as_object().contains("result"), serialize(response2));
     BC_REQUIRE_EQUAL(response1.at("id").as_int64(), 909);
     BC_REQUIRE_EQUAL(response2.at("id").as_int64(), 910);
-    REQUIRE_NO_THROW_TRUE(response1.at("result").is_null());
+    REQUIRE_NO_THROW_TRUE(response1.at("result").is_string());
     REQUIRE_NO_THROW_TRUE(response2.at("result").is_null());
 }
 
@@ -167,18 +167,28 @@ static const chain::transaction simple_send
     0u
 };
 
+// Block 10 of the simple send alone.
+static chain::block simple_block() NOEXCEPT
+{
+    const chain::header header{ 1u, test::block9_hash, {}, 1u, 2u, 3u };
+    return { header, { simple_send } };
+}
+
 /// Silent payments enabled from genesis,
-/// simple send (unconfirmed) archived and indexed.
+/// simple send confirmed in block 10 and indexed.
 struct sparrow_silent_setup_fixture
   : electrum_setup_fixture
 {
     inline sparrow_silent_setup_fixture()
       : electrum_setup_fixture([](test::query_t& query)
         {
-            database::tx_link link{};
+            const auto block = simple_block();
+            const auto hash = simple_send.hash(false);
+            const database::context ctx{ 0, 10, 0 };
             return test::setup_ten_block_store(query)
-                && !query.set_code(link, simple_send)
-                && query.set_silent(link, simple_send);
+                && query.set(block, ctx, {}, false, false)
+                && query.push_confirmed(query.to_header(block.hash()), true)
+                && query.set_silent(query.to_tx(hash), simple_send);
         }, true, [](configuration& config)
         {
             config.node.silent_start_height = 0;
@@ -216,7 +226,7 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__indexed__result_
     BC_REQUIRE_EQUAL(history.size(), 1u);
 
     const auto& entry = history.at(0).as_object();
-    BC_REQUIRE_EQUAL(entry.at("height").to_number<uint64_t>(), 0u);
+    BC_REQUIRE_EQUAL(entry.at("height").to_number<uint64_t>(), 10u);
     BC_REQUIRE_EQUAL(entry.at("tx_hash").as_string(), encode_hash(simple_send.hash(false)));
     BC_REQUIRE_EQUAL(entry.at("tweak_key").as_string(), "024ac253c216532e961988e2a8ce266a447c894c781e52ef6cee902361db960004");
 }

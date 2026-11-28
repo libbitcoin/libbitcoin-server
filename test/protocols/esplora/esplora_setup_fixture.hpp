@@ -198,6 +198,30 @@ struct esplora_unconfirmed_setup_fixture
     }
 };
 
+struct esplora_pooled_address_setup_fixture
+  : esplora_setup_fixture
+{
+    inline esplora_pooled_address_setup_fixture()
+      : esplora_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_pooled_address_store(query);
+        })
+    {
+    }
+};
+
+struct esplora_rival_address_setup_fixture
+  : esplora_setup_fixture
+{
+    inline esplora_rival_address_setup_fixture()
+      : esplora_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_rival_address_store(query);
+        })
+    {
+    }
+};
+
 struct esplora_no_address_setup_fixture
   : esplora_setup_fixture
 {

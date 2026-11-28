@@ -141,7 +141,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_get_history__confirmed_and_unconf
     // Add one confirmed p2sh/p2kh block and one unconfirmed (mirrors the get_balance confirmed test).
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     constexpr auto request = R"({{"id":1006,"method":"blockchain.address.get_history","params":["{}"]}})" "\n";
@@ -222,7 +224,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_get_mempool__confirmed_and_unconf
     // Add one confirmed p2sh/p2kh block and one unconfirmed (mirrors the get_balance confirmed test).
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     constexpr auto request = R"({{"id":1006,"method":"blockchain.address.get_mempool","params":["{}"]}})" "\n";
@@ -295,7 +299,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_list_unspent__confirmed_and_uncon
     // Add one confirmed p2sh/p2kh block and one unconfirmed (mirrors the get_balance confirmed test).
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     constexpr auto request = R"({{"id":1006,"method":"blockchain.address.listunspent","params":["{}"]}})" "\n";
