@@ -25,10 +25,11 @@ namespace libbitcoin {
 namespace server {
 namespace btcd {
 
-/// Parse loadtxfilter addresses to their output script hashes (null empty).
+/// Parse loadtxfilter addresses to their output script hashes (null empty),
+/// skipping undecodable addresses unless strict.
 BCS_API code filter_keys(system::hashes& out,
     const std::optional<network::rpc::value_t>& addresses, uint8_t p2kh,
-    uint8_t p2sh, const std::string& witness) NOEXCEPT;
+    uint8_t p2sh, const std::string& witness, bool strict) NOEXCEPT;
 
 /// Parse loadtxfilter outpoints to their points (null empty).
 BCS_API code filter_points(system::chain::points& out,
