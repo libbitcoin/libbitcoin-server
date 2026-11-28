@@ -492,7 +492,6 @@ export function defaultChartDefinitions(): DashboardChartDefinition[] {
     poolTotalFees,
     poolVirtualSize,
     poolHistogram,
-    fleetHashrate,
     miningShares,
     blockLifecycle,
     chainEvents,

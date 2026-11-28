@@ -164,6 +164,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\live-metrics.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\log-settings.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\log-window.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining-metrics.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\axis.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\fleet.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\format.ts" />

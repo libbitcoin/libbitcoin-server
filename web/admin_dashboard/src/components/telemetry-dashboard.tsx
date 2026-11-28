@@ -17,7 +17,7 @@ import {
   unitSuffix,
   zeroBasedUnit,
 } from '@/lib/chart-data';
-import { formatHashrate } from '@/lib/mining/format';
+import { axisRate } from '@/lib/mining/axis';
 import { formatScaled } from '@/lib/format';
 import type { MetricsSnapshot } from '@/lib/live-metrics';
 import { getSignalDefinition, type SignalUnit } from '@/lib/signal-catalog';
@@ -56,7 +56,7 @@ function formatNumberAxis(value: number): string {
 function formatterForUnit(unit: SignalUnit): (value: number) => string {
   switch (unit) {
     case 'hashes-per-second': {
-      return formatHashrate;
+      return axisRate;
     }
     case 'vbytes': {
       return (value) => formatScaled(value, 'vB');
