@@ -171,7 +171,6 @@ export function WebMinerPage() {
   const protocol = protocols.find((value) => value === settings.protocol) ?? 'v1';
   const template = isTemplate(protocol);
   const service = services[protocol];
-  const advertised = serviceSocketUrl(service);
   const payout = template ? undefined : service?.payout_address;
   const coinbaseTag = template ? undefined : service?.coinbase_tag;
   const wallet = configuration?.wallet;
@@ -180,26 +179,29 @@ export function WebMinerPage() {
   const now = Math.max(useNow(1_000), Date.now());
   const running = state.status === 'connecting' || state.status === 'waiting' || state.status === 'mining';
 
-  // The node's advertised service and payout take precedence over the page.
-  // A stratum identity is the username where the node pays its own address,
-  // else the payout address, with any username after a dot.
-  const identity = (page: PageSettings) => {
-    if (payout) return page.worker;
-    return page.worker ? `${page.address}.${page.worker}` : page.address;
+  // The miner settings of the page's protocol. The node's advertised service
+  // and payout take precedence over the page. A stratum identity is the
+  // username where the node pays its own address, else the payout address,
+  // with any username after a dot. A prompted credential is the browser's, so
+  // its identity is the payout.
+  const effective = (page: PageSettings): MinerSettings => {
+    const chosen = protocols.find((value) => value === page.protocol) ?? 'v1';
+    const each = services[chosen];
+    const templated = isTemplate(chosen);
+    const prompted = isPrompted(chosen);
+    const pays = templated ? undefined : each?.payout_address;
+    const named = page.worker ? `${page.address}.${page.worker}` : page.address;
+    return {
+      url: serviceSocketUrl(each) ?? page.url,
+      worker: prompted ? (pays ? DEFAULT_SERVICE.worker : page.address) : pays ? page.worker : named,
+      password: prompted ? '' : page.password,
+      threads: page.threads,
+      protocol: chosen,
+      payout: templated && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
+      tag: templated ? page.tag : undefined,
+      user: templated && !prompted ? page.worker : undefined,
+    };
   };
-
-  // A prompted credential is the browser's, so the identity is the payout.
-  const prompted = isPrompted(protocol);
-  const effective = (page: PageSettings): MinerSettings => ({
-    url: advertised ?? page.url,
-    worker: prompted ? (payout ? DEFAULT_SERVICE.worker : page.address) : identity(page),
-    password: prompted ? '' : page.password,
-    threads: page.threads,
-    protocol,
-    payout: template && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
-    tag: template ? page.tag : undefined,
-    user: template && !prompted ? page.worker : undefined,
-  });
 
   const toggle = () => {
     if (running) miner.stop();
