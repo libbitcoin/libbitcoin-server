@@ -275,8 +275,10 @@ protected:
     void complete_get_receipts(const code& ec, uint64_t confirmed,
         const database::pool_receipts& receipts,
         const gate_t::ptr& gate) NOEXCEPT;
-    void handle_get_range(const code& ec, uint64_t worst, uint64_t best,
-        uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT;
+    void handle_get_totals(const code& ec,
+        const database::address_totals& worst,
+        const database::address_totals& best, uint64_t confirmed,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_balance(const code& ec, uint64_t confirmed,
         int64_t unconfirmed, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_history(const code& ec, const histories& histories,

@@ -102,14 +102,18 @@ void protocol_electrum::complete_get_receipts(const code& ec,
         return;
     }
 
-    get_unconfirmed_range(receipts,
-        BIND(handle_get_range, _1, _2, _3, confirmed, gate));
+    get_unconfirmed_totals(receipts,
+        BIND(handle_get_totals, _1, _2, _3, confirmed, gate));
 }
 
-void protocol_electrum::handle_get_range(const code& ec, uint64_t worst,
-    uint64_t, uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT
+void protocol_electrum::handle_get_totals(const code& ec,
+    const database::address_totals& worst, const database::address_totals&,
+    uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_get_balance, ec, confirmed, worst, gate);
+    const auto unconfirmed = floored_subtract(worst.funded_value,
+        worst.spent_value);
+
+    POST(complete_get_balance, ec, confirmed, unconfirmed, gate);
 }
 
 void protocol_electrum::complete_get_balance(const code& ec,

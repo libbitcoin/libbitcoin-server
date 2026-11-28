@@ -101,11 +101,12 @@ void protocol_esplora::do_get_address(const hash_digest& key,
 
     const auto& query = archive();
     const auto limit = options().maximum_history;
-    address_totals chain{}, mempool{};
+    address_totals chain{};
+    pool_receipts receipts{};
     histories confirmed{}, unconfirmed{};
     height_link cursor{};
 
-    auto ec = query.get_address_totals(stopping_, chain, mempool, key, limit);
+    auto ec = query.get_address_totals(stopping_, chain, receipts, key, limit);
     if (!ec)
         ec = query.get_confirmed_history(stopping_, cursor, confirmed, key,
             limit, true);
@@ -113,8 +114,38 @@ void protocol_esplora::do_get_address(const hash_digest& key,
         ec = query.get_unconfirmed_history(stopping_, unconfirmed, key,
             limit, true);
 
-    POST(complete_get_address, ec, chain, confirmed.size(), mempool,
-        unconfirmed.size(), key, address, gate);
+    POST(complete_get_receipts, ec, chain, confirmed.size(),
+        std::move(receipts), unconfirmed.size(), key, address, gate);
+}
+
+// Mempool totals are of the conflict outcome of least value.
+void protocol_esplora::complete_get_receipts(const code& ec,
+    const address_totals& chain, size_t chain_txs,
+    const pool_receipts& receipts, size_t mempool_txs,
+    const hash_digest& key, const std::optional<std::string>& address,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (ec || receipts.empty())
+    {
+        complete_get_address(ec, chain, chain_txs, {}, mempool_txs, key,
+            address, gate);
+        return;
+    }
+
+    get_unconfirmed_totals(receipts, BIND(handle_get_totals, _1, _2, _3,
+        chain, chain_txs, mempool_txs, key, address, gate));
+}
+
+void protocol_esplora::handle_get_totals(const code& ec,
+    const address_totals& worst, const address_totals&,
+    const address_totals& chain, size_t chain_txs, size_t mempool_txs,
+    const hash_digest& key, const std::optional<std::string>& address,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_get_address, ec, chain, chain_txs, worst, mempool_txs, key,
+        address, gate);
 }
 
 void protocol_esplora::complete_get_address(const code& ec,
