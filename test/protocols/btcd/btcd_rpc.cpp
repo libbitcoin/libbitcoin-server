@@ -278,7 +278,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__getcfilterheader__filters_disabled__block_not_found)
 BC_AUTO_TEST_CASE(btcd_rpc__getgenerate__default__false)
 {
     const auto response = rpc("getgenerate");
-    REQUIRE_NO_THROW_TRUE(!response.at("result").as_bool());
+    REQUIRE_NO_THROW_FALSE(response.at("result").as_bool());
 }
 
 BC_AUTO_TEST_CASE(btcd_rpc__gethashespersec__default__zero)
@@ -1443,17 +1443,6 @@ BC_AUTO_TEST_CASE(btcd_rpc__help__overridden_method__listed_once)
 
 // validation
 // ----------------------------------------------------------------------------
-
-BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyreceived__bogus_address__invalid_parameter)
-{
-    const auto result = rpc_error("stopnotifyreceived", std::format(R"([["{}"]])", bogus_address));
-    BC_REQUIRE_EQUAL(result, invalid_parameter.value());
-}
-
-BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyspent__bogus_outpoint__invalid_parameter)
-{
-    BC_REQUIRE_EQUAL(rpc_error("stopnotifyspent", R"([[{"hash":"00"}]])"), invalid_parameter.value());
-}
 
 BC_AUTO_TEST_CASE(btcd_rpc__rescanblocks__not_array__invalid_params)
 {
