@@ -5,6 +5,7 @@ import {
   DEFAULT_SERVICE,
   MiningSettings,
   protocolName,
+  serviceOf,
   type PageSettings,
   type ServiceSettings,
 } from '@/components/mining-settings';
@@ -64,51 +65,89 @@ function defaults(): PageSettings {
   };
 }
 
-function loadService(value: unknown): ServiceSettings | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const saved = value as Partial<ServiceSettings>;
-  return {
-    url: typeof saved.url === 'string' ? saved.url : DEFAULT_SERVICE.url,
-    worker: typeof saved.worker === 'string' && saved.worker ? saved.worker : DEFAULT_SERVICE.worker,
-    password: typeof saved.password === 'string' ? saved.password : DEFAULT_SERVICE.password,
-  };
+// The selected protocol of the tab, else the one last selected in any tab.
+const PROTOCOL_KEY = `${STORAGE_KEY}.protocol`;
+
+function serviceKey(protocol: MinerProtocol): string {
+  return `${STORAGE_KEY}.${protocol}`;
 }
 
-// The service settings of each protocol are saved apart. Settings saved before
-// that are taken as those of their protocol.
-function load(): PageSettings {
-  const base = defaults();
+// Settings are a convenience, mining works without them.
+function read(storage: () => Storage, key: string): unknown {
   try {
-    const saved = JSON.parse(globalThis.localStorage.getItem(STORAGE_KEY) ?? '{}') as Partial<PageSettings>;
-    const protocol = PROTOCOLS.find((value) => value === saved.protocol) ?? 'v1';
-    const services: PageSettings['services'] = {};
-    for (const value of PROTOCOLS) {
-      const service = loadService(saved.services?.[value]);
-      if (service) services[value] = service;
-    }
-
-    return {
-      ...(services[protocol] ?? loadService(saved) ?? DEFAULT_SERVICE),
-      address: typeof saved.address === 'string' ? saved.address : base.address,
-      tag: typeof saved.tag === 'string' ? saved.tag : base.tag,
-      protocol,
-      services,
-      threads:
-        typeof saved.threads === 'number' && saved.threads >= 1
-          ? Math.min(saved.threads, maximumThreads())
-          : base.threads,
-    };
+    return JSON.parse(storage().getItem(key) ?? 'null');
   } catch {
-    return base;
+    return null;
   }
 }
 
-function save(settings: PageSettings) {
+function write(storage: () => Storage, key: string, value: unknown) {
   try {
-    globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    storage().setItem(key, JSON.stringify(value));
   } catch {
     // Settings are a convenience, mining works without them.
   }
+}
+
+const local = () => globalThis.localStorage;
+const session = () => globalThis.sessionStorage;
+
+function toProtocol(value: unknown): MinerProtocol | undefined {
+  return PROTOCOLS.find((protocol) => protocol === value);
+}
+
+function toThreads(value: unknown, fallback: number): number {
+  return typeof value === 'number' && value >= 1 ? Math.min(value, maximumThreads()) : fallback;
+}
+
+// The settings of a protocol, with those not saved from the fallback.
+function loadService(value: unknown, fallback: ServiceSettings): ServiceSettings | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const saved = value as Partial<ServiceSettings>;
+  return {
+    url: typeof saved.url === 'string' ? saved.url : fallback.url,
+    worker: typeof saved.worker === 'string' && saved.worker ? saved.worker : fallback.worker,
+    password: typeof saved.password === 'string' ? saved.password : fallback.password,
+    address: typeof saved.address === 'string' ? saved.address : fallback.address,
+    tag: typeof saved.tag === 'string' ? saved.tag : fallback.tag,
+    threads: toThreads(saved.threads, fallback.threads),
+  };
+}
+
+// The settings of each protocol are saved apart. Settings saved before that
+// (one object for all protocols) are taken as those of each protocol.
+function loadServices(): PageSettings['services'] {
+  const legacy = (read(local, STORAGE_KEY) ?? {}) as Partial<PageSettings>;
+  const shared = loadService(legacy, serviceOf(defaults())) ?? serviceOf(defaults());
+  const services: PageSettings['services'] = {};
+  for (const protocol of PROTOCOLS) {
+    const saved = read(local, serviceKey(protocol));
+    const service =
+      loadService(saved, shared) ??
+      loadService(legacy.services?.[protocol], shared) ??
+      (protocol === toProtocol(legacy.protocol) ? shared : undefined);
+    if (service) services[protocol] = service;
+  }
+  return services;
+}
+
+function load(): PageSettings {
+  const services = loadServices();
+  const protocol =
+    toProtocol(read(session, PROTOCOL_KEY)) ??
+    toProtocol(read(local, PROTOCOL_KEY)) ??
+    toProtocol((read(local, STORAGE_KEY) as Partial<PageSettings> | null)?.protocol) ??
+    'v1';
+  return { ...defaults(), ...services[protocol], protocol, services };
+}
+
+// Saves the settings of the selected protocol only, so a tab mining another
+// protocol is not overwritten.
+function save(settings: PageSettings) {
+  const protocol = settings.protocol ?? 'v1';
+  write(local, serviceKey(protocol), serviceOf(settings));
+  write(local, PROTOCOL_KEY, protocol);
+  write(session, PROTOCOL_KEY, protocol);
 }
 
 // Mines the node's block templates in this browser, as a client of its stratum
@@ -142,10 +181,6 @@ export function WebMinerPage() {
   const now = Math.max(useNow(1_000), Date.now());
   const running = state.status === 'connecting' || state.status === 'waiting' || state.status === 'mining';
 
-  useEffect(() => {
-    save(settings);
-  }, [settings]);
-
   // The node's advertised service and payout take precedence over the page.
   // A stratum identity is the username where the node pays its own address,
   // else the payout address, with any username after a dot.
@@ -174,6 +209,7 @@ export function WebMinerPage() {
 
   // Saved settings apply to a running miner by restarting it.
   const onSave = (next: PageSettings) => {
+    save(next);
     setSettings(next);
     setEditing(false);
     if (running) miner.start(effective(next));
@@ -192,6 +228,7 @@ export function WebMinerPage() {
           <button
             type="button"
             onClick={() => {
+              setSettings((current) => ({ ...current, services: loadServices() }));
               setEditing(true);
             }}
             className={`${HEADER_ACTION} disabled:cursor-not-allowed`}

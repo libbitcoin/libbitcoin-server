@@ -4,31 +4,38 @@ import { isAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import type { MinerProtocol, MinerSettings } from '@/lib/mining/miner';
 import { closeOnBackdrop } from '@/lib/utils/dialog';
 
-/** The service and credentials of a miner protocol. */
+/** The settings of a miner protocol, those of the dialog. */
 export interface ServiceSettings {
   url: string;
   worker: string;
   password: string;
+  address: string;
+  tag: string;
+  threads: number;
 }
 
 /** Miner settings of the page, with the payout fields the node may supply.
- * The url, worker and password are those of the protocol, which are kept
- * apart from those of each other protocol. */
+ * The fields are those of the protocol, which are kept apart from those of
+ * each other protocol. */
 export interface PageSettings extends MinerSettings {
   address: string;
   tag: string;
   services: Partial<Record<MinerProtocol, ServiceSettings>>;
 }
 
-/** The service settings of a protocol never configured. */
-export const DEFAULT_SERVICE: ServiceSettings = { url: '', worker: 'browser', password: '' };
+/** The service and credentials of a protocol never configured. */
+export const DEFAULT_SERVICE = { url: '', worker: 'browser', password: '' };
 
-/** The settings with their service settings kept, and those of the protocol. */
+/** The settings of the page's protocol. */
+export function serviceOf(settings: PageSettings): ServiceSettings {
+  const { url, worker, password, address, tag, threads } = settings;
+  return { url, worker, password, address, tag, threads };
+}
+
+/** The settings with those of their protocol kept, and those of the protocol.
+ * A protocol never configured keeps the payout address, tag and threads. */
 export function withProtocol(settings: PageSettings, protocol: MinerProtocol): PageSettings {
-  const services = {
-    ...settings.services,
-    [settings.protocol ?? 'v1']: { url: settings.url, worker: settings.worker, password: settings.password },
-  };
+  const services = { ...settings.services, [settings.protocol ?? 'v1']: serviceOf(settings) };
   return { ...settings, ...(services[protocol] ?? DEFAULT_SERVICE), services, protocol };
 }
 
