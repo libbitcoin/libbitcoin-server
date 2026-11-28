@@ -62,6 +62,11 @@ static_assert(btcd_served("stopnotifyspent"));
 
 static_assert(btcd_served("rescan"));
 
+static_assert(btcd_served("generate"));
+static_assert(btcd_served("getgenerate"));
+static_assert(btcd_served("gethashespersec"));
+static_assert(btcd_served("setgenerate"));
+
 // A name absent from the interface satisfies neither.
 static_assert(!btcd_served("getblockcount") && !btcd_unserved("getblockcount"));
 
@@ -79,4 +84,5 @@ static_assert(btcd_methods::names ==
     "stopnotifynewtransactions "
     "loadtxfilter rescanblocks "
     "notifyreceived stopnotifyreceived notifyspent stopnotifyspent "
-    "rescan");
+    "rescan "
+    "generate getgenerate gethashespersec setgenerate");

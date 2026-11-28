@@ -275,6 +275,42 @@ BC_AUTO_TEST_CASE(btcd_rpc__getcfilterheader__filters_disabled__block_not_found)
     BC_REQUIRE_EQUAL(result, block_not_found.value());
 }
 
+BC_AUTO_TEST_CASE(btcd_rpc__getgenerate__default__false)
+{
+    const auto response = rpc("getgenerate");
+    REQUIRE_NO_THROW_TRUE(!response.at("result").as_bool());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__gethashespersec__default__zero)
+{
+    const auto response = rpc("gethashespersec");
+    BC_REQUIRE_EQUAL(response.at("result").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__setgenerate__false__null_result)
+{
+    const auto response = rpc("setgenerate", "[false]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__setgenerate__zero_limit__null_result)
+{
+    const auto response = rpc("setgenerate", "[true,0]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__setgenerate__true__internal)
+{
+    BC_REQUIRE_EQUAL(rpc_error("setgenerate", "[true]"), internal.value());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__generate__blocks__internal)
+{
+    BC_REQUIRE_EQUAL(rpc_error("generate", "[1]"), internal.value());
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__getcurrentnet__mainnet__magic)
 {
     // The fixture configures mainnet, magic 3652501241 (0xd9b4bef9).
