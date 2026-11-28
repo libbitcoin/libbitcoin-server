@@ -329,6 +329,64 @@ bool setup_ten_block_pooled_address_store(query_t& query) NOEXCEPT
         pool_block(query, mock_block12, 12);
 }
 
+// Rivals spend the block 5 coinbase output, and are pooled.
+bool setup_ten_block_rival_address_store(query_t& query) NOEXCEPT
+{
+    return setup_ten_block_store(query) &&
+        query.set(rival_low) &&
+        query.set(rival_high) &&
+        pool_tx(query, rival_low, 10) &&
+        pool_tx(query, rival_high, 10);
+}
+
+const transaction rival_low
+{
+    0x01,
+    inputs
+    {
+        input
+        {
+            point{ block5.transactions_ptr()->front()->hash(false), 0x00 },
+            script{},
+            witness{},
+            0x07
+        }
+    },
+    outputs
+    {
+        output
+        {
+            0x03,
+            script::to_pay_key_hash_pattern({ 0x04 })
+        }
+    },
+    0x00
+};
+
+const transaction rival_high
+{
+    0x01,
+    inputs
+    {
+        input
+        {
+            point{ block5.transactions_ptr()->front()->hash(false), 0x00 },
+            script{},
+            witness{},
+            0x07
+        }
+    },
+    outputs
+    {
+        output
+        {
+            0x05,
+            script::to_pay_key_hash_pattern({ 0x04 })
+        }
+    },
+    0x00
+};
+
 const block mock_block10
 {
     header

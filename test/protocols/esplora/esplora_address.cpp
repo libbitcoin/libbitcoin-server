@@ -264,6 +264,58 @@ BC_AUTO_TEST_CASE(esplora__address_utxo__unconfirmed__unspent)
 
 BC_AUTO_TEST_SUITE_END()
 
+// rival address
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(esplora_rival_address_tests, esplora_rival_address_setup_fixture)
+
+static std::string rival_scripthash() NOEXCEPT
+{
+    const auto& output = *test::rival_low.outputs_ptr()->front();
+    return encode_base16(sha256_hash(output.script().to_data(false)));
+}
+
+static std::string rivaled_scripthash() NOEXCEPT
+{
+    const auto& tx = *test::block5.transactions_ptr()->front();
+    const auto& output = *tx.outputs_ptr()->front();
+    return encode_base16(sha256_hash(output.script().to_data(false)));
+}
+
+BC_AUTO_TEST_CASE(esplora__address__rival_receipts__mempool_stats_of_least)
+{
+    const auto response = get_json("/scripthash/" + rival_scripthash());
+    BC_REQUIRE(response.is_object());
+
+    const auto& chain = response.as_object().at("chain_stats").as_object();
+    BC_REQUIRE_EQUAL(chain.at("funded_txo_count").as_int64(), 0);
+
+    const auto& mempool = response.as_object().at("mempool_stats").as_object();
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_count").as_int64(), 1);
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_sum").as_int64(), 0x03);
+    BC_REQUIRE_EQUAL(mempool.at("spent_txo_count").as_int64(), 0);
+    BC_REQUIRE_EQUAL(mempool.at("spent_txo_sum").as_int64(), 0);
+    BC_REQUIRE_EQUAL(mempool.at("tx_count").as_int64(), 2);
+}
+
+BC_AUTO_TEST_CASE(esplora__address__rival_spenders__mempool_spent_once)
+{
+    const auto response = get_json("/scripthash/" + rivaled_scripthash());
+    BC_REQUIRE(response.is_object());
+
+    const auto& chain = response.as_object().at("chain_stats").as_object();
+    BC_REQUIRE_EQUAL(chain.at("funded_txo_count").as_int64(), 1);
+    BC_REQUIRE_EQUAL(chain.at("funded_txo_sum").as_int64(), 5'000'000'000);
+    BC_REQUIRE_EQUAL(chain.at("spent_txo_count").as_int64(), 0);
+
+    const auto& mempool = response.as_object().at("mempool_stats").as_object();
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_count").as_int64(), 0);
+    BC_REQUIRE_EQUAL(mempool.at("spent_txo_count").as_int64(), 1);
+    BC_REQUIRE_EQUAL(mempool.at("spent_txo_sum").as_int64(), 5'000'000'000);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // broadcast address
 // ----------------------------------------------------------------------------
 
