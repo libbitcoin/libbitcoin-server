@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { FitHash } from '@/components/fit-hash';
 import { HashrateChart } from '@/components/hashrate-chart';
 import {
   DEFAULT_SERVICE,
@@ -375,23 +376,15 @@ function MinerDetail({
           </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full table-fixed text-sm tabular-nums">
-              <colgroup>
-                <col className="sm:w-24" />
-                <col className="hidden w-24 sm:table-column" />
-                <col className="hidden w-28 sm:table-column" />
-                <col className="w-20" />
-                <col className="hidden sm:table-column" />
-                <col className="w-24" />
-              </colgroup>
+            <table className="w-full text-sm tabular-nums">
               <thead className="text-textMuted text-left">
                 <tr>
-                  <th className="py-1 pr-4 font-normal">Found</th>
-                  <th className="hidden py-1 pr-4 font-normal sm:table-cell">Template</th>
-                  <th className="hidden py-1 pr-4 font-normal sm:table-cell">Nonce</th>
-                  <th className="py-1 pr-4 text-right font-normal">Difficulty</th>
+                  <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Found</th>
+                  <th className="hidden w-px py-1 pr-4 font-normal sm:table-cell">Template</th>
+                  <th className="hidden w-px py-1 pr-4 font-normal sm:table-cell">Nonce</th>
+                  <th className="w-px py-1 pr-4 text-right font-normal">Difficulty</th>
                   <th className="hidden py-1 pr-4 pl-4 font-normal sm:table-cell">Hash</th>
-                  <th className="py-1 text-right font-normal">Result</th>
+                  <th className="w-px py-1 text-right font-normal">Result</th>
                 </tr>
               </thead>
               <tbody>
@@ -489,19 +482,23 @@ function ShareRow({ share, now }: { share: Share; now: number }) {
   return (
     <tr className="border-accent/10 border-t">
       <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(Math.floor(share.time / 1000), now)}</td>
-      <td className="hidden py-1 pr-4 sm:table-cell">{share.height === undefined ? '—' : formatInteger(share.height)}</td>
+      <td className="hidden py-1 pr-4 whitespace-nowrap sm:table-cell">{share.height === undefined ? '—' : formatInteger(share.height)}</td>
       <td className="hidden py-1 pr-4 font-mono sm:table-cell">{share.nonce}</td>
       <td className="py-1 pr-4 text-right">{formatDifficulty(share.difficulty)}</td>
-      <td className="hidden truncate py-1 pr-4 pl-4 font-mono whitespace-nowrap sm:table-cell" title={share.hash}>
+      <td
+        data-fit
+        className="hidden max-w-0 overflow-hidden py-1 pr-4 pl-4 font-mono whitespace-nowrap sm:table-cell"
+        title={share.hash}
+      >
         {share.block ? (
           <Link to={blockByHashPath(share.hash)} className={LINK}>
-            {share.hash}
+            <FitHash value={share.hash} />
           </Link>
         ) : (
-          share.hash
+          <FitHash value={share.hash} />
         )}
       </td>
-      <td className="truncate py-1 text-right whitespace-nowrap">
+      <td className="py-1 text-right whitespace-nowrap">
         <Outcome share={share} />
       </td>
     </tr>

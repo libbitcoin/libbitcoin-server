@@ -222,6 +222,10 @@ function reason(error: unknown): string {
   return typeof error === 'string' ? error : 'rejected';
 }
 
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
 // The http url of a service url (ws or wss on the same port).
 export function httpUrl(url: string): string {
   return url.replace(/^ws/i, 'http');
@@ -777,12 +781,23 @@ class Miner {
     });
   }
 
-  // The standard job becomes current with its previous block.
+  // The standard job becomes current with its previous block. A job of the
+  // same header fields as the last, at a later time (as issued again for a
+  // new difficulty), is searched from after the last time searched, as its
+  // nonce spaces at earlier times have been.
   private activate(job: number, ntime: number) {
     const known = this.standardJobs.get(job);
     const previous = this.previous;
     if (!known || !previous) return;
-    this.standard = { job, version: known.version, merkle: known.merkle, previous: previous.previous, ntime, bits: previous.bits };
+    const last = this.standard;
+    const same =
+      last !== undefined &&
+      last.version === known.version &&
+      last.bits === previous.bits &&
+      sameBytes(last.merkle, known.merkle) &&
+      sameBytes(last.previous, previous.previous);
+    const base = same ? Math.max(ntime, last.ntime + this.timeCounter) : ntime;
+    this.standard = { job, version: known.version, merkle: known.merkle, previous: previous.previous, ntime: base, bits: previous.bits };
     this.timeCounter = 0;
     this.update({
       status: 'mining',
