@@ -56,9 +56,18 @@ public:
     void start() NOEXCEPT override;
 
 protected:
+    /// The getnetworkhashps default window (blocks).
+    static constexpr auto hash_ps_window = static_cast<size_t>(
+        std::tuple_element_t<0, rpc_interface::get_network_hash_ps::
+            args_native>::default_value());
+
     /// Answer the submitted block (bip22).
     void handle_submitted(const system::hash_digest& hash,
         submission outcome, const code& ec) NOEXCEPT override;
+
+    /// Network hashes per second over window blocks ending at target height.
+    bool network_hash_ps(double& out, size_t target,
+        size_t window) const NOEXCEPT;
 
     /// Complete a getblocktemplate result.
     virtual void finish_template(network::rpc::object_t& out) const NOEXCEPT;
