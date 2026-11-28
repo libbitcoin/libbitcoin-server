@@ -102,7 +102,7 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
               <SeriesRow
                 label="Fleet"
                 color="var(--theme-text-primary)"
-                rate={formatHashrate(series.current)}
+                rate={formatHashrate(fleet)}
                 visible={!hidden.has(FLEET)}
                 onHide={() => {
                   setHidden((current) => toggle(current, FLEET));
@@ -314,7 +314,6 @@ function ChannelRow({
   visible: boolean;
   onHide: () => void;
 }) {
-  const icon = ICON_BUTTON;
   return (
     <div
       onMouseEnter={() => {
@@ -352,7 +351,7 @@ function ChannelRow({
         aria-pressed={pinned}
         aria-label={pinned ? `Unpin ${name}` : `Pin ${name} in color`}
         title={pinnable ? (pinned ? 'Unpin' : 'Pin in color') : 'All colors are pinned'}
-        className={`${icon} disabled:opacity-30 ${
+        className={`${ICON_BUTTON} disabled:opacity-30 ${
           pinned ? 'border-accent/50 bg-accent/15 text-accent' : 'text-textMuted hover:text-accent border-transparent'
         }`}
       >
@@ -364,7 +363,7 @@ function ChannelRow({
         aria-pressed={!visible}
         aria-label={visible ? `Hide ${name} from the fleet chart` : `Show ${name} in the fleet chart`}
         title={visible ? 'Hide from the fleet chart' : 'Show in the fleet chart'}
-        className={`${icon} text-textMuted hover:text-accent border-transparent`}
+        className={`${ICON_BUTTON} text-textMuted hover:text-accent border-transparent`}
       >
         <EyeIcon open={visible} />
       </button>
