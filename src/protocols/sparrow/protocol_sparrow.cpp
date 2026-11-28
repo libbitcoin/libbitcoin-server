@@ -168,14 +168,14 @@ void protocol_sparrow::handle_blockchain_silent_payments_subscribe(
         !decode_base16(spend, spend_public_key) ||
         !to_labels(scan_labels, labels) || !to_cut(cut, start))
     {
-        send_code(error::electrum::bad_request);
+        send_code(error::electrum::invalid_args);
         return;
     }
 
     silent_payment scanner{ scan, spend, scan_labels };
     if (!scanner)
     {
-        send_code(error::electrum::bad_request);
+        send_code(error::electrum::invalid_args);
         return;
     }
 
@@ -211,7 +211,7 @@ void protocol_sparrow::do_silent_subscribe(const std::string& address,
         if (silent_subscriptions_.size() >= options().maximum_subscriptions)
         {
             POST(complete_silent_subscribe,
-                error::electrum::excessive_resource_usage, object_t{}, gate);
+                error::electrum::invalid_args, object_t{}, gate);
             return;
         }
 
@@ -273,7 +273,7 @@ void protocol_sparrow::handle_blockchain_silent_payments_unsubscribe(
     if (!decode_base16(scan, scan_private_key) ||
         !decode_base16(spend, spend_public_key) || !verify_secret(scan))
     {
-        send_code(error::electrum::bad_request);
+        send_code(error::electrum::invalid_args);
         return;
     }
 
@@ -285,12 +285,11 @@ void protocol_sparrow::do_silent_unsubscribe(const std::string& address,
 {
     BC_ASSERT(notifying());
 
-    const auto found = to_bool(silent_subscriptions_.erase(address));
+    silent_subscriptions_.erase(address);
     if (silent_subscriptions_.empty())
         subscribed_silent_.store(false, relaxed);
 
-    const auto result = found ? value_t{ address } : value_t{};
-    POST(complete_silent_unsubscribe, result, gate);
+    POST(complete_silent_unsubscribe, value_t{ address }, gate);
 }
 
 void protocol_sparrow::complete_silent_unsubscribe(const value_t& result,

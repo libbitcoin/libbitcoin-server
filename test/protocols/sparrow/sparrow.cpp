@@ -21,7 +21,7 @@
 using namespace system;
 
 static const code not_implemented{ server::error::electrum::method_not_found };
-static const code bad_request{ server::error::electrum::bad_request };
+static const code invalid_args{ server::error::electrum::invalid_args };
 
 BC_FIXTURE_TEST_SUITE(sparrow_tests, sparrow_ten_block_setup_fixture)
 
@@ -96,21 +96,21 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__not_indexed__met
     BC_REQUIRE_EQUAL(get_error(request), not_implemented.value());
 }
 
-BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__not_subscribed__null)
+BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__not_subscribed__address)
 {
     BC_REQUIRE(handshake(electrum::version::v1_4));
 
     const auto response = get(R"({"id":905,"method":"blockchain.silentpayments.unsubscribe","params":["0000000000000000000000000000000000000000000000000000000000000001","020000000000000000000000000000000000000000000000000000000000000002"]})" "\n");
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
-    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_string());
 }
 
-BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__invalid_scan_key__bad_request)
+BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__invalid_scan_key__invalid_args)
 {
     BC_REQUIRE(handshake(electrum::version::v1_4));
 
     const auto request = R"({"id":906,"method":"blockchain.silentpayments.unsubscribe","params":["0000000000000000000000000000000000000000000000000000000000000000","020000000000000000000000000000000000000000000000000000000000000002"]})" "\n";
-    BC_REQUIRE_EQUAL(get_error(request), bad_request.value());
+    BC_REQUIRE_EQUAL(get_error(request), invalid_args.value());
 }
 
 BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__pipelined_request__own_ids)
@@ -124,7 +124,7 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_unsubscribe__pipelined_requ
     BC_REQUIRE_MESSAGE(response2.is_object() && response2.as_object().contains("result"), serialize(response2));
     BC_REQUIRE_EQUAL(response1.at("id").as_int64(), 909);
     BC_REQUIRE_EQUAL(response2.at("id").as_int64(), 910);
-    REQUIRE_NO_THROW_TRUE(response1.at("result").is_null());
+    REQUIRE_NO_THROW_TRUE(response1.at("result").is_string());
     REQUIRE_NO_THROW_TRUE(response2.at("result").is_null());
 }
 
