@@ -4,6 +4,7 @@ import {
   type AdminEventFrame,
   type AdminFrame,
   type AdminLogFrame,
+  type AdminMiningFrame,
   isAdminAckFrame,
   isAdminEventFrame,
   isAdminLogFrame,
@@ -11,8 +12,15 @@ import {
 import { POOL_STALE_AFTER_MS, type NativeFees, type NativeFeesSnapshot } from './native-contract';
 import { SyncFillTracker, type SyncFill } from './sync-fill';
 import {
+  MiningMetricsTracker,
+  type MiningChannelOption,
+  type MiningPoints,
+} from './mining-metrics';
+import {
   NATIVE_TOP_SIGNAL_ID,
   POOL_SIGNALS,
+  MINING_SIGNALS,
+  miningSignalKey,
   eventSignalId,
   logSignalId,
   normalizeEventPayload,
@@ -52,6 +60,7 @@ export interface SignalValueSnapshot {
 }
 
 export interface SignalBucketSnapshot {
+  unavailable?: boolean;
   count: number;
   samples: number;
   sum: number;
@@ -95,10 +104,12 @@ export interface MetricsSnapshot {
   lastLogAt: number | null;
   lastEventAt: number | null;
   poolSnapshot: NativeFeesSnapshot | null;
+  miningChannels: readonly MiningChannelOption[];
   syncFill: SyncFill;
 }
 
 interface MutableSignalBucket {
+  unavailable?: boolean;
   count: number;
   samples: number;
   sum: number;
@@ -271,6 +282,7 @@ export class LiveMetricsStore {
   #lastEventAt: number | null = null;
   #frameTime: number | null = null;
   #poolSnapshot: MetricsSnapshot['poolSnapshot'] = null;
+  #mining = new MiningMetricsTracker();
   #sequence = 0;
   #syncFill = new SyncFillTracker();
   #publishTimer: ReturnType<typeof setTimeout> | null = null;
@@ -369,6 +381,33 @@ export class LiveMetricsStore {
     this.flush();
   }
 
+  recordMining(frame: AdminMiningFrame, receivedAt = this.#now()): void {
+    this.#recordMiningPoints(this.#mining.record(frame, receivedAt), receivedAt);
+  }
+
+  disconnectMining(): void {
+    const time = this.#now();
+    this.#recordMiningPoints(this.#mining.disconnect(time), time);
+  }
+
+  #recordMiningPoints(points: MiningPoints, time: number): void {
+    if (points.size === 0) return;
+    for (const [id, value] of points) {
+      if (value !== null && Number.isFinite(value)) {
+        this.#recordSignal(id, time, value);
+      } else {
+        // An explicit gap must also clear a held value, including when a
+        // disconnect or reset occurs in the same second as the last sample.
+        const bucket = this.#ensureBucket(time);
+        bucket.signals.set(id, { ...createMutableSignalBucket(), unavailable: true });
+        bucket.snapshot = null;
+        Reflect.deleteProperty(this.#signalLatest, id);
+      }
+    }
+    this.#prune(time);
+    this.#schedulePublish();
+  }
+
   clearFaults(): void {
     this.#clearedFaults = this.#totalFaults;
     this.#clearedFaultSequence = this.#sequence;
@@ -407,6 +446,7 @@ export class LiveMetricsStore {
     this.#lastLogAt = null;
     this.#lastEventAt = null;
     this.#poolSnapshot = null;
+    this.#mining = new MiningMetricsTracker();
     this.#sequence = 0;
     this.#syncFill.reset();
     this.#ensureBucket(this.#sessionStartedAt);
@@ -463,6 +503,7 @@ export class LiveMetricsStore {
     const bucket = this.#ensureBucket(time);
     bucket.snapshot = null;
     const signal = bucket.signals.get(signalId) ?? createMutableSignalBucket();
+    if (signal.unavailable) delete signal.unavailable;
     signal.count += 1;
     addToRecord(this.#signalTotals, signalId, 1);
 
@@ -511,6 +552,7 @@ export class LiveMetricsStore {
       for (const [signalId, signal] of bucket.signals) {
         addToRecord(this.#priorSignalCounts, signalId, signal.count);
         addToRecord(this.#priorSignalSums, signalId, signal.sum);
+        if (signal.unavailable) Reflect.deleteProperty(this.#priorSignalLatest, signalId);
         if (signal.last !== null && signal.lastAt !== null) {
           const latest = this.#priorSignalLatest[signalId];
           if (!latest || signal.lastAt >= latest.time) {
@@ -519,6 +561,20 @@ export class LiveMetricsStore {
         }
       }
       this.#buckets.delete(time);
+    }
+    // Dynamic channel signals must not accumulate after their retained history
+    // has expired. Saved chart selections can still wait for those identifiers.
+    for (const channel of this.#mining.prune(cutoff)) {
+      for (const signal of MINING_SIGNALS) {
+        const id = miningSignalKey(signal.id, channel);
+        Reflect.deleteProperty(this.#priorSignalCounts, id);
+        Reflect.deleteProperty(this.#priorSignalSums, id);
+        Reflect.deleteProperty(this.#priorSignalLatest, id);
+        Reflect.deleteProperty(this.#signalTotals, id);
+        Reflect.deleteProperty(this.#signalSums, id);
+        Reflect.deleteProperty(this.#signalLatest, id);
+        Reflect.deleteProperty(this.#signalMaximums, id);
+      }
     }
   }
 
@@ -569,6 +625,7 @@ export class LiveMetricsStore {
       lastLogAt: this.#lastLogAt,
       lastEventAt: this.#lastEventAt,
       poolSnapshot: this.#poolSnapshot,
+      miningChannels: this.#mining.channels,
       syncFill: this.#syncFill.snapshot(),
     };
   }

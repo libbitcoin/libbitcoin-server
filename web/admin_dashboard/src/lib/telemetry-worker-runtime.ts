@@ -193,10 +193,12 @@ export class TelemetryWorkerRuntime {
       client.subscribeStatus(() => {
         const current = client.getStatus().phase === 'connected';
         if (current && !connected) this.#reset(this.#generation);
+        if (!current && connected) this.#metrics.disconnectMining();
         connected = current;
       }),
       client.subscribeFrames((frame) => {
         if (isAdminMiningFrame(frame)) {
+          this.#metrics.recordMining(frame);
           this.send({ type: 'mining', generation: this.#generation, mining: frame });
           return;
         }

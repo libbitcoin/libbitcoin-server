@@ -16,6 +16,7 @@ import {
   type ChartSeriesDefinition,
 } from '@/lib/chart-config';
 import { unitLabel } from '@/lib/chart-data';
+import type { MiningChannelOption } from '@/lib/mining-metrics';
 import {
   SIGNAL_DEFINITIONS,
   getMeasureDefinition,
@@ -29,6 +30,7 @@ interface ChartEditorProps {
   mode: 'add' | 'edit';
   onCancel: () => void;
   onSave: (chart: DashboardChartDefinition) => void;
+  miningChannels?: readonly MiningChannelOption[];
 }
 
 const rangeLabels: Record<(typeof CHART_RANGES)[number], string> = {
@@ -61,7 +63,13 @@ function groupedSignals() {
 
 const signalGroups = groupedSignals();
 
-export function ChartEditor({ chart, mode, onCancel, onSave }: ChartEditorProps) {
+export function ChartEditor({
+  chart,
+  mode,
+  onCancel,
+  onSave,
+  miningChannels = [],
+}: ChartEditorProps) {
   const [draft, setDraft] = useState(() => cloneChart(chart));
   const validationError = chartValidationError(draft);
   const axisUnit = chartAxisUnit(draft);
@@ -108,7 +116,13 @@ export function ChartEditor({ chart, mode, onCancel, onSave }: ChartEditorProps)
     if (!isTimeSeriesChart(draft)) return;
     const current = draft.series[index];
     const signal = getSignalDefinition(signalId);
-    replaceSeries(index, { ...current, signalId, measure: signal.defaultMeasure });
+    const { channel, ...rest } = current;
+    replaceSeries(index, {
+      ...rest,
+      signalId,
+      measure: signal.defaultMeasure,
+      ...(signal.source === 'mining' && channel !== undefined ? { channel } : {}),
+    });
   }
 
   function addSeries() {
@@ -315,6 +329,43 @@ export function ChartEditor({ chart, mode, onCancel, onSave }: ChartEditorProps)
                       key={item.id}
                       className="border-accentSecondary/20 bg-accent/5 grid gap-3 rounded-xl border p-4 lg:grid-cols-[minmax(12rem,1.2fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_3.5rem_auto]"
                     >
+                      {signal.source === 'mining' && (
+                        <div className="space-y-2 lg:col-span-full">
+                          <label className="block space-y-1.5">
+                            <span className="text-textMuted text-xs">Mining channel</span>
+                            <select
+                              aria-label={`Mining channel ${String(index + 1)}`}
+                              value={item.channel ?? ''}
+                              onChange={(event) => {
+                                replaceSeries(index, {
+                                  ...item,
+                                  channel: event.target.value || undefined,
+                                });
+                              }}
+                              className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
+                            >
+                              <option value="">Fleet (all channels)</option>
+                              {item.channel !== undefined &&
+                                !miningChannels.some((channel) => channel.id === item.channel) && (
+                                  <option value={item.channel}>
+                                    Unavailable channel · {item.channel}
+                                  </option>
+                                )}
+                              {miningChannels.map((channel) => (
+                                <option key={channel.id} value={channel.id}>
+                                  {channel.label}
+                                  {channel.active ? '' : ' (disconnected)'}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          <p className="text-textMuted text-xs">
+                            {signal.description}
+                            {signal.id !== 'mining:hashrate' &&
+                              ' Fleet share rates have a gap when channels change.'}
+                          </p>
+                        </div>
+                      )}
                       <label className="space-y-1.5">
                         <span className="text-textMuted text-xs">Signal {String(index + 1)}</span>
                         <select
