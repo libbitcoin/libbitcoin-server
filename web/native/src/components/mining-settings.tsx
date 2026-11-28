@@ -39,12 +39,14 @@ export function withProtocol(settings: PageSettings, protocol: MinerProtocol): P
   return { ...settings, ...(services[protocol] ?? DEFAULT_SERVICE), services, protocol };
 }
 
-/** The fields of a protocol: whether its service url is entered, and the
- * payout address and coinbase tag the node advertises (not entered). */
+/** The fields of a protocol: whether its service url is entered, the payout
+ * address and coinbase tag the node advertises (not entered), and whether its
+ * credential is prompted by the browser (not entered). */
 export interface ProtocolFields {
   url: boolean;
   payout?: string;
   tag?: string;
+  prompted?: boolean;
 }
 
 const PROTOCOLS: Record<MinerProtocol, string> = {
@@ -102,7 +104,8 @@ export function MiningSettings({
 
   // The username is the whole identity where the node pays its own address.
   const fields = require(draft.protocol ?? 'v1');
-  const username = fields.payout !== undefined;
+  const prompted = fields.prompted === true;
+  const username = fields.payout !== undefined && !prompted;
   const wrongAddress =
     !fields.payout && wallet !== undefined && draft.address.trim() !== '' && !isAddress(draft.address, wallet);
 
@@ -195,8 +198,9 @@ export function MiningSettings({
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
           <Field label="Username">
             <input
-              className={INPUT}
-              value={draft.worker}
+              className={`${INPUT} disabled:opacity-60`}
+              value={prompted ? 'prompted' : draft.worker}
+              disabled={prompted}
               spellCheck={false}
               placeholder={username ? undefined : 'optional'}
               onChange={(event) => {
@@ -219,11 +223,12 @@ export function MiningSettings({
         </div>
         <Field label="Password">
           <input
-            className={INPUT}
+            className={`${INPUT} disabled:opacity-60`}
             type="password"
-            value={draft.password}
+            value={prompted ? '' : draft.password}
+            disabled={prompted}
             autoComplete="off"
-            placeholder="optional"
+            placeholder={prompted ? undefined : 'optional'}
             onChange={(event) => {
               change('password', event.target.value);
             }}

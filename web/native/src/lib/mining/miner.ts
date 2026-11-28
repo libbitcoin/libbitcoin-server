@@ -38,6 +38,12 @@ export function isTemplate(protocol?: MinerProtocol): boolean {
   return protocol === 'bitcoind' || protocol === 'btcd';
 }
 
+/** True if the protocol's credential is prompted by the browser, which sends
+ * it with the websocket upgrade, not entered. */
+export function isPrompted(protocol?: MinerProtocol): boolean {
+  return protocol === 'v2' || protocol === 'bitcoind';
+}
+
 export interface MinerSettings {
   url: string;
   worker: string;
@@ -87,6 +93,8 @@ export interface MinerJob {
 export interface MinerState {
   status: MinerStatus;
   message?: string;
+  // The address to sign in at, of a service that refused authorization.
+  signin?: string;
   settings?: MinerSettings;
   started?: number;
   difficulty?: number;
@@ -135,6 +143,7 @@ const TEMPLATE = 4;
 const RENEW = 5;
 const AUTHENTICATE = 6;
 const NOTIFY = 7;
+const HEIGHT = 8;
 
 const initial: MinerState = {
   status: 'stopped',
@@ -184,22 +193,25 @@ interface Unit {
   template?: Template;
 }
 
+// The fault of a service refusing authorization.
+const UNAUTHORIZED = 'Not authorized.';
+
 // The maximum target of a standard channel, any difficulty the server sets.
 const MAXIMUM_TARGET = (1n << 256n) - 1n;
 
 // The refusal of a websocket, read from its service's http address, which
 // answers a request without authorization with 401 where it is required.
-async function refusal(url: string): Promise<string> {
+async function refusal(url: string): Promise<{ message: string; signin?: string }> {
   const address = httpUrl(url);
   try {
     const response = await fetch(address);
     if (response.status === 401 || response.status === 403) {
-      return `Not authorized. Sign in at ${address}, then start again.`;
+      return { message: UNAUTHORIZED, signin: address };
     }
   } catch {
     // Unreachable, or a response that is not readable cross-origin.
   }
-  return `Cannot connect to ${url}.`;
+  return { message: `Cannot connect to ${url}.` };
 }
 
 function reason(error: unknown): string {
@@ -215,18 +227,10 @@ export function httpUrl(url: string): string {
   return url.replace(/^ws/i, 'http');
 }
 
-function base64(text: string): string {
-  return btoa(String.fromCodePoint(...new TextEncoder().encode(text)));
-}
-
 class Miner {
   private state: MinerState = initial;
   private listeners = new Set<() => void>();
   private socket?: WebSocket;
-  // Aborts the http requests of a bitcoind connection.
-  private abort?: AbortController;
-  // The last http request of a bitcoind connection, which the next follows.
-  private queue: Promise<unknown> = Promise.resolve();
   private template?: Template;
   // A block has been found on the template, so it is not mined further.
   private solved = false;
@@ -283,6 +287,7 @@ class Miner {
       ...initial,
       ...carried(this.state, settings),
       status: 'connecting',
+      signin: undefined,
       settings,
       started: Date.now(),
     });
@@ -352,96 +357,10 @@ class Miner {
     }
   }
 
+  // Templates are requested over a websocket: btcd's authenticated in band
+  // and notified of each block, bitcoind's authorized by its upgrade and polled
+  // for the chain height. Templates are also requested again at an interval.
   private connectTemplate(settings: MinerSettings) {
-    if (settings.protocol === 'btcd') this.connectBtcd(settings);
-    else this.connectBitcoind(settings);
-    this.clock();
-  }
-
-  // bitcoind templates are requested over http posts, authorized by basic
-  // authentication of each post. The chain height is polled for a new block,
-  // and the template requested again at an interval. Posts are made one at a
-  // time, so are carried by one connection.
-  private connectBitcoind(settings: MinerSettings) {
-    const abort = new AbortController();
-    const signal = abort.signal;
-    this.abort = abort;
-    this.queue = Promise.resolve();
-
-    const unreachable = (error: unknown) => {
-      if (signal.aborted) return;
-      const why = error instanceof Error ? error.message : `Cannot reach ${settings.url}.`;
-      if (this.subscribed) this.lose(why);
-      else this.fail(why);
-    };
-
-    const request = (id: number) =>
-      this.serial(() => this.call(settings, 'getblocktemplate', [{ rules: ['segwit'] }], signal)).then(
-        (message) => {
-          if (!signal.aborted) this.templated(id, message);
-        }
-      );
-
-    // bitcoind "blocks" is the height of the chain top.
-    const poll = () =>
-      this.serial(() => this.call(settings, 'getmininginfo', [], signal)).then((message) => {
-        const value = message.result as { blocks?: unknown } | undefined;
-        const height = this.template?.height;
-        if (typeof value?.blocks === 'number' && height !== undefined && value.blocks + 1 !== height)
-          return request(RENEW);
-        return undefined;
-      });
-
-    request(TEMPLATE).catch(unreachable);
-    let polls = 0;
-    this.renewal = setInterval(() => {
-      polls += 1;
-      (polls % (REFRESH / POLL) === 0 ? request(RENEW) : poll()).catch(unreachable);
-    }, POLL * 1000);
-  }
-
-  // Runs the task after any before it.
-  private serial<Type>(task: () => Promise<Type>): Promise<Type> {
-    const next = this.queue.then(task, task);
-    this.queue = next.catch(() => undefined);
-    return next;
-  }
-
-  // A websocket that fails is refused for authorization where the http
-  // address of its service refuses so, else the service is unreachable.
-  private refused(socket: WebSocket, url: string) {
-    if (this.socket !== socket) return;
-    this.socket = undefined;
-    socket.close();
-    void refusal(url).then((why) => {
-      if (this.wanted && !this.socket) this.lose(why);
-    });
-  }
-
-  private async call(settings: MinerSettings, method: string, params: unknown[], signal: AbortSignal) {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (settings.password) headers.Authorization = `Basic ${base64(`${settings.user ?? ''}:${settings.password}`)}`;
-    let response: Response;
-    try {
-      response = await fetch(httpUrl(settings.url), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ jsonrpc: '1.0', id: 1, method, params }),
-        signal,
-      });
-    } catch {
-      throw new Error(`Cannot reach ${settings.url}.`);
-    }
-
-    if (response.status === 401 || response.status === 403) throw new Error('Not authorized.');
-    const message: unknown = await response.json();
-    if (!message || typeof message !== 'object') throw new Error('Invalid response.');
-    return message as Record<string, unknown>;
-  }
-
-  // btcd templates are requested over a websocket, authenticated in band, on
-  // each block notification and at an interval.
-  private connectBtcd(settings: MinerSettings) {
     let socket: WebSocket;
     try {
       socket = new WebSocket(settings.url);
@@ -450,13 +369,15 @@ class Miner {
       return;
     }
 
+    const btcd = settings.protocol === 'btcd';
     this.socket = socket;
     socket.onopen = () => {
-      if (settings.password) this.request(socket, AUTHENTICATE, 'authenticate', [settings.user ?? '', settings.password]);
+      if (!btcd) this.request(socket, TEMPLATE, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      else if (settings.password) this.request(socket, AUTHENTICATE, 'authenticate', [settings.user ?? '', settings.password]);
       else this.notify(socket);
     };
     socket.onmessage = (event: MessageEvent) => {
-      if (typeof event.data === 'string') this.receiveBtcd(socket, event.data);
+      if (typeof event.data === 'string') this.receiveTemplate(socket, event.data);
     };
     socket.onerror = () => {
       this.refused(socket, settings.url);
@@ -466,9 +387,24 @@ class Miner {
       this.lose(event.reason ? `Disconnected: ${event.reason}` : 'Disconnected by the server.');
     };
 
+    let polls = 0;
     this.renewal = setInterval(() => {
-      this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
-    }, REFRESH * 1000);
+      polls += 1;
+      if (polls % (REFRESH / POLL) === 0) this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      else if (!btcd) this.request(socket, HEIGHT, 'getmininginfo', []);
+    }, POLL * 1000);
+    this.clock();
+  }
+
+  // A websocket that fails is refused for authorization where the http
+  // address of its service refuses so, else the service is unreachable.
+  private refused(socket: WebSocket, url: string) {
+    if (this.socket !== socket) return;
+    this.socket = undefined;
+    socket.close();
+    void refusal(url).then(({ message, signin }) => {
+      if (this.wanted && !this.socket) this.lose(message, signin);
+    });
   }
 
   private notify(socket: WebSocket) {
@@ -481,7 +417,7 @@ class Miner {
   }
 
   // Each frame is one json-rpc response or notification.
-  private receiveBtcd(socket: WebSocket, data: string) {
+  private receiveTemplate(socket: WebSocket, data: string) {
     let message: unknown;
     try {
       message = JSON.parse(data);
@@ -497,8 +433,17 @@ class Miner {
     }
 
     if (value.id === AUTHENTICATE) {
-      if (value.error) this.fail(`Not authenticated: ${reason(value.error)}`);
+      if (value.error) this.fail(UNAUTHORIZED);
       else this.notify(socket);
+      return;
+    }
+
+    // bitcoind "blocks" is the height of the chain top.
+    if (value.id === HEIGHT) {
+      const blocks = (value.result as { blocks?: unknown } | undefined)?.blocks;
+      const height = this.template?.height;
+      if (typeof blocks === 'number' && height !== undefined && blocks + 1 !== height)
+        this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
       return;
     }
 
@@ -517,7 +462,7 @@ class Miner {
     if (!template) {
       if (id === RENEW) return undefined;
       const refusal = reason(message.error ?? 'invalid template');
-      const why = refusal === 'unauthorized' ? 'Not authorized.' : `Template refused: ${refusal}`;
+      const why = refusal === 'unauthorized' ? UNAUTHORIZED : `Template refused: ${refusal}`;
       if (this.subscribed) this.lose(why);
       else this.fail(why);
       return undefined;
@@ -547,21 +492,7 @@ class Miner {
   }
 
   private submitBlock(id: number, hex: string) {
-    const settings = this.state.settings;
-    if (settings?.protocol === 'btcd') {
-      this.request(this.socket, id, 'submitblock', [hex]);
-      return;
-    }
-
-    const signal = this.abort?.signal;
-    if (!settings || !signal) return;
-    void this.serial(() => this.call(settings, 'submitblock', [hex], signal))
-      .then((message) => {
-        this.submitted(id, message);
-      })
-      .catch((error: unknown) => {
-        if (!signal.aborted) this.submitted(id, { error: error instanceof Error ? error.message : 'unanswered' });
-      });
+    this.request(this.socket, id, 'submitblock', [hex]);
   }
 
   // A template is mined to its block target, as a job of the coinbase that
@@ -602,16 +533,13 @@ class Miner {
     }
   }
 
-  // Closes the socket or aborts the requests of the connection.
+  // Closes the socket of the connection.
   private close() {
     if (this.renewal) clearInterval(this.renewal);
     this.renewal = undefined;
     const socket = this.socket;
-    const abort = this.abort;
     this.socket = undefined;
-    this.abort = undefined;
     socket?.close();
-    abort?.abort();
   }
 
   // Shares awaiting an answer are given up on.
@@ -627,10 +555,11 @@ class Miner {
   }
 
   // A connection that had worked is retried while mining is wanted, a first
-  // connection that fails is a fault of the settings.
-  private lose(message: string) {
-    if (!this.subscribed || !this.wanted) {
-      this.fail(message);
+  // connection that fails or one refused authorization is a fault of the
+  // settings.
+  private lose(message: string, signin?: string) {
+    if (!this.subscribed || !this.wanted || message === UNAUTHORIZED) {
+      this.fail(message, signin);
       return;
     }
 
@@ -663,14 +592,14 @@ class Miner {
     this.job = undefined;
   }
 
-  private fail(message: string) {
+  private fail(message: string, signin?: string) {
     this.wanted = false;
     if (this.retry) clearTimeout(this.retry);
     this.retry = undefined;
     this.close();
     this.unanswered();
     this.halt();
-    this.update({ status: 'failed', message, hashrate: 0 });
+    this.update({ status: 'failed', message, signin, hashrate: 0 });
   }
 
   private send(id: number, method: string, params: unknown[]) {
@@ -737,7 +666,7 @@ class Miner {
     }
 
     if (id === AUTHORIZE) {
-      if (error || message.result !== true) this.fail('Not authorized.');
+      if (error || message.result !== true) this.fail(UNAUTHORIZED);
       return;
     }
 

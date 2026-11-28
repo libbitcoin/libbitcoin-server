@@ -15,7 +15,7 @@ import { useBlockHeader, useServerConfiguration } from '@/lib/hooks/useBlockchai
 import { useNow } from '@/lib/hooks/useNow';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import {
-  httpUrl,
+  isPrompted,
   isTemplate,
   miner,
   type MinerProtocol,
@@ -151,9 +151,8 @@ function save(settings: PageSettings) {
 }
 
 // Mines the node's block templates in this browser, as a client of its stratum
-// v1 or v2 service over a websocket, or of the templates of its bitcoind
-// service over http or of its btcd service over a websocket. Mining continues
-// across page navigation.
+// v1 or v2 service, or of the templates of its bitcoind or btcd service, each
+// over a websocket. Mining continues across page navigation.
 export function WebMinerPage() {
   usePageTitle('Web Miner');
   const state = useSyncExternalStore(miner.subscribe, miner.getSnapshot, miner.getSnapshot);
@@ -189,15 +188,17 @@ export function WebMinerPage() {
     return page.worker ? `${page.address}.${page.worker}` : page.address;
   };
 
+  // A prompted credential is the browser's, so the identity is the payout.
+  const prompted = isPrompted(protocol);
   const effective = (page: PageSettings): MinerSettings => ({
     url: advertised ?? page.url,
-    worker: identity(page),
-    password: page.password,
+    worker: prompted ? (payout ? DEFAULT_SERVICE.worker : page.address) : identity(page),
+    password: prompted ? '' : page.password,
     threads: page.threads,
     protocol,
     payout: template && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
     tag: template ? page.tag : undefined,
-    user: template ? page.worker : undefined,
+    user: template && !prompted ? page.worker : undefined,
   });
 
   const toggle = () => {
@@ -266,6 +267,7 @@ export function WebMinerPage() {
             url: !serviceSocketUrl(each),
             payout: template ? undefined : each?.payout_address ?? undefined,
             tag: template ? undefined : each?.coinbase_tag ?? undefined,
+            prompted: isPrompted(value),
           };
         }}
         protocols={protocols}
@@ -316,6 +318,7 @@ function MinerDetail({
       {state.status === 'failed' && state.message && (
         <Notice title="Mining stopped" error>
           {state.message}
+          {state.signin && <SignIn address={state.signin} settings={settings} />}
         </Notice>
       )}
       {state.status === 'connecting' && state.message && (
@@ -430,10 +433,7 @@ function JobPanel({
         <div className="min-w-0">
           <h2 className="text-accent text-lg font-semibold">{protocolName(settings.protocol)}</h2>
           <p className="text-textMuted text-sm break-all">
-            <span className="font-mono">
-              {(settings.protocol === 'bitcoind' ? httpUrl(settings.url) : settings.url) || '—'}
-            </span>{' '}
-            · {formatInteger(settings.threads)} threads
+            <span className="font-mono">{settings.url || '—'}</span> · {formatInteger(settings.threads)} threads
             {state.simd !== undefined && <> · {state.simd ? 'WebAssembly SIMD' : 'JavaScript'}</>}
           </p>
         </div>
@@ -528,6 +528,82 @@ function Notice({ title, error = false, children }: { title: string; error?: boo
       <p className={`${error ? 'text-red-500' : 'text-accent'} font-semibold`}>{title}</p>
       <p className="text-textMuted mt-1 break-words">{children}</p>
     </div>
+  );
+}
+
+// Seconds between attempts to open the service's websocket while signing in.
+const SIGNIN_POLL = 2;
+
+// Signs in at a service in a popup, where the browser prompts for its
+// credential, which it then sends with the service's websocket upgrade. The
+// popup closes once a websocket of the service is accepted, and mining starts
+// again, as it does when the popup is closed.
+function signIn(address: string, settings: MinerSettings) {
+  const popup = globalThis.open('', 'libbitcoin-signin', 'popup,width=480,height=360');
+  if (!popup) {
+    globalThis.open(address, '_blank', 'noreferrer');
+    return;
+  }
+
+  // A popup left at the service from an earlier sign in is not readable.
+  try {
+    const note = popup.document.createElement('p');
+    note.style.cssText = 'font: 14px system-ui, sans-serif; margin: 24px;';
+    note.textContent = `Sign in to ${address} when the browser asks. This window closes once you are signed in.`;
+    popup.document.title = 'Sign in';
+    popup.document.body.replaceChildren(note);
+  } catch {
+    // The browser's own prompt names the service.
+  }
+
+  popup.location.href = address;
+
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    clearInterval(timer);
+    if (!popup.closed) popup.close();
+    miner.start(settings);
+  };
+
+  const timer = setInterval(() => {
+    if (popup.closed) {
+      finish();
+      return;
+    }
+
+    const probe = new WebSocket(settings.url);
+    probe.onopen = () => {
+      probe.close();
+      finish();
+    };
+    probe.onerror = () => {
+      probe.close();
+    };
+  }, SIGNIN_POLL * 1000);
+}
+
+// A link to sign in at a service (see signIn).
+function SignIn({ address, settings }: { address: string; settings: MinerSettings }) {
+  return (
+    <>
+      {' '}
+      Sign in at{' '}
+      <a
+        href={address}
+        target="_blank"
+        rel="noreferrer"
+        onClick={(event) => {
+          event.preventDefault();
+          signIn(address, settings);
+        }}
+        className="text-accent underline"
+      >
+        {address}
+      </a>
+      , then start again.
+    </>
   );
 }
 
