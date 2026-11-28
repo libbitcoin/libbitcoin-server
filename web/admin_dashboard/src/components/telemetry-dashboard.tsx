@@ -10,7 +10,14 @@ import {
   type ChartDefinition,
   type DashboardChartDefinition,
 } from '@/lib/chart-config';
-import { selectChartData, unitLabel, unitSuffix, zeroBasedUnit } from '@/lib/chart-data';
+import {
+  chartSeriesLabel,
+  selectChartData,
+  unitLabel,
+  unitSuffix,
+  zeroBasedUnit,
+} from '@/lib/chart-data';
+import { axisRate } from '@/lib/mining/axis';
 import { formatScaled } from '@/lib/format';
 import type { MetricsSnapshot } from '@/lib/live-metrics';
 import { getSignalDefinition, type SignalUnit } from '@/lib/signal-catalog';
@@ -48,6 +55,9 @@ function formatNumberAxis(value: number): string {
 
 function formatterForUnit(unit: SignalUnit): (value: number) => string {
   switch (unit) {
+    case 'hashes-per-second': {
+      return axisRate;
+    }
     case 'vbytes': {
       return (value) => formatScaled(value, 'vB');
     }
@@ -65,7 +75,9 @@ function formatterForUnit(unit: SignalUnit): (value: number) => string {
 }
 
 function suffixForUnit(unit: SignalUnit): string {
-  return unit === 'vbytes' || unit === 'satoshis' ? '' : unitSuffix(unit);
+  return unit === 'vbytes' || unit === 'satoshis' || unit === 'hashes-per-second'
+    ? ''
+    : unitSuffix(unit);
 }
 
 export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
@@ -202,6 +214,7 @@ export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
           key={`${editor.mode}-${editor.chart.id}`}
           chart={editor.chart}
           mode={editor.mode}
+          miningChannels={metrics.miningChannels}
           onCancel={() => {
             setEditor(null);
           }}
@@ -242,19 +255,29 @@ function TelemetryChartCard({
   const [pausedSnapshot, setPausedSnapshot] = useState<MetricsSnapshot | null>(null);
   const [resetVersion, setResetVersion] = useState(0);
   const sourceSnapshot = pausedSnapshot ?? metrics;
+  const miningClock =
+    isTimeSeriesChart(chart) &&
+    chart.series.some((item) => getSignalDefinition(item.signalId).source === 'mining')
+      ? (pausedSnapshot?.now ?? now)
+      : undefined;
   const selected = useMemo(
-    () => (isTimeSeriesChart(chart) ? selectChartData(sourceSnapshot, chart) : null),
-    [chart, sourceSnapshot]
+    () =>
+      isTimeSeriesChart(chart)
+        ? miningClock === undefined
+          ? selectChartData(sourceSnapshot, chart)
+          : selectChartData(sourceSnapshot, chart, miningClock)
+        : null,
+    [chart, sourceSnapshot, miningClock]
   );
   const series = useMemo<ChartSeries[]>(
     () =>
       isTimeSeriesChart(chart)
         ? chart.series.map((item) => ({
-            label: item.label ?? getSignalDefinition(item.signalId).label,
+            label: chartSeriesLabel(item, { miningChannels: sourceSnapshot.miningChannels }),
             color: item.color,
           }))
         : [],
-    [chart]
+    [chart, sourceSnapshot.miningChannels]
   );
   const valueFormatter = formatterForUnit(selected?.unit ?? 'vbytes');
   const emptyMessage = `Waiting for ${series.length === 1 ? series[0]?.label?.toLowerCase() : 'the selected signals'}…`;

@@ -85,6 +85,17 @@ export function applyMetricsUpdate(
   previous: MetricsSnapshot,
   update: MetricsUpdate
 ): MetricsSnapshot {
+  const incomingChannels = update.summary.miningChannels;
+  const miningChannels =
+    incomingChannels.length === previous.miningChannels.length &&
+    incomingChannels.every((channel, index) => {
+      const prior = previous.miningChannels[index];
+      return (
+        channel.id === prior.id && channel.label === prior.label && channel.active === prior.active
+      );
+    })
+      ? previous.miningChannels
+      : incomingChannels;
   const buckets = new Map(
     (update.reset ? [] : previous.buckets)
       .filter((bucket) => bucket.time >= update.firstBucketTime)
@@ -93,6 +104,7 @@ export function applyMetricsUpdate(
   for (const bucket of update.buckets) buckets.set(bucket.time, bucket);
   return {
     ...update.summary,
+    miningChannels,
     buckets: [...buckets.values()],
     recentLogs: reuseRows(update.reset ? [] : previous.recentLogs, update.recentLogs),
     recentEvents: reuseRows(update.reset ? [] : previous.recentEvents, update.recentEvents),

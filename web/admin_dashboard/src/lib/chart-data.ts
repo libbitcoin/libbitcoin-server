@@ -1,8 +1,14 @@
 import type uPlot from 'uplot';
 import { POOL_STALE_AFTER_MS } from './native-contract';
+import { MINING_STALE_AFTER_MS } from './mining-metrics';
 import type { ChartDefinition, ChartSeriesDefinition } from './chart-config';
 import type { MetricsSnapshot, SignalBucketSnapshot, TelemetryBucket } from './live-metrics';
-import { getMeasureDefinition, getSignalDefinition, type SignalUnit } from './signal-catalog';
+import {
+  getMeasureDefinition,
+  getSignalDefinition,
+  miningSignalKey,
+  type SignalUnit,
+} from './signal-catalog';
 
 export interface SelectedChartData {
   data: uPlot.AlignedData;
@@ -47,6 +53,7 @@ function latestBeforeRange(
   for (const bucket of snapshot.buckets) {
     if (bucket.time >= cutoff) break;
     const stat = statFor(bucket, signalId);
+    if (stat?.unavailable) latest = null;
     if (stat?.last !== null && stat?.last !== undefined && stat.lastAt !== null) {
       latest = { value: stat.last, time: stat.lastAt };
     }
@@ -71,10 +78,7 @@ function materializeTimeline(snapshot: MetricsSnapshot, cutoff: number): Telemet
 
 // Frames are bucketed by server time, so a bucket is observed through the
 // latest frame time, or through a second ago when no frame is more recent.
-function bucketDurationSeconds(
-  bucket: TelemetryBucket,
-  snapshot: MetricsSnapshot
-): number {
+function bucketDurationSeconds(bucket: TelemetryBucket, snapshot: MetricsSnapshot): number {
   const observed = Math.max(snapshot.frameTime ?? 0, snapshot.now - 1_000);
   const observedFrom = Math.max(bucket.time, snapshot.sessionStartedAt);
   const observedUntil = Math.min(observed, bucket.time + 1_000);
@@ -88,16 +92,21 @@ function selectSeriesValues(
   definition: ChartSeriesDefinition
 ): Array<number | null> {
   const signal = getSignalDefinition(definition.signalId);
+  const signalId = miningSignalKey(definition.signalId, definition.channel);
   let cumulative =
     definition.measure === 'cumulative-occurrences'
-      ? totalBeforeRange(snapshot, definition.signalId, rangeStart, 'count')
+      ? totalBeforeRange(snapshot, signalId, rangeStart, 'count')
       : definition.measure === 'payload-cumulative'
-        ? totalBeforeRange(snapshot, definition.signalId, rangeStart, 'sum')
+        ? totalBeforeRange(snapshot, signalId, rangeStart, 'sum')
         : 0;
-  let previous = latestBeforeRange(snapshot, definition.signalId, rangeStart);
+  let previous = latestBeforeRange(snapshot, signalId, rangeStart);
 
   return visible.map((bucket) => {
-    const stat = statFor(bucket, definition.signalId);
+    const stat = statFor(bucket, signalId);
+    if (stat?.unavailable) {
+      previous = null;
+      return null;
+    }
     switch (definition.measure) {
       case 'occurrence-count': {
         return stat?.count ?? 0;
@@ -131,9 +140,10 @@ function selectSeriesValues(
           previous = { value: stat.last, time: stat.lastAt };
           return stat.last;
         }
-        if (signal.source === 'pool') {
+        if (signal.source === 'pool' || signal.source === 'mining') {
           const at = Math.min(bucket.time + 1_000, snapshot.now);
-          return previous && at - previous.time < POOL_STALE_AFTER_MS ? previous.value : null;
+          const staleAfter = signal.source === 'pool' ? POOL_STALE_AFTER_MS : MINING_STALE_AFTER_MS;
+          return previous && at - previous.time < staleAfter ? previous.value : null;
         }
         return signal.payloadKind === 'height' ? (previous?.value ?? null) : null;
       }
@@ -155,8 +165,13 @@ function selectSeriesValues(
 
 export function selectChartData(
   snapshot: MetricsSnapshot,
-  chart: ChartDefinition
+  chart: ChartDefinition,
+  now = snapshot.now
 ): SelectedChartData {
+  // A failed worker stops snapshots; the UI clock must still age mining data.
+  if (chart.series.some((item) => getSignalDefinition(item.signalId).source === 'mining')) {
+    snapshot = { ...snapshot, now: Math.max(now, snapshot.now) };
+  }
   const cutoff = snapshot.now - chart.range * 1_000;
   const visible = materializeTimeline(snapshot, cutoff);
   const rangeStart = visible[0]?.time ?? Math.floor(snapshot.now / 1_000) * 1_000;
@@ -165,23 +180,50 @@ export function selectChartData(
     getSignalDefinition(firstSeries.signalId),
     firstSeries.measure
   ).unit;
+  const values = chart.series.map((item) =>
+    selectSeriesValues(snapshot, visible, rangeStart, item)
+  );
   const unobservedLabels = chart.series
-    .filter((item) => (snapshot.signalTotals[item.signalId] ?? 0) === 0)
-    .map((item) => item.label ?? getSignalDefinition(item.signalId).label);
+    .filter((item, index) =>
+      getSignalDefinition(item.signalId).source === 'mining'
+        ? !values[index].some((value) => value !== null)
+        : (snapshot.signalTotals[item.signalId] ?? 0) === 0
+    )
+    .map((item) => chartSeriesLabel(item, snapshot));
 
   return {
-    data: [
-      visible.map((bucket) => bucket.time / 1_000),
-      ...chart.series.map((item) => selectSeriesValues(snapshot, visible, rangeStart, item)),
-    ] as uPlot.AlignedData,
+    data: [visible.map((bucket) => bucket.time / 1_000), ...values] as uPlot.AlignedData,
     unit,
     hasObservedData: unobservedLabels.length < chart.series.length,
     unobservedLabels,
   };
 }
 
+export function chartSeriesLabel(
+  item: ChartSeriesDefinition,
+  snapshot: Pick<MetricsSnapshot, 'miningChannels'>
+): string {
+  if (item.label) return item.label;
+  const signal = getSignalDefinition(item.signalId);
+  if (signal.source !== 'mining') return signal.label;
+  const channel =
+    item.channel === undefined
+      ? 'Fleet'
+      : (snapshot.miningChannels.find((entry) => entry.id === item.channel)?.label ?? item.channel);
+  return `${channel} · ${signal.label}`;
+}
+
 export function unitLabel(unit: SignalUnit): string {
   switch (unit) {
+    case 'hashes-per-second': {
+      return 'H/s';
+    }
+    case 'shares-per-minute': {
+      return 'shares/min';
+    }
+    case 'percent': {
+      return '%';
+    }
     case 'occurrences': {
       return 'occurrences';
     }
@@ -217,6 +259,15 @@ export function unitLabel(unit: SignalUnit): string {
 
 export function unitSuffix(unit: SignalUnit): string {
   switch (unit) {
+    case 'hashes-per-second': {
+      return ' H/s';
+    }
+    case 'shares-per-minute': {
+      return ' shares/min';
+    }
+    case 'percent': {
+      return '%';
+    }
     case 'occurrences-per-second': {
       return '/s';
     }

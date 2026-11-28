@@ -49,6 +49,7 @@ const chartSeriesDefinitionSchema = z
     measure: signalMeasureSchema,
     color: z.string().regex(/^#[\da-f]{6}$/iu),
     label: z.string().max(80).optional(),
+    channel: z.string().min(1).max(256).optional(),
   })
   .strict();
 
@@ -293,7 +294,53 @@ const poolHistogram: PoolHistogramDefinition = {
   color: CHART_COLORS[0],
 };
 
+const fleetHashrate: ChartDefinition = {
+  id: 'default-mining-hashrate',
+  title: 'Fleet hash rate',
+  visualization: 'line',
+  scale: 'linear',
+  range: 900,
+  series: [series('mining-hashrate', 'mining:hashrate', 'payload-latest', CHART_COLORS[0])],
+};
+
+const miningShares: ChartDefinition = {
+  ...fleetHashrate,
+  id: 'default-mining-shares',
+  title: 'Mining shares / minute',
+  visualization: 'step',
+  series: [
+    series('mining-accepted', 'mining:accepted', 'payload-latest', CHART_COLORS[2]),
+    series('mining-rejected', 'mining:rejected', 'payload-latest', CHART_COLORS[4]),
+  ],
+};
+
 export const CHART_TEMPLATES: readonly ChartTemplate[] = [
+  {
+    id: 'mining-hashrate',
+    label: 'Fleet hash rate',
+    description: 'Combined hash rate, or compare individual channels.',
+    chart: fleetHashrate,
+  },
+  {
+    id: 'mining-shares',
+    label: 'Mining share rates',
+    description: 'Accepted and rejected shares per minute, calculated between snapshots.',
+    chart: miningShares,
+  },
+  {
+    id: 'mining-rejections',
+    label: 'Share rejection percentage',
+    description: 'Percentage of shares rejected between snapshots.',
+    chart: {
+      ...fleetHashrate,
+      id: 'template-mining-rejections',
+      title: 'Share rejection percentage',
+      visualization: 'step',
+      series: [
+        series('mining-percent', 'mining:rejection-percent', 'payload-latest', CHART_COLORS[4]),
+      ],
+    },
+  },
   {
     id: 'pool-fee-histogram',
     label: 'Pool fee distribution',
@@ -345,7 +392,8 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   {
     id: 'chain-events',
     label: 'Chain and peer events',
-    description: 'Reorganizations, unconfirmable blocks, invalid transactions, peer drops, refused and unserved transactions, and issued templates.',
+    description:
+      'Reorganizations, unconfirmable blocks, invalid transactions, peer drops, refused and unserved transactions, and issued templates.',
     chart: chainEvents,
   },
   {
@@ -363,7 +411,8 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   {
     id: 'pool-blocks',
     label: 'Pool block and template handling',
-    description: 'Per block and template: organize, reorganize, compact fill, context sweep, template, projection and listing.',
+    description:
+      'Per block and template: organize, reorganize, compact fill, context sweep, template, projection and listing.',
     chart: poolBlocks,
   },
   {
@@ -443,6 +492,7 @@ export function defaultChartDefinitions(): DashboardChartDefinition[] {
     poolTotalFees,
     poolVirtualSize,
     poolHistogram,
+    miningShares,
     blockLifecycle,
     chainEvents,
     topLatency,
@@ -501,6 +551,9 @@ export function chartValidationError(chart: DashboardChartDefinition): string | 
 
   for (const item of chart.series) {
     const signal = getSignalDefinition(item.signalId);
+    if (item.channel !== undefined && signal.source !== 'mining') {
+      return 'Channel selection is only available for mining signals.';
+    }
     if (!isMeasureAllowed(signal, item.measure)) {
       return `${MEASURE_DEFINITIONS[item.measure].label} is not valid for ${signal.label}.`;
     }

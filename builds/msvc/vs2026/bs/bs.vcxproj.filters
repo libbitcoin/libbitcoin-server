@@ -310,6 +310,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\log-window.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining-metrics.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\axis.ts">
       <Filter>web\admin_dashboard\src\lib\mining</Filter>
     </None>

@@ -5,7 +5,7 @@ import {
   getEventDefinition,
 } from './admin-contract';
 
-type SignalSource = 'event' | 'log' | 'native' | 'pool';
+type SignalSource = 'event' | 'log' | 'native' | 'pool' | 'mining';
 type SignalPayloadKind =
   | 'height'
   | 'duration'
@@ -15,6 +15,9 @@ type SignalPayloadKind =
   | 'transactions'
   | 'vbytes'
   | 'satoshis'
+  | 'hashes-per-second'
+  | 'shares-per-minute'
+  | 'percent'
   | 'fee-rate';
 export type SignalUnit =
   | 'occurrences'
@@ -26,6 +29,9 @@ export type SignalUnit =
   | 'transactions'
   | 'vbytes'
   | 'satoshis'
+  | 'hashes-per-second'
+  | 'shares-per-minute'
+  | 'percent'
   | 'sat-per-vbyte';
 export type ChartType = 'line' | 'step' | 'area' | 'bar';
 export type SignalMeasure =
@@ -51,7 +57,7 @@ export interface MeasureDefinition {
 export interface SignalDefinition {
   id: string;
   source: SignalSource;
-  sourceId: number | 'top' | 'count' | 'virtual' | 'fee';
+  sourceId: number | 'top' | 'count' | 'virtual' | 'fee' | MiningMetric;
   name: string;
   label: string;
   category: string;
@@ -198,6 +204,48 @@ export const POOL_SIGNALS = [
   },
 ] as const;
 
+export const MINING_SIGNALS = [
+  {
+    field: 'hashrate',
+    id: 'mining:hashrate',
+    label: 'Mining hash rate',
+    payloadKind: 'hashes-per-second',
+    description: 'Estimated hashes per second reported by the node.',
+  },
+  {
+    field: 'accepted',
+    id: 'mining:accepted',
+    label: 'Accepted share rate',
+    payloadKind: 'shares-per-minute',
+    description:
+      'Change in accepted shares between snapshots, expressed per minute. The first sample establishes a baseline.',
+  },
+  {
+    field: 'rejected',
+    id: 'mining:rejected',
+    label: 'Rejected share rate',
+    payloadKind: 'shares-per-minute',
+    description:
+      'Change in rejected shares between snapshots, expressed per minute. Missing intervals and counter resets are gaps.',
+  },
+  {
+    field: 'rejection-percent',
+    id: 'mining:rejection-percent',
+    label: 'Share rejection percentage',
+    payloadKind: 'percent',
+    description:
+      'Rejected shares as a percentage of accepted plus rejected shares between snapshots. Intervals without shares are gaps.',
+  },
+] as const;
+
+export type MiningMetric = (typeof MINING_SIGNALS)[number]['field'];
+
+// An omitted channel selects the fleet. Channel identifiers are scoped to a
+// node connection and are kept intact when saving a chart.
+export function miningSignalKey(signalId: string, channel?: string): string {
+  return channel === undefined ? signalId : `${signalId}:channel:${encodeURIComponent(channel)}`;
+}
+
 export function eventSignalId(event: number): string {
   return `event:${String(event)}`;
 }
@@ -290,6 +338,18 @@ function createEventSignal(event: number): SignalDefinition {
 }
 
 const declaredSignals: SignalDefinition[] = [
+  ...MINING_SIGNALS.map((signal): SignalDefinition => ({
+    id: signal.id,
+    source: 'mining',
+    sourceId: signal.field,
+    name: signal.field,
+    label: signal.label,
+    category: 'mining telemetry',
+    payloadKind: signal.payloadKind,
+    allowedMeasures: gaugeMeasures,
+    defaultMeasure: 'payload-latest',
+    description: signal.description,
+  })),
   ...POOL_SIGNALS.map((signal): SignalDefinition => ({
     id: signal.id,
     source: 'pool',
@@ -361,7 +421,10 @@ export function getMeasureDefinition(
             ? 'sat-per-vbyte'
             : signal.payloadKind === 'transactions' ||
                 signal.payloadKind === 'vbytes' ||
-                signal.payloadKind === 'satoshis'
+                signal.payloadKind === 'satoshis' ||
+                signal.payloadKind === 'hashes-per-second' ||
+                signal.payloadKind === 'shares-per-minute' ||
+                signal.payloadKind === 'percent'
               ? signal.payloadKind
               : 'count';
   return { ...base, unit };
