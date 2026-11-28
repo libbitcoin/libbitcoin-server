@@ -113,10 +113,27 @@ bool setup_three_block_store(query_t& query) NOEXCEPT;
 bool setup_three_block_witness_store(query_t& query) NOEXCEPT;
 bool setup_three_block_confirmed_address_store(query_t& query) NOEXCEPT;
 bool setup_three_block_unconfirmed_address_store(query_t& query) NOEXCEPT;
+bool setup_ten_block_pooled_address_store(query_t& query) NOEXCEPT;
 bool setup_broadcast_store(query_t& query) NOEXCEPT;
 bool setup_cluster_store(query_t& query) NOEXCEPT;
 bool setup_unassociated_store(query_t& query) NOEXCEPT;
 bool setup_dangling_store(query_t& query) NOEXCEPT;
+
+/// Pool the archived tx, under a context of the height.
+bool pool_tx(query_t& query, const system::chain::transaction& tx,
+    uint32_t height) NOEXCEPT;
+
+/// Pool the archived tx, under flags and height of next block.
+bool pool_tx(query_t& query, const system::chain::transaction& tx,
+    const system::settings& settings) NOEXCEPT;
+
+/// Pool each tx of the archived block, under a context of the height.
+bool pool_block(query_t& query, const system::chain::block& block,
+    uint32_t height) NOEXCEPT;
+
+/// Pool each tx of the archived block, under flags and height of next block.
+bool pool_block(query_t& query, const system::chain::block& block,
+    const system::settings& settings) NOEXCEPT;
 
 // TODO: move.
 system::json::value parse_json(std::string_view value) NOEXCEPT;

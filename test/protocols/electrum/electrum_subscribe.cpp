@@ -90,7 +90,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__initialization__expect
     // incorporates confirmed, rooted and unrooted txs, duplicates, and sort.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
@@ -117,7 +119,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__repeat_call__idempoten
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
@@ -154,7 +158,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__progressive__expected)
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
     const auto hash11 = test::mock_block11.transactions_ptr()->at(0)->hash(false);
     const auto hash12 = test::mock_block12.transactions_ptr()->at(0)->hash(false);
@@ -207,7 +213,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__progressive_notify__ex
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, config_.bitcoin));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, config_.bitcoin));
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
     const auto hash11 = test::mock_block11.transactions_ptr()->at(0)->hash(false);
     const auto hash12 = test::mock_block12.transactions_ptr()->at(0)->hash(false);
@@ -236,7 +244,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__progressive_notify__ex
     ));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::mock_block11.hash()).value });
 
     const auto notification1 = receive();
     REQUIRE_NO_THROW_TRUE(notification1.at("method").is_string());
@@ -260,7 +268,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__progressive_notify__ex
     ));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::mock_block12.hash()).value });
 
     const auto notification2 = receive();
     REQUIRE_NO_THROW_TRUE(notification2.at("method").is_string());
@@ -332,7 +340,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__initialization__exp
     // sort.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
@@ -359,7 +369,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__repeat_call__idempo
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
@@ -396,7 +408,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__progressive__expect
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
     const auto hash11 = test::mock_block11.transactions_ptr()->at(0)->hash(false);
     const auto hash12 = test::mock_block12.transactions_ptr()->at(0)->hash(false);
@@ -449,7 +463,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__progressive_notify_
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, config_.bitcoin));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, config_.bitcoin));
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
     const auto hash11 = test::mock_block11.transactions_ptr()->at(0)->hash(false);
     const auto hash12 = test::mock_block12.transactions_ptr()->at(0)->hash(false);
@@ -478,7 +494,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__progressive_notify_
     ));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::mock_block11.hash()).value });
 
     const auto notification1 = receive();
     REQUIRE_NO_THROW_TRUE(notification1.at("method").is_string());
@@ -502,7 +518,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__progressive_notify_
     ));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::mock_block12.hash()).value });
 
     const auto notification2 = receive();
     REQUIRE_NO_THROW_TRUE(notification2.at("method").is_string());
@@ -533,6 +549,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__transaction_notify_
     BC_REQUIRE_EQUAL(response.at("result").as_string(), expected_initial);
 
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     const auto expected_rooted11 = encode_base16(sha256_hash
     (
         encode_hash(hash10) + ":10:" +
@@ -702,7 +719,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scriptpubkey_subscribe__initialization__e
     // sort.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
@@ -729,7 +748,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scriptpubkey_subscribe__repeat_call__idem
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
 
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
@@ -766,7 +787,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scriptpubkey_subscribe__progressive__expe
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, 11));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, 12));
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
     const auto hash11 = test::mock_block11.transactions_ptr()->at(0)->hash(false);
     const auto hash12 = test::mock_block12.transactions_ptr()->at(0)->hash(false);
@@ -819,7 +842,9 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scriptpubkey_subscribe__progressive_notif
     // This validates cursor/midstate consistency.
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block11, config_.bitcoin));
     BC_REQUIRE(query_.set(test::mock_block12, database::context{ 0, 12, 0 }, {}, false, false));
+    BC_REQUIRE(test::pool_block(query_, test::mock_block12, config_.bitcoin));
     const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
     const auto hash11 = test::mock_block11.transactions_ptr()->at(0)->hash(false);
     const auto hash12 = test::mock_block12.transactions_ptr()->at(0)->hash(false);
@@ -848,7 +873,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scriptpubkey_subscribe__progressive_notif
     ));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::mock_block11.hash()).value });
 
     const auto notification1 = receive();
     REQUIRE_NO_THROW_TRUE(notification1.at("method").is_string());
@@ -872,7 +897,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scriptpubkey_subscribe__progressive_notif
     ));
 
     // Trigger node chaser event to electrum event subscriber.
-    notify(node::chases::organized{ 0 });
+    notify(node::chases::organized{ query_.to_header(test::mock_block12.hash()).value });
 
     const auto notification2 = receive();
     REQUIRE_NO_THROW_TRUE(notification2.at("method").is_string());

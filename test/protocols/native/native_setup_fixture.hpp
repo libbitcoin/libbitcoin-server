@@ -168,6 +168,18 @@ struct native_unconfirmed_setup_fixture
     }
 };
 
+struct native_pooled_address_setup_fixture
+  : native_setup_fixture
+{
+    inline native_pooled_address_setup_fixture()
+      : native_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_pooled_address_store(query);
+        })
+    {
+    }
+};
+
 struct native_unconfirmed_coinbase_setup_fixture
   : native_setup_fixture
 {

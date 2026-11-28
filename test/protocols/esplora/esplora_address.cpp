@@ -193,11 +193,16 @@ BC_AUTO_TEST_SUITE_END()
 // unconfirmed address
 // ----------------------------------------------------------------------------
 
-BC_FIXTURE_TEST_SUITE(esplora_unconfirmed_address_tests, esplora_unconfirmed_setup_fixture)
+BC_FIXTURE_TEST_SUITE(esplora_unconfirmed_address_tests, esplora_pooled_address_setup_fixture)
+
+static const chain::transaction& pooled_child() NOEXCEPT
+{
+    return *test::mock_block12.transactions_ptr()->front();
+}
 
 static std::string pick_scripthash() NOEXCEPT
 {
-    const auto& output = *test::tx4.outputs_ptr()->front();
+    const auto& output = *pooled_child().outputs_ptr()->front();
     return encode_base16(sha256_hash(output.script().to_data(false)));
 }
 
@@ -211,25 +216,25 @@ BC_AUTO_TEST_CASE(esplora__address__unconfirmed__mempool_stats)
     BC_REQUIRE_EQUAL(chain.at("tx_count").as_int64(), 0);
 
     const auto& mempool = response.as_object().at("mempool_stats").as_object();
-    BC_REQUIRE_EQUAL(mempool.at("funded_txo_count").as_int64(), 6);
-    BC_REQUIRE_EQUAL(mempool.at("funded_txo_sum").as_int64(), 0x18 + 0x81 + 0x81 + 0x83 + 0x08 + 0x85);
-    BC_REQUIRE_EQUAL(mempool.at("spent_txo_count").as_int64(), 1);
-    BC_REQUIRE_EQUAL(mempool.at("spent_txo_sum").as_int64(), 0x18);
-    BC_REQUIRE_EQUAL(mempool.at("tx_count").as_int64(), 6);
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_count").as_int64(), 3);
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_sum").as_int64(), 0x10 + 0x11 + 0x10);
+    BC_REQUIRE_EQUAL(mempool.at("spent_txo_count").as_int64(), 0);
+    BC_REQUIRE_EQUAL(mempool.at("spent_txo_sum").as_int64(), 0);
+    BC_REQUIRE_EQUAL(mempool.at("tx_count").as_int64(), 2);
 }
 
 BC_AUTO_TEST_CASE(esplora__address_txs_mempool__unconfirmed__expected)
 {
     const auto response = get_json("/scripthash/" + pick_scripthash() + "/txs/mempool");
     BC_REQUIRE(response.is_array());
-    BC_REQUIRE_EQUAL(response.as_array().size(), 6u);
+    BC_REQUIRE_EQUAL(response.as_array().size(), 2u);
 }
 
 BC_AUTO_TEST_CASE(esplora__address_txs__unconfirmed__mempool_first)
 {
     const auto response = get_json("/scripthash/" + pick_scripthash() + "/txs");
     BC_REQUIRE(response.is_array());
-    BC_REQUIRE_EQUAL(response.as_array().size(), 6u);
+    BC_REQUIRE_EQUAL(response.as_array().size(), 2u);
     BC_REQUIRE(!response.as_array().front().as_object().at("status").as_object().at("confirmed").as_bool());
 }
 
@@ -244,16 +249,16 @@ BC_AUTO_TEST_CASE(esplora__address_utxo__unconfirmed__unspent)
 {
     const auto response = get_json("/scripthash/" + pick_scripthash() + "/utxo");
     BC_REQUIRE(response.is_array());
-    BC_REQUIRE_EQUAL(response.as_array().size(), 5u);
+    BC_REQUIRE_EQUAL(response.as_array().size(), 3u);
 
     const auto& utxos = response.as_array();
     const auto found = std::find_if(utxos.begin(), utxos.end(), [](const auto& utxo)
     {
-        return utxo.as_object().at("txid").as_string() == encode_hash(test::tx4.hash(false));
+        return utxo.as_object().at("txid").as_string() == encode_hash(pooled_child().hash(false));
     });
 
     BC_REQUIRE(found != utxos.end());
-    BC_REQUIRE_EQUAL(found->as_object().at("value").as_int64(), 0x08);
+    BC_REQUIRE_EQUAL(found->as_object().at("value").as_int64(), 0x10);
     BC_REQUIRE(!found->as_object().at("status").as_object().at("confirmed").as_bool());
 }
 

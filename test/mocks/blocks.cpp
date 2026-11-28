@@ -249,6 +249,65 @@ bool setup_dangling_store(query_t& query) NOEXCEPT
         query.push_confirmed(database::header_link{ 42 }, false);
 }
 
+static bool pool_tx(query_t& query, const transaction& tx,
+    const database::context& ctx) NOEXCEPT
+{
+    query.set_pooling();
+    return query.populate_without_metadata(tx) &&
+        query.set_pooled(query.to_tx(tx.hash(false)), tx, ctx, 0);
+}
+
+static bool pool_block(query_t& query, const block& block,
+    const database::context& ctx) NOEXCEPT
+{
+    for (const auto& tx: *block.transactions_ptr())
+        if (!pool_tx(query, *tx, ctx))
+            return false;
+
+    return true;
+}
+
+bool pool_tx(query_t& query, const transaction& tx, uint32_t height) NOEXCEPT
+{
+    return pool_tx(query, tx, database::context{ flags::bip113_rule, height, 0 });
+}
+
+bool pool_block(query_t& query, const block& block, uint32_t height) NOEXCEPT
+{
+    return pool_block(query, block,
+        database::context{ flags::bip113_rule, height, 0 });
+}
+
+// Median time past of zero is satisfied by that of any later top.
+static bool next_context(database::context& out, query_t& query,
+    const system::settings& settings) NOEXCEPT
+{
+    const auto height = query.get_top_confirmed();
+    const auto top = query.to_confirmed(height);
+    const auto state = query.get_confirmed_chain_state(settings, top, height);
+    if (!state)
+        return false;
+
+    const chain_state next{ *state, settings };
+    out = database::context::from(next.context());
+    out.mtp = 0;
+    return true;
+}
+
+bool pool_tx(query_t& query, const transaction& tx,
+    const system::settings& settings) NOEXCEPT
+{
+    database::context ctx{};
+    return next_context(ctx, query, settings) && pool_tx(query, tx, ctx);
+}
+
+bool pool_block(query_t& query, const block& block,
+    const system::settings& settings) NOEXCEPT
+{
+    database::context ctx{};
+    return next_context(ctx, query, settings) && pool_block(query, block, ctx);
+}
+
 bool setup_three_block_unconfirmed_address_store(query_t& query) NOEXCEPT
 {
     return query.initialize(genesis) &&
@@ -257,6 +316,17 @@ bool setup_three_block_unconfirmed_address_store(query_t& query) NOEXCEPT
         query.set(test::tx4) &&
         query.set(test::tx5) &&
         query.set(block3a, database::context{ 0, 3, 0 }, {}, false, false);
+}
+
+// Blocks 11 and 12 are not confirmed and their txs are pooled.
+bool setup_ten_block_pooled_address_store(query_t& query) NOEXCEPT
+{
+    return setup_ten_block_store(query) &&
+        query.set(mock_block10, database::context{ 0, 10, 0 }, {}, false, false) &&
+        query.set(mock_block11, database::context{ 0, 11, 0 }, {}, false, false) &&
+        query.set(mock_block12, database::context{ 0, 12, 0 }, {}, false, false) &&
+        pool_block(query, mock_block11, 11) &&
+        pool_block(query, mock_block12, 12);
 }
 
 const block mock_block10

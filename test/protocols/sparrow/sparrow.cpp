@@ -167,18 +167,28 @@ static const chain::transaction simple_send
     0u
 };
 
+// Block 10 of the simple send alone.
+static chain::block simple_block() NOEXCEPT
+{
+    const chain::header header{ 1u, test::block9_hash, {}, 1u, 2u, 3u };
+    return { header, { simple_send } };
+}
+
 /// Silent payments enabled from genesis,
-/// simple send (unconfirmed) archived and indexed.
+/// simple send confirmed in block 10 and indexed.
 struct sparrow_silent_setup_fixture
   : electrum_setup_fixture
 {
     inline sparrow_silent_setup_fixture()
       : electrum_setup_fixture([](test::query_t& query)
         {
-            database::tx_link link{};
+            const auto block = simple_block();
+            const auto hash = simple_send.hash(false);
+            const database::context ctx{ 0, 10, 0 };
             return test::setup_ten_block_store(query)
-                && !query.set_code(link, simple_send)
-                && query.set_silent(link, simple_send);
+                && query.set(block, ctx, {}, false, false)
+                && query.push_confirmed(query.to_header(block.hash()), true)
+                && query.set_silent(query.to_tx(hash), simple_send);
         }, true, [](configuration& config)
         {
             config.node.silent_start_height = 0;
@@ -216,7 +226,7 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__indexed__result_
     BC_REQUIRE_EQUAL(history.size(), 1u);
 
     const auto& entry = history.at(0).as_object();
-    BC_REQUIRE_EQUAL(entry.at("height").to_number<uint64_t>(), 0u);
+    BC_REQUIRE_EQUAL(entry.at("height").to_number<uint64_t>(), 10u);
     BC_REQUIRE_EQUAL(entry.at("tx_hash").as_string(), encode_hash(simple_send.hash(false)));
     BC_REQUIRE_EQUAL(entry.at("tweak_key").as_string(), "024ac253c216532e961988e2a8ce266a447c894c781e52ef6cee902361db960004");
 }
