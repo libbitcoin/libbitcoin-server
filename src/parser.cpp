@@ -818,29 +818,29 @@ options_metadata parser::load_settings() THROWS
         "Check the bip9 bit2 threshold before timeout (speedy trial), defaults to {}."
     )
     (
-        "bitcoin.bip54_start",
-        setting<uint32_t>(&configured.bitcoin.bip54_deployment.start),
-        "The median time past to start bip54 signaling, 4294967295 for always active, defaults to {}."
+        "bitcoin.bip9_bit3_start",
+        setting<uint32_t>(&configured.bitcoin.bip9_bit3_deployment.start),
+        "The median time past to start bip9 bit3 signaling, 4294967295 for always active, defaults to {}."
     )
     (
-        "bitcoin.bip54_timeout",
-        setting<uint32_t>(&configured.bitcoin.bip54_deployment.timeout),
-        "The median time past to time out bip54 signaling, defaults to {}."
+        "bitcoin.bip9_bit3_timeout",
+        setting<uint32_t>(&configured.bitcoin.bip9_bit3_deployment.timeout),
+        "The median time past to time out bip9 bit3 signaling, defaults to {}."
     )
     (
-        "bitcoin.bip54_threshold",
-        setting<size_t>(&configured.bitcoin.bip54_deployment.threshold),
-        "The signaling blocks per period to lock in bip54, zero to disable, defaults to {}."
+        "bitcoin.bip9_bit3_threshold",
+        setting<size_t>(&configured.bitcoin.bip9_bit3_deployment.threshold),
+        "The signaling blocks per period to lock in bip9 bit3, zero to disable, defaults to {}."
     )
     (
-        "bitcoin.bip54_activation_height",
-        setting<size_t>(&configured.bitcoin.bip54_deployment.activation_height),
-        "The minimum bip54 activation height, defaults to {}."
+        "bitcoin.bip9_bit3_activation_height",
+        setting<size_t>(&configured.bitcoin.bip9_bit3_deployment.activation_height),
+        "The minimum bip9 bit3 activation height, defaults to {}."
     )
     (
-        "bitcoin.bip54_speedy_trial",
-        setting<bool>(&configured.bitcoin.bip54_deployment.speedy),
-        "Check the bip54 threshold before timeout (speedy trial), defaults to {}."
+        "bitcoin.bip9_bit3_speedy_trial",
+        setting<bool>(&configured.bitcoin.bip9_bit3_deployment.speedy),
+        "Check the bip9 bit3 threshold before timeout (speedy trial), defaults to {}."
     )
     (
         settings::milestone,

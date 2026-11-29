@@ -77,7 +77,7 @@ object_t deployment_info(const node::query& query,
     push_buried(deployments, query, "segwit", forks.bip141 && forks.bip143 &&
         forks.bip147, chain::flags::bip141_rule, height);
 
-    const auto bip54 = bit_and(settings.bip54_deployment.flags,
+    const auto bip54 = bit_and(settings.bip9_bit3_deployment.flags,
         chain::chain_state::configured_flags(forks));
     push_buried(deployments, query, "consensuscleanup", !is_zero(bip54),
         bip54, height);

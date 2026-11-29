@@ -405,7 +405,8 @@ struct bitcoind_bip54_active_setup_fixture
             using deployment = system::chain::chain_state::deployment;
             config.node.currency_window_minutes = 0;
             config.bitcoin.forks.bip54_coinbase = true;
-            config.bitcoin.bip54_deployment.start = deployment::always_active;
+            config.bitcoin.bip9_bit3_deployment.start =
+                deployment::always_active;
         }, true)
     {
     }
