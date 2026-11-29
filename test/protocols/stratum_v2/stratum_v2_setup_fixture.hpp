@@ -219,7 +219,7 @@ struct stratum_v2_difficult_setup_fixture
             return test::setup_ten_block_store(query);
         }, [](configuration& config)
         {
-            config.server.stratum_v2.minimum_difficulty = 1.0e30;
+            config.server.stratum_v2.minimum_difficulty = 0.5;
         })
     {
     }
@@ -235,7 +235,7 @@ struct stratum_v2_start_setup_fixture
             return test::setup_ten_block_store(query);
         }, [](configuration& config)
         {
-            config.server.stratum_v2.start_difficulty = 2.0;
+            config.server.stratum_v2.start_difficulty = 0.5;
         })
     {
     }
