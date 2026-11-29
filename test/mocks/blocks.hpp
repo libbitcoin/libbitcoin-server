@@ -117,6 +117,8 @@ bool setup_three_block_confirmed_address_store(query_t& query) NOEXCEPT;
 bool setup_three_block_unconfirmed_address_store(query_t& query) NOEXCEPT;
 bool setup_ten_block_pooled_address_store(query_t& query) NOEXCEPT;
 bool setup_ten_block_rival_address_store(query_t& query) NOEXCEPT;
+bool setup_ten_block_rival_address_store(query_t& query,
+    const system::settings& settings) NOEXCEPT;
 bool setup_broadcast_store(query_t& query) NOEXCEPT;
 bool setup_cluster_store(query_t& query) NOEXCEPT;
 bool setup_unassociated_store(query_t& query) NOEXCEPT;

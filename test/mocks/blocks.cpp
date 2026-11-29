@@ -339,6 +339,17 @@ bool setup_ten_block_rival_address_store(query_t& query) NOEXCEPT
         pool_tx(query, rival_high, 10);
 }
 
+// As above, pooled under flags and height of next block.
+bool setup_ten_block_rival_address_store(query_t& query,
+    const system::settings& settings) NOEXCEPT
+{
+    return setup_ten_block_store(query) &&
+        query.set(rival_low) &&
+        query.set(rival_high) &&
+        pool_tx(query, rival_low, settings) &&
+        pool_tx(query, rival_high, settings);
+}
+
 const transaction rival_low
 {
     0x01,

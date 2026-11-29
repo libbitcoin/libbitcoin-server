@@ -146,6 +146,19 @@ struct electrum_three_block_confirmed_address_setup_fixture
 
 // Configured with currency window -- test store is historical, so tx pool is
 // closed and tx chaser refuses submission.
+struct electrum_rival_address_setup_fixture
+  : electrum_setup_fixture
+{
+    inline electrum_rival_address_setup_fixture()
+      : electrum_setup_fixture([this](test::query_t& query)
+        {
+            return test::setup_ten_block_rival_address_store(query,
+                config_.bitcoin);
+        })
+    {
+    }
+};
+
 struct electrum_closed_setup_fixture
   : electrum_setup_fixture
 {
