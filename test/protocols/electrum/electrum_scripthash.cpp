@@ -511,3 +511,42 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_list_unspent__duplicate__stron
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+// rival address
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(electrum_rival_address_tests, electrum_rival_address_setup_fixture)
+
+static std::string scripthash_of(const system::chain::transaction& tx) NOEXCEPT
+{
+    const auto& output = *tx.outputs_ptr()->front();
+    return encode_hash(sha256_hash(output.script().to_data(false)));
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts__unconfirmed_least)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    constexpr auto request = R"({{"id":906,"method":"blockchain.scripthash.get_balance","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, scripthash_of(test::rival_low)));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& result = response.at("result").as_object();
+    BC_REQUIRE_EQUAL(result.at("confirmed").as_int64(), 0);
+    BC_REQUIRE_EQUAL(result.at("unconfirmed").as_int64(), 0x03);
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__confirmed_spent_in_pool__unconfirmed_negative)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    constexpr auto request = R"({{"id":907,"method":"blockchain.scripthash.get_balance","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, scripthash_of(*test::block5.transactions_ptr()->front())));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& result = response.at("result").as_object();
+    BC_REQUIRE_EQUAL(result.at("confirmed").as_int64(), 5'000'000'000);
+    BC_REQUIRE_EQUAL(result.at("unconfirmed").as_int64(), -5'000'000'000);
+}
+
+BC_AUTO_TEST_SUITE_END()

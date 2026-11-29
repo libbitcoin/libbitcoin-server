@@ -80,16 +80,19 @@ void protocol_electrum::do_get_balance(const hash_digest& hash,
     BC_ASSERT(!stranded());
     const auto& query = archive();
     const auto limit = options().maximum_history;
-    uint64_t confirmed{};
+    database::address_totals chain{};
     database::pool_receipts receipts{};
-    auto ec = query.get_confirmed_balance(stopping_, confirmed, hash, limit);
-    if (!ec)
-        ec = query.get_unconfirmed_receipts(stopping_, receipts, hash, limit);
+    const auto ec = query.get_address_totals(stopping_, chain, receipts, hash,
+        limit);
+
+    const auto confirmed = floored_subtract(chain.funded_value,
+        chain.spent_value);
 
     POST(complete_get_receipts, ec, confirmed, std::move(receipts), gate);
 }
 
-// Unconfirmed is the least value over outcomes of conflicting receipts.
+// Unconfirmed is the pool's change to confirmed, in the conflict outcome of
+// least value.
 void protocol_electrum::complete_get_receipts(const code& ec,
     uint64_t confirmed, const database::pool_receipts& receipts,
     const gate_t::ptr& gate) NOEXCEPT
@@ -110,8 +113,8 @@ void protocol_electrum::handle_get_totals(const code& ec,
     const database::address_totals& worst, const database::address_totals&,
     uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT
 {
-    const auto unconfirmed = floored_subtract(worst.funded_value,
-        worst.spent_value);
+    const auto unconfirmed = to_signed(worst.funded_value) -
+        to_signed(worst.spent_value);
 
     POST(complete_get_balance, ec, confirmed, unconfirmed, gate);
 }
