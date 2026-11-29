@@ -51,7 +51,7 @@ struct named_deployment
     bool required;
 };
 
-using named_deployments = std::array<named_deployment, 8>;
+using named_deployments = std::array<named_deployment, 4>;
 
 static named_deployments to_named(const system::settings& bitcoin) NOEXCEPT
 {
@@ -60,11 +60,7 @@ static named_deployments to_named(const system::settings& bitcoin) NOEXCEPT
         { "csv", bitcoin.bip9_bit0_deployment, false },
         { "segwit", bitcoin.bip9_bit1_deployment, true },
         { "taproot", bitcoin.bip9_bit2_deployment, false },
-        { "bip54_timewarp", bitcoin.bip54_timewarp_deployment, true },
-        { "bip54_timespan", bitcoin.bip54_timespan_deployment, true },
-        { "bip54_sigops", bitcoin.bip54_sigops_deployment, true },
-        { "bip54_txsize", bitcoin.bip54_txsize_deployment, true },
-        { "bip54_coinbase", bitcoin.bip54_coinbase_deployment, true }
+        { "consensuscleanup", bitcoin.bip54_deployment, true }
     }};
 }
 

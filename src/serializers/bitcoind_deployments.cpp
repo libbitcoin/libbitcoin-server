@@ -32,7 +32,7 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 // bitcoind reports it active from one block below activation height (rules
 // enforced for block that follows).
 static void push_buried(object_t& out, const node::query& query,
-    const std::string& name, bool enabled, chain::flags flag,
+    const std::string& name, bool enabled, uint32_t flag,
     size_t height) NOEXCEPT
 {
     if (!enabled)
@@ -76,6 +76,11 @@ object_t deployment_info(const node::query& query,
         forks.bip113, chain::flags::bip68_rule, height);
     push_buried(deployments, query, "segwit", forks.bip141 && forks.bip143 &&
         forks.bip147, chain::flags::bip141_rule, height);
+
+    const auto bip54 = bit_and(settings.bip54_deployment.flags,
+        chain::chain_state::configured_flags(forks));
+    push_buried(deployments, query, "consensuscleanup", !is_zero(bip54),
+        bip54, height);
 
     return object_t
     {
