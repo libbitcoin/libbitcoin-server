@@ -412,6 +412,24 @@ struct bitcoind_bip54_active_setup_fixture
     }
 };
 
+// Configured with signet and a challenge of OP_TRUE.
+struct bitcoind_signet_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline bitcoind_signet_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_broadcast_store(query);
+        }, [](configuration& config)
+        {
+            config.node.currency_window_minutes = 0;
+            config.bitcoin.forks.signet = true;
+            config.bitcoin.signet_challenge = system::base16_chunk("51");
+        }, true)
+    {
+    }
+};
+
 // Configured with taproot signaling started, in periods of two blocks.
 struct bitcoind_taproot_started_setup_fixture
   : bitcoind_setup_fixture

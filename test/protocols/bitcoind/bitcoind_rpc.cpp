@@ -5453,6 +5453,30 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__bip54_coinbase_declared__requi
 
 BC_AUTO_TEST_SUITE_END()
 
+// signet
+// ----------------------------------------------------------------------------
+// Signet with a challenge of OP_TRUE.
+
+BC_FIXTURE_TEST_SUITE(bitcoind_signet_tests, bitcoind_signet_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__signet_undeclared__invalid_parameter)
+{
+    BC_REQUIRE(has_code(rpc("getblocktemplate", R"([{"rules":["segwit"]}])"), -8));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__signet_declared__required_rule_and_challenge)
+{
+    const auto response = rpc("getblocktemplate", R"([{"rules":["segwit","signet"]}])");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    const auto& result = response.at("result");
+    const auto& rules = result.at("rules").as_array();
+    BC_REQUIRE_EQUAL(rules.size(), 2u);
+    BC_REQUIRE_EQUAL(as_text(rules.at(1)), "!signet");
+    BC_REQUIRE_EQUAL(as_text(result.at("signet_challenge")), "51");
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // taproot started
 // ----------------------------------------------------------------------------
 // Taproot signaling started, in periods of two blocks.

@@ -87,6 +87,9 @@ static uint32_t to_declared(const object_t& request,
         if (is_null(name))
             continue;
 
+        if (*name == "signet")
+            declared |= chain::flags::signet_rule;
+
         for (const auto& item: named)
             if (*name == item.name)
                 declared |= item.deployment.flags;
@@ -598,6 +601,19 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         }
     }
 
+    // bip325: client must declare signet rule.
+    const auto signet = ctx.is_enabled(flags::signet_rule);
+    if (signet)
+    {
+        if (!to_bool(declared & flags::signet_rule))
+        {
+            send_error(error::bitcoind::invalid_parameter);
+            return;
+        }
+
+        rules.emplace_back(string_t{ "!signet" });
+    }
+
     const auto minimum = minimum_timestamp(ctx, bitcoin);
     const auto current = std::max(unix_time(), minimum);
     const auto bits = work_required(ctx, current, bitcoin);
@@ -646,6 +662,10 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         result.emplace("default_witness_commitment",
             encode_base16(splice(prefix, held->commitment)));
     }
+
+    if (signet)
+        result.emplace("signet_challenge",
+            encode_base16(bitcoin.signet_challenge.to_data(false)));
 
     height_ = height;
     difficulty_ = header{ 0, {}, {}, 0, bits, 0 }.difficulty();
