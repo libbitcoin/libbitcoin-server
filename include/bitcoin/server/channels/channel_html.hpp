@@ -45,7 +45,9 @@ protected:
     /// Overridden to set the preselected reader body type.
     inline value_type default_body() const NOEXCEPT override
     {
-        return to_body<network::http::string_value>();
+        auto value = to_body<network::http::string_value>();
+        value.plain_json = true;
+        return value;
     }
 };
 

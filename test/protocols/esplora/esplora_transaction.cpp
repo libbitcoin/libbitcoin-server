@@ -143,6 +143,16 @@ BC_AUTO_TEST_CASE(esplora__broadcast__invalid_encoding__bad_request)
     BC_REQUIRE_EQUAL(post_status("/tx", "xxxx"), http::status::bad_request);
 }
 
+BC_AUTO_TEST_CASE(esplora__broadcast__unknown_content_type__unsupported_media_type)
+{
+    BC_REQUIRE_EQUAL(post_status("/tx", "xxxx", http::field::content_type, "bogus/type"), http::status::unsupported_media_type);
+}
+
+BC_AUTO_TEST_CASE(esplora__broadcast__application_json__bad_request)
+{
+    BC_REQUIRE_EQUAL(post_status("/tx", "[\"00\"]", http::field::content_type, "application/json"), http::status::bad_request);
+}
+
 BC_AUTO_TEST_CASE(esplora__broadcast__truncated__bad_request)
 {
     BC_REQUIRE_EQUAL(post_status("/tx", "0100000001"), http::status::bad_request);
@@ -348,6 +358,12 @@ BC_AUTO_TEST_CASE(esplora__broadcast__valid__txid)
 {
     const auto tx1c = encode_base16(test::tx1c.to_data(true));
     BC_REQUIRE_EQUAL(post_text("/tx", tx1c), encode_hash(test::tx1c.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(esplora__broadcast__untyped_valid__txid)
+{
+    const auto tx1c = encode_base16(test::tx1c.to_data(true));
+    BC_REQUIRE_EQUAL(post_untyped_text("/tx", tx1c), encode_hash(test::tx1c.hash(false)));
 }
 
 BC_AUTO_TEST_CASE(esplora__tx_outspend__broadcast_spender__unconfirmed)
