@@ -195,6 +195,11 @@ interface Unit {
   end: number;
 }
 
+// The rules of templates the miner can mine: its coinbase follows bip54 and
+// carries the witness commitment, and a signet template is mined only if its
+// challenge requires no signature.
+const RULES = ['segwit', 'consensuscleanup', 'signet'];
+
 // The fault of a template that requires a signature (a signed signet).
 const SIGNED = 'This signet requires block signatures; use stratum (v1 or v2).';
 
@@ -384,7 +389,7 @@ class Miner {
     const btcd = settings.protocol === 'btcd';
     this.socket = socket;
     socket.onopen = () => {
-      if (!btcd) this.request(socket, TEMPLATE, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      if (!btcd) this.request(socket, TEMPLATE, 'getblocktemplate', [{ rules: RULES }]);
       else if (settings.password) this.request(socket, AUTHENTICATE, 'authenticate', [settings.user ?? '', settings.password]);
       else this.notify(socket);
     };
@@ -402,7 +407,7 @@ class Miner {
     let polls = 0;
     this.renewal = setInterval(() => {
       polls += 1;
-      if (polls % (REFRESH / POLL) === 0) this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      if (polls % (REFRESH / POLL) === 0) this.request(socket, RENEW, 'getblocktemplate', [{ rules: RULES }]);
       else if (!btcd) this.request(socket, HEIGHT, 'getmininginfo', []);
     }, POLL * 1000);
     this.clock();
@@ -421,7 +426,7 @@ class Miner {
 
   private notify(socket: WebSocket) {
     this.request(socket, NOTIFY, 'notifyblocks', []);
-    this.request(socket, TEMPLATE, 'getblocktemplate', [{ rules: ['segwit'] }]);
+    this.request(socket, TEMPLATE, 'getblocktemplate', [{ rules: RULES }]);
   }
 
   private request(socket: WebSocket | undefined, id: number, method: string, params: unknown[]) {
@@ -440,7 +445,7 @@ class Miner {
     if (!message || typeof message !== 'object') return;
     const value = message as Record<string, unknown>;
     if (value.method === 'blockconnected') {
-      this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
+      this.request(socket, RENEW, 'getblocktemplate', [{ rules: RULES }]);
       return;
     }
 
@@ -455,7 +460,7 @@ class Miner {
       const blocks = (value.result as { blocks?: unknown } | undefined)?.blocks;
       const height = this.template?.height;
       if (typeof blocks === 'number' && height !== undefined && blocks + 1 !== height)
-        this.request(socket, RENEW, 'getblocktemplate', [{ rules: ['segwit'] }]);
+        this.request(socket, RENEW, 'getblocktemplate', [{ rules: RULES }]);
       return;
     }
 
