@@ -231,6 +231,9 @@ void protocol_esplora::handle_get_block_status(const code& ec,
     const auto confirmed = query.is_confirmed_block(link);
     object out{ { "in_best_chain", confirmed } };
 
+    if (confirmed)
+        out["height"] = height;
+
     if (confirmed && height < query.get_top_confirmed())
         out["next_best"] = encode_hash(query.get_header_key(
             query.to_confirmed(add1(height))));
