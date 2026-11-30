@@ -241,6 +241,12 @@ export function httpUrl(url: string): string {
   return url.replace(/^ws/i, 'http');
 }
 
+// The previous block hash of the job of a unit, as shown for the job.
+function previousOf(unit: Unit): string | undefined {
+  if (unit.standard) return bytesToHex(unit.standard.previous.slice().reverse());
+  return unit.job ? previousHash(unit.job) : undefined;
+}
+
 class Miner {
   private state: MinerState = initial;
   private listeners = new Set<() => void>();
@@ -248,6 +254,9 @@ class Miner {
   private template?: Template;
   // A block has been found on the template, so it is not mined further.
   private solved = false;
+  // A block has been found on the previous block of this hash, so jobs on it
+  // are not mined further.
+  private spent?: string;
   private height?: number;
   private renewal?: ReturnType<typeof setInterval>;
   private templates = 0;
@@ -261,7 +270,7 @@ class Miner {
   private job?: Job;
   private target = difficultyTarget(1);
   private requestId = 10;
-  private pending = new Map<number, { key: number; sent: number }>();
+  private pending = new Map<number, { key: number; sent: number; block: boolean }>();
   // Mining is wanted (started and not stopped), so a lost connection retries.
   private wanted = false;
   // The current run has been subscribed, so a lost connection is not a fault
@@ -324,6 +333,7 @@ class Miner {
     this.previous = undefined;
     this.standard = undefined;
     this.template = undefined;
+    this.spent = undefined;
     if (isTemplate(settings.protocol)) {
       this.connectTemplate(settings);
       return;
@@ -496,13 +506,15 @@ class Miner {
 
   // bip22: a submitted block is accepted by a null result, else its reason.
   private submitted(id: number, message: Record<string, unknown>) {
-    const key = this.pending.get(id)?.key;
-    if (key === undefined) return;
+    const entry = this.pending.get(id);
+    if (entry === undefined) return;
+    const key = entry.key;
     this.pending.delete(id);
     const { result, error } = message;
     const accepted = !error && result === null;
     const why = typeof result === 'string' ? result : reason(error);
     this.update({
+      blocks: this.state.blocks + (accepted && entry.block ? 1 : 0),
       accepted: this.state.accepted + (accepted ? 1 : 0),
       rejected: this.state.rejected + (accepted ? 0 : 1),
       shares: this.state.shares.map((share) =>
@@ -692,11 +704,13 @@ class Miner {
       return;
     }
 
-    const key = this.pending.get(id)?.key;
-    if (key === undefined) return;
+    const entry = this.pending.get(id);
+    if (entry === undefined) return;
+    const key = entry.key;
     this.pending.delete(id);
     const accepted = message.result === true && !error;
     this.update({
+      blocks: this.state.blocks + (accepted && entry.block ? 1 : 0),
       accepted: this.state.accepted + (accepted ? 1 : 0),
       rejected: this.state.rejected + (accepted ? 0 : 1),
       shares: this.state.shares.map((share) =>
@@ -781,14 +795,17 @@ class Miner {
   // Shares pending by sequence are answered.
   private answer(matches: (sequence: number) => boolean, accepted: boolean, why?: string) {
     const keys = new Set<number>();
+    let blocks = 0;
     for (const [sequence, entry] of this.pending) {
       if (!matches(sequence)) continue;
       keys.add(entry.key);
+      if (entry.block) blocks += 1;
       this.pending.delete(sequence);
     }
 
     if (keys.size === 0) return;
     this.update({
+      blocks: this.state.blocks + (accepted ? blocks : 0),
       accepted: this.state.accepted + (accepted ? keys.size : 0),
       rejected: this.state.rejected + (accepted ? 0 : keys.size),
       shares: this.state.shares.map((share) =>
@@ -907,6 +924,7 @@ class Miner {
   // once the whole space at a time is issued. A job without extranonce (a
   // signed signet job) is only its nonce space, so it ends when issued.
   private unitOf(): Unit | undefined {
+    if (this.spent !== undefined && this.state.job?.previous === this.spent) return undefined;
     const parts = Math.max(1, this.workers.length);
     const standard = this.standard;
     if (standard) {
@@ -997,19 +1015,30 @@ class Miner {
       this.assigned.clear();
     }
 
+    // The workers stop on the first block of a job, until a job of the next
+    // block.
+    if (block && !unit.template) {
+      const previous = previousOf(unit);
+      if (previous === undefined || previous === this.spent) return;
+      this.spent = previous;
+      for (const worker of this.workers) this.post(worker, { type: 'stop' });
+      this.units.clear();
+      this.assigned.clear();
+    }
+
     const key = ++this.shareKey;
     const standard = unit.standard;
     if (unit.template && unit.job && unit.extranonce2 !== undefined) {
       const id = ++this.requestId;
-      this.pending.set(id, { key, sent: Date.now() });
+      this.pending.set(id, { key, sent: Date.now(), block });
       this.submitBlock(id, blockHex(header, unit.job, unit.extranonce2, unit.template));
     } else if (standard && this.channel !== undefined) {
       const sequence = ++this.sequence;
-      this.pending.set(sequence, { key, sent: Date.now() });
+      this.pending.set(sequence, { key, sent: Date.now(), block });
       this.socket?.send(submitSharesStandard(this.channel, sequence, standard.job, nonce, standard.ntime, standard.version));
     } else if (unit.job && unit.extranonce2 !== undefined) {
       const id = ++this.requestId;
-      this.pending.set(id, { key, sent: Date.now() });
+      this.pending.set(id, { key, sent: Date.now(), block });
       this.send(id, 'mining.submit', submitParams(this.state.settings?.worker ?? '', unit.job, unit.extranonce2, nonce));
     } else {
       return;
@@ -1027,7 +1056,6 @@ class Miner {
       outcome: 'pending',
     };
     this.update({
-      blocks: this.state.blocks + (block ? 1 : 0),
       shares: [share, ...this.state.shares].slice(0, SHARES),
     });
   }
