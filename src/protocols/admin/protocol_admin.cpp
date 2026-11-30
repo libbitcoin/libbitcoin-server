@@ -409,6 +409,7 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
             { "hashrate", channel.hashrate },
             { "accepted", channel.accepted },
             { "rejected", channel.rejected },
+            { "blocks", channel.blocks },
             { "rejections", std::move(rejections) },
             { "last_share", std::move(last) },
             { "shares", std::move(shares) },

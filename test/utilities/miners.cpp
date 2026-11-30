@@ -270,4 +270,27 @@ BC_AUTO_TEST_CASE(miners__add_block__over_maximum__newest_retained)
     BC_REQUIRE_EQUAL(blocks.front().channel, "a");
 }
 
+BC_AUTO_TEST_CASE(miners__add_block__over_maximum__all_counted)
+{
+    miners registry{};
+    registry.add(make_channel("a"));
+    const uint64_t count = add_blocks(registry, add1(miners::maximum_blocks));
+
+    const auto channels = registry.get_channels(start);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().blocks, count);
+}
+
+BC_AUTO_TEST_CASE(miners__add_block__unregistered__retained_not_counted)
+{
+    miners registry{};
+    registry.add(make_channel("b"));
+    add_blocks(registry, 1);
+
+    const auto channels = registry.get_channels(start);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().blocks, 0u);
+    BC_REQUIRE_EQUAL(registry.get_blocks().size(), 1u);
+}
+
 BC_AUTO_TEST_SUITE_END()

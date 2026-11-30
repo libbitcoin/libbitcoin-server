@@ -15,6 +15,7 @@ function channel(id: string, hashrate: number, history: [number, number][] = [])
     hashrate,
     accepted: 0,
     rejected: 0,
+    blocks: 0,
     rejections: {},
     last_share: null,
     shares: [],

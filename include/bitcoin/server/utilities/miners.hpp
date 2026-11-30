@@ -68,6 +68,7 @@ public:
         double hashrate{};
         uint64_t accepted{};
         uint64_t rejected{};
+        uint64_t blocks{};
         std::map<std::string, uint64_t> rejections{};
         std::optional<uint64_t> last_share{};
         std::deque<share> shares{};
@@ -106,7 +107,7 @@ public:
     void add_share(const std::string& id, share&& value,
         bool accepted) NOEXCEPT;
 
-    /// Record a block found by a channel.
+    /// Record a block found by a channel, counted by the channel.
     void add_block(block&& value) NOEXCEPT;
 
     /// Copies of the channels (as of the time) and of the blocks found.
