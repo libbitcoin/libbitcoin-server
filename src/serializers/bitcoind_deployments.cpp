@@ -99,7 +99,7 @@ static void push_bip9(object_t& out, const node::query& query,
 
     bip9.emplace("start_time", always ? int64_t{ -1 } :
         int64_t{ deployment.start });
-    bip9.emplace("timeout", to64(deployment.timeout));
+    bip9.emplace("timeout", uint64_t{ deployment.timeout });
     bip9.emplace("min_activation_height", to64(deployment.activation_height));
     bip9.emplace("status", to_status(status));
 

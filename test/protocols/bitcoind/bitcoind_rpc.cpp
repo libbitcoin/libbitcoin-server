@@ -2517,14 +2517,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__ten_block_store__top_unactiva
     BC_REQUIRE(!result.at("deployments").at("segwit").as_object().contains("height"));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__ten_block_store__csv_bip9_defined)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__csv_always_active__bip9_unsignaled)
 {
     const auto response = rpc("getdeploymentinfo");
     const auto& csv = response.at("result").at("deployments").at("csv");
     BC_REQUIRE_EQUAL(as_text(csv.at("type")), "bip9");
-    BC_REQUIRE_EQUAL(as_text(csv.at("bip9").at("status")), "defined");
+    BC_REQUIRE_EQUAL(as_text(csv.at("bip9").at("status")), "active");
     BC_REQUIRE(!csv.at("bip9").as_object().contains("bit"));
-    BC_REQUIRE(csv.at("bip9").as_object().contains("start_time"));
+    BC_REQUIRE_EQUAL(csv.at("bip9").at("start_time").as_int64(), -1);
     BC_REQUIRE(csv.at("bip9").as_object().contains("timeout"));
     BC_REQUIRE(csv.at("bip9").as_object().contains("min_activation_height"));
 }
@@ -5551,7 +5551,7 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__csv_activated__top_height)
 {
     const auto response = rpc("getdeploymentinfo");
     const auto& csv = response.at("result").at("deployments").at("csv");
-    BC_REQUIRE_EQUAL(as_text(csv.at("type")), "buried");
+    BC_REQUIRE_EQUAL(as_text(csv.at("type")), "bip9");
     BC_REQUIRE(csv.at("active").as_bool());
     BC_REQUIRE_EQUAL(csv.at("height").as_int64(), 9);
     BC_REQUIRE(!response.at("result").at("deployments").at("segwit").as_object().contains("height"));
