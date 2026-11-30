@@ -13,11 +13,21 @@ on:
   workflow_dispatch:
     inputs:
       # --- repository resolution ------------------------------------------------
-      ref:
-        description: "Branch or tag of all five repositories (default: this branch)."
-        required: false
-        default: ''
+      tag-database:
         type: string
+        required: true
+      tag-network:
+        type: string
+        required: true
+      tag-node:
+        type: string
+        required: true
+      tag-server:
+        type: string
+        required: true
+      tag-system:
+        type: string
+        required: true
 
       # --- required target identity ---------------------------------------------
       basename:
@@ -166,7 +176,6 @@ jobs:
         shell: bash
         env:
           OWNER: libbitcoin
-          DEFAULT: ${{ inputs.ref || github.ref_name }}
           REF_system:   ${{ inputs.tag-system }}
           REF_database: ${{ inputs.tag-database }}
           REF_network:  ${{ inputs.tag-network }}
