@@ -24,6 +24,7 @@ namespace libbitcoin {
 namespace server {
 
 using namespace system;
+using namespace system::chain;
 using namespace network::rpc;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
@@ -58,6 +59,66 @@ static void push_buried(object_t& out, const node::query& query,
     });
 }
 
+static std::string to_status(chain_state::deployment_state state) NOEXCEPT
+{
+    using state_t = chain_state::deployment_state;
+    switch (state)
+    {
+        case state_t::started: return "started";
+        case state_t::locked_in: return "locked_in";
+        case state_t::active: return "active";
+        case state_t::failed: return "failed";
+        case state_t::defined:
+        default: return "defined";
+    }
+}
+
+// Deployment reported as bitcoind's "bip9" type. Its configured rules activate
+// together, so the lowest is its activation. A deployment that is always
+// active is not signaled, which bitcoind reports as a start time of -1.
+static void push_bip9(object_t& out, const node::query& query,
+    const system::settings& settings, const chain_state& state,
+    const std::string& name, size_t index,
+    const chain_state::deployment& deployment, uint32_t bit,
+    size_t height) NOEXCEPT
+{
+    using state_t = chain_state::deployment_state;
+    const auto configured = chain_state::configured_flags(settings.forks);
+    const auto rules = bit_and(deployment.flags, configured);
+    if (is_zero(rules))
+        return;
+
+    const auto always = deployment.start == chain_state::deployment::always_active;
+    const auto status = always ? state_t::active : state.signal_state(index);
+    const auto signaling = status == state_t::started ||
+        status == state_t::locked_in;
+
+    object_t bip9{};
+    if (signaling)
+        bip9.emplace("bit", to64(right_zeros(bit)));
+
+    bip9.emplace("start_time", always ? int64_t{ -1 } :
+        int64_t{ deployment.start });
+    bip9.emplace("timeout", to64(deployment.timeout));
+    bip9.emplace("min_activation_height", to64(deployment.activation_height));
+    bip9.emplace("status", to_status(status));
+
+    size_t activation{};
+    const auto rule = bit_right<uint32_t>(right_zeros(rules));
+    const auto activated = query.get_activation(activation, rule);
+    object_t item
+    {
+        { "type", std::string{ "bip9" } },
+        { "active", activated && add1(height) >= activation }
+    };
+
+    if (activated)
+        item.emplace("height", to64(activation));
+
+    item.emplace("bip9", std::move(bip9));
+    out.emplace(name, std::move(item));
+}
+
 // Taproot excluded, as bitcoind froze it and no longer reports it here (btcd
 // reports it under getblockchaininfo's bip9_softforks, which lnd reads).
 object_t deployment_info(const node::query& query,
@@ -72,15 +133,17 @@ object_t deployment_info(const node::query& query,
         chain::flags::bip66_rule, height);
     push_buried(deployments, query, "bip65", forks.bip65,
         chain::flags::bip65_rule, height);
-    push_buried(deployments, query, "csv", forks.bip68 && forks.bip112 &&
-        forks.bip113, chain::flags::bip68_rule, height);
-    push_buried(deployments, query, "segwit", forks.bip141 && forks.bip143 &&
-        forks.bip147, chain::flags::bip141_rule, height);
 
-    const auto bip54 = bit_and(settings.bip9_bit3_deployment.flags,
-        chain::chain_state::configured_flags(forks));
-    push_buried(deployments, query, "consensuscleanup", !is_zero(bip54),
-        bip54, height);
+    const auto state = query.get_confirmed_chain_state(settings, link, height);
+    if (state)
+    {
+        push_bip9(deployments, query, settings, *state, "csv", 0,
+            settings.bip9_bit0_deployment, settings.bip9_version_bit0, height);
+        push_bip9(deployments, query, settings, *state, "segwit", 1,
+            settings.bip9_bit1_deployment, settings.bip9_version_bit1, height);
+        push_bip9(deployments, query, settings, *state, "consensuscleanup", 3,
+            settings.bip9_bit3_deployment, settings.bip9_version_bit3, height);
+    }
 
     return object_t
     {
