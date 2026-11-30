@@ -119,6 +119,7 @@ BC_AUTO_TEST_CASE(esplora__block_status__confirmed__next_best)
 
     const auto& object = response.as_object();
     BC_REQUIRE(object.at("in_best_chain").as_bool());
+    BC_REQUIRE_EQUAL(object.at("height").as_int64(), 1);
     BC_REQUIRE_EQUAL(object.at("next_best").as_string(), encode_hash(test::block2.hash()));
 }
 
@@ -127,6 +128,7 @@ BC_AUTO_TEST_CASE(esplora__block_status__top__no_next_best)
     const auto response = get_json("/block/" + encode_hash(test::block9.hash()) + "/status");
     BC_REQUIRE(response.is_object());
     BC_REQUIRE(response.as_object().at("in_best_chain").as_bool());
+    BC_REQUIRE_EQUAL(response.as_object().at("height").as_int64(), 9);
     BC_REQUIRE(!response.as_object().contains("next_best"));
 }
 
@@ -284,6 +286,7 @@ BC_AUTO_TEST_CASE(esplora__block_status__unconfirmed__not_in_best_chain)
     const auto response = get_json("/block/" + block10_hash() + "/status");
     BC_REQUIRE(response.is_object());
     BC_REQUIRE(!response.as_object().at("in_best_chain").as_bool());
+    BC_REQUIRE(!response.as_object().contains("height"));
     BC_REQUIRE(!response.as_object().contains("next_best"));
 }
 

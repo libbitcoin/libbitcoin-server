@@ -132,6 +132,7 @@ def test_block_status(esplora_config):
     status = get_json(esplora_config["base_url"],
                       f"block/{ReferenceData.BLOCK1_HASH}/status")
     assert status["in_best_chain"] is True
+    assert status["height"] == ReferenceData.BLOCK1_HEIGHT
     assert validate_hex_hash(status["next_best"])
 
 
