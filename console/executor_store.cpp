@@ -251,15 +251,15 @@ bool executor::is_reconfigurable() const
     return !metadata_.stored_code && !is_zero(system::bit_or(added, removed));
 }
 
-// Bring soft forks of an open store to those configured.
+// Bring soft forks of an open store to those configured. An envelope that
+// could not be read before the store opened has not overridden configuration.
 code executor::reconfigure_store(bool& reconfigured, bool details)
 {
-    if (metadata_.stored_code)
-        return error::success;
-
     uint32_t added{};
     uint32_t removed{};
-    const auto& configured = metadata_.current.forks;
+    const auto configured = metadata_.stored_code ?
+        metadata_.configured.bitcoin.forks : metadata_.current.forks;
+
     database::envelope::get_changes(added, removed,
         store_.get_envelope().forks, configured);
 
@@ -269,7 +269,13 @@ code executor::reconfigure_store(bool& reconfigured, bool details)
     if (!prompt_reconfigure_store(added, removed))
         return network::error::operation_canceled;
 
+    // Stored settings govern, other than the soft forks.
     auto bitcoin = metadata_.configured.bitcoin;
+    auto database = metadata_.configured.database;
+    auto limited = metadata_.configured.node.limited_blocks;
+    auto witness = metadata_.configured.node.require_witness;
+    auto silent = metadata_.configured.node.silent_start_height;
+    store_.get_envelope().apply(bitcoin, database, limited, witness, silent);
     bitcoin.forks = configured;
 
     size_t rows{};
@@ -478,9 +484,20 @@ bool executor::restore_store(bool details)
     if (!query_.is_initialized() && !initialize_store(details))
         return false;
 
+    auto reconfigured = false;
+    if (reconfigure_store(reconfigured, details))
+    {
+        /* bool */ close_store(details);
+        return false;
+    }
+
     apply_envelope();
     const auto span = duration_cast<seconds>(logger::now() - start);
     logger(std::format(BS_RESTORE_COMPLETE, span.count()));
+
+    if (reconfigured)
+        /* bool */ cold_backup_store(details);
+
     return true;
 }
 
