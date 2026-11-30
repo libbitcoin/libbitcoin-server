@@ -202,7 +202,10 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         return;
     }
 
-    const auto prefix = allocate_prefix(standard ?
+    // A signed job (signet) leaves an extended channel no extranonce.
+    const auto whole = standard || is_signed();
+    const auto rolled = whole ? uint8_t{} : options_.extranonce_size;
+    const auto prefix = allocate_prefix(whole ?
         options_.coinbase_extranonce_size() : options_.extranonce_prefix_size);
     if (!prefix)
     {
@@ -245,7 +248,7 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     {
         const open_extended_mining_channel_success success
         {
-            request_id, id, target, options_.extranonce_size, *prefix, {}
+            request_id, id, target, rolled, *prefix, {}
         };
 
         SEND(success, handle_send, _1);
@@ -346,7 +349,8 @@ void protocol_stratum_v2::submit_share(const share& share,
         return;
     }
 
-    const size_t rolled = standard ? zero : options_.extranonce_size;
+    const size_t rolled = standard || is_signed() ? zero :
+        options_.extranonce_size;
     if (share.extranonce.size() != rolled)
     {
         share_dropped(share, "invalid-extranonce-size",
@@ -475,7 +479,7 @@ void protocol_stratum_v2::send_job(mining_channel& channel,
     {
         const new_extended_mining_job extended
         {
-            state.id, id, start, job->version, true, job->held->branch,
+            state.id, id, start, job->version, !is_signed(), job->held->branch,
             job->prefix, job->suffix
         };
 

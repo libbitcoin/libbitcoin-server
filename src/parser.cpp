@@ -128,12 +128,41 @@ void parser::derive_coinbase() NOEXCEPT
     reserve(v1);
     reserve(v2);
 
+    // A signet solution is carried by the coinbase commitment.
+    const auto signers = configured.server.signet.keys.size();
+    if (configured.bitcoin.forks.signet && !is_zero(signers))
+        weight += signet_solution_size(signers) *
+            (chain::base_size_contribution + chain::total_size_contribution);
+
     auto& pool = configured.node.pool;
     if (!is_configured("pool.coinbase_weight"))
         pool.coinbase_weight = possible_narrow_cast<uint32_t>(weight);
 
     if (!is_configured("pool.coinbase_sigops"))
         pool.coinbase_sigops = possible_narrow_cast<uint32_t>(sigops);
+}
+
+// The milestone, minimum work and seeds of the public signet are of its chain,
+// and the chain of another signet may be far behind the current time.
+void parser::derive_signet() NOEXCEPT
+{
+    auto& bitcoin = configured.bitcoin;
+    const system::settings public_signet{ chain::selection::signet };
+    if (!bitcoin.forks.signet ||
+        (bitcoin.signet_challenge == public_signet.signet_challenge))
+        return;
+
+    if (!is_configured(settings::milestone))
+        bitcoin.milestone = { bitcoin.genesis_block.hash(), zero };
+
+    if (!is_configured("bitcoin.minimum_work"))
+        bitcoin.minimum_work = {};
+
+    if (!is_configured("outbound.seed"))
+        configured.network.outbound.seeds.clear();
+
+    if (!is_configured("node.currency_window_minutes"))
+        configured.node.currency_window_minutes = 0;
 }
 
 // Specified network governs, otherwise configuration,
@@ -242,6 +271,7 @@ void parser::read_envelope() NOEXCEPT
         reset_network(stored.network);
         derive_buckets();
         derive_coinbase();
+        derive_signet();
 
         // A specified network is retained as configured, for override reporting.
         if (specified)
@@ -1315,6 +1345,13 @@ options_metadata parser::load_settings() THROWS
         "wallet.hd_public_prefix",
         setting<uint32_t>(&configured.server.wallet.hd_public_prefix),
         "The extended public key prefix, defaults to {} (use '70617039' for testnet)."
+    )
+
+    /* [signet] */
+    (
+        "signet.key",
+        setting<std::vector<std::string>>(&configured.server.signet.keys),
+        "A key (wif) of the signet challenge, signing stratum blocks, multiple allowed."
     )
 
     /* [admin] */
@@ -3439,6 +3476,7 @@ BC_POP_WARNING()
         select_paths();
         derive_buckets();
         derive_coinbase();
+        derive_signet();
 
         // Clear the config file path if it wasn't used.
         if (!file)

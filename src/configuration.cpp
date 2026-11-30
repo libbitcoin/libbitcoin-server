@@ -20,6 +20,7 @@
 
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/settings.hpp>
+#include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {
 namespace server {
@@ -39,7 +40,35 @@ code configuration::initialize() NOEXCEPT
     if (const auto ec = node::configuration::initialize())
         return ec;
 
-    return server.initialize();
+    if (const auto ec = server.initialize())
+        return ec;
+
+    return initialize_signet();
+}
+
+// Stratum on a signet that requires a solution requires keys that sign it.
+code configuration::initialize_signet() NOEXCEPT
+{
+    if (!bitcoin.forks.signet)
+        return error::success;
+
+    using namespace system::wallet;
+    const auto& wallet = server.wallet;
+    const auto versions = ec_private::to_versions(wallet.p2kh_prefix,
+        wallet.wif_prefix);
+
+    auto ec = server.signet.initialize(bitcoin.signet_challenge, versions);
+    const auto stratum = server.stratum_v1.enabled() ||
+        server.stratum_v2.enabled();
+
+    if (!ec && stratum && server.signet.secrets.empty() &&
+        !is_open_challenge(bitcoin.signet_challenge))
+        ec = network::error::invalid_configuration;
+
+    if (ec)
+        server.failure = "signet";
+
+    return ec;
 }
 
 } // namespace server

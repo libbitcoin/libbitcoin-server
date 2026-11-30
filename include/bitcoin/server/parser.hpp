@@ -115,6 +115,9 @@ protected:
     /// Derive each unconfigured coinbase reservation from the stratum coinbase.
     virtual void derive_coinbase() NOEXCEPT;
 
+    /// Clear each unconfigured default of the public signet on another signet.
+    virtual void derive_signet() NOEXCEPT;
+
 private:
     std::filesystem::path root_{};
 };

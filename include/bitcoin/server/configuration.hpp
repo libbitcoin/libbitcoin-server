@@ -74,6 +74,10 @@ public:
     /// Settings.
     log::settings log;
     server::settings server;
+
+protected:
+    /// Decode signet keys, stratum on a solution challenge requires keys.
+    virtual code initialize_signet() NOEXCEPT;
 };
 
 } // namespace server

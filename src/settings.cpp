@@ -232,6 +232,67 @@ code settings::initialize() NOEXCEPT
 }
 
 // settings::wallet_settings
+// The challenge must be p2pk or bare multisig, each key of it, and enough
+// keys to satisfy it.
+code settings::signet_settings::initialize(const system::chain::script& challenge,
+    uint16_t versions) NOEXCEPT
+{
+    using namespace system;
+    secrets.clear();
+    if (keys.empty())
+        return error::success;
+
+    uint32_t required{ 1 };
+    const auto& ops = challenge.ops();
+    const auto multisig = chain::script::is_pay_multisig_pattern(ops);
+    if (multisig && !ops.front().as_unsigned32(required))
+        return network::error::invalid_configuration;
+
+    if (!multisig && !chain::script::is_pay_public_key_pattern(ops))
+        return network::error::invalid_configuration;
+
+    std::vector<std::pair<size_t, ec_secret>> ordered{};
+    for (const auto& key: keys)
+    {
+        const wallet::ec_private secret{ key, versions };
+        if (!secret)
+            return network::error::invalid_configuration;
+
+        const auto point = secret.to_public().encoded();
+        const auto it = std::find_if(ops.begin(), ops.end(),
+            [&](const chain::operation& op) NOEXCEPT
+            {
+                return encode_base16(op.data()) == point;
+            });
+
+        const auto position = sign_cast<size_t>(std::distance(ops.begin(), it));
+        const auto duplicate = std::any_of(ordered.begin(), ordered.end(),
+            [&](const auto& item) NOEXCEPT
+            {
+                return item.first == position;
+            });
+
+        if (it == ops.end() || duplicate)
+            return network::error::invalid_configuration;
+
+        ordered.emplace_back(position, secret.secret());
+    }
+
+    if (ordered.size() < required)
+        return network::error::invalid_configuration;
+
+    std::sort(ordered.begin(), ordered.end(),
+        [](const auto& left, const auto& right) NOEXCEPT
+        {
+            return left.first < right.first;
+        });
+
+    for (const auto& item: ordered)
+        secrets.push_back(item.second);
+
+    return error::success;
+}
+
 settings::wallet_settings::wallet_settings() NOEXCEPT
   : wallet_settings(system::chain::selection::mainnet)
 {

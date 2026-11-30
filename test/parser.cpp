@@ -199,6 +199,44 @@ BC_AUTO_TEST_CASE(parser__parse__configured_network__configured_defaults)
     BC_REQUIRE_EQUAL(instance.configured.network.identifier, 1087308554u);
 }
 
+BC_AUTO_TEST_CASE(parser__parse__public_signet__public_defaults)
+{
+    const auto config = write_config("[bitcoin]\nnetwork = signet\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    BC_REQUIRE_EQUAL(instance.configured.bitcoin.milestone.height(), 321295u);
+    BC_REQUIRE(instance.configured.bitcoin.minimum_work != system::null_hash);
+    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.currency_window_minutes, 1440u);
+}
+
+BC_AUTO_TEST_CASE(parser__parse__custom_signet__public_defaults_cleared)
+{
+    const auto config = write_config("[bitcoin]\nnetwork = signet\nsignet_challenge = 1\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    const auto& bitcoin = instance.configured.bitcoin;
+    BC_REQUIRE_EQUAL(bitcoin.milestone.height(), 0u);
+    BC_REQUIRE(bitcoin.milestone.hash() == bitcoin.genesis_block.hash());
+    BC_REQUIRE(bitcoin.minimum_work == system::null_hash);
+    BC_REQUIRE(instance.configured.network.outbound.seeds.empty());
+    BC_REQUIRE_EQUAL(instance.configured.node.currency_window_minutes, 0u);
+}
+
+BC_AUTO_TEST_CASE(parser__parse__custom_signet_configured_seed__seed_retained)
+{
+    const auto config = write_config("[bitcoin]\nnetwork = signet\nsignet_challenge = 1\n[outbound]\nseed = seed.example.com\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 1u);
+}
+
 BC_AUTO_TEST_CASE(parser__parse__configured_network_unconfigured_path__network_path)
 {
     const auto path = TEST_PATH + ".cfg";
