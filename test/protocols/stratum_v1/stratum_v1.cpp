@@ -180,12 +180,12 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_configure__other_extensions__declined)
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_suggest_difficulty__before_job__job_difficulty)
 {
-    const auto suggested = get(R"({"id":5,"method":"mining.suggest_difficulty","params":[2.0]})");
+    const auto suggested = get(R"({"id":5,"method":"mining.suggest_difficulty","params":[0.5]})");
     subscribe();
     authorize(address(0x01));
     const auto difficulty = receive();
     BC_REQUIRE(suggested.at("result").as_bool());
-    BC_REQUIRE_EQUAL(difficulty.at("params").as_array().at(0).as_double(), 2.0);
+    BC_REQUIRE_EQUAL(difficulty.at("params").as_array().at(0).as_double(), 0.5);
 }
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_suggest_difficulty__below_minimum__unchanged)
@@ -201,11 +201,11 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_suggest_difficulty__below_minimum__unchange
 BC_AUTO_TEST_CASE(stratum_v1__mining_suggest_difficulty__after_job__job_reissued)
 {
     const auto job = start_job();
-    const auto suggested = get(R"({"id":5,"method":"mining.suggest_difficulty","params":[2.0]})");
+    const auto suggested = get(R"({"id":5,"method":"mining.suggest_difficulty","params":[0.5]})");
     const auto difficulty = receive();
     const auto reissued = receive();
     BC_REQUIRE(suggested.at("result").as_bool());
-    BC_REQUIRE_EQUAL(difficulty.at("params").as_array().at(0).as_double(), 2.0);
+    BC_REQUIRE_EQUAL(difficulty.at("params").as_array().at(0).as_double(), 0.5);
     BC_REQUIRE(reissued.at("params").as_array().at(0).as_string() == "00000001");
     BC_REQUIRE(!reissued.at("params").as_array().at(8).as_bool());
     BC_REQUIRE(reissued.at("params").as_array().at(2) == job.at("params").as_array().at(2));
@@ -547,7 +547,7 @@ BC_FIXTURE_TEST_SUITE(stratum_v1_decay_tests, stratum_v1_decay_setup_fixture)
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_notify__no_shares__difficulty_decayed)
 {
-    const auto suggested = get(R"({"id":5,"method":"mining.suggest_difficulty","params":[2.0]})");
+    const auto suggested = get(R"({"id":5,"method":"mining.suggest_difficulty","params":[0.5]})");
     subscribe();
     authorize(address(0x01));
     const auto initial = receive();
@@ -555,10 +555,10 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_notify__no_shares__difficulty_decayed)
     const auto difficulty = receive();
     const auto reissued = receive();
     BC_REQUIRE(suggested.at("result").as_bool());
-    BC_REQUIRE_EQUAL(initial.at("params").as_array().at(0).as_double(), 2.0);
+    BC_REQUIRE_EQUAL(initial.at("params").as_array().at(0).as_double(), 0.5);
     BC_REQUIRE(job.at("method").as_string() == "mining.notify");
     BC_REQUIRE(difficulty.at("method").as_string() == "mining.set_difficulty");
-    BC_REQUIRE_EQUAL(difficulty.at("params").as_array().at(0).as_double(), 0.5);
+    BC_REQUIRE_EQUAL(difficulty.at("params").as_array().at(0).as_double(), 0.125);
     BC_REQUIRE(reissued.at("method").as_string() == "mining.notify");
     BC_REQUIRE(!reissued.at("params").as_array().at(8).as_bool());
 }
@@ -672,6 +672,17 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_notify__pooled_transaction__branch_of_one)
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(stratum_v1_regtest_tests, stratum_v1_regtest_setup_fixture)
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_authorize__regtest__difficulty_of_block)
+{
+    get(R"({"id":5,"method":"mining.suggest_difficulty","params":[1.0]})");
+    subscribe();
+    authorize(address(0x01) + ".rig");
+    const auto difficulty = receive();
+    const auto expected = server::to_share_difficulty(system::chain::compact::expand(config_.bitcoin.proof_of_work_limit));
+    BC_REQUIRE(difficulty.at("method").as_string() == "mining.set_difficulty");
+    BC_REQUIRE_EQUAL(difficulty.at("params").as_array().at(0).as_double(), expected);
+}
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_submit__block_target__block_confirmed_and_clean_job)
 {

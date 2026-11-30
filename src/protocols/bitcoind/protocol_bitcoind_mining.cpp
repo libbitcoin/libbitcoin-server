@@ -42,29 +42,39 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
-// bitcoind names the deployments of bip9 bits zero to two csv, segwit and
-// taproot, and marks as required (!) a rule a client cannot ignore.
+// bitcoind names the deployments of bip9 bits zero to three csv, segwit,
+// taproot and consensuscleanup, and marks as required (!) a rule a client
+// cannot ignore.
 struct named_deployment
 {
     std::string_view name;
     const chain::chain_state::deployment& deployment;
+    uint32_t bit;
     bool required;
 };
 
-using named_deployments = std::array<named_deployment, 8>;
+using named_deployments = std::array<named_deployment, 4>;
 
 static named_deployments to_named(const system::settings& bitcoin) NOEXCEPT
 {
     return
     {{
-        { "csv", bitcoin.bip9_bit0_deployment, false },
-        { "segwit", bitcoin.bip9_bit1_deployment, true },
-        { "taproot", bitcoin.bip9_bit2_deployment, false },
-        { "bip54_timewarp", bitcoin.bip54_timewarp_deployment, true },
-        { "bip54_timespan", bitcoin.bip54_timespan_deployment, true },
-        { "bip54_sigops", bitcoin.bip54_sigops_deployment, true },
-        { "bip54_txsize", bitcoin.bip54_txsize_deployment, true },
-        { "bip54_coinbase", bitcoin.bip54_coinbase_deployment, true }
+        {
+            "csv", bitcoin.bip9_bit0_deployment,
+            bitcoin.bip9_version_bit0, false
+        },
+        {
+            "segwit", bitcoin.bip9_bit1_deployment,
+            bitcoin.bip9_version_bit1, true
+        },
+        {
+            "taproot", bitcoin.bip9_bit2_deployment,
+            bitcoin.bip9_version_bit2, false
+        },
+        {
+            "consensuscleanup", bitcoin.bip9_bit3_deployment,
+            bitcoin.bip9_version_bit3, true
+        }
     }};
 }
 
@@ -86,6 +96,9 @@ static uint32_t to_declared(const object_t& request,
         const auto name = std::get_if<string_t>(&rule.value());
         if (is_null(name))
             continue;
+
+        if (*name == "signet")
+            declared |= chain::flags::signet_rule;
 
         for (const auto& item: named)
             if (*name == item.name)
@@ -592,10 +605,23 @@ void protocol_bitcoind_mining::do_template(const code& ec,
             rules.emplace_back(item.required ? "!" + name : name);
         }
         else if (chain_state::is_signal(ctx.version,
-            bitcoin.bip9_version_base, deployment.bit))
+            bitcoin.bip9_version_base, item.bit))
         {
-            available.emplace(name, deployment.bit);
+            available.emplace(name, to64(right_zeros(item.bit)));
         }
+    }
+
+    // bip325: client must declare signet rule.
+    const auto signet = ctx.is_enabled(flags::signet_rule);
+    if (signet)
+    {
+        if (!to_bool(declared & flags::signet_rule))
+        {
+            send_error(error::bitcoind::invalid_parameter);
+            return;
+        }
+
+        rules.emplace_back(string_t{ "!signet" });
     }
 
     const auto minimum = minimum_timestamp(ctx, bitcoin);
@@ -646,6 +672,10 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         result.emplace("default_witness_commitment",
             encode_base16(splice(prefix, held->commitment)));
     }
+
+    if (signet)
+        result.emplace("signet_challenge",
+            encode_base16(bitcoin.signet_challenge.to_data(false)));
 
     height_ = height;
     difficulty_ = header{ 0, {}, {}, 0, bits, 0 }.difficulty();

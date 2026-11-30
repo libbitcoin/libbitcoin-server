@@ -405,8 +405,26 @@ struct bitcoind_bip54_active_setup_fixture
             using deployment = system::chain::chain_state::deployment;
             config.node.currency_window_minutes = 0;
             config.bitcoin.forks.bip54_coinbase = true;
-            config.bitcoin.bip54_coinbase_deployment.start =
+            config.bitcoin.bip9_bit3_deployment.start =
                 deployment::always_active;
+        }, true)
+    {
+    }
+};
+
+// Configured with signet and a challenge of OP_TRUE.
+struct bitcoind_signet_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline bitcoind_signet_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_broadcast_store(query);
+        }, [](configuration& config)
+        {
+            config.node.currency_window_minutes = 0;
+            config.bitcoin.forks.signet = true;
+            config.bitcoin.signet_challenge = system::base16_chunk("51");
         }, true)
     {
     }

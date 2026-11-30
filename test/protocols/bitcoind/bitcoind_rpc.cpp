@@ -5436,19 +5436,50 @@ BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(bitcoind_bip54_active_tests, bitcoind_bip54_active_setup_fixture)
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__bip54_coinbase_undeclared__invalid_parameter)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__consensuscleanup_undeclared__invalid_parameter)
 {
     BC_REQUIRE(has_code(rpc("getblocktemplate", R"([{"rules":["segwit"]}])"), -8));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__bip54_coinbase_declared__required_rule)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__consensuscleanup_declared__required_rule)
 {
-    const auto response = rpc("getblocktemplate", R"([{"rules":["segwit","bip54_coinbase"]}])");
+    const auto response = rpc("getblocktemplate", R"([{"rules":["segwit","consensuscleanup"]}])");
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
     const auto& rules = response.at("result").at("rules").as_array();
     BC_REQUIRE_EQUAL(rules.size(), 2u);
     BC_REQUIRE_EQUAL(as_text(rules.at(0)), "csv");
-    BC_REQUIRE_EQUAL(as_text(rules.at(1)), "!bip54_coinbase");
+    BC_REQUIRE_EQUAL(as_text(rules.at(1)), "!consensuscleanup");
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__bip54_coinbase__consensuscleanup)
+{
+    const auto response = rpc("getdeploymentinfo");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE(response.at("result").at("deployments").as_object().contains("consensuscleanup"));
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// signet
+// ----------------------------------------------------------------------------
+// Signet with a challenge of OP_TRUE.
+
+BC_FIXTURE_TEST_SUITE(bitcoind_signet_tests, bitcoind_signet_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__signet_undeclared__invalid_parameter)
+{
+    BC_REQUIRE(has_code(rpc("getblocktemplate", R"([{"rules":["segwit"]}])"), -8));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__signet_declared__required_rule_and_challenge)
+{
+    const auto response = rpc("getblocktemplate", R"([{"rules":["segwit","signet"]}])");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    const auto& result = response.at("result");
+    const auto& rules = result.at("rules").as_array();
+    BC_REQUIRE_EQUAL(rules.size(), 2u);
+    BC_REQUIRE_EQUAL(as_text(rules.at(1)), "!signet");
+    BC_REQUIRE_EQUAL(as_text(result.at("signet_challenge")), "51");
 }
 
 BC_AUTO_TEST_SUITE_END()

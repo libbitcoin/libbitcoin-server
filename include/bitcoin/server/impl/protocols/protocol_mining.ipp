@@ -197,7 +197,7 @@ void CLASS::do_template(const code& ec,
             ctx.version,
             bits,
             timestamp,
-            channel.difficulty()
+            job_difficulty(channel.difficulty(), bits)
         }), clean);
     }
 
@@ -216,10 +216,10 @@ void CLASS::refresh(mining_channel& channel) NOEXCEPT
         return;
 
     auto copy = *current;
-    copy.difficulty = channel.difficulty();
     copy.timestamp = std::max(network::unix_time(), add1(current->timestamp));
     copy.bits = work_required(current->held->context, copy.timestamp,
         this->system_settings());
+    copy.difficulty = job_difficulty(channel.difficulty(), copy.bits);
 
     const auto clean = copy.bits != current->bits;
     send_job(channel, system::to_shared(std::move(copy)), clean);
@@ -324,7 +324,9 @@ share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
     }
 
     const auto hash = out.hash();
-    if (to_uintx(hash) > to_share_target(job.difficulty))
+    const auto value = to_uintx(hash);
+    if (value > to_share_target(job.difficulty) &&
+        value > chain::compact::expand(job.bits))
         return share_outcome::low_difficulty;
 
     if (!channel.accept(hash))
@@ -401,6 +403,14 @@ double CLASS::start_difficulty(double hash_rate) const NOEXCEPT
     return options_.initial_difficulty(hash_rate);
 }
 
+// A share is never harder than the block of its job.
+TEMPLATE
+double CLASS::job_difficulty(double difficulty, uint32_t bits) NOEXCEPT
+{
+    const auto block = to_share_difficulty(system::chain::compact::expand(bits));
+    return std::min(difficulty, block);
+}
+
 TEMPLATE
 double CLASS::floor(const mining_channel& channel) const NOEXCEPT
 {
@@ -417,6 +427,14 @@ void CLASS::retarget(mining_channel& channel) NOEXCEPT
     const auto interval = options_.share_interval_seconds;
     if (is_zero(interval))
         return;
+
+    // Shares of a capped job are not of the channel difficulty.
+    const auto current = channel.current();
+    if (current && current->difficulty < channel.difficulty())
+    {
+        channel.reset_window();
+        return;
+    }
 
     const auto count = channel.shares();
     const auto elapsed = channel.elapsed();

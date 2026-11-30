@@ -142,6 +142,7 @@ private:
         const node::block_template::cptr& held) NOEXCEPT;
     void do_template(const code& ec,
         const node::block_template::cptr& held) NOEXCEPT;
+    static double job_difficulty(double difficulty, uint32_t bits) NOEXCEPT;
     double floor(const mining_channel& channel) const NOEXCEPT;
     void retarget(mining_channel& channel) NOEXCEPT;
     void start_decay() NOEXCEPT;
