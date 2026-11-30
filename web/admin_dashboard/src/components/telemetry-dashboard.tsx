@@ -53,16 +53,25 @@ function formatNumberAxis(value: number): string {
   return numberFormatter.format(value);
 }
 
+function formatVbytesAxis(value: number): string {
+  return formatScaled(value, 'vB');
+}
+
+function formatSatoshisAxis(value: number): string {
+  return formatScaled(value, 'sat');
+}
+
+// Stable formatter identities let live updates reuse the existing plot.
 function formatterForUnit(unit: SignalUnit): (value: number) => string {
   switch (unit) {
     case 'hashes-per-second': {
       return axisRate;
     }
     case 'vbytes': {
-      return (value) => formatScaled(value, 'vB');
+      return formatVbytesAxis;
     }
     case 'satoshis': {
-      return (value) => formatScaled(value, 'sat');
+      return formatSatoshisAxis;
     }
     case 'height':
     case 'occurrences': {
