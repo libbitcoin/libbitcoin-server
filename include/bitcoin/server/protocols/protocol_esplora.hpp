@@ -216,6 +216,8 @@ private:
     static bool takes_body(const std::string& method) NOEXCEPT;
     static void set_body(network::rpc::request_t& model,
         const std::string& body) NOEXCEPT;
+    static void set_body(network::rpc::request_t& model,
+        const system::json::value& body) NOEXCEPT;
 
     void handle_submit_tx(const code& ec, size_t link,
         const system::chain::transaction::cptr& tx,

@@ -84,6 +84,11 @@ BC_AUTO_TEST_CASE(esplora__broadcast_package__undecodable__bad_request)
     BC_REQUIRE_EQUAL(post_status("/txs/package", "[\"00\"]"), http::status::bad_request);
 }
 
+BC_AUTO_TEST_CASE(esplora__broadcast_package__malformed_application_json__bad_request)
+{
+    BC_REQUIRE_EQUAL(post_status("/txs/package", "[42", http::field::content_type, "application/json"), http::status::bad_request);
+}
+
 BC_AUTO_TEST_CASE(esplora__invalid_target__not_found)
 {
     const auto status = get_status("/bogus");
@@ -163,6 +168,20 @@ BC_AUTO_TEST_CASE(esplora__broadcast_package__broadcast__success)
 
     const auto txids = get_json("/mempool/txids");
     BC_REQUIRE_EQUAL(txids.as_array().size(), 1u);
+}
+
+BC_AUTO_TEST_CASE(esplora__broadcast_package__application_json__success)
+{
+    const auto package = "[\"" + encode_base16(test::tx1c.to_data(true)) + "\"]";
+    const auto response = system::json::parse(post_text("/txs/package", package, http::field::content_type, "application/json"));
+    BC_REQUIRE_EQUAL(response.as_object().at("package_msg").as_string(), "success");
+}
+
+BC_AUTO_TEST_CASE(esplora__broadcast_package__untyped__success)
+{
+    const auto package = "[\"" + encode_base16(test::tx1c.to_data(true)) + "\"]";
+    const auto response = system::json::parse(post_untyped_text("/txs/package", package));
+    BC_REQUIRE_EQUAL(response.as_object().at("package_msg").as_string(), "success");
 }
 
 BC_AUTO_TEST_CASE(esplora__mempool__empty_pool__zeros)

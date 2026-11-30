@@ -215,13 +215,20 @@ void protocol_esplora::handle_receive_post(const code& ec,
         return;
     }
 
-    if (!post->body().contains<http::string_value>())
+    const auto& body = post->body();
+    if (body.contains<http::string_value>())
+    {
+        set_body(model, body.get<http::string_value>());
+    }
+    else if (body.contains<http::json_value>())
+    {
+        set_body(model, body.get<http::json_value>().model);
+    }
+    else
     {
         send_bad_request();
         return;
     }
-
-    set_body(model, post->body().get<http::string_value>());
 
     // The credential may be restricted to a subset of interface methods.
     if (!permitted(model.method))
@@ -295,20 +302,34 @@ void protocol_esplora::set_body(rpc::request_t& model,
     const std::string& body) NOEXCEPT
 {
     using object_t = network::rpc::object_t;
-    auto& params = std::get<object_t>(model.params.value());
     if (model.method == interface::broadcast::name)
     {
-        params["transaction"] = body;
+        std::get<object_t>(model.params.value())["transaction"] = body;
         return;
     }
 
-    // A malformed package body is presented as an empty package.
-    network::rpc::array_t transactions{};
     code ec{};
     const auto parsed = system::json::parse(body, ec);
-    if (!ec && parsed.is_array())
+    set_body(model, ec ? system::json::value{} : parsed);
+}
+
+// A transaction body is text, so a json body is presented as an empty
+// transaction, and a malformed package body as an empty package.
+void protocol_esplora::set_body(rpc::request_t& model,
+    const system::json::value& body) NOEXCEPT
+{
+    using object_t = network::rpc::object_t;
+    auto& params = std::get<object_t>(model.params.value());
+    if (model.method == interface::broadcast::name)
     {
-        for (const auto& item: parsed.as_array())
+        params["transaction"] = std::string{};
+        return;
+    }
+
+    network::rpc::array_t transactions{};
+    if (body.is_array())
+    {
+        for (const auto& item: body.as_array())
         {
             if (!item.is_string())
             {

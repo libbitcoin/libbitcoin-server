@@ -304,10 +304,42 @@ http::status esplora_setup_fixture::post_status(std::string_view target,
     return response.result();
 }
 
+std::string esplora_setup_fixture::post_untyped_text(
+    std::string_view target, std::string_view body)
+{
+    auto request = create_post(target, body);
+    request.erase(http::field::content_type);
+    test::write_http(socket_, request);
+
+    http::flat_buffer buffer{};
+    network::code ec{};
+    http::message<false, http::string_body> response{};
+    http::read(socket_, buffer, response, ec);
+    BC_CHECK_MESSAGE(!ec, ec.message());
+
+    return response.body();
+}
+
 std::string esplora_setup_fixture::post_text(std::string_view target,
     std::string_view body)
 {
     test::write_http(socket_, create_post(target, body));
+
+    http::flat_buffer buffer{};
+    network::code ec{};
+    http::message<false, http::string_body> response{};
+    http::read(socket_, buffer, response, ec);
+    BC_CHECK_MESSAGE(!ec, ec.message());
+
+    return response.body();
+}
+
+std::string esplora_setup_fixture::post_text(std::string_view target,
+    std::string_view body, http::field name, std::string_view value)
+{
+    auto request = create_post(target, body);
+    request.set(name, value);
+    test::write_http(socket_, request);
 
     http::flat_buffer buffer{};
     network::code ec{};
