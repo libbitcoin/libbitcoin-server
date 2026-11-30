@@ -227,7 +227,11 @@ void parser::read_envelope() NOEXCEPT
     stored.require_witness = configured.node.require_witness;
     stored.bip9_version_bit3 = configured.bitcoin.bip9_version_bit3;
     stored_code = store.read_envelope(stored);
-    if (stored_code)
+
+    // A flush locked store is restored to its snapshot, so that governs.
+    const auto snapshot = (stored_code == database::error::flush_lock) &&
+        (stored.schema == database::envelope::compiled);
+    if (stored_code && !snapshot)
         return;
 
     if (stored.network != configured.node.network)
@@ -261,6 +265,8 @@ void parser::read_envelope() NOEXCEPT
         configured.node.limited_blocks,
         configured.node.require_witness,
         configured.node.silent_start_height);
+
+    applied = true;
 }
 
 // Network defaults are reset, and then configured settings are reapplied.

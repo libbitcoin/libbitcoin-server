@@ -257,8 +257,8 @@ code executor::reconfigure_store(bool& reconfigured, bool details)
 {
     uint32_t added{};
     uint32_t removed{};
-    const auto configured = metadata_.stored_code ?
-        metadata_.configured.bitcoin.forks : metadata_.current.forks;
+    const auto configured = metadata_.applied ?
+        metadata_.current.forks : metadata_.configured.bitcoin.forks;
 
     database::envelope::get_changes(added, removed,
         store_.get_envelope().forks, configured);

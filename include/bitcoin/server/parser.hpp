@@ -93,6 +93,9 @@ public:
     /// The names of configured values overridden by the stored envelope.
     system::string_list overrides{};
 
+    /// The stored envelope has been applied to configuration.
+    bool applied{};
+
 protected:
     /// Select the network and reset the defaults to it when it differs.
     virtual void select_network() NOEXCEPT;

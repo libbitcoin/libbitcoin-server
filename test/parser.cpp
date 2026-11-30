@@ -570,6 +570,57 @@ BC_AUTO_TEST_CASE(parser__read_envelope__regtest_store__stored_defaults)
     BC_REQUIRE_EQUAL(configured.network.path, root_path("mainnet"));
 }
 
+BC_AUTO_TEST_CASE(parser__read_envelope__flush_locked_snapshot__snapshot_applied)
+{
+    const auto config = write_config("");
+    const char* create_argv[]{ "bs", "-m", "-n", "regtest", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser creator{ selection::mainnet, pages, pages };
+    BC_REQUIRE(creator.parse(6, create_argv, error));
+    BC_REQUIRE(!creator.configured.initialize());
+    creator.configured.database.path = store_path("mainnet");
+    creator.configured.database.outs.buckets = 0;
+    BC_REQUIRE(test::clear(creator.configured.database.path));
+    server::server_node::store store{ creator.configured.database };
+    BC_REQUIRE(!store.create([](auto, auto) {}));
+    BC_REQUIRE(!store.snapshot([](auto, auto) {}));
+    BC_REQUIRE(!store.close([](auto, auto) {}));
+    BC_REQUIRE(test::create(store_path("mainnet") / "flush.lock"));
+
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    instance.read_envelope();
+    BC_REQUIRE_EQUAL(instance.stored_code, database::error::flush_lock);
+    BC_REQUIRE(instance.applied);
+    BC_REQUIRE(instance.configured.bitcoin.network == selection::regtest);
+    BC_REQUIRE_EQUAL(instance.configured.database.outs.buckets, 0u);
+}
+
+BC_AUTO_TEST_CASE(parser__read_envelope__flush_locked_without_snapshot__unchanged)
+{
+    const auto config = write_config("");
+    const char* create_argv[]{ "bs", "-m", "-n", "regtest", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser creator{ selection::mainnet, pages, pages };
+    BC_REQUIRE(creator.parse(6, create_argv, error));
+    BC_REQUIRE(!creator.configured.initialize());
+    creator.configured.database.path = store_path("mainnet");
+    BC_REQUIRE(test::clear(creator.configured.database.path));
+    server::server_node::store store{ creator.configured.database };
+    BC_REQUIRE(!store.create([](auto, auto) {}));
+    BC_REQUIRE(!store.close([](auto, auto) {}));
+    BC_REQUIRE(test::create(store_path("mainnet") / "flush.lock"));
+
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    instance.read_envelope();
+    BC_REQUIRE_EQUAL(instance.stored_code, database::error::missing_snapshot);
+    BC_REQUIRE(!instance.applied);
+    BC_REQUIRE(instance.configured.bitcoin.network == selection::mainnet);
+}
+
 BC_AUTO_TEST_CASE(parser__read_envelope__specified_network__stored_defaults_specified_network)
 {
     const auto config = write_config("");
