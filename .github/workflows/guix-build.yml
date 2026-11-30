@@ -165,7 +165,7 @@ jobs:
         id: resolve
         shell: bash
         env:
-          OWNER: ${{ github.repository_owner }}
+          OWNER: libbitcoin
           DEFAULT: ${{ inputs.ref || github.ref_name }}
           REF_system:   ${{ inputs.tag-system }}
           REF_database: ${{ inputs.tag-database }}

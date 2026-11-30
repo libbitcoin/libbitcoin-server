@@ -1,0 +1,455 @@
+###############################################################################
+#  Copyright (c) 2014-2026 libbitcoin-server developers (see COPYING).
+#
+#  Single-target Guix double-build.
+#  All target parameters are supplied as inputs; the workflow only
+#  bifurcates builder a / builder b and verifies the two results match.
+#  Each builder installs Guix, builds its own toolchain, and (when needed)
+#  packages its own SDK. No toolchain or SDK caching is used.
+#
+###############################################################################
+
+name: Guix Deoptimized Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      # --- repository resolution ------------------------------------------------
+      ref:
+        description: "Branch or tag of all five repositories (default: this branch)."
+        required: false
+        default: ''
+        type: string
+
+      # --- required target identity ---------------------------------------------
+      basename:
+        description: "Output / binary basename (e.g. bs-linux-x64-avx2)."
+        required: true
+        type: string
+      host:
+        description: "Cross-compile triple (e.g. x86_64-linux-gnu, arm64-apple-darwin)."
+        required: true
+        type: string
+      toolchain:
+        description: "Toolchain cache key (x86_64-linux-gnu | aarch64-linux-gnu | darwin | windows)."
+        required: true
+        type: string
+      image_a:
+        description: "Runner image for builder a."
+        required: true
+        type: string
+      image_b:
+        description: "Runner image for builder b."
+        required: true
+        type: string
+
+      # --- optional build knobs -------------------------------------------------
+      linkflags:
+        description: "Linker flags (e.g. -static-libstdc++ -static-libgcc)."
+        required: false
+        default: ''
+        type: string
+      flags:
+        description: "Compiler flags (e.g. -march=x86-64-v3 -mtune=generic)."
+        required: false
+        default: ''
+        type: string
+      options:
+        description: "CMake feature options (e.g. -Denable-avx2=ON -Denable-shani=ON)."
+        required: false
+        default: ''
+        type: string
+      sdk:
+        description: "SDK kind (apple | windows) or empty."
+        required: false
+        default: ''
+        type: string
+      deployment_target:
+        description: "macOS deployment target (e.g. 13.3)."
+        required: false
+        default: ''
+        type: string
+      project:
+        description: "Project override (e.g. libbitcoin-system for selector)."
+        required: false
+        default: ''
+        type: string
+      program:
+        description: "Program override (e.g. selector)."
+        required: false
+        default: ''
+        type: string
+
+  workflow_call:
+    inputs:
+      # --- repository resolution ------------------------------------------------
+      tag-database:
+        type: string
+        required: true
+      tag-network:
+        type: string
+        required: true
+      tag-node:
+        type: string
+        required: true
+      tag-server:
+        type: string
+        required: true
+      tag-system:
+        type: string
+        required: true
+
+      # --- required target identity ---------------------------------------------
+      basename:
+        type: string
+        required: true
+      host:
+        type: string
+        required: true
+      toolchain:
+        type: string
+        required: true
+      image_a:
+        type: string
+        required: true
+      image_b:
+        type: string
+        required: true
+
+      # --- optional build knobs -------------------------------------------------
+      linkflags:
+        type: string
+        required: false
+        default: ''
+      flags:
+        type: string
+        required: false
+        default: ''
+      options:
+        type: string
+        required: false
+        default: ''
+      sdk:
+        type: string
+        required: false
+        default: ''
+      deployment_target:
+        type: string
+        required: false
+        default: ''
+      project:
+        type: string
+        required: false
+        default: ''
+      program:
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+
+  resolve:
+    runs-on: ubuntu-24.04
+
+    outputs:
+      system:   ${{ steps.resolve.outputs.system }}
+      database: ${{ steps.resolve.outputs.database }}
+      network:  ${{ steps.resolve.outputs.network }}
+      node:     ${{ steps.resolve.outputs.node }}
+      server:   ${{ steps.resolve.outputs.server }}
+
+    steps:
+      - name: Resolve commits
+        id: resolve
+        shell: bash
+        env:
+          OWNER: ${{ github.repository_owner }}
+          DEFAULT: ${{ inputs.ref || github.ref_name }}
+          REF_system:   ${{ inputs.tag-system }}
+          REF_database: ${{ inputs.tag-database }}
+          REF_network:  ${{ inputs.tag-network }}
+          REF_node:     ${{ inputs.tag-node }}
+          REF_server:   ${{ inputs.tag-server }}
+        run: |
+          for REPO in system database network node server; do
+            NAME="REF_${REPO}"
+            REF="${!NAME:-${DEFAULT}}"
+            REFS=$(git ls-remote "https://github.com/${OWNER}/libbitcoin-${REPO}" \
+              "refs/heads/${REF}" "refs/tags/${REF}" "refs/tags/${REF}^{}")
+            SHA=$(echo "${REFS}" | awk '/\^\{\}$/ { print $1 }')
+            SHA=${SHA:-$(echo "${REFS}" | awk 'NR == 1 { print $1 }')}
+            if [[ -z "${SHA}" ]]; then
+              echo "libbitcoin-${REPO} has no branch or tag '${REF}'."
+              exit 1
+            fi
+            echo "libbitcoin-${REPO} ${REF} ${SHA}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "${REPO}=${SHA}" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Echo target parameters
+        shell: bash
+        run: |
+          {
+            echo "### Target"
+            echo "| parameter | value |"
+            echo "| --- | --- |"
+            echo "| basename | \`${{ inputs.basename }}\` |"
+            echo "| host | \`${{ inputs.host }}\` |"
+            echo "| toolchain | \`${{ inputs.toolchain }}\` |"
+            echo "| image_a | \`${{ inputs.image_a }}\` |"
+            echo "| image_b | \`${{ inputs.image_b }}\` |"
+            echo "| linkflags | \`${{ inputs.linkflags }}\` |"
+            echo "| flags | \`${{ inputs.flags }}\` |"
+            echo "| options | \`${{ inputs.options }}\` |"
+            echo "| sdk | \`${{ inputs.sdk }}\` |"
+            echo "| deployment_target | \`${{ inputs.deployment_target }}\` |"
+            echo "| project | \`${{ inputs.project }}\` |"
+            echo "| program | \`${{ inputs.program }}\` |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  guix:
+    needs: [ resolve ]
+    if: ${{ always() && needs.resolve.result == 'success' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        builder: [ "a", "b" ]
+
+    runs-on: ${{ matrix.builder == 'a' && inputs.image_a || inputs.image_b }}
+    timeout-minutes: 360
+
+    steps:
+      - name: Checkout libbitcoin-server
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: "src/libbitcoin-server"
+          ref: ${{ needs.resolve.outputs.server }}
+          repository: ${{ github.repository_owner }}/libbitcoin-server
+
+      - name: Checkout libbitcoin-node
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: "src/libbitcoin-node"
+          ref: ${{ needs.resolve.outputs.node }}
+          repository: ${{ github.repository_owner }}/libbitcoin-node
+
+      - name: Checkout libbitcoin-network
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: "src/libbitcoin-network"
+          ref: ${{ needs.resolve.outputs.network }}
+          repository: ${{ github.repository_owner }}/libbitcoin-network
+
+      - name: Checkout libbitcoin-database
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: "src/libbitcoin-database"
+          ref: ${{ needs.resolve.outputs.database }}
+          repository: ${{ github.repository_owner }}/libbitcoin-database
+
+      - name: Checkout libbitcoin-system
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          path: "src/libbitcoin-system"
+          ref: ${{ needs.resolve.outputs.system }}
+          repository: ${{ github.repository_owner }}/libbitcoin-system
+
+      - name: Checkout build definition
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          path: ".definition"
+          ref: ${{ needs.resolve.outputs.server }}
+          repository: ${{ github.repository_owner }}/libbitcoin-server
+          sparse-checkout: |
+            .github/actions
+            .github/guix
+
+      - name: Setup Guix
+        uses: ./.definition/.github/actions/setup-guix
+
+      - name: Build toolchain
+        shell: bash
+        env:
+          HOST: ${{ inputs.host }}
+        run: |
+          GUIX_DIR="$(realpath .definition/.github/guix)"
+          # Materialize the toolchain (and any cross packages) in this job.
+          # The later guix-build.sh time-machine/shell reuses the store.
+          guix time-machine --channels="${GUIX_DIR}/channels.scm" -- \
+            shell --no-grafts --load-path="${GUIX_DIR}" --manifest="${GUIX_DIR}/manifest.scm" -- \
+            printenv GUIX_ENVIRONMENT
+
+      - name: Display build logs
+        if: ${{ failure() }}
+        shell: bash
+        run: |
+          sudo find /var/log/guix/drvs -type f -mmin -60 -printf '%T@ %p\n' |
+            sort -rn | head -5 | while read -r _ LOG; do
+              echo "== ${LOG}"
+              zcat -f "${LOG}" | tail -60
+            done
+
+      - name: Package SDK
+        if: ${{ inputs.sdk != '' }}
+        shell: bash
+        run: |
+          # Each builder packages its own SDK from the runner it is on.
+          # apple requires a macOS runner; windows requires a Windows runner.
+          bash .definition/.github/guix/package-sdk.sh ${{ inputs.sdk }} sdk-archive
+          mkdir sdk
+          zstd -dc sdk-archive/sdk.tar.zst | tar -x -C sdk
+          echo "SDK=$(realpath "sdk/$(ls sdk)")" >> "$GITHUB_ENV"
+          cat sdk-archive/sdk.txt
+
+      - name: Build
+        shell: bash
+        env:
+          HOST:              ${{ inputs.host }}
+          BASENAME:          ${{ inputs.basename }}
+          PROJECT:           ${{ inputs.project }}
+          PROGRAM:           ${{ inputs.program }}
+          FLAGS:             ${{ inputs.flags }}
+          LINKFLAGS:         ${{ inputs.linkflags }}
+          OPTIONS:           ${{ inputs.options }}
+          DEPLOYMENT_TARGET: ${{ inputs.deployment_target }}
+        run: |
+          bash .definition/.github/guix/guix-build.sh src build
+          mkdir candidate symbols
+          cp "build/$(awk 'NR == 1 { print $2 }' build/SHA256SUMS)" candidate/
+          cp "build/$(awk 'NR == 2 { print $2 }' build/SHA256SUMS)" symbols/
+
+      - name: Display binary information
+        if: ${{ (runner.arch == 'X64' && inputs.host == 'x86_64-linux-gnu') || (runner.arch == 'ARM64' && inputs.host == 'aarch64-linux-gnu') }}
+        continue-on-error: true
+        shell: bash
+        working-directory: candidate
+        run: |
+          ./${{ inputs.basename }} --version || true
+          ./${{ inputs.basename }} --hardware || true
+
+      - name: Display linkage
+        shell: bash
+        working-directory: candidate
+        run: |
+          file *
+          if [[ "${{ inputs.host }}" == *-linux-gnu ]]; then
+            readelf -d * | grep -E 'NEEDED|RPATH|RUNPATH|SONAME' || echo "(none)"
+            readelf -V --wide * | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+          fi
+
+      - name: Record build
+        shell: bash
+        run: |
+          mkdir output
+          cp candidate/* symbols/* output/
+          {
+            echo "image: ${ImageOS} ${ImageVersion} ${RUNNER_ARCH}"
+            echo "guix: $(grep -o 'commit "[0-9a-f]*"' .definition/.github/guix/channels.scm)"
+            echo "host: ${{ inputs.host }}"
+            if [[ -f sdk-archive/sdk.txt ]]; then cat sdk-archive/sdk.txt; fi
+          } | tee output/toolchain.txt
+          cd output
+          FILES=$(ls | grep -v -x toolchain.txt)
+          sha256sum ${FILES} | tee SHA256SUMS
+
+      - name: Upload build
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: double-${{ inputs.basename }}-${{ matrix.builder }}
+          path: output
+          retention-days: 7
+
+      - name: Upload artifacts
+        if: ${{ matrix.builder == 'a' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.basename }}
+          path: candidate/*
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload symbols
+        if: ${{ matrix.builder == 'a' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: symbols-${{ inputs.basename }}
+          path: symbols/*
+          retention-days: 1
+          if-no-files-found: error
+
+  compare:
+    needs: [ guix ]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download builds
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: double-${{ inputs.basename }}-*
+
+      - name: Compare hashes
+        id: compare
+        shell: bash
+        env:
+          NAME: ${{ inputs.basename }}
+        run: |
+          echo "| file | builder a | builder b |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          DIFFER=""
+          MISSING=""
+          A="double-${NAME}-a"
+          B="double-${NAME}-b"
+          if [[ ! -f "${A}/SHA256SUMS" || ! -f "${B}/SHA256SUMS" ]]; then
+            MISSING="${NAME}"
+            echo "Builds missing: ${MISSING}" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "missing=${MISSING}" >> "$GITHUB_OUTPUT"
+          else
+            join -j 2 <(sort -k2 "${A}/SHA256SUMS") <(sort -k2 "${B}/SHA256SUMS") |
+              awk '{ print "| " $1 " | " substr($2, 1, 16) " | " substr($3, 1, 16) " |" }' >> "$GITHUB_STEP_SUMMARY"
+            if ! cmp -s "${A}/SHA256SUMS" "${B}/SHA256SUMS"; then
+              DIFFER="double-${NAME}"
+              echo "Builds differ: ${DIFFER}" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "differ=${DIFFER}" >> "$GITHUB_OUTPUT"
+            else
+              echo "Builds are identical." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
+      - name: Explain differences
+        if: ${{ steps.compare.outputs.differ != '' }}
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends diffoscope-minimal binutils
+          mkdir report
+          PAIR="${{ steps.compare.outputs.differ }}"
+          for FILE in $(cut -d' ' -f3 "${PAIR}-a/SHA256SUMS"); do
+            diffoscope --max-report-size 50000000 \
+              --text "report/${FILE}.txt" --html "report/${FILE}.html" \
+              "${PAIR}-a/${FILE}" "${PAIR}-b/${FILE}" || true
+          done
+          head -c 20000 report/*.txt
+
+      - name: Upload report
+        if: ${{ steps.compare.outputs.differ != '' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: diffoscope
+          path: report
+          retention-days: 7
+
+      - name: Fail on difference
+        if: ${{ steps.compare.outputs.differ != '' || steps.compare.outputs.missing != '' }}
+        shell: bash
+        run: exit 1
