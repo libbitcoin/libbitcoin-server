@@ -296,7 +296,8 @@ export function WebMinerPage() {
 
 function gpuLabel(state: MinerState): string {
   const gpu = state.gpu;
-  if (!gpu || gpu.status === 'starting') return 'graphics chip starting';
+  if (!gpu) return 'WebGPU';
+  if (gpu.status === 'starting') return 'graphics chip starting';
   if (gpu.status === 'unavailable') return 'no graphics chip';
   const rate = state.gpuHashrate ? state.gpuHashrate : gpu.rate;
   return `WebGPU ${gpu.name} (${formatHashrate(rate)})`;
