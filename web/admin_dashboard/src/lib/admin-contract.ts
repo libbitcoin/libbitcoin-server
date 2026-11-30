@@ -162,8 +162,8 @@ export const EVENT_DEFINITIONS = [
   },
   {
     id: 17,
-    name: 'prune_msecs',
-    label: 'Prune',
+    name: 'trim_msecs',
+    label: 'Trim',
     category: 'timing',
     valueKind: 'milliseconds',
   },

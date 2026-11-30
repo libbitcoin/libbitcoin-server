@@ -172,7 +172,8 @@ DWORD dump_stack_trace(unsigned code, EXCEPTION_POINTERS* exception) NOEXCEPT
         const auto name = symbolized ? get_name(process, address) : nullptr;
 
         DWORD displace{};
-        IMAGEHLP_LINE64 line{ sizeof(IMAGEHLP_LINE64) };
+        IMAGEHLP_LINE64 line{};
+        line.SizeOfStruct = sizeof(IMAGEHLP_LINE64);
         const auto lined = symbolized && (SymGetLineFromAddr64(process,
             address, &displace, &line) != FALSE);
 

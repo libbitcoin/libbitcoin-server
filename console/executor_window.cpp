@@ -74,8 +74,13 @@ void executor::create_hidden_window()
             .cbSize = sizeof(WNDCLASSEXW),
             .style = CS_HREDRAW | CS_VREDRAW,
             .lpfnWndProc = &window_proc,
+            .cbClsExtra = 0,
+            .cbWndExtra = 0,
             .hInstance = instance,
             .hIcon = ::LoadIconW(instance, MAKEINTRESOURCEW(101)),
+            .hCursor = nullptr,
+            .hbrBackground = nullptr,
+            .lpszMenuName = nullptr,
             .lpszClassName = window_name,
             .hIconSm = ::LoadIconW(instance, MAKEINTRESOURCEW(101))
         };

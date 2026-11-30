@@ -53,7 +53,7 @@ void protocol_native::handle_get_configuration(const code& ec,
     const auto silent = query.silent_enabled() ?
         json::value(query.silent_start_height()) : json::value(nullptr);
 
-    const auto text = [](const std::string& value) NOEXCEPT
+    const auto nullable = [](const std::string& value) NOEXCEPT
     {
         return value.empty() ? json::value(nullptr) : json::value(value);
     };
@@ -77,8 +77,8 @@ void protocol_native::handle_get_configuration(const code& ec,
     {
         return json::object
         {
-            { "payout_address", text(service.payout_address) },
-            { "coinbase_tag", text(service.coinbase_tag) }
+            { "payout_address", nullable(service.payout_address) },
+            { "coinbase_tag", nullable(service.coinbase_tag) }
         };
     };
 
