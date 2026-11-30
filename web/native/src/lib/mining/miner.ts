@@ -10,7 +10,7 @@ import {
   submitSharesStandard,
   type ServerMessage,
 } from './sv2';
-import { blockHex, EXTRANONCE_SIZE, parseTemplate, templateJob, type Template } from './template';
+import { blockHex, EXTRANONCE_SIZE, isSignedTemplate, parseTemplate, templateJob, type Template } from './template';
 import {
   bitsTarget,
   buildHeader,
@@ -191,7 +191,12 @@ interface Unit {
   extranonce2?: string;
   standard?: StandardJob;
   template?: Template;
+  start: number;
+  end: number;
 }
+
+// The fault of a template that requires a signature (a signed signet).
+const SIGNED = 'This signet requires block signatures; use stratum (v1 or v2).';
 
 // The fault of a service refusing authorization.
 const UNAUTHORIZED = 'Not authorized.';
@@ -265,6 +270,8 @@ class Miner {
   private previous?: { job: number; previous: Uint8Array; ntime: number; bits: number };
   private standard?: StandardJob;
   private timeCounter = 0;
+  // Units of the nonce space of a job issued, split among the workers.
+  private slice = 0;
   private sequence = 0;
   private samples: { time: number; hashes: number }[] = [];
   private counted = 0;
@@ -296,6 +303,7 @@ class Miner {
       started: Date.now(),
     });
     this.extranonceCounter = 0;
+    this.slice = 0;
     this.samples = [];
     this.counted = 0;
     this.wanted = true;
@@ -469,6 +477,11 @@ class Miner {
       const why = refusal === 'unauthorized' ? UNAUTHORIZED : `Template refused: ${refusal}`;
       if (this.subscribed) this.lose(why);
       else this.fail(why);
+      return undefined;
+    }
+
+    if (isSignedTemplate(template)) {
+      this.fail(SIGNED);
       return undefined;
     }
 
@@ -660,7 +673,7 @@ class Miner {
         return;
       }
       this.extranonce1 = result[1];
-      this.extranonce2Size = Number(result[2]) || 4;
+      this.extranonce2Size = typeof result[2] === 'number' ? result[2] : 4;
       const threads = this.state.settings?.threads ?? 1;
       this.send(SUGGEST, 'mining.suggest_difficulty', [suggestedDifficulty(threads)]);
       this.subscribed = true;
@@ -796,9 +809,11 @@ class Miner {
       last.bits === previous.bits &&
       sameBytes(last.merkle, known.merkle) &&
       sameBytes(last.previous, previous.previous);
-    const base = same ? Math.max(ntime, last.ntime + this.timeCounter) : ntime;
+    const searched = this.timeCounter + (this.slice > 0 ? 1 : 0);
+    const base = same ? Math.max(ntime, last.ntime + searched) : ntime;
     this.standard = { job, version: known.version, merkle: known.merkle, previous: previous.previous, ntime: base, bits: previous.bits };
     this.timeCounter = 0;
+    this.slice = 0;
     this.update({
       status: 'mining',
       jobs: this.state.jobs + 1,
@@ -839,6 +854,7 @@ class Miner {
   private setJob(job: Job, height = coinbaseHeight(job)) {
     this.job = job;
     this.height = height;
+    this.slice = 0;
     this.update({
       status: 'mining',
       jobs: this.state.jobs + 1,
@@ -873,23 +889,42 @@ class Miner {
     worker.postMessage(request);
   }
 
-  // A unit of a standard job is its nonce space at a later time than the last.
+  // The nonce range of the next slice of a nonce space split among workers.
+  private range(): { start: number; end: number } {
+    const parts = Math.max(1, this.workers.length);
+    const span = Math.ceil(NONCES / parts);
+    const part = this.slice % parts;
+    this.slice++;
+    return { start: part * span, end: Math.min(NONCES, (part + 1) * span) };
+  }
+
+  // A unit of a standard job is a slice of its nonce space, at a later time
+  // once the whole space at a time is issued. A job without extranonce (a
+  // signed signet job) is only its nonce space, so it ends when issued.
   private unitOf(): Unit | undefined {
+    const parts = Math.max(1, this.workers.length);
     const standard = this.standard;
     if (standard) {
-      const ntime = standard.ntime + this.timeCounter++;
+      const ntime = standard.ntime + this.timeCounter;
+      const { start, end } = this.range();
+      if (this.slice % parts === 0) this.timeCounter++;
       return {
         header: standardHeader(standard.version, standard.previous, standard.merkle, ntime, standard.bits),
         id: standard.job.toString(16).padStart(8, '0'),
         bits: bitsHex(standard.bits),
         height: standard.height,
         standard: { ...standard, ntime },
+        start,
+        end,
       };
     }
 
     const job = this.job;
     if (!job || this.solved) return undefined;
-    const extranonce2 = extranonce(this.extranonceCounter++, this.extranonce2Size);
+    const whole = this.extranonce2Size === 0;
+    if (whole && this.slice >= parts) return undefined;
+    const extranonce2 = whole ? '' : extranonce(this.extranonceCounter++, this.extranonce2Size);
+    const { start, end } = whole ? this.range() : { start: 0, end: NONCES };
     return {
       header: buildHeader(job, this.extranonce1, extranonce2),
       id: job.id,
@@ -898,6 +933,8 @@ class Miner {
       job,
       extranonce2,
       template: this.template,
+      start,
+      end,
     };
   }
 
@@ -916,8 +953,8 @@ class Miner {
       unit,
       work: headerWork(header),
       target: targetWords(this.target),
-      start: 0,
-      end: NONCES,
+      start: value.start,
+      end: value.end,
     });
   }
 
