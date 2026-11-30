@@ -143,12 +143,12 @@ code executor::open_store_coded(bool details)
             return ec;
     }
 
-    // The pool compaction is the open's only pruning, and its last step.
+    // The pool compaction is the open's last step.
     std::optional<logger::time> compacting{};
     ////logger(BS_DATABASE_STARTING);
     if (const auto ec = store_.open([&](auto event_, auto table)
     {
-        if (!compacting && event_ == database::event_t::prune_table)
+        if (!compacting && event_ == database::event_t::compact_table)
             compacting = logger::now();
 
         if (details)

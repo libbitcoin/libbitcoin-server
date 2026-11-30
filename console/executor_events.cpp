@@ -50,7 +50,7 @@ const std::unordered_map<uint8_t, std::string> executor::fired_
     { events::template_issued,      "template_issued....." },
 
     { events::snapshot_secs,        "snapshot_secs......." },
-    { events::prune_msecs,          "prune_msecs........." },
+    { events::trim_msecs,           "trim_msecs.........." },
     { events::reload_msecs,         "reload_msecs........" },
     { events::block_usecs,          "block_usecs........." },
     { events::ancestry_msecs,       "ancestry_msecs......" },
