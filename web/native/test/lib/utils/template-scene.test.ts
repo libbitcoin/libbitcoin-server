@@ -59,6 +59,12 @@ test('template_settings__save_template_display__3d__loads_3d', () => {
   expect(loadTemplateDisplay(storage)).toBe('3d');
 });
 
+test('template_settings__save_template_display__4d__loads_4d', () => {
+  const storage = memoryStorage();
+  saveTemplateDisplay('4d', storage);
+  expect(loadTemplateDisplay(storage)).toBe('4d');
+});
+
 test('template_settings__load_template_display__no_storage__2d', () => {
   expect(loadTemplateDisplay(null)).toBe('2d');
 });

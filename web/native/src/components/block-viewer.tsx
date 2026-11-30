@@ -21,11 +21,9 @@ import { toPoolTemplates, type TemplateElement } from '@/lib/utils/pool-template
 import type { HeightMode } from '@/lib/utils/template-scene';
 import {
   loadHeightMode,
-  loadOrbit,
   loadSectionExpanded,
   loadTemplateDisplay,
   saveHeightMode,
-  saveOrbit,
   saveSectionExpanded,
   saveTemplateDisplay,
   type TemplateDisplay,
@@ -37,17 +35,13 @@ import { TemplateTreemap } from './template-treemap';
 const displays: Array<{ id: TemplateDisplay; label: string }> = [
   { id: '2d', label: '2D' },
   { id: '3d', label: '3D' },
+  { id: '4d', label: '4D' },
 ];
 
 const heights: Array<{ id: HeightMode; label: string; legend: string }> = [
   { id: 'chunk', label: 'Cluster rate', legend: 'cluster fee rate (log)' },
   { id: 'own', label: 'Own rate', legend: 'own fee rate (log)' },
   { id: 'fee', label: 'Fee', legend: 'absolute fee (log)' },
-];
-
-const orbits: Array<{ id: 'off' | 'on'; label: string }> = [
-  { id: 'off', label: 'Still' },
-  { id: 'on', label: 'Orbit' },
 ];
 
 const ticks = [1, 2, 5, 10, 20, 50, 100, RATE_CEILING];
@@ -89,7 +83,6 @@ export function BlockViewer({
   );
   const [display, setDisplay] = useState(loadTemplateDisplay);
   const [mode, setMode] = useState<HeightMode>(loadHeightMode);
-  const [orbit, setOrbit] = useState(loadOrbit);
   const coinbaseElement = coinbase ? elements.at(0) : undefined;
   const [selection, setSelection] = useState<Selection | null>(null);
   // A new height (as followed in place) starts without a selection.
@@ -135,11 +128,6 @@ export function BlockViewer({
     setMode(next);
   }
 
-  function updateOrbit(next: 'off' | 'on') {
-    saveOrbit(next === 'on');
-    setOrbit(next === 'on');
-  }
-
   return (
     <section
       id="details"
@@ -169,16 +157,8 @@ export function BlockViewer({
           <div className="border-accent/20 space-y-4 border-t p-6">
       <header className="flex flex-wrap items-end justify-end gap-4">
         <div className="flex flex-wrap gap-2 text-sm">
-          {display === '3d' && (
-            <>
-              <Toggle
-                label="Motion"
-                options={orbits}
-                value={orbit ? 'on' : 'off'}
-                onChange={updateOrbit}
-              />
-              <Toggle label="Box height" options={heights} value={mode} onChange={updateMode} />
-            </>
+          {display !== '2d' && (
+            <Toggle label="Box height" options={heights} value={mode} onChange={updateMode} />
           )}
           <Toggle label="Display" options={displays} value={display} onChange={updateDisplay} />
         </div>
@@ -192,13 +172,13 @@ export function BlockViewer({
               {formatInteger(pool.capacity)} vB · {formatBitcoin(current.fee)}
             </p>
           )}
-          {display === '3d' ? (
+          {display !== '2d' ? (
             <TemplateSceneView
               pool={pool}
               template={0}
               selected={viewed}
               mode={mode}
-              orbit={orbit}
+              orbit={display === '4d'}
               onSelect={select}
               kept
               departing={departing ? MOVE : undefined}
@@ -212,7 +192,7 @@ export function BlockViewer({
             />
           )}
           <Legend
-            height={display === '3d' ? heights.find((entry) => entry.id === mode)?.legend : undefined}
+            height={display !== '2d' ? heights.find((entry) => entry.id === mode)?.legend : undefined}
           />
         </div>
         <TransactionPanel
