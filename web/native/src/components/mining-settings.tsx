@@ -212,15 +212,33 @@ export function MiningSettings({
             <input
               className={INPUT}
               type="number"
-              min={1}
+              min={draft.gpu ? 0 : 1}
               max={maximum}
               value={draft.threads}
               onChange={(event) => {
-                change('threads', Math.min(maximum, Math.max(1, Math.floor(Number(event.target.value) || 1))));
+                const threads = Math.floor(Number(event.target.value) || 0);
+                change('threads', Math.min(maximum, Math.max(draft.gpu ? 0 : 1, threads)));
               }}
             />
           </Field>
         </div>
+        <label className="flex items-start gap-3">
+          <input
+            type="checkbox"
+            className="border-accent/40 bg-surface text-accent focus:ring-accent mt-0.5 rounded"
+            checked={draft.gpu === true}
+            onChange={(event) => {
+              const gpu = event.target.checked;
+              setDraft((current) => ({ ...current, gpu, threads: gpu ? current.threads : Math.max(1, current.threads) }));
+            }}
+          />
+          <span className="space-y-0.5">
+            <span className="text-textPrimary block text-sm">Also mine on the graphics chip (WebGPU)</span>
+            <span className="text-textMuted block text-xs">
+              Keeps the graphics chip fully busy, so the screen may stutter. With it, threads may be 0.
+            </span>
+          </span>
+        </label>
         <Field label="Password">
           <input
             className={`${INPUT} disabled:opacity-60`}

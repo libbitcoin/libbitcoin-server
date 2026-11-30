@@ -1,3 +1,4 @@
+import GpuWorker from './gpu.worker?worker&inline';
 import MinerWorker from './miner.worker?worker&inline';
 import type { WorkerRequest, WorkerResponse } from './miner.worker';
 import { bytesToHex, headerWork } from './sha256';
@@ -22,6 +23,7 @@ import {
   headerHash,
   parseJob,
   previousHash,
+  rateDifficulty,
   submitParams,
   suggestedDifficulty,
   targetDifficulty,
@@ -55,7 +57,16 @@ export interface MinerSettings {
   tag?: string;
   // The username authenticated with the password (btcd).
   user?: string;
+  // Also hash on the graphics chip (WebGPU).
+  gpu?: boolean;
 }
+
+// The graphics chip of a miner that uses one: its worker starting (checking
+// and measuring it), hashing, or not usable for the reason given.
+export type GpuState =
+  | { status: 'starting' }
+  | { status: 'ready'; name: string; software: boolean; rate: number }
+  | { status: 'unavailable'; reason: string };
 
 export interface HashrateSample {
   time: number;
@@ -97,12 +108,20 @@ export interface MinerState {
   signin?: string;
   settings?: MinerSettings;
   started?: number;
+  // The difficulty of the service (share, or block of a template), and the
+  // share difficulty mined, higher where the service's would find more than a
+  // share per second.
   difficulty?: number;
+  shareDifficulty?: number;
   job?: MinerJob;
   jobs: number;
   hashrate: number;
-  // True if the workers hash with WebAssembly SIMD, false with JavaScript.
+  // True if the processor workers hash with WebAssembly SIMD, false with
+  // JavaScript.
   simd?: boolean;
+  gpu?: GpuState;
+  // The part of the hashrate from the graphics chip.
+  gpuHashrate?: number;
   history: HashrateSample[];
   hashes: number;
   accepted: number;
@@ -122,6 +141,12 @@ const WINDOW = 10;
 
 // Nonce space of one unit of work (all of it, per extranonce2).
 const NONCES = 2 ** 32;
+
+// Seconds per share at least, at the expected hashrate: easier shares are not
+// submitted, as a fast graphics chip would otherwise flood the connection (a
+// harder share is valid at any share difficulty). Not for templates, which are
+// mined to the block target and stop at the first block.
+const SHARE_SECONDS = 1;
 
 // Seconds a share waits for its answer before the connection is taken as lost.
 const ANSWER = 30;
@@ -242,6 +267,13 @@ class Miner {
   private renewal?: ReturnType<typeof setInterval>;
   private templates = 0;
   private workers: Worker[] = [];
+  private gpu?: Worker;
+  // Hashes per second of the graphics chip, as measured by its worker.
+  private gpuRate = 0;
+  // The difficulty suggestion (stratum v1) or channel (stratum v2) waits for
+  // the graphics chip to be measured.
+  private suggesting = false;
+  private opening = false;
   private units = new Map<number, Unit>();
   private assigned = new Map<Worker, number>();
   private unitCounter = 0;
@@ -249,6 +281,8 @@ class Miner {
   private extranonce1 = '';
   private extranonce2Size = 4;
   private job?: Job;
+  // The target of the service, and the one mined.
+  private serviceTarget = difficultyTarget(1);
   private target = difficultyTarget(1);
   private requestId = 10;
   private pending = new Map<number, { key: number; sent: number }>();
@@ -266,8 +300,9 @@ class Miner {
   private standard?: StandardJob;
   private timeCounter = 0;
   private sequence = 0;
-  private samples: { time: number; hashes: number }[] = [];
+  private samples: { time: number; hashes: number; gpu: number }[] = [];
   private counted = 0;
+  private gpuCounted = 0;
   private timer?: ReturnType<typeof setInterval>;
   private buffer = '';
 
@@ -294,10 +329,13 @@ class Miner {
       signin: undefined,
       settings,
       started: Date.now(),
+      gpu: settings.gpu ? { status: 'starting' } : undefined,
     });
     this.extranonceCounter = 0;
     this.samples = [];
     this.counted = 0;
+    this.gpuCounted = 0;
+    this.gpuRate = 0;
     this.wanted = true;
     this.subscribed = false;
     this.attempts = 0;
@@ -311,6 +349,7 @@ class Miner {
     this.previous = undefined;
     this.standard = undefined;
     this.template = undefined;
+    this.startGpu(settings);
     if (isTemplate(settings.protocol)) {
       this.connectTemplate(settings);
       return;
@@ -590,6 +629,12 @@ class Miner {
     if (clock) this.timer = undefined;
     for (const worker of this.workers) worker.terminate();
     this.workers = [];
+    this.gpu?.terminate();
+    this.gpu = undefined;
+    // A graphics chip still starting does not start once mining has stopped.
+    if (clock && this.state.gpu?.status === 'starting') this.update({ gpu: undefined });
+    this.suggesting = false;
+    this.opening = false;
     this.assigned.clear();
     this.units.clear();
     this.pending.clear();
@@ -661,8 +706,8 @@ class Miner {
       }
       this.extranonce1 = result[1];
       this.extranonce2Size = Number(result[2]) || 4;
-      const threads = this.state.settings?.threads ?? 1;
-      this.send(SUGGEST, 'mining.suggest_difficulty', [suggestedDifficulty(threads)]);
+      if (this.measuring()) this.suggesting = true;
+      else this.suggest();
       this.subscribed = true;
       this.attempts = 0;
       if (this.state.status === 'connecting') this.update({ status: 'waiting', message: undefined });
@@ -698,10 +743,63 @@ class Miner {
   }
 
   private setTarget(target: bigint) {
-    this.target = target;
+    this.serviceTarget = target;
     this.update({ difficulty: targetDifficulty(target) });
-    const words = targetWords(target);
-    for (const worker of this.workers) this.post(worker, { type: 'target', target: words });
+    this.retarget();
+  }
+
+  // Hashes per second expected of the processor threads and graphics chip.
+  private expected(): number {
+    return (this.state.settings?.threads ?? 1) * THREAD_RATE + this.gpuRate;
+  }
+
+  // Mines the service's target, or a harder one where a share protocol would
+  // find more than a share per SHARE_SECONDS at the expected hashrate.
+  private retarget() {
+    const rate = this.expected();
+    const floor =
+      !isTemplate(this.state.settings?.protocol) && rate > 0
+        ? difficultyTarget(rateDifficulty(rate, SHARE_SECONDS))
+        : this.serviceTarget;
+    this.target = floor < this.serviceTarget ? floor : this.serviceTarget;
+    this.update({ shareDifficulty: targetDifficulty(this.target) });
+    const words = targetWords(this.target);
+    for (const worker of this.all()) this.post(worker, { type: 'target', target: words });
+  }
+
+  // The graphics chip is to be measured before its rate is given to the
+  // service.
+  private measuring(): boolean {
+    return this.state.settings?.gpu === true && this.gpuRate === 0 && this.state.gpu?.status !== 'unavailable';
+  }
+
+  // Suggests the share difficulty found about every ten seconds by the
+  // processor threads and graphics chip, so a browser need not wait out the
+  // vardiff of the server.
+  private suggest() {
+    this.suggesting = false;
+    const threads = this.state.settings?.threads ?? 1;
+    this.send(SUGGEST, 'mining.suggest_difficulty', [suggestedDifficulty(threads) + rateDifficulty(this.gpuRate)]);
+  }
+
+  // Opens the stratum v2 channel at the expected hashrate.
+  private open() {
+    this.opening = false;
+    const request = ++this.requestId;
+    const frame = openStandardMiningChannel(request, this.state.settings?.worker ?? '', this.expected(), MAXIMUM_TARGET);
+    this.socket?.send(frame);
+  }
+
+  // The graphics chip worker checks and measures the chip, then hashes the
+  // work assigned with the other workers.
+  private startGpu(settings: MinerSettings) {
+    if (!settings.gpu || this.gpu || this.state.gpu?.status === 'unavailable') return;
+    this.gpu = this.spawn(new GpuWorker());
+    this.update({ gpu: { status: 'starting' } });
+  }
+
+  private all(): Worker[] {
+    return this.gpu ? [...this.workers, this.gpu] : this.workers;
   }
 
   // A stratum v2 frame, one to each binary websocket message.
@@ -711,15 +809,11 @@ class Miner {
   }
 
   private handleFrame(message: ServerMessage) {
-    const settings = this.state.settings;
     switch (message.type) {
-      case 'setup_success': {
-        const threads = settings?.threads ?? 1;
-        const request = ++this.requestId;
-        const frame = openStandardMiningChannel(request, settings?.worker ?? '', threads * THREAD_RATE, MAXIMUM_TARGET);
-        this.socket?.send(frame);
+      case 'setup_success':
+        if (this.measuring()) this.opening = true;
+        else this.open();
         return;
-      }
       case 'setup_error':
         this.fail(`Setup refused: ${message.code}`);
         return;
@@ -812,9 +906,14 @@ class Miner {
       },
     });
 
+    this.hire();
+  }
+
+  // Processor workers to the threads set, and every worker to the latest work.
+  private hire() {
     const threads = this.state.settings?.threads ?? 1;
-    while (this.workers.length < threads) this.spawn();
-    for (const worker of this.workers) this.assign(worker);
+    while (this.workers.length < threads) this.workers.push(this.spawn(new MinerWorker()));
+    for (const worker of this.all()) this.assign(worker);
   }
 
   // The height of the standard job, which its messages do not carry, from
@@ -854,19 +953,14 @@ class Miner {
       },
     });
 
-    const threads = this.state.settings?.threads ?? 1;
-    while (this.workers.length < threads) this.spawn();
-
-    // Every worker moves to the latest job.
-    for (const worker of this.workers) this.assign(worker);
+    this.hire();
   }
 
-  private spawn() {
-    const worker = new MinerWorker();
+  private spawn(worker: Worker): Worker {
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       this.fromWorker(worker, event.data);
     };
-    this.workers.push(worker);
+    return worker;
   }
 
   private post(worker: Worker, request: WorkerRequest) {
@@ -924,7 +1018,21 @@ class Miner {
   private fromWorker(worker: Worker, response: WorkerResponse) {
     if (response.type === 'progress') {
       this.counted += response.hashes;
-      if (this.state.simd !== response.simd) this.update({ simd: response.simd });
+      if (response.engine === 'gpu') this.gpuCounted += response.hashes;
+      else if (this.state.simd !== (response.engine === 'simd')) this.update({ simd: response.engine === 'simd' });
+      return;
+    }
+
+    if (response.type === 'ready') {
+      if (worker !== this.gpu) return;
+      this.gpuRate = response.rate;
+      this.update({ gpu: { status: 'ready', name: response.name, software: response.software, rate: response.rate } });
+      this.settled();
+      return;
+    }
+
+    if (response.type === 'unavailable') {
+      this.unusable(worker, response.reason);
       return;
     }
 
@@ -936,6 +1044,31 @@ class Miner {
     }
 
     this.found(unit, response.nonce);
+  }
+
+  // With the rate of the graphics chip known (or none), the target is set for
+  // it, which starts its hashing, and the service is given the rate.
+  private settled() {
+    this.retarget();
+    if (this.suggesting) this.suggest();
+    if (this.opening) this.open();
+  }
+
+  // A graphics chip that cannot hash is dropped, and mining fails if it was
+  // the only worker.
+  private unusable(worker: Worker, reason: string) {
+    if (worker !== this.gpu) return;
+    worker.terminate();
+    this.gpu = undefined;
+    const previous = this.assigned.get(worker);
+    if (previous !== undefined) this.units.delete(previous);
+    this.assigned.delete(worker);
+    this.update({ gpu: { status: 'unavailable', reason } });
+    if ((this.state.settings?.threads ?? 1) === 0) {
+      this.fail(`No graphics chip to mine with: ${reason}.`);
+      return;
+    }
+    this.settled();
   }
 
   private found(unit: Unit, nonce: number) {
@@ -950,7 +1083,7 @@ class Miner {
     if (unit.template) {
       if (unit.template !== this.template || this.solved) return;
       this.solved = true;
-      for (const worker of this.workers) this.post(worker, { type: 'stop' });
+      for (const worker of this.all()) this.post(worker, { type: 'stop' });
       this.units.clear();
       this.assigned.clear();
     }
@@ -999,13 +1132,14 @@ class Miner {
       }
     }
 
-    this.samples.push({ time, hashes: this.counted });
+    this.samples.push({ time, hashes: this.counted, gpu: this.gpuCounted });
     while (this.samples.length > WINDOW + 1) this.samples.shift();
     const first = this.samples[0];
     const seconds = (time - first.time) / 1000;
     const hashrate = seconds > 0 ? (this.counted - first.hashes) / seconds : 0;
+    const gpuHashrate = seconds > 0 ? (this.gpuCounted - first.gpu) / seconds : 0;
     const history = [...this.state.history, { time, rate: hashrate }].slice(-HISTORY);
-    this.update({ hashrate, history, hashes: this.counted });
+    this.update({ hashrate, gpuHashrate, history, hashes: this.counted });
   }
 }
 
