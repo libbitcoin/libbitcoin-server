@@ -225,6 +225,7 @@ void parser::read_envelope() NOEXCEPT
 
     server_node::store store{ configured.database };
     stored.require_witness = configured.node.require_witness;
+    stored.bip9_version_bit3 = configured.bitcoin.bip9_version_bit3;
     stored_code = store.read_envelope(stored);
     if (stored_code)
         return;
