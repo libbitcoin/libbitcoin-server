@@ -140,11 +140,13 @@ bool executor::do_transform()
         migrate_store(migrated, true))
         return false;
 
-    if (!migrated)
+    // A store with soft forks changed is backed up as it is opened.
+    const auto reconfigurable = is_reconfigurable();
+    if (!migrated && !reconfigurable)
         return true;
 
-    return open_store()
-        && cold_backup_store(true)
+    return open_store(true)
+        && (reconfigurable || cold_backup_store(true))
         && close_store();
 }
 

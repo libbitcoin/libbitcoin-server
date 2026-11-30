@@ -68,6 +68,16 @@
 #define BS_MIGRATE_HALTED \
     "Database requires migration, start with --accept or run --transform."
 
+// soft fork changes
+#define BS_REFORK_ADDED \
+    "Soft fork [{}] is configured but not stored, blocks under it revalidate."
+#define BS_REFORK_REMOVED \
+    "Soft fork [{}] is stored but not configured, its rule no longer applies."
+#define BS_REFORK_CHOICE1 \
+    "Press <enter> to change the soft forks of the store now."
+#define BS_REFORK_HALTED \
+    "Database requires soft fork changes, start with --accept."
+
 // startup warnings
 #define BS_WARNINGS_CHOICE1 \
     "Press <enter> to continue despite the above warnings."
@@ -395,6 +405,14 @@
     "Database schema {} migrated to compiled schema {} in {} secs."
 #define BS_DATABASE_MIGRATE_FAIL \
     "Database schema {} failed to migrate with error '{}'."
+#define BS_DATABASE_ADVANCED \
+    "Database migration of {} at {} rows."
+#define BS_DATABASE_REFORKING \
+    "Database soft forks are changing to those configured."
+#define BS_DATABASE_REFORKED \
+    "Database soft forks changed in {} secs."
+#define BS_DATABASE_REFORK_FAIL \
+    "Database soft forks failed to change with error '{}'."
 #define BS_DATABASE_CURRENT \
     "Database schema {} is current."
 #define BS_NETWORK_OVERRIDE \

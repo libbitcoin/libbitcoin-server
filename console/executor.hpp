@@ -95,8 +95,11 @@ private:
     bool hot_backup_store(bool details=false);
     bool cold_backup_store(bool details=false);
     code migrate_store(bool& migrated, bool details=false);
+    code reconfigure_store(bool& reconfigured, bool details=false);
+    bool is_reconfigurable() const;
     bool prompt_milestone_store() const;
     bool prompt_migrate_store() const;
+    bool prompt_reconfigure_store(uint32_t added, uint32_t removed) const;
     void apply_envelope();
 
     // Long-running queries (scans).

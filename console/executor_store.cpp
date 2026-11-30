@@ -173,10 +173,17 @@ code executor::open_store_coded(bool details)
             span.count()));
     }
 
+    auto reconfigured = false;
+    if (const auto ec = reconfigure_store(reconfigured, details))
+    {
+        /* bool */ close_store(details);
+        return ec;
+    }
+
     apply_envelope();
     logger(BS_DATABASE_STARTED);
 
-    if (migrated)
+    if (migrated || reconfigured)
         /* bool */ cold_backup_store(details);
 
     return error::success;
@@ -189,12 +196,20 @@ code executor::migrate_store(bool& migrated, bool details)
     logger(std::format(BS_DATABASE_MIGRATING,
         metadata_.stored.schema.to_string(), compiled.to_string()));
 
+    size_t rows{};
     const auto start = logger::now();
     system::config::version original{};
     if (const auto ec = store_.migrate(original, metadata_.current,
         [&](auto event_, auto table)
     {
-        if (details)
+        if (event_ == database::event_t::migrate_table)
+            rows = zero;
+
+        if (event_ == database::event_t::advance_table)
+            logger(std::format(BS_DATABASE_ADVANCED,
+                server_node::store::tables.at(table),
+                rows += server_node::store::progress_interval));
+        else if (details)
             logger(std::format(BS_MIGRATE,
                 server_node::store::events.at(event_),
                 server_node::store::tables.at(table)));
@@ -223,6 +238,120 @@ code executor::migrate_store(bool& migrated, bool details)
     logger(std::format(BS_DATABASE_MIGRATED, original.to_string(),
         compiled.to_string(), span.count()));
     return error::success;
+}
+
+// Soft forks of the store that differ from those configured.
+bool executor::is_reconfigurable() const
+{
+    uint32_t added{};
+    uint32_t removed{};
+    database::envelope::get_changes(added, removed, metadata_.stored.forks,
+        metadata_.current.forks);
+
+    return !metadata_.stored_code && !is_zero(system::bit_or(added, removed));
+}
+
+// Bring soft forks of an open store to those configured.
+code executor::reconfigure_store(bool& reconfigured, bool details)
+{
+    if (metadata_.stored_code)
+        return error::success;
+
+    uint32_t added{};
+    uint32_t removed{};
+    const auto& configured = metadata_.current.forks;
+    database::envelope::get_changes(added, removed,
+        store_.get_envelope().forks, configured);
+
+    if (is_zero(system::bit_or(added, removed)))
+        return error::success;
+
+    if (!prompt_reconfigure_store(added, removed))
+        return network::error::operation_canceled;
+
+    auto bitcoin = metadata_.configured.bitcoin;
+    bitcoin.forks = configured;
+
+    size_t rows{};
+    logger(BS_DATABASE_REFORKING);
+    const auto start = logger::now();
+    if (const auto ec = store_.reconfigure(bitcoin, [&](auto event_, auto table)
+    {
+        if (event_ == database::event_t::migrate_table)
+            rows = zero;
+
+        if (event_ == database::event_t::advance_table)
+            logger(std::format(BS_DATABASE_ADVANCED,
+                server_node::store::tables.at(table),
+                rows += server_node::store::progress_interval));
+        else if (details)
+            logger(std::format(BS_MIGRATE,
+                server_node::store::events.at(event_),
+                server_node::store::tables.at(table)));
+    }))
+    {
+        logger(std::format(BS_DATABASE_REFORK_FAIL, ec.message()));
+        return ec;
+    }
+
+    // The configured soft forks are now those stored.
+    auto& forks = metadata_.configured.bitcoin.forks;
+    forks = store_.get_envelope().forks;
+    if (forks == configured)
+        std::erase(metadata_.overrides, "forks");
+
+    reconfigured = true;
+    const auto span = duration_cast<seconds>(logger::now() - start);
+    logger(std::format(BS_DATABASE_REFORKED, span.count()));
+    return error::success;
+}
+
+bool executor::prompt_reconfigure_store(uint32_t added,
+    uint32_t removed) const
+{
+    logger(BS_PROMPT_SETOFF);
+    for (const auto& name: database::envelope::to_names(added))
+        logger(std::format(BS_REFORK_ADDED, name));
+
+    for (const auto& name: database::envelope::to_names(removed))
+        logger(std::format(BS_REFORK_REMOVED, name));
+
+    logger(BS_MIGRATE_PROMPT2);
+    if (metadata_.configured.accept)
+    {
+        logger(BS_PROMPT_SETOFF);
+        return true;
+    }
+
+    if (!interactive())
+    {
+        logger(BS_REFORK_HALTED);
+        logger(BS_PROMPT_SETOFF);
+        return false;
+    }
+
+    logger(BS_REFORK_CHOICE1);
+    logger(BS_MIGRATE_CHOICE2);
+    logger(BS_PROMPT_SETOFF);
+
+    std::string line{};
+    while (std::getline(input_, line) && !canceled())
+    {
+        system::trim(line);
+        if (line.empty())
+            return true;
+
+        if (line == "c")
+        {
+            logger(BS_REFORK_HALTED);
+            return false;
+        }
+
+        logger(BS_REFORK_CHOICE1);
+        logger(BS_MIGRATE_CHOICE2);
+    }
+
+    return false;
 }
 
 bool executor::prompt_migrate_store() const
