@@ -193,8 +193,9 @@ code executor::open_store_coded(bool details)
 code executor::migrate_store(bool& migrated, bool details)
 {
     const auto& compiled = database::envelope::compiled;
-    logger(std::format(BS_DATABASE_MIGRATING,
-        metadata_.stored.schema.to_string(), compiled.to_string()));
+    if (metadata_.stored.schema != compiled)
+        logger(std::format(BS_DATABASE_MIGRATING,
+            metadata_.stored.schema.to_string(), compiled.to_string()));
 
     size_t rows{};
     const auto start = logger::now();
