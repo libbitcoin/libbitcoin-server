@@ -349,7 +349,7 @@ function MinerDetail({
       )}
 
       <div className="border-accent/30 bg-surface/80 space-y-5 rounded-2xl border p-5">
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label="Hashrate" value={running ? formatHashrate(state.hashrate) : '—'} />
           <Stat label="Difficulty" value={formatDifficulty(state.difficulty)} />
           <Stat
@@ -358,6 +358,7 @@ function MinerDetail({
           />
           <Stat label="Accepted" value={formatInteger(state.accepted)} />
           <Stat label="Rejected" value={formatInteger(state.rejected)} />
+          <Stat label="Blocks" value={formatInteger(state.blocks)} />
         </dl>
         <HashrateChart history={state.history} />
       </div>
