@@ -412,6 +412,24 @@ struct bitcoind_bip54_active_setup_fixture
     }
 };
 
+// Configured with the bip54 coinbase rule, its deployment never signaled.
+struct bitcoind_bip54_never_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline bitcoind_bip54_never_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_broadcast_store(query);
+        }, [](configuration& config)
+        {
+            config.node.currency_window_minutes = 0;
+            config.bitcoin.forks.bip54_coinbase = true;
+            config.bitcoin.bip9_bit3_deployment.threshold = 0;
+        }, true)
+    {
+    }
+};
+
 // Configured with signet and a challenge of OP_TRUE.
 struct bitcoind_signet_setup_fixture
   : bitcoind_setup_fixture

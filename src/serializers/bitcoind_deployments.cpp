@@ -75,7 +75,8 @@ static std::string to_status(chain_state::deployment_state state) NOEXCEPT
 
 // Deployment reported as bitcoind's "bip9" type. Its configured rules activate
 // together, so the lowest is its activation. A deployment that is always
-// active is not signaled, which bitcoind reports as a start time of -1.
+// active is not signaled, which bitcoind reports as a start time of -1, and
+// one that is otherwise not signaled is never active, reported as -2 (failed).
 static void push_bip9(object_t& out, const node::query& query,
     const system::settings& settings, const chain_state& state,
     const std::string& name, size_t index,
@@ -89,7 +90,22 @@ static void push_bip9(object_t& out, const node::query& query,
         return;
 
     const auto always = deployment.start == chain_state::deployment::always_active;
-    const auto status = always ? state_t::active : state.signal_state(index);
+    const auto never = !always && (is_zero(deployment.threshold) ||
+        is_zero(settings.bip9_activation_period));
+
+    auto status = state.signal_state(index);
+    auto start = int64_t{ deployment.start };
+    if (always)
+    {
+        status = state_t::active;
+        start = -1;
+    }
+    else if (never)
+    {
+        status = state_t::failed;
+        start = -2;
+    }
+
     const auto signaling = status == state_t::started ||
         status == state_t::locked_in;
 
@@ -97,8 +113,7 @@ static void push_bip9(object_t& out, const node::query& query,
     if (signaling)
         bip9.emplace("bit", to64(right_zeros(bit)));
 
-    bip9.emplace("start_time", always ? int64_t{ -1 } :
-        int64_t{ deployment.start });
+    bip9.emplace("start_time", start);
     bip9.emplace("timeout", uint64_t{ deployment.timeout });
     bip9.emplace("min_activation_height", to64(deployment.activation_height));
     bip9.emplace("status", to_status(status));
