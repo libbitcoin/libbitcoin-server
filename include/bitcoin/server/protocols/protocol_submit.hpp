@@ -108,9 +108,10 @@ private:
     void accept_block(const block_cptr& block,
         const database::header_link& link, const gate_t::ptr& gate) NOEXCEPT;
     void handle_archive_block(const code& ec, const system::hash_digest& hash,
-        size_t height, const database::header_link& link) NOEXCEPT;
-    void do_archive_block(const code& ec,
-        const database::header_link& link) NOEXCEPT;
+        size_t height, const database::header_link& link,
+        bool candidate) NOEXCEPT;
+    void do_archive_block(const code& ec, const system::hash_digest& hash,
+        const database::header_link& link, bool candidate) NOEXCEPT;
     void do_submitted(const code& ec, node::event_value value) NOEXCEPT;
     void complete(const database::header_link& link, submission outcome,
         const code& ec) NOEXCEPT;
