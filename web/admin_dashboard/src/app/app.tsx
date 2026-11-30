@@ -16,11 +16,10 @@ import { chainSync } from '@/lib/sync-status';
 import { useAdminTelemetry, useNativeTelemetry } from '@/lib/use-telemetry';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { coinOf } from '@/lib/wallet-prefixes';
+import { searchOf, viewOf, type DashboardView } from '@/lib/dashboard-view';
 import { HEADER_ACTION } from '@/lib/styles';
 import { explorerUrl } from '@/lib/native-contract';
 import { showBrowserNotification } from '@/lib/browser-notifications';
-
-type DashboardView = 'overview' | 'logs' | 'events' | 'mining';
 
 const navigation: Array<{ id: DashboardView; label: string }> = [
   { id: 'mining', label: 'Mining' },
@@ -34,8 +33,14 @@ export function App() {
   const metrics = useMemo(() => new WorkerMetricsStore(), []);
   const now = useCurrentTime();
   const [endpoints] = useState(loadEndpointConfiguration);
-  const [view, setView] = useState<DashboardView>('overview');
+  const [view, setView] = useState<DashboardView>(() => viewOf(window.location.search));
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // The view is kept in the query string, so a reload shows it.
+  useEffect(() => {
+    const search = searchOf(view);
+    if (window.location.search !== search) window.history.replaceState(null, '', `/${search}`);
+  }, [view]);
   const [logFilter, setLogFilter] = useState(loadLogFilter);
   const [logsPaused, setLogsPaused] = useState(false);
   const [eventsPaused, setEventsPaused] = useState(false);
