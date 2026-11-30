@@ -5482,6 +5482,24 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__bip54_always_active__bip9_act
 
 BC_AUTO_TEST_SUITE_END()
 
+// archived header
+// ----------------------------------------------------------------------------
+// Block9 archived as a header only, off the candidate chain.
+
+BC_FIXTURE_TEST_SUITE(bitcoind_archived_header_tests, bitcoind_archived_header_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__submitblock__archived_header_off_candidate__inconclusive_archived)
+{
+    const auto block = encode_base16(test::block9.to_data(true));
+    const auto response = rpc("submitblock", "[\"" + block + "\"]");
+    const auto link = query_.to_header(test::block9_hash);
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(as_text(response.at("result")), "inconclusive");
+    BC_REQUIRE(query_.is_associated(link));
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // bip54 never active
 // ----------------------------------------------------------------------------
 // The bip54 coinbase rule under a deployment that is never signaled.

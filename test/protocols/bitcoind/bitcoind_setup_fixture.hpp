@@ -358,6 +358,19 @@ struct bitcoind_closed_setup_fixture
     }
 };
 
+// Block9 archived as a header only, off the candidate chain.
+struct bitcoind_archived_header_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline bitcoind_archived_header_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_archived_header_store(query);
+        })
+    {
+    }
+};
+
 // Configured with csv flagged in the top header context and activated there.
 struct bitcoind_csv_active_setup_fixture
   : bitcoind_setup_fixture

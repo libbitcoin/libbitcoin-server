@@ -119,6 +119,31 @@ bool setup_ten_block_store(query_t& query, uint32_t top_flags) NOEXCEPT
         query.push_confirmed(query.to_header(block9_hash), true);
 }
 
+// Blocks one through eight confirmed, block9 archived as a header only, off
+// the candidate chain.
+bool setup_archived_header_store(query_t& query) NOEXCEPT
+{
+    const auto proof = genesis.header().proof();
+    return query.initialize(genesis) &&
+        query.set(block1, database::context{ 0, 1, 1231006505 }, proof * 2u, false, false) &&
+        query.set(block2, database::context{ 0, 2, 1231469665 }, proof * 3u, false, false) &&
+        query.set(block3, database::context{ 0, 3, 1231469665 }, proof * 4u, false, false) &&
+        query.set(block4, database::context{ 0, 4, 1231469744 }, proof * 5u, false, false) &&
+        query.set(block5, database::context{ 0, 5, 1231469744 }, proof * 6u, false, false) &&
+        query.set(block6, database::context{ 0, 6, 1231470173 }, proof * 7u, false, false) &&
+        query.set(block7, database::context{ 0, 7, 1231470173 }, proof * 8u, false, false) &&
+        query.set(block8, database::context{ 0, 8, 1231470988 }, proof * 9u, false, false) &&
+        query.set(block9.header(), database::context{ 0, 9, 1231470988 }, proof * 10u, false) &&
+        query.push_confirmed(query.to_header(block1_hash), true) &&
+        query.push_confirmed(query.to_header(block2_hash), true) &&
+        query.push_confirmed(query.to_header(block3_hash), true) &&
+        query.push_confirmed(query.to_header(block4_hash), true) &&
+        query.push_confirmed(query.to_header(block5_hash), true) &&
+        query.push_confirmed(query.to_header(block6_hash), true) &&
+        query.push_confirmed(query.to_header(block7_hash), true) &&
+        query.push_confirmed(query.to_header(block8_hash), true);
+}
+
 // Blocks one through ten archived pruned and candidate, bip141 active at
 // block9, for a block10 milestone.
 bool setup_ten_block_pruned_store(query_t& query) NOEXCEPT
