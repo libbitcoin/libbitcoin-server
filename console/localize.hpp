@@ -76,7 +76,9 @@
 #define BS_REFORK_CHOICE1 \
     "Press <enter> to change the soft forks of the store now."
 #define BS_REFORK_HALTED \
-    "Database requires soft fork changes, start with --accept."
+    "Soft fork changes require a console, or a start with --accept."
+#define BS_REFORK_CANCELED \
+    "Store is unchanged, configure its soft forks to start without changes."
 
 // startup warnings
 #define BS_WARNINGS_CHOICE1 \

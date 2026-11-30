@@ -343,7 +343,7 @@ bool executor::prompt_reconfigure_store(uint32_t added,
 
         if (line == "c")
         {
-            logger(BS_REFORK_HALTED);
+            logger(BS_REFORK_CANCELED);
             return false;
         }
 
