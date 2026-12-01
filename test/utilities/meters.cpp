@@ -126,4 +126,17 @@ BC_AUTO_TEST_CASE(meters__render__closure_reasons__counted_by_reason)
     BC_REQUIRE(contains(text, "bs_channel_closed_total{reason=\"other\"} 0\n"));
 }
 
+BC_AUTO_TEST_CASE(meters__render__channel_directions__counted_by_direction)
+{
+    using target = network::diagnostics::target;
+    meters instance{};
+    instance.accumulate(events::channel_opened, static_cast<uint64_t>(target::outbound));
+    instance.accumulate(events::channel_opened, static_cast<uint64_t>(target::outbound));
+    instance.accumulate(events::channel_opened, static_cast<uint64_t>(target::manual));
+    const auto text = instance.render();
+    BC_REQUIRE(contains(text, "# TYPE bs_channel_opened_total counter\nbs_channel_opened_total{direction=\"inbound\"} 0\n"));
+    BC_REQUIRE(contains(text, "bs_channel_opened_total{direction=\"outbound\"} 2\n"));
+    BC_REQUIRE(contains(text, "bs_channel_opened_total{direction=\"manual\"} 1\n"));
+}
+
 BC_AUTO_TEST_SUITE_END()

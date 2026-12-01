@@ -31,7 +31,7 @@ constexpr size_t events = node::events::unknown;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
-enum class kind { height, count, gauge, rate, timespan, reason };
+enum class kind { height, count, gauge, rate, timespan, reason, direction };
 
 struct limit
 {
@@ -105,6 +105,8 @@ static kind to_kind(size_t event) NOEXCEPT
             return kind::count;
         case node::events::channel_closed:
             return kind::reason;
+        case node::events::channel_opened:
+            return kind::direction;
         default:
             return to_scale(to_event_name(event)) == 0.0 ?
                 kind::height : kind::timespan;
@@ -147,6 +149,7 @@ static std::string to_name(size_t event) NOEXCEPT
     {
         case kind::height:
         case kind::reason:
+        case kind::direction:
             return std::format("bs_{}_total", name);
         case kind::rate:
             return std::format("bs_{}_fee_rate", name);
@@ -197,8 +200,9 @@ void meters::accumulate(uint8_t event, uint64_t value) NOEXCEPT
             return;
         }
         case kind::reason:
+        case kind::direction:
         {
-            BC_ASSERT(value <= network::reasons::other);
+            BC_ASSERT(value < buckets);
             histograms_.at(event).at(value).fetch_add(one, relaxed);
             return;
         }
@@ -238,6 +242,9 @@ std::string meters::render() const NOEXCEPT
             case kind::reason:
                 render_reasons(out, event);
                 break;
+            case kind::direction:
+                render_directions(out, event);
+                break;
             case kind::rate:
             case kind::timespan:
                 render_histogram(out, event);
@@ -276,6 +283,30 @@ void meters::render_gauge(std::string& out, size_t event) const NOEXCEPT
     const auto value = sums_.at(event).load(relaxed);
     out += std::format("# TYPE {} gauge\n", name);
     out += std::format("{} {}\n", name, value);
+}
+
+// A counter per channel direction (diagnostics target).
+void meters::render_directions(std::string& out, size_t event) const NOEXCEPT
+{
+    using target = network::diagnostics::target;
+    constexpr std::array directions
+    {
+        std::pair{ target::inbound, "inbound" },
+        std::pair{ target::outbound, "outbound" },
+        std::pair{ target::manual, "manual" }
+    };
+
+    const auto name = to_name(event);
+    const auto& slots = histograms_.at(event);
+    out += std::format("# TYPE {} counter\n", name);
+
+    for (const auto& [direction, label]: directions)
+    {
+        const auto index = static_cast<size_t>(direction);
+        const auto count = slots.at(index).load(relaxed);
+        out += std::format("{}{{direction=\"{}\"}} {}\n", name, label,
+            count);
+    }
 }
 
 // A counter per closure reason, labeled by its published name.
