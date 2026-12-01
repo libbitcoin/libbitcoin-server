@@ -1007,7 +1007,7 @@ class Miner {
 
   // The nonce range of the next slice of a nonce space split among workers.
   private range(): { start: number; end: number } {
-    const parts = Math.max(1, this.workers.length);
+    const parts = Math.max(1, this.all().length);
     const span = Math.ceil(NONCES / parts);
     const part = this.slice % parts;
     this.slice++;
@@ -1019,7 +1019,7 @@ class Miner {
   // signed signet job) is only its nonce space, so it ends when issued.
   private unitOf(): Unit | undefined {
     if (this.spent !== undefined && this.state.job?.previous === this.spent) return undefined;
-    const parts = Math.max(1, this.workers.length);
+    const parts = Math.max(1, this.all().length);
     const standard = this.standard;
     if (standard) {
       const ntime = standard.ntime + this.timeCounter;
@@ -1154,7 +1154,7 @@ class Miner {
       const previous = previousOf(unit);
       if (previous === undefined || previous === this.spent) return;
       this.spent = previous;
-      for (const worker of this.workers) this.post(worker, { type: 'stop' });
+      for (const worker of this.all()) this.post(worker, { type: 'stop' });
       this.units.clear();
       this.assigned.clear();
     }
