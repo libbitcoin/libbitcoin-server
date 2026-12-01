@@ -158,6 +158,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-data.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-scale.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-theme.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\clipboard.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\endpoints.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\event-window.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\fee-histogram.ts" />
