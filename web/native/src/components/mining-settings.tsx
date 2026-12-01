@@ -206,16 +206,29 @@ export function MiningSettings({
             }}
           />
         </Field>
+        <Field label="Username">
+          <input
+            className={`${INPUT} disabled:opacity-60`}
+            value={prompted ? 'prompted' : draft.worker}
+            disabled={prompted}
+            spellCheck={false}
+            placeholder={username ? undefined : 'optional'}
+            onChange={(event) => {
+              change('worker', event.target.value);
+            }}
+          />
+        </Field>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem_auto]">
-          <Field label="Username">
+          <Field label="Password">
             <input
               className={`${INPUT} disabled:opacity-60`}
-              value={prompted ? 'prompted' : draft.worker}
+              type="password"
+              value={prompted ? '' : draft.password}
               disabled={prompted}
-              spellCheck={false}
-              placeholder={username ? undefined : 'optional'}
+              autoComplete="off"
+              placeholder={prompted ? undefined : 'optional'}
               onChange={(event) => {
-                change('worker', event.target.value);
+                change('password', event.target.value);
               }}
             />
           </Field>
@@ -248,20 +261,7 @@ export function MiningSettings({
             </div>
           </div>
         </div>
-        {noGpu !== undefined && <p className="text-textMuted -mt-2 text-xs">No graphics chip: {noGpu}.</p>}
-        <Field label="Password">
-          <input
-            className={`${INPUT} disabled:opacity-60`}
-            type="password"
-            value={prompted ? '' : draft.password}
-            disabled={prompted}
-            autoComplete="off"
-            placeholder={prompted ? undefined : 'optional'}
-            onChange={(event) => {
-              change('password', event.target.value);
-            }}
-          />
-        </Field>
+        {noGpu !== undefined && <p className="text-textMuted text-xs">No graphics chip: {noGpu}.</p>}
         <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"
