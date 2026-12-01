@@ -220,6 +220,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\chart-editor.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\chart-layout-actions.tsx">
+      <Filter>web\admin_dashboard\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\components\event-view.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
