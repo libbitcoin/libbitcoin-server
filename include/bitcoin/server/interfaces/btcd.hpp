@@ -65,7 +65,7 @@ struct btcd_methods
         method<"loadtxfilter", boolean_t, nullable<value_t>, nullable<value_t>>{ "reload", "addresses", "outpoints" },
         method<"rescanblocks", nullable<value_t>>{ "blockhashes" },
 
-        /// Deprecated (confirmed matching only, no mempool in v4).
+        /// Deprecated.
         method<"notifyreceived", nullable<value_t>>{ "addresses" },
         method<"stopnotifyreceived", nullable<value_t>>{ "addresses" },
         method<"notifyspent", nullable<value_t>>{ "outpoints" },
