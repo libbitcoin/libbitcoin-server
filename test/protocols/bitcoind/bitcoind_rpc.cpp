@@ -5482,6 +5482,43 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__bip54_always_active__bip9_act
 
 BC_AUTO_TEST_SUITE_END()
 
+// archived header
+// ----------------------------------------------------------------------------
+// Block9 archived as a header only, off the candidate chain.
+
+BC_FIXTURE_TEST_SUITE(bitcoind_archived_header_tests, bitcoind_archived_header_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__submitblock__archived_header_off_candidate__inconclusive_archived)
+{
+    const auto block = encode_base16(test::block9.to_data(true));
+    const auto response = rpc("submitblock", "[\"" + block + "\"]");
+    const auto link = query_.to_header(test::block9_hash);
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(as_text(response.at("result")), "inconclusive");
+    BC_REQUIRE(query_.is_associated(link));
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// bip54 never active
+// ----------------------------------------------------------------------------
+// The bip54 coinbase rule under a deployment that is never signaled.
+
+BC_FIXTURE_TEST_SUITE(bitcoind_bip54_never_tests, bitcoind_bip54_never_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__bip54_never_active__bip9_failed)
+{
+    const auto response = rpc("getdeploymentinfo");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    const auto& cleanup = response.at("result").at("deployments").at("consensuscleanup");
+    BC_REQUIRE_EQUAL(as_text(cleanup.at("bip9").at("status")), "failed");
+    BC_REQUIRE_EQUAL(cleanup.at("bip9").at("start_time").as_int64(), -2);
+    BC_REQUIRE(!cleanup.at("bip9").as_object().contains("bit"));
+    BC_REQUIRE(!cleanup.at("active").as_bool());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // signet
 // ----------------------------------------------------------------------------
 // Signet with a challenge of OP_TRUE.

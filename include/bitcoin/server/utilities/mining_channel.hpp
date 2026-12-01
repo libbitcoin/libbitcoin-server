@@ -48,6 +48,7 @@ public:
         uint32_t bits{};
         uint32_t timestamp{};
         double difficulty{};
+        uint64_t value{};
     };
 
     mining_channel(const extranonces::prefix& prefix,

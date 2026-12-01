@@ -13,6 +13,15 @@ export interface Template {
   data: string[];
   commitment?: string;
   longpollid?: string;
+  signet?: string;
+}
+
+// The signet challenge satisfied without a signature (op_true).
+export const OPEN_CHALLENGE = '51';
+
+// A signet template is mined only if its challenge requires no signature.
+export function isSignedTemplate(template: Template): boolean {
+  return template.signet !== undefined && template.signet !== OPEN_CHALLENGE;
 }
 
 // Bytes of the extranonce rolled into the coinbase script.
@@ -42,6 +51,7 @@ export function parseTemplate(result: unknown): Template | undefined {
   }
 
   const commitment = value.default_witness_commitment;
+  const signet = value.signet_challenge;
   return {
     height,
     version,
@@ -53,6 +63,7 @@ export function parseTemplate(result: unknown): Template | undefined {
     data,
     commitment: hex(commitment) && commitment ? commitment : undefined,
     longpollid: typeof value.longpollid === 'string' ? value.longpollid : undefined,
+    signet: hex(signet) ? signet.toLowerCase() : undefined,
   };
 }
 

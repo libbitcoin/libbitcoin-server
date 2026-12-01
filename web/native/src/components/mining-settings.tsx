@@ -3,6 +3,7 @@ import type { NetworkParams } from '@/lib/api/client';
 import { isAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import type { MinerProtocol, MinerSettings } from '@/lib/mining/miner';
 import { closeOnBackdrop } from '@/lib/utils/dialog';
+import { Toggle } from './toggle';
 
 /** The settings of a miner protocol, those of the dialog. */
 export interface ServiceSettings {
@@ -61,6 +62,11 @@ export function protocolName(protocol: MinerProtocol = 'v1'): string {
   return PROTOCOLS[protocol];
 }
 
+const GPU: ReadonlyArray<{ id: 'on' | 'off'; label: string }> = [
+  { id: 'on', label: 'On' },
+  { id: 'off', label: 'Off' },
+];
+
 const INPUT =
   'border-accent/40 bg-surface text-textPrimary placeholder:text-textMuted focus:border-accent focus:ring-accent w-full rounded-md border px-3 py-1.5 text-sm';
 
@@ -73,6 +79,7 @@ export function MiningSettings({
   network,
   maximum,
   protocols,
+  noGpu,
   onSave,
   onClose,
 }: {
@@ -80,6 +87,8 @@ export function MiningSettings({
   settings: PageSettings;
   require: (protocol: MinerProtocol) => ProtocolFields;
   protocols: MinerProtocol[];
+  // Why the graphics chip is not usable, if it is not.
+  noGpu?: string;
   wallet?: NetworkParams;
   network?: string;
   maximum: number;
@@ -97,6 +106,8 @@ export function MiningSettings({
       element.showModal();
     } else if (!open && element.open) element.close();
   }, [open, settings]);
+
+  const gpu = draft.gpu === true && noGpu === undefined;
 
   const change = <Key extends keyof PageSettings>(key: Key, value: PageSettings[Key]) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -195,16 +206,29 @@ export function MiningSettings({
             }}
           />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
-          <Field label="Username">
+        <Field label="Username">
+          <input
+            className={`${INPUT} disabled:opacity-60`}
+            value={prompted ? 'prompted' : draft.worker}
+            disabled={prompted}
+            spellCheck={false}
+            placeholder={username ? undefined : 'optional'}
+            onChange={(event) => {
+              change('worker', event.target.value);
+            }}
+          />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem_auto]">
+          <Field label="Password">
             <input
               className={`${INPUT} disabled:opacity-60`}
-              value={prompted ? 'prompted' : draft.worker}
+              type="password"
+              value={prompted ? '' : draft.password}
               disabled={prompted}
-              spellCheck={false}
-              placeholder={username ? undefined : 'optional'}
+              autoComplete="off"
+              placeholder={prompted ? undefined : 'optional'}
               onChange={(event) => {
-                change('worker', event.target.value);
+                change('password', event.target.value);
               }}
             />
           </Field>
@@ -212,28 +236,32 @@ export function MiningSettings({
             <input
               className={INPUT}
               type="number"
-              min={1}
+              min={gpu ? 0 : 1}
               max={maximum}
               value={draft.threads}
               onChange={(event) => {
-                change('threads', Math.min(maximum, Math.max(1, Math.floor(Number(event.target.value) || 1))));
+                const threads = Math.floor(Number(event.target.value) || 0);
+                change('threads', Math.min(maximum, Math.max(gpu ? 0 : 1, threads)));
               }}
             />
           </Field>
+          <div className="block space-y-1">
+            <span className="text-accentSecondary text-xs tracking-wide uppercase">GPU</span>
+            <div className="text-sm [&_button]:py-1.5">
+              <Toggle
+                label="GPU"
+                options={GPU}
+                value={gpu ? 'on' : 'off'}
+                disabled={noGpu !== undefined}
+                onChange={(value) => {
+                  const gpu = value === 'on';
+                  setDraft((current) => ({ ...current, gpu, threads: gpu ? current.threads : Math.max(1, current.threads) }));
+                }}
+              />
+            </div>
+          </div>
         </div>
-        <Field label="Password">
-          <input
-            className={`${INPUT} disabled:opacity-60`}
-            type="password"
-            value={prompted ? '' : draft.password}
-            disabled={prompted}
-            autoComplete="off"
-            placeholder={prompted ? undefined : 'optional'}
-            onChange={(event) => {
-              change('password', event.target.value);
-            }}
-          />
-        </Field>
+        {noGpu !== undefined && <p className="text-textMuted text-xs">No graphics chip: {noGpu}.</p>}
         <div className="flex justify-end gap-3 pt-2">
           <button
             type="button"

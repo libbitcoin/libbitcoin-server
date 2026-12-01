@@ -70,7 +70,7 @@
 
 // soft fork changes
 #define BS_REFORK_ADDED \
-    "Soft fork [{}] is configured but not stored, blocks under it revalidate."
+    "Soft fork [{}] is configured but not stored, its rule applies to the store."
 #define BS_REFORK_REMOVED \
     "Soft fork [{}] is stored but not configured, its rule no longer applies."
 #define BS_REFORK_CHOICE1 \

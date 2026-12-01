@@ -47,6 +47,7 @@ void CLASS::stopping(const code& ec) NOEXCEPT
     channels_.clear();
     decay_timer_->stop();
     easy_timer_->stop();
+    sign_timer_->stop();
     base::stopping(ec);
 }
 
@@ -127,6 +128,7 @@ void CLASS::start_jobs() NOEXCEPT
     {
         this->demand_template(true);
         start_decay();
+        start_signing();
     }
 
     this->get_template(this->template bind<CLASS>(&CLASS::handle_template,
@@ -184,21 +186,27 @@ void CLASS::do_template(const code& ec,
         if (current && current->held == held)
             continue;
 
-        const auto suffix = coinbase_suffix(ctx, value, channel.payout(),
-            held->commitment);
-
-        const auto clean = !current || current->previous != held->previous;
-        send_job(channel, to_shared(job
+        job next
         {
             held,
             prefix,
-            suffix,
+            {},
             held->previous,
             ctx.version,
             bits,
             timestamp,
-            job_difficulty(channel.difficulty(), bits)
-        }), clean);
+            job_difficulty(channel.difficulty(), bits),
+            value
+        };
+
+        if (!set_suffix(channel, next))
+        {
+            this->stop(system::error::invalid_signet_solution);
+            return;
+        }
+
+        const auto clean = !current || current->previous != held->previous;
+        send_job(channel, to_shared(std::move(next)), clean);
     }
 
     start_easy(ctx, timestamp);
@@ -220,9 +228,92 @@ void CLASS::refresh(mining_channel& channel) NOEXCEPT
     copy.bits = work_required(current->held->context, copy.timestamp,
         this->system_settings());
     copy.difficulty = job_difficulty(channel.difficulty(), copy.bits);
+    if (is_signed() && !set_suffix(channel, copy))
+    {
+        this->stop(system::error::invalid_signet_solution);
+        return;
+    }
 
     const auto clean = copy.bits != current->bits;
     send_job(channel, system::to_shared(std::move(copy)), clean);
+}
+
+// Signing.
+// ----------------------------------------------------------------------------
+
+TEMPLATE
+bool CLASS::is_signed() const NOEXCEPT
+{
+    return !this->server_settings().signet.secrets.empty();
+}
+
+// A signed job carries the solution of the channel's coinbase, so the miner
+// rolls only the nonce. It is issued again each second, with a later time.
+TEMPLATE
+void CLASS::start_signing() NOEXCEPT
+{
+    BC_ASSERT(this->stranded());
+    using namespace std::placeholders;
+
+    if (this->stopped() || !is_signed())
+        return;
+
+    sign_timer_->start(this->template bind<CLASS>(&CLASS::handle_signing,
+        _1), network::seconds(1));
+}
+
+TEMPLATE
+void CLASS::handle_signing(const code& ec) NOEXCEPT
+{
+    BC_ASSERT(this->stranded());
+    if (this->canceled(ec))
+        return;
+
+    for (const auto& entry: channels_)
+        refresh(*entry.second);
+
+    start_signing();
+}
+
+TEMPLATE
+bool CLASS::set_suffix(const mining_channel& channel, job& job) const NOEXCEPT
+{
+    using namespace system;
+    const auto& held = *job.held;
+    const auto& ctx = held.context;
+    if (!is_signed())
+    {
+        job.suffix = coinbase_suffix(ctx, job.value, channel.payout(),
+            held.commitment);
+        return true;
+    }
+
+    const auto bare = coinbase_suffix(ctx.height, job.value, channel.payout(),
+        held.commitment, {});
+    const chain::transaction coinbase
+    {
+        coinbase_unwitnessed(job.prefix, channel.extranonce(), bare), false
+    };
+
+    hashes txids{ coinbase.hash(false) };
+    txids.reserve(add1(held.txs.size()));
+    for (const auto& tx: held.txs)
+        txids.push_back(tx.txid);
+
+    data_chunk solution{};
+    const chain::header header
+    {
+        job.version, job.previous, {}, job.timestamp, job.bits, {}
+    };
+
+    if (!signet_solution(solution, header, coinbase, std::move(txids),
+        this->system_settings().signet_challenge,
+        this->server_settings().signet.secrets))
+        return false;
+
+    job.suffix = coinbase_suffix(ctx.height, job.value, channel.payout(),
+        held.commitment, solution);
+    return true;
 }
 
 // Jobs are issued again when minimum difficulty is first allowed (testnet).
@@ -248,14 +339,8 @@ TEMPLATE
 void CLASS::handle_easy(const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    if (this->stopped() || ec == network::error::operation_canceled)
+    if (this->canceled(ec))
         return;
-
-    if (ec)
-    {
-        this->stop(ec);
-        return;
-    }
 
     for (const auto& entry: channels_)
         refresh(*entry.second);
@@ -287,6 +372,14 @@ share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
 {
     BC_ASSERT(this->stranded());
     using namespace system;
+
+    // A signed job is valid only with its own version, time and extranonce.
+    if (is_signed() && (version != job.version ||
+        timestamp != job.timestamp || !rolled.empty()))
+    {
+        ec = system::error::invalid_signet_solution;
+        return share_outcome::invalid;
+    }
 
     const auto extranonce = splice(channel.extranonce(), rolled);
     const auto coinbase = coinbase_unwitnessed(job.prefix, extranonce,
@@ -482,14 +575,8 @@ TEMPLATE
 void CLASS::handle_decay(const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    if (this->stopped() || ec == network::error::operation_canceled)
+    if (this->canceled(ec))
         return;
-
-    if (ec)
-    {
-        this->stop(ec);
-        return;
-    }
 
     for (const auto& entry: channels_)
     {

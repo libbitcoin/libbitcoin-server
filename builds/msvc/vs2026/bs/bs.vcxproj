@@ -248,8 +248,10 @@
     <None Include="..\..\..\..\web\native\src\lib\hooks\useSwipeNavigation.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useWindowScrollToBottom.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\format.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\mining\gpu.worker.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\miner.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\miner.worker.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\mining\scan-gpu.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\scan-simd.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\sha256.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\stratum.ts" />
@@ -300,6 +302,7 @@
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\miner.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\mining.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\mining\scan-gpu.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\scan-simd.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\sv2.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\template.test.ts" />

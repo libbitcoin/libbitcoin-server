@@ -206,4 +206,127 @@ BC_AUTO_TEST_CASE(coinbase__coinbase_root__two_branches__folded_right)
     BC_REQUIRE_EQUAL(coinbase_root(hash_digest{ 0x01 }, branch), expected);
 }
 
+// signet
+// ----------------------------------------------------------------------------
+
+static const ec_secret signer1{ base16_hash("0101010101010101010101010101010101010101010101010101010101010101") };
+static const ec_secret signer2{ base16_hash("0202020202020202020202020202020202020202020202020202020202020202") };
+static const ec_secret stranger{ base16_hash("0303030303030303030303030303030303030303030303030303030303030303") };
+
+// The script text push of the compressed public key of the secret.
+static std::string key_push(const ec_secret& secret) NOEXCEPT
+{
+    ec_compressed point{};
+    secret_to_public(point, secret);
+    return "[" + encode_base16(point) + "]";
+}
+
+static script p2pk_challenge(const ec_secret& secret) NOEXCEPT
+{
+    return script{ key_push(secret) + " checksig" };
+}
+
+static script multisig_challenge(size_t required) NOEXCEPT
+{
+    return script{ std::to_string(required) + " " + key_push(signer1) + " " +
+        key_push(signer2) + " 2 checkmultisig" };
+}
+
+// The block of a coinbase and its bare suffix, before and after signing.
+struct signed_block
+{
+    chain::header block_header{};
+    transaction coinbase{};
+    size_t growth{};
+    bool signed_{};
+};
+
+static signed_block sign_block(const script& challenge,
+    const ec_secrets& secrets) NOEXCEPT
+{
+    const auto prefix = coinbase_prefix(10, "", 4);
+    const data_chunk extranonce(4, 0x2a);
+    const auto bare = coinbase_suffix(10, 42, payout_script(0x01), null_hash, {});
+    const transaction unsigned_{ unwitnessed(prefix, extranonce, bare), false };
+    const chain::header block_header{ 0x20000000, null_hash, {}, 1234, 0x207fffff, 0 };
+
+    data_chunk solution{};
+    const auto signed_ = signet_solution(solution, block_header, unsigned_,
+        { unsigned_.hash(false) }, challenge, secrets);
+
+    const auto suffix = coinbase_suffix(10, 42, payout_script(0x01), null_hash, solution);
+    const transaction coinbase{ unwitnessed(prefix, extranonce, suffix), false };
+    return { block_header, coinbase, suffix.size() - bare.size(), signed_ };
+}
+
+static bool verify_block(const signed_block& block,
+    const script& challenge) NOEXCEPT
+{
+    return signet::verify(block.block_header, block.coinbase,
+        { block.coinbase.hash(false) }, challenge);
+}
+
+BC_AUTO_TEST_CASE(coinbase__is_open_challenge__op_true__true)
+{
+    BC_REQUIRE(is_open_challenge(script{ "1" }));
+}
+
+BC_AUTO_TEST_CASE(coinbase__is_open_challenge__public_signet__false)
+{
+    BC_REQUIRE(!is_open_challenge(system::settings{ selection::signet }.signet_challenge));
+}
+
+BC_AUTO_TEST_CASE(coinbase__coinbase_suffix__empty_solution__witness_commitment)
+{
+    const auto prefix = coinbase_prefix(10, "", 4);
+    const auto suffix = coinbase_suffix(10, 42, payout_script(0x01), hash_digest{ 0x07 }, {});
+    const transaction coinbase{ unwitnessed(prefix, data_chunk(4, 0x00), suffix), false };
+    BC_REQUIRE(commitment_of(coinbase) == hash_digest{ 0x07 });
+}
+
+BC_AUTO_TEST_CASE(coinbase__signet_solution__p2pk__verified)
+{
+    const auto challenge = p2pk_challenge(signer1);
+    const auto block = sign_block(challenge, { signer1 });
+    BC_REQUIRE(block.signed_);
+    BC_REQUIRE(verify_block(block, challenge));
+}
+
+BC_AUTO_TEST_CASE(coinbase__signet_solution__one_of_two_second_key__verified)
+{
+    const auto challenge = multisig_challenge(1);
+    const auto block = sign_block(challenge, { signer2 });
+    BC_REQUIRE(block.signed_);
+    BC_REQUIRE(verify_block(block, challenge));
+}
+
+BC_AUTO_TEST_CASE(coinbase__signet_solution__two_of_two__verified)
+{
+    const auto challenge = multisig_challenge(2);
+    const auto block = sign_block(challenge, { signer1, signer2 });
+    BC_REQUIRE(block.signed_);
+    BC_REQUIRE(verify_block(block, challenge));
+}
+
+BC_AUTO_TEST_CASE(coinbase__signet_solution__two_of_two_one_key__false)
+{
+    const auto block = sign_block(multisig_challenge(2), { signer1 });
+    BC_REQUIRE(!block.signed_);
+}
+
+BC_AUTO_TEST_CASE(coinbase__signet_solution__wrong_key__unverified)
+{
+    const auto challenge = p2pk_challenge(signer1);
+    const auto block = sign_block(challenge, { stranger });
+    BC_REQUIRE(block.signed_);
+    BC_REQUIRE(!verify_block(block, challenge));
+}
+
+BC_AUTO_TEST_CASE(coinbase__signet_solution_size__two_signatures__bounds_growth)
+{
+    const auto block = sign_block(multisig_challenge(2), { signer1, signer2 });
+    BC_REQUIRE(block.growth <= signet_solution_size(2));
+}
+
+
 BC_AUTO_TEST_SUITE_END()

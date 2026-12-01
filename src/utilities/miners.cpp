@@ -143,6 +143,9 @@ void miners::add_share(const std::string& id, share&& value,
 void miners::add_block(block&& value) NOEXCEPT
 {
     std::unique_lock lock{ mutex_ };
+    if (const auto it = channels_.find(value.channel); it != channels_.end())
+        ++it->second.value.blocks;
+
     blocks_.push_front(std::move(value));
     while (blocks_.size() > maximum_blocks)
         blocks_.pop_back();

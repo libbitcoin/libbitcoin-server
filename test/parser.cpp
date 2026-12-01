@@ -199,6 +199,44 @@ BC_AUTO_TEST_CASE(parser__parse__configured_network__configured_defaults)
     BC_REQUIRE_EQUAL(instance.configured.network.identifier, 1087308554u);
 }
 
+BC_AUTO_TEST_CASE(parser__parse__public_signet__public_defaults)
+{
+    const auto config = write_config("[bitcoin]\nnetwork = signet\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    BC_REQUIRE_EQUAL(instance.configured.bitcoin.milestone.height(), 321295u);
+    BC_REQUIRE(instance.configured.bitcoin.minimum_work != system::null_hash);
+    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.currency_window_minutes, 1440u);
+}
+
+BC_AUTO_TEST_CASE(parser__parse__custom_signet__public_defaults_cleared)
+{
+    const auto config = write_config("[bitcoin]\nnetwork = signet\nsignet_challenge = 1\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    const auto& bitcoin = instance.configured.bitcoin;
+    BC_REQUIRE_EQUAL(bitcoin.milestone.height(), 0u);
+    BC_REQUIRE(bitcoin.milestone.hash() == bitcoin.genesis_block.hash());
+    BC_REQUIRE(bitcoin.minimum_work == system::null_hash);
+    BC_REQUIRE(instance.configured.network.outbound.seeds.empty());
+    BC_REQUIRE_EQUAL(instance.configured.node.currency_window_minutes, 0u);
+}
+
+BC_AUTO_TEST_CASE(parser__parse__custom_signet_configured_seed__seed_retained)
+{
+    const auto config = write_config("[bitcoin]\nnetwork = signet\nsignet_challenge = 1\n[outbound]\nseed = seed.example.com\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 1u);
+}
+
 BC_AUTO_TEST_CASE(parser__parse__configured_network_unconfigured_path__network_path)
 {
     const auto path = TEST_PATH + ".cfg";
@@ -568,6 +606,57 @@ BC_AUTO_TEST_CASE(parser__read_envelope__regtest_store__stored_defaults)
     BC_REQUIRE_EQUAL(configured.database.path, store_path("mainnet"));
     BC_REQUIRE_EQUAL(configured.log.console_path, root_path("mainnet"));
     BC_REQUIRE_EQUAL(configured.network.path, root_path("mainnet"));
+}
+
+BC_AUTO_TEST_CASE(parser__read_envelope__flush_locked_snapshot__snapshot_applied)
+{
+    const auto config = write_config("");
+    const char* create_argv[]{ "bs", "-m", "-n", "regtest", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser creator{ selection::mainnet, pages, pages };
+    BC_REQUIRE(creator.parse(6, create_argv, error));
+    BC_REQUIRE(!creator.configured.initialize());
+    creator.configured.database.path = store_path("mainnet");
+    creator.configured.database.outs.buckets = 0;
+    BC_REQUIRE(test::clear(creator.configured.database.path));
+    server::server_node::store store{ creator.configured.database };
+    BC_REQUIRE(!store.create([](auto, auto) {}));
+    BC_REQUIRE(!store.snapshot([](auto, auto) {}));
+    BC_REQUIRE(!store.close([](auto, auto) {}));
+    BC_REQUIRE(test::create(store_path("mainnet") / "flush.lock"));
+
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    instance.read_envelope();
+    BC_REQUIRE_EQUAL(instance.stored_code, database::error::flush_lock);
+    BC_REQUIRE(instance.applied);
+    BC_REQUIRE(instance.configured.bitcoin.network == selection::regtest);
+    BC_REQUIRE_EQUAL(instance.configured.database.outs.buckets, 0u);
+}
+
+BC_AUTO_TEST_CASE(parser__read_envelope__flush_locked_without_snapshot__unchanged)
+{
+    const auto config = write_config("");
+    const char* create_argv[]{ "bs", "-m", "-n", "regtest", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser creator{ selection::mainnet, pages, pages };
+    BC_REQUIRE(creator.parse(6, create_argv, error));
+    BC_REQUIRE(!creator.configured.initialize());
+    creator.configured.database.path = store_path("mainnet");
+    BC_REQUIRE(test::clear(creator.configured.database.path));
+    server::server_node::store store{ creator.configured.database };
+    BC_REQUIRE(!store.create([](auto, auto) {}));
+    BC_REQUIRE(!store.close([](auto, auto) {}));
+    BC_REQUIRE(test::create(store_path("mainnet") / "flush.lock"));
+
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    instance.read_envelope();
+    BC_REQUIRE_EQUAL(instance.stored_code, database::error::missing_snapshot);
+    BC_REQUIRE(!instance.applied);
+    BC_REQUIRE(instance.configured.bitcoin.network == selection::mainnet);
 }
 
 BC_AUTO_TEST_CASE(parser__read_envelope__specified_network__stored_defaults_specified_network)

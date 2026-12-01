@@ -1,6 +1,6 @@
 import type { Camera, HeightMode } from './template-scene';
 
-export type TemplateDisplay = '2d' | '3d';
+export type TemplateDisplay = '2d' | '3d' | '4d';
 
 /** A collapsible section of the block and template pages. */
 export type PageSection = 'details' | 'size' | 'members';
@@ -14,7 +14,6 @@ export interface PlotView {
 
 const STORAGE_KEY = 'libbitcoinTemplateDisplay';
 const HEIGHT_KEY = 'libbitcoinTemplateHeight';
-const ORBIT_KEY = 'libbitcoinTemplateOrbit';
 const BLOCKS_KEY = 'libbitcoinBlocksFilter';
 const CAMERA_KEY = 'libbitcoinTemplateCamera';
 const PLOT_KEY = 'libbitcoinTemplatePlot';
@@ -78,7 +77,8 @@ export function savePlotView(view: PlotView, storage: Storage | null = browserSt
 
 export function loadTemplateDisplay(storage: Storage | null = browserStorage()): TemplateDisplay {
   try {
-    return storage?.getItem(STORAGE_KEY) === '3d' ? '3d' : '2d';
+    const display = storage?.getItem(STORAGE_KEY);
+    return display === '3d' || display === '4d' ? display : '2d';
   } catch {
     return '2d';
   }
@@ -135,14 +135,6 @@ export function saveHeightMode(mode: HeightMode, storage: Storage | null = brows
   }
 }
 
-export function loadOrbit(storage: Storage | null = browserStorage()): boolean {
-  try {
-    return storage?.getItem(ORBIT_KEY) === 'on';
-  } catch {
-    return false;
-  }
-}
-
 export function loadUnconfirmedOnly(storage: Storage | null = browserStorage()): boolean {
   try {
     return storage?.getItem(BLOCKS_KEY) === 'unconfirmed';
@@ -162,10 +154,3 @@ export function saveUnconfirmedOnly(
   }
 }
 
-export function saveOrbit(orbit: boolean, storage: Storage | null = browserStorage()): void {
-  try {
-    storage?.setItem(ORBIT_KEY, orbit ? 'on' : 'off');
-  } catch {
-    // The in-memory selection still works when storage is unavailable.
-  }
-}

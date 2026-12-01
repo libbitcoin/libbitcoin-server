@@ -184,13 +184,10 @@ void CLASS::accept_block(const block_cptr& block,
         return;
     }
 
-    if (!query.is_candidate_header(link))
-    {
-        handle_submitted(hash, submission::inconclusive, {});
-        return;
-    }
-
-    if (!submitted_.emplace(link.value, pending{ hash, gate }).second)
+    // A block of an archived header off the candidate chain is not awaited.
+    const auto candidate = query.is_candidate_header(link);
+    if (candidate &&
+        !submitted_.emplace(link.value, pending{ hash, gate }).second)
     {
         handle_submitted(hash, submission::duplicate_inconclusive, {});
         return;
@@ -212,10 +209,10 @@ void CLASS::accept_block(const block_cptr& block,
         height,
         prune,
         this->template bind<CLASS>(&CLASS::handle_archive_block, _1, hash,
-            height, link)
+            height, link, candidate)
     )) return;
 
-    handle_archive_block(stored, hash, height, link);
+    handle_archive_block(stored, hash, height, link, candidate);
 }
 
 // Block archived meanwhile by another channel is awaited as submitted, and
@@ -223,11 +220,13 @@ void CLASS::accept_block(const block_cptr& block,
 TEMPLATE
 void CLASS::handle_archive_block(const code& ec,
     const system::hash_digest& hash, size_t height,
-    const database::header_link& link) NOEXCEPT
+    const database::header_link& link, bool candidate) NOEXCEPT
 {
     if (!ec)
     {
-        this->notify(ec, node::chases::checked{ height });
+        if (candidate)
+            this->notify(ec, node::chases::checked{ height });
+
         this->fire(node::events::block_archived, height);
     }
     else if ((ec != node::error::duplicate_block) &&
@@ -241,19 +240,32 @@ void CLASS::handle_archive_block(const code& ec,
     if (this->stopped())
         return;
 
-    POST(do_archive_block, ec, link);
+    POST(do_archive_block, ec, hash, link, candidate);
 }
 
 TEMPLATE
-void CLASS::do_archive_block(const code& ec,
-    const database::header_link& link) NOEXCEPT
+void CLASS::do_archive_block(const code& ec, const system::hash_digest& hash,
+    const database::header_link& link, bool candidate) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
 
-    if (this->stopped() || !ec || (ec == node::error::duplicate_block))
+    if (this->stopped())
         return;
 
-    complete(link, submission::failed, ec);
+    const auto failed = ec && (ec != node::error::duplicate_block);
+    if (candidate)
+    {
+        if (failed)
+            complete(link, submission::failed, ec);
+    }
+    else if (failed)
+    {
+        handle_submitted(hash, submission::failed, ec);
+    }
+    else
+    {
+        handle_submitted(hash, submission::inconclusive, {});
+    }
 }
 
 // Events.

@@ -181,7 +181,12 @@ export const THREAD_RATE = 1.2e6;
 // The share difficulty that a number of threads finds about once per interval,
 // suggested to the server so a browser need not wait out its vardiff decay.
 export function suggestedDifficulty(threads: number, seconds = 10): number {
-  return (Math.max(1, threads) * THREAD_RATE * seconds) / 2 ** 32;
+  return rateDifficulty(Math.max(1, threads) * THREAD_RATE, seconds);
+}
+
+// The share difficulty found about once per interval at a hashrate.
+export function rateDifficulty(rate: number, seconds = 10): number {
+  return (rate * seconds) / 2 ** 32;
 }
 
 // The params of mining.submit for a found nonce.

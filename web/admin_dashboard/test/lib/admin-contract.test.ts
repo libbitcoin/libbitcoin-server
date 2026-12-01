@@ -25,6 +25,7 @@ const CHANNEL = {
   hashrate: 0,
   accepted: 1,
   rejected: 0,
+  blocks: 0,
   rejections: {},
   last_share: 1764200001000,
   shares: [{ time: 1764200001000, height: 42, difficulty: 0.02, result: 'accepted' }],

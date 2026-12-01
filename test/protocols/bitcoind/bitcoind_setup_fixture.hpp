@@ -358,6 +358,19 @@ struct bitcoind_closed_setup_fixture
     }
 };
 
+// Block9 archived as a header only, off the candidate chain.
+struct bitcoind_archived_header_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline bitcoind_archived_header_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_archived_header_store(query);
+        })
+    {
+    }
+};
+
 // Configured with csv flagged in the top header context and activated there.
 struct bitcoind_csv_active_setup_fixture
   : bitcoind_setup_fixture
@@ -407,6 +420,24 @@ struct bitcoind_bip54_active_setup_fixture
             config.bitcoin.forks.bip54_coinbase = true;
             config.bitcoin.bip9_bit3_deployment.start =
                 deployment::always_active;
+        }, true)
+    {
+    }
+};
+
+// Configured with the bip54 coinbase rule, its deployment never signaled.
+struct bitcoind_bip54_never_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline bitcoind_bip54_never_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_broadcast_store(query);
+        }, [](configuration& config)
+        {
+            config.node.currency_window_minutes = 0;
+            config.bitcoin.forks.bip54_coinbase = true;
+            config.bitcoin.bip9_bit3_deployment.threshold = 0;
         }, true)
     {
     }

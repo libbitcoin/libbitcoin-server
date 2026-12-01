@@ -345,14 +345,8 @@ void protocol_admin::do_mining(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded() && websocket());
 
-    if (stopped() || ec == network::error::operation_canceled)
+    if (canceled(ec))
         return;
-
-    if (ec)
-    {
-        stop(ec);
-        return;
-    }
 
     const auto generation = mining()->generation();
     if (generation != mining_generation_ ||
@@ -415,6 +409,7 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
             { "hashrate", channel.hashrate },
             { "accepted", channel.accepted },
             { "rejected", channel.rejected },
+            { "blocks", channel.blocks },
             { "rejections", std::move(rejections) },
             { "last_share", std::move(last) },
             { "shares", std::move(shares) },

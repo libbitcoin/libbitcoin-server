@@ -109,7 +109,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
 
     data_chunk roll{};
     uint32_t timestamp{}, solution{};
-    const auto size = options_.extranonce2_size;
+    const size_t size = is_signed() ? zero : options_.extranonce2_size;
     if (!decode_base16(roll, extranonce2) || roll.size() != size ||
         !decode_word(timestamp, ntime) ||
         !decode_word(solution, nonce))
@@ -223,9 +223,11 @@ void protocol_stratum_v1::handle_mining_multi_version(const code& ec,
 // Jobs.
 // ----------------------------------------------------------------------------
 
+// A signed job leaves the miner no extranonce.
 size_t protocol_stratum_v1::extranonce_size() const NOEXCEPT
 {
-    return add<size_t>(options_.extranonce1_size, options_.extranonce2_size);
+    const auto rolled = is_signed() ? zero : options_.extranonce2_size;
+    return add<size_t>(options_.extranonce1_size, rolled);
 }
 
 // The difficulty of a job is notified before the job, as it applies to jobs

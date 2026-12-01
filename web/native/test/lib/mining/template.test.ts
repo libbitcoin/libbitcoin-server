@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { bytesToHex, hexToBytes } from '@/lib/mining/sha256';
 import { coinbaseHeight, coinbaseTag, sha256d } from '@/lib/mining/stratum';
-import { blockHex, parseTemplate, templateJob } from '@/lib/mining/template';
+import { blockHex, isSignedTemplate, parseTemplate, templateJob } from '@/lib/mining/template';
 
 // Mainnet block 100000, its coinbase txid and the txids that follow it.
 const COINBASE = '8c14f0db3df150123e6f3dbbf30f8b955a8249b62ac1d1ff16284aefa3d06d87';
@@ -44,6 +44,20 @@ test('parseTemplate reads a template', () => {
   expect(value.txids).toEqual(TXIDS);
   expect(value.commitment).toBe(COMMITMENT);
   expect(value.longpollid).toBe(`${PREVIOUS}1`);
+});
+
+test('isSignedTemplate is false without a signet challenge', () => {
+  expect(isSignedTemplate(template(1))).toBe(false);
+});
+
+test('isSignedTemplate is false with an open signet challenge', () => {
+  expect(isSignedTemplate({ ...template(1), signet: '51' })).toBe(false);
+});
+
+test('isSignedTemplate is true with a signature challenge', () => {
+  const signet = parseTemplate({ height: 1, version: 1, previousblockhash: PREVIOUS, bits: '1d00ffff', curtime: 1, coinbasevalue: 1, transactions: [], signet_challenge: '51AE' })!;
+  expect(signet.signet).toBe('51ae');
+  expect(isSignedTemplate(signet)).toBe(true);
 });
 
 test('parseTemplate rejects a template without transactions', () => {

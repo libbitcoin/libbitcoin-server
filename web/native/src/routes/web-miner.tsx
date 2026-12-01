@@ -31,6 +31,7 @@ import {
   formatShortRelativeTime,
   shareSeconds,
 } from '@/lib/mining/format';
+import { gpuRefusal } from '@/lib/mining/scan-gpu';
 import { formatInteger } from '@/lib/utils/format';
 import { addressPath, blockByHashPath, templatePath } from '@/lib/utils/routes';
 import { serviceSocketUrl } from '@/lib/utils/services';
@@ -69,6 +70,9 @@ function defaults(): PageSettings {
 // The selected protocol of the tab, else the one last selected in any tab.
 const PROTOCOL_KEY = `${STORAGE_KEY}.protocol`;
 
+// Whether to mine on the graphics chip, of the browser for every protocol.
+const GPU_KEY = `${STORAGE_KEY}.gpu`;
+
 function serviceKey(protocol: MinerProtocol): string {
   return `${STORAGE_KEY}.${protocol}`;
 }
@@ -97,8 +101,9 @@ function toProtocol(value: unknown): MinerProtocol | undefined {
   return PROTOCOLS.find((protocol) => protocol === value);
 }
 
+// Threads may be 0 where the graphics chip mines.
 function toThreads(value: unknown, fallback: number): number {
-  return typeof value === 'number' && value >= 1 ? Math.min(value, maximumThreads()) : fallback;
+  return typeof value === 'number' && value >= 0 ? Math.min(value, maximumThreads()) : fallback;
 }
 
 // The settings of a protocol, with those not saved from the fallback.
@@ -139,7 +144,9 @@ function load(): PageSettings {
     toProtocol(read(local, PROTOCOL_KEY)) ??
     toProtocol((read(local, STORAGE_KEY) as Partial<PageSettings> | null)?.protocol) ??
     'v1';
-  return { ...defaults(), ...services[protocol], protocol, services };
+  const gpu = read(local, GPU_KEY) === true;
+  const loaded = { ...defaults(), ...services[protocol], protocol, services, gpu };
+  return gpu ? loaded : { ...loaded, threads: Math.max(1, loaded.threads) };
 }
 
 // Saves the settings of the selected protocol only, so a tab mining another
@@ -149,6 +156,7 @@ function save(settings: PageSettings) {
   write(local, serviceKey(protocol), serviceOf(settings));
   write(local, PROTOCOL_KEY, protocol);
   write(session, PROTOCOL_KEY, protocol);
+  write(local, GPU_KEY, settings.gpu === true);
 }
 
 // Mines the node's block templates in this browser, as a client of its stratum
@@ -180,6 +188,19 @@ export function WebMinerPage() {
   const now = Math.max(useNow(1_000), Date.now());
   const running = state.status === 'connecting' || state.status === 'waiting' || state.status === 'mining';
 
+  // Why the graphics chip is not usable, checked as the page opens and again
+  // as its settings are edited.
+  const [noGpu, setNoGpu] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    void gpuRefusal().then((reason) => {
+      if (live) setNoGpu(reason);
+    });
+    return () => {
+      live = false;
+    };
+  }, [editing]);
+
   // The miner settings of the page's protocol. The node's advertised service
   // and payout take precedence over the page. A stratum identity is the
   // username where the node pays its own address, else the payout address,
@@ -192,11 +213,13 @@ export function WebMinerPage() {
     const prompted = isPrompted(chosen);
     const pays = templated ? undefined : each?.payout_address;
     const named = page.worker ? `${page.address}.${page.worker}` : page.address;
+    const gpu = page.gpu === true && noGpu === undefined;
     return {
       url: serviceSocketUrl(each) ?? page.url,
       worker: prompted ? (pays ? DEFAULT_SERVICE.worker : page.address) : pays ? page.worker : named,
       password: prompted ? '' : page.password,
-      threads: page.threads,
+      threads: gpu ? page.threads : Math.max(1, page.threads),
+      gpu,
       protocol: chosen,
       payout: templated && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
       tag: templated ? page.tag : undefined,
@@ -274,6 +297,7 @@ export function WebMinerPage() {
           };
         }}
         protocols={protocols}
+        noGpu={noGpu}
         wallet={wallet}
         network={configuration?.network}
         maximum={maximumThreads()}
@@ -284,6 +308,15 @@ export function WebMinerPage() {
       />
     </div>
   );
+}
+
+function gpuLabel(state: MinerState): string {
+  const gpu = state.gpu;
+  if (!gpu) return 'WebGPU';
+  if (gpu.status === 'starting') return 'graphics chip starting';
+  if (gpu.status === 'unavailable') return 'no graphics chip';
+  const rate = state.gpuHashrate ? state.gpuHashrate : gpu.rate;
+  return `WebGPU ${gpu.name} (${formatHashrate(rate)})`;
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
@@ -310,7 +343,9 @@ function MinerDetail({
   running: boolean;
   now: number;
 }) {
-  const perShare = shareSeconds(state.difficulty, state.hashrate);
+  const own =
+    state.shareDifficulty !== undefined && state.difficulty !== undefined && state.shareDifficulty > state.difficulty;
+  const perShare = shareSeconds(own ? state.shareDifficulty : state.difficulty, state.hashrate);
   const template = isTemplate(settings.protocol);
   const insecure =
     globalThis.location?.protocol === 'https:' && settings.url.trim().toLowerCase().startsWith('ws://');
@@ -333,6 +368,19 @@ function MinerDetail({
           certificate and use its wss:// address.
         </Notice>
       )}
+      {settings.gpu && state.gpu?.status === 'unavailable' && (
+        <Notice title="No graphics chip">
+          {running ? 'Mining continues on the processor threads only: ' : 'The graphics chip was not usable: '}
+          {state.gpu.reason}.
+        </Notice>
+      )}
+      {settings.gpu && state.gpu?.status === 'ready' && state.gpu.software && (
+        <Notice title="Software graphics chip">
+          The browser offers WebGPU only through a software stand-in that runs on the processor, so it
+          adds no hashrate. On Linux, enable chrome://flags/#enable-unsafe-webgpu and
+          chrome://flags/#enable-vulkan.
+        </Notice>
+      )}
       {state.status === 'mining' && state.hashrate > 0 && perShare > SLOW && template && (
         <Notice title="Blocks are out of reach">
           At {formatHashrate(state.hashrate)} and network difficulty {formatDifficulty(state.difficulty)}{' '}
@@ -351,7 +399,10 @@ function MinerDetail({
       <div className="border-accent/30 bg-surface/80 space-y-5 rounded-2xl border p-5">
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label="Hashrate" value={running ? formatHashrate(state.hashrate) : '—'} />
-          <Stat label="Difficulty" value={formatDifficulty(state.difficulty)} />
+          <Stat
+            label="Difficulty"
+            value={own ? `${formatDifficulty(state.shareDifficulty)} (own)` : formatDifficulty(state.difficulty)}
+          />
           <Stat
             label={template ? 'Per block' : 'Per share'}
             value={state.status === 'mining' && state.hashrate > 0 ? formatDuration(perShare) : '—'}
@@ -431,6 +482,7 @@ function JobPanel({
           <p className="text-textMuted text-sm break-all">
             <span className="font-mono">{settings.url || '—'}</span> · {formatInteger(settings.threads)} threads
             {state.simd !== undefined && <> · {state.simd ? 'WebAssembly SIMD' : 'JavaScript'}</>}
+            {settings.gpu && <> · {gpuLabel(state)}</>}
           </p>
         </div>
         {job ? (
@@ -517,7 +569,7 @@ function Outcome({ share }: { share: Share }) {
       </span>
     );
   }
-  if (share.block) return <span className="text-emerald-300">Submitted</span>;
+  if (share.block) return <span className="text-emerald-300">Block</span>;
   return <span className="text-sky-300">Accepted</span>;
 }
 

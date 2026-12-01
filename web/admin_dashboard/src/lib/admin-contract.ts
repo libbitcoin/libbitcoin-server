@@ -392,6 +392,7 @@ const miningChannelSchema = z.object({
   hashrate: z.number().nonnegative(),
   accepted: miningCountSchema,
   rejected: miningCountSchema,
+  blocks: miningCountSchema,
   rejections: z.record(z.string(), miningCountSchema),
   last_share: adminTimestampSchema.nullable(),
   shares: z.array(miningShareSchema),

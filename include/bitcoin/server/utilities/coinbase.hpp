@@ -67,6 +67,25 @@ BCS_API system::data_chunk coinbase_suffix(const system::chain::context& ctx,
     uint64_t value, const system::chain::script& payout,
     const system::hash_digest& commitment) NOEXCEPT;
 
+/// Coinbase serialized without witness, following the extranonce, committing
+/// to witnesses with the signet push (head and solution) in the commitment.
+BCS_API system::data_chunk coinbase_suffix(size_t height, uint64_t value,
+    const system::chain::script& payout, const system::hash_digest& commitment,
+    const system::data_chunk& solution) NOEXCEPT;
+
+/// True if the signet challenge is satisfied by an empty solution.
+BCS_API bool is_open_challenge(const system::chain::script& challenge) NOEXCEPT;
+
+/// Signet solution of the coinbase (its commitment ending in the bare signet
+/// head) by the secrets, in challenge order (p2pk or bare multisig).
+BCS_API bool signet_solution(system::data_chunk& out,
+    const system::chain::header& header, const system::chain::transaction& coinbase,
+    system::hashes&& txids, const system::chain::script& challenge,
+    const system::ec_secrets& secrets) NOEXCEPT;
+
+/// Bytes a signet push of the given number of signatures adds to a coinbase.
+BCS_API size_t signet_solution_size(size_t signatures) NOEXCEPT;
+
 /// Coinbase of prefix, extranonce and suffix, with witness (null reserved)
 /// where the context enables bip141.
 BCS_API system::data_chunk coinbase_wire(const system::chain::context& ctx,

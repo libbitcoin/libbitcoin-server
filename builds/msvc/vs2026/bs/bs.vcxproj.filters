@@ -562,10 +562,16 @@
     <None Include="..\..\..\..\web\native\src\lib\mining\format.ts">
       <Filter>web\native\src\lib\mining</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\lib\mining\gpu.worker.ts">
+      <Filter>web\native\src\lib\mining</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\lib\mining\miner.ts">
       <Filter>web\native\src\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\mining\miner.worker.ts">
+      <Filter>web\native\src\lib\mining</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\mining\scan-gpu.ts">
       <Filter>web\native\src\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\mining\scan-simd.ts">
@@ -716,6 +722,9 @@
       <Filter>web\native\test\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\mining\mining.test.ts">
+      <Filter>web\native\test\lib\mining</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\mining\scan-gpu.test.ts">
       <Filter>web\native\test\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\mining\scan-simd.test.ts">

@@ -188,14 +188,8 @@ void protocol_electrum::handle_ping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (stopped() || ec == network::error::operation_canceled)
+    if (canceled(ec))
         return;
-
-    if (ec)
-    {
-        stop(ec);
-        return;
-    }
 
     const auto size = options().ping_size;
     send_notification(network::rpc::version::v2,

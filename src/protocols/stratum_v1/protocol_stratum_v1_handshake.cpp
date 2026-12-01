@@ -169,7 +169,9 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
 
     channel_->set_client(user_agent);
     channel_->set_subscribed();
+    // A signed job (signet) leaves the miner no extranonce.
     const auto id = encode_base16(to_big_endian(channel_->identifier()));
+    const auto signer = !server_settings().signet.secrets.empty();
     send_result(array_t
     {
         array_t
@@ -178,7 +180,7 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
             array_t{ string_t{ "mining.notify" }, id }
         },
         string_t{ encode_base16(mining_->extranonce()) },
-        options_.extranonce2_size
+        signer ? uint8_t{} : options_.extranonce2_size
     });
 
     complete();
@@ -258,7 +260,9 @@ void protocol_stratum_v1_handshake::handle_mining_configure(const code& ec,
                 mask = zero;
         }
 
-        mask &= version_rolling_mask;
+        // A signed job (signet) is valid only with its own version.
+        const auto signer = !server_settings().signet.secrets.empty();
+        mask &= signer ? 0_u32 : version_rolling_mask;
         channel_->set_mask(mask);
         result.emplace(*name, true);
         result.emplace("version-rolling.mask", encode_word(mask));
@@ -336,10 +340,10 @@ void protocol_stratum_v1_handshake::complete() NOEXCEPT
 void protocol_stratum_v1_handshake::handle_timeout(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (stopped() || ec == network::error::operation_canceled)
+    if (canceled(ec))
         return;
 
-    stop(ec ? ec : code{ network::error::channel_timeout });
+    stop(network::error::channel_timeout);
 }
 
 BC_POP_WARNING()

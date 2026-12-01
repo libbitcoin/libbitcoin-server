@@ -6,10 +6,16 @@ export type WorkerRequest =
   | { type: 'target'; target: Target }
   | { type: 'stop' };
 
+// The scanner of a worker: graphics chip, WebAssembly SIMD or JavaScript.
+export type Engine = 'gpu' | 'simd' | 'js';
+
 export type WorkerResponse =
   | { type: 'found'; unit: number; nonce: number }
-  | { type: 'progress'; unit: number; hashes: number; simd: boolean }
-  | { type: 'done'; unit: number };
+  | { type: 'progress'; unit: number; hashes: number; engine: Engine }
+  | { type: 'done'; unit: number }
+  // Graphics chip workers only, once before any work is scanned.
+  | { type: 'ready'; name: string; software: boolean; rate: number }
+  | { type: 'unavailable'; reason: string };
 
 const scope = globalThis as unknown as {
   postMessage(message: WorkerResponse): void;
@@ -35,7 +41,7 @@ function step() {
   hash(unit.work, target, unit.next, end, (nonce) => {
     scope.postMessage({ type: 'found', unit: unit.unit, nonce });
   });
-  scope.postMessage({ type: 'progress', unit: unit.unit, hashes: end - unit.next, simd: simd !== undefined });
+  scope.postMessage({ type: 'progress', unit: unit.unit, hashes: end - unit.next, engine: simd ? 'simd' : 'js' });
   unit.next = end;
   if (end >= unit.end) {
     current = undefined;

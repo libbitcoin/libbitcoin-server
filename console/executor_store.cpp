@@ -193,8 +193,9 @@ code executor::open_store_coded(bool details)
 code executor::migrate_store(bool& migrated, bool details)
 {
     const auto& compiled = database::envelope::compiled;
-    logger(std::format(BS_DATABASE_MIGRATING,
-        metadata_.stored.schema.to_string(), compiled.to_string()));
+    if (metadata_.stored.schema != compiled)
+        logger(std::format(BS_DATABASE_MIGRATING,
+            metadata_.stored.schema.to_string(), compiled.to_string()));
 
     size_t rows{};
     const auto start = logger::now();
@@ -257,8 +258,8 @@ code executor::reconfigure_store(bool& reconfigured, bool details)
 {
     uint32_t added{};
     uint32_t removed{};
-    const auto configured = metadata_.stored_code ?
-        metadata_.configured.bitcoin.forks : metadata_.current.forks;
+    const auto configured = metadata_.applied ?
+        metadata_.current.forks : metadata_.configured.bitcoin.forks;
 
     database::envelope::get_changes(added, removed,
         store_.get_envelope().forks, configured);

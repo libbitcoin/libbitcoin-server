@@ -1287,4 +1287,87 @@ BC_AUTO_TEST_CASE(server__settings__initialize__esplora_certificate_authority__a
     BC_REQUIRE(instance.esplora.authenticate());
 }
 
+// signet
+// ----------------------------------------------------------------------------
+
+static const system::ec_secret signet1{ system::base16_hash("0101010101010101010101010101010101010101010101010101010101010101") };
+static const system::ec_secret signet2{ system::base16_hash("0202020202020202020202020202020202020202020202020202020202020202") };
+static const system::ec_secret signet3{ system::base16_hash("0303030303030303030303030303030303030303030303030303030303030303") };
+
+static std::string to_wif(const system::ec_secret& secret) NOEXCEPT
+{
+    return system::wallet::ec_private{ secret }.encoded();
+}
+
+static std::string key_push(const system::ec_secret& secret) NOEXCEPT
+{
+    return "[" + system::wallet::ec_private{ secret }.to_public().encoded() + "]";
+}
+
+static system::chain::script two_key_challenge(size_t required) NOEXCEPT
+{
+    return system::chain::script{ std::to_string(required) + " " + key_push(signet1) + " " + key_push(signet2) + " 2 checkmultisig" };
+}
+
+BC_AUTO_TEST_CASE(settings__signet__no_keys__success_no_secrets)
+{
+    settings::signet_settings instance{};
+    BC_REQUIRE(!instance.initialize(two_key_challenge(1), system::wallet::ec_private::mainnet));
+    BC_REQUIRE(instance.secrets.empty());
+}
+
+BC_AUTO_TEST_CASE(settings__signet__p2pk_key__one_secret)
+{
+    settings::signet_settings instance{};
+    instance.keys = { to_wif(signet1) };
+    BC_REQUIRE(!instance.initialize(system::chain::script{ key_push(signet1) + " checksig" }, system::wallet::ec_private::mainnet));
+    BC_REQUIRE_EQUAL(instance.secrets.size(), 1u);
+    BC_REQUIRE(instance.secrets.front() == signet1);
+}
+
+BC_AUTO_TEST_CASE(settings__signet__reversed_keys__challenge_order)
+{
+    settings::signet_settings instance{};
+    instance.keys = { to_wif(signet2), to_wif(signet1) };
+    BC_REQUIRE(!instance.initialize(two_key_challenge(2), system::wallet::ec_private::mainnet));
+    BC_REQUIRE_EQUAL(instance.secrets.size(), 2u);
+    BC_REQUIRE(instance.secrets.front() == signet1);
+    BC_REQUIRE(instance.secrets.back() == signet2);
+}
+
+BC_AUTO_TEST_CASE(settings__signet__key_not_in_challenge__invalid_configuration)
+{
+    settings::signet_settings instance{};
+    instance.keys = { to_wif(signet3) };
+    BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(1), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(settings__signet__below_threshold__invalid_configuration)
+{
+    settings::signet_settings instance{};
+    instance.keys = { to_wif(signet1) };
+    BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(2), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(settings__signet__duplicate_key__invalid_configuration)
+{
+    settings::signet_settings instance{};
+    instance.keys = { to_wif(signet1), to_wif(signet1) };
+    BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(2), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(settings__signet__open_challenge_key__invalid_configuration)
+{
+    settings::signet_settings instance{};
+    instance.keys = { to_wif(signet1) };
+    BC_REQUIRE_EQUAL(instance.initialize(system::chain::script{ "1" }, system::wallet::ec_private::mainnet), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(settings__signet__malformed_key__invalid_configuration)
+{
+    settings::signet_settings instance{};
+    instance.keys = { "not a key" };
+    BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(1), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
+}
+
 BC_AUTO_TEST_SUITE_END()

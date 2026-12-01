@@ -131,6 +131,106 @@ data_chunk coinbase_suffix(const context& ctx, uint64_t value,
         coinbase_suffix(ctx.height, value, payout);
 }
 
+data_chunk coinbase_suffix(size_t height, uint64_t value,
+    const script& payout, const hash_digest& commitment,
+    const data_chunk& solution) NOEXCEPT
+{
+    const auto locktime = possible_narrow_cast<uint32_t>(sub1(height));
+    const auto witness = to_chunk(splice(to_big_endian(witness_head),
+        commitment));
+    const auto signet = splice(to_big_endian(signet_head), solution);
+    const script committed
+    {
+        operations
+        {
+            { opcode::op_return },
+            { witness, true },
+            { signet, true }
+        }
+    };
+
+    data_chunk out{};
+    write::bytes::data sink{ out };
+    sink.write_4_bytes_little_endian(sub1(max_uint32));
+    sink.write_variable(two);
+    sink.write_8_bytes_little_endian(value);
+    payout.to_data(sink, true);
+    sink.write_8_bytes_little_endian(zero);
+    committed.to_data(sink, true);
+    sink.write_4_bytes_little_endian(locktime);
+    sink.flush();
+    return out;
+}
+
+bool is_open_challenge(const script& challenge) NOEXCEPT
+{
+    const auto witness = to_chunk(splice(to_big_endian(witness_head),
+        null_hash));
+    const transaction coinbase
+    {
+        one,
+        inputs{ { point{}, script{}, sub1(max_uint32) } },
+        outputs
+        {
+            {
+                zero,
+                script{ operations{ { opcode::op_return }, { witness, true } } }
+            }
+        },
+        zero
+    };
+
+    return signet::verify({}, coinbase, { coinbase.hash(false) }, challenge);
+}
+
+// The signed transaction spends the challenge (legacy, empty witness).
+bool signet_solution(data_chunk& out, const header& header,
+    const transaction& coinbase, hashes&& txids, const script& challenge,
+    const ec_secrets& secrets) NOEXCEPT
+{
+    constexpr auto rules = flags::bip16_rule | flags::bip66_rule;
+    const auto sign = signet::to_sign(header, coinbase, std::move(txids),
+        challenge);
+    if (!sign.is_valid())
+        return false;
+
+    const auto& ops = challenge.ops();
+    const auto multisig = script::is_pay_multisig_pattern(ops);
+    uint32_t required{ 1 };
+    if (multisig && !ops.front().as_unsigned32(required))
+        return false;
+
+    if (secrets.size() < required)
+        return false;
+
+    operations pushes{};
+    if (multisig)
+        pushes.emplace_back(opcode::push_size_0);
+
+    for (size_t index{}; index < required; ++index)
+    {
+        endorsement signature{};
+        if (!sign.create_endorsement(signature, secrets.at(index), challenge,
+            zero, zero, coverage::hash_all, script_version::unversioned, rules))
+            return false;
+
+        pushes.emplace_back(signature, true);
+    }
+
+    out = splice(script{ pushes }.to_data(true), witness{}.to_data(true));
+    return true;
+}
+
+// Push opcode and size, head, script size, the multisig dummy and a push of
+// each largest endorsement, and an empty witness.
+size_t signet_solution_size(size_t signatures) NOEXCEPT
+{
+    constexpr auto push = add1(sizeof(uint16_t));
+    constexpr auto script_size = add1(sizeof(uint16_t));
+    const auto pushes = signatures * add1(max_endorsement_size);
+    return push + sizeof(uint32_t) + script_size + one + pushes + one;
+}
+
 data_chunk coinbase_wire(const context& ctx, const data_chunk& prefix,
     const data_chunk& extranonce, const data_chunk& suffix) NOEXCEPT
 {

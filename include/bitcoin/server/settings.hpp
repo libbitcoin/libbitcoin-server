@@ -424,6 +424,20 @@ public:
         system::wallet::context to_context() const NOEXCEPT;
     };
 
+    /// Signet block signing by the mining services.
+    struct BCS_API signet_settings
+    {
+        /// Decode the keys, in the order of their public keys in the challenge.
+        code initialize(const system::chain::script& challenge,
+            uint16_t versions) NOEXCEPT;
+
+        /// Keys (wif) that sign signet block solutions.
+        std::vector<std::string> keys{};
+
+        /// Secrets of the keys, in the order of the challenge (initialized).
+        system::ec_secrets secrets{};
+    };
+
     /// Native interface settings (html server with address queries).
     struct BCS_API native_server
       : public html_server
@@ -503,6 +517,9 @@ public:
 
     /// address encoding (coin/network identity)
     wallet_settings wallet;
+
+    /// signet block signing (stratum)
+    signet_settings signet{};
 
     /// admin web interface, isolated (http/s, stateless html)
     server::settings::native_server admin;

@@ -65,12 +65,17 @@ protected:
         decay_timer_(system::emplace_shared<network::deadline>(session->log,
             channel->strand())),
         easy_timer_(system::emplace_shared<network::deadline>(session->log,
+            channel->strand())),
+        sign_timer_(system::emplace_shared<network::deadline>(session->log,
             channel->strand()))
     {
     }
 
     /// Bytes of coinbase extranonce, of the channel and of the miner.
     virtual size_t extranonce_size() const NOEXCEPT = 0;
+
+    /// True if jobs carry a signet solution, so only the nonce is rolled.
+    bool is_signed() const NOEXCEPT;
 
     /// Issue the job to the channel, notifying the miner.
     virtual void send_job(mining_channel& channel, const job::cptr& job,
@@ -150,6 +155,9 @@ private:
     void start_easy(const system::chain::context& ctx,
         uint32_t timestamp) NOEXCEPT;
     void handle_easy(const code& ec) NOEXCEPT;
+    void start_signing() NOEXCEPT;
+    void handle_signing(const code& ec) NOEXCEPT;
+    bool set_suffix(const mining_channel& channel, job& job) const NOEXCEPT;
     void submit_mined(const mining_channel& channel,
         const system::chain::header& header, const job& job,
         const system::data_chunk& extranonce) NOEXCEPT;
@@ -164,6 +172,7 @@ private:
     const settings::mining_server& options_;
     const network::deadline::ptr decay_timer_;
     const network::deadline::ptr easy_timer_;
+    const network::deadline::ptr sign_timer_;
     std::atomic_bool active_{};
 
     // These are protected by strand.

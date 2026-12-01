@@ -28,17 +28,21 @@ namespace server {
 using namespace system;
 using namespace system::chain;
 
-// The pool judges locktime at the context timestamp before bip113.
+// Each floor keeps the job's time from violating the noted rule.
 uint32_t minimum_timestamp(const context& ctx,
     const system::settings& settings) NOEXCEPT
 {
     const auto interval = settings.retargeting_interval();
     const auto position = ctx.height % interval;
+
+    // context::is_anachronistic_timestamp.
     auto minimum = add1(ctx.median_time_past);
 
+    // Pool locktime finality, judged at the context timestamp (no header rule).
     if (!ctx.is_enabled(flags::bip113_rule))
         minimum = std::max(minimum, ctx.timestamp);
 
+    // context::is_early_timestamp.
     const auto bip94 = ctx.is_enabled(flags::time_warp_patch);
     const auto bip54 = ctx.is_enabled(flags::bip54_timewarp_rule);
     if ((bip94 || bip54) && is_zero(position))
@@ -50,6 +54,7 @@ uint32_t minimum_timestamp(const context& ctx,
         minimum = std::max(minimum, earliest);
     }
 
+    // context::is_negative_timespan.
     if (ctx.is_enabled(flags::bip54_timespan_rule) &&
         (position == sub1(interval)))
         minimum = std::max(minimum, ctx.retarget_timestamp);

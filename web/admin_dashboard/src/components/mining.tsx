@@ -150,7 +150,7 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
                       return (
                         <ChannelRow
                           key={entry.id}
-                          dot={channelDot(entry, mining)}
+                          dot={channelDot(entry)}
                           color={bandColor(slot)}
                           current={channel?.id === entry.id}
                           dimmed={hidden.has(entry.id) || (focus !== null && focus !== key)}
@@ -201,8 +201,8 @@ function resultColor(result: string): string {
 
 // The status of a channel, green once it has submitted a block, else as its
 // most recent share.
-function channelDot(channel: MiningChannel, mining: AdminMiningFrame | null): string {
-  if (mining?.blocks.some((block) => block.channel === channel.id)) return 'bg-emerald-300';
+function channelDot(channel: MiningChannel): string {
+  if (channel.blocks > 0) return 'bg-emerald-300';
   const result = channel.shares[0]?.result ?? 'accepted';
   if (result === 'accepted' || result === 'submitted') return 'bg-sky-300';
   return result === 'invalid' ? 'bg-rose-300' : 'bg-amber-300';
@@ -446,10 +446,7 @@ function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }
           <Stat label="Difficulty" value={formatDifficulty(channel.difficulty)} />
           <Stat label="Accepted" value={formatInteger(channel.accepted)} />
           <Stat label="Rejected" value={formatInteger(channel.rejected)} />
-          <Stat
-            label={template ? 'Last block' : 'Last share'}
-            value={channel.last_share === null ? '—' : formatShortRelativeTime(channel.last_share / 1000, now)}
-          />
+          <Stat label="Blocks" value={formatInteger(channel.blocks)} />
         </dl>
         {rejections.length > 0 && (
           <p className="text-textMuted text-xs">
@@ -486,7 +483,7 @@ function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }
                         {share.result === 'accepted'
                           ? 'Accepted'
                           : share.result === 'submitted'
-                            ? 'Submitted'
+                            ? 'Block'
                             : `Rejected: ${share.result}`}
                       </span>
                     </td>
@@ -507,30 +504,24 @@ function Blocks({ mining, now }: { mining: AdminMiningFrame; now: number }) {
     <section className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
       <h3 className="text-accent mb-3 text-lg font-semibold">Blocks found</h3>
       <div className="overflow-x-auto">
-        <table className="w-full table-fixed text-sm tabular-nums">
-          <colgroup>
-            <col className="w-24" />
-            <col className="w-28" />
-            <col />
-            <col className="w-40" />
-          </colgroup>
+        <table className="w-full text-sm tabular-nums">
           <thead className="text-textMuted text-left">
             <tr>
-              <th className="py-1 pr-4 font-normal">Height</th>
-              <th className="py-1 pr-4 font-normal">Found</th>
+              <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Height</th>
+              <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Found</th>
               <th className="py-1 pr-4 font-normal">Hash</th>
-              <th className="py-1 font-normal">Channel</th>
+              <th className="w-px py-1 font-normal whitespace-nowrap">Channel</th>
             </tr>
           </thead>
           <tbody>
             {mining.blocks.map((block) => (
               <tr key={block.hash} className="border-accent/10 border-t">
-                <td className="py-1 pr-4">{formatInteger(block.height)}</td>
+                <td className="py-1 pr-4 whitespace-nowrap">{formatInteger(block.height)}</td>
                 <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(block.time / 1000, now)}</td>
-                <td data-fit className="overflow-hidden py-1 pr-4 font-mono whitespace-nowrap">
+                <td data-fit className="max-w-0 overflow-hidden py-1 pr-4 font-mono whitespace-nowrap">
                   <FitHash value={block.hash} />
                 </td>
-                <td className="truncate py-1">{names.get(block.channel) ?? block.channel}</td>
+                <td className="py-1 whitespace-nowrap">{names.get(block.channel) ?? block.channel}</td>
               </tr>
             ))}
           </tbody>
