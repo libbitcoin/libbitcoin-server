@@ -266,14 +266,8 @@ TEMPLATE
 void CLASS::handle_signing(const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    if (this->stopped() || ec == network::error::operation_canceled)
+    if (this->canceled(ec))
         return;
-
-    if (ec)
-    {
-        this->stop(ec);
-        return;
-    }
 
     for (const auto& entry: channels_)
         refresh(*entry.second);
@@ -345,14 +339,8 @@ TEMPLATE
 void CLASS::handle_easy(const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    if (this->stopped() || ec == network::error::operation_canceled)
+    if (this->canceled(ec))
         return;
-
-    if (ec)
-    {
-        this->stop(ec);
-        return;
-    }
 
     for (const auto& entry: channels_)
         refresh(*entry.second);
@@ -587,14 +575,8 @@ TEMPLATE
 void CLASS::handle_decay(const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    if (this->stopped() || ec == network::error::operation_canceled)
+    if (this->canceled(ec))
         return;
-
-    if (ec)
-    {
-        this->stop(ec);
-        return;
-    }
 
     for (const auto& entry: channels_)
     {

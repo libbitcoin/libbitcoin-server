@@ -340,10 +340,10 @@ void protocol_stratum_v1_handshake::complete() NOEXCEPT
 void protocol_stratum_v1_handshake::handle_timeout(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (stopped() || ec == network::error::operation_canceled)
+    if (canceled(ec))
         return;
 
-    stop(ec ? ec : code{ network::error::channel_timeout });
+    stop(network::error::channel_timeout);
 }
 
 BC_POP_WARNING()

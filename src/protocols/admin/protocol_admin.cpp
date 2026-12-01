@@ -345,14 +345,8 @@ void protocol_admin::do_mining(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded() && websocket());
 
-    if (stopped() || ec == network::error::operation_canceled)
+    if (canceled(ec))
         return;
-
-    if (ec)
-    {
-        stop(ec);
-        return;
-    }
 
     const auto generation = mining()->generation();
     if (generation != mining_generation_ ||
