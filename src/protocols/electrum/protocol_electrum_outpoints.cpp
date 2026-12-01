@@ -264,7 +264,7 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
         outpoint_subscription out{};
         if (!get_outpoint_history(out, prevout))
         {
-            LOGV("Electrum::do_outpoint, outpoint not found.");
+            LOGV("Electrum outpoint not found.");
             continue;
         }
 

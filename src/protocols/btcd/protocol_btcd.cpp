@@ -377,7 +377,8 @@ bool protocol_btcd::handle_chase(const code&, node::event_value value) NOEXCEPT
         }
         case node::chase::transaction:
         {
-            if (subscribed_transactions_.load(relaxed))
+            if (subscribed_transactions_.load(relaxed) ||
+                watching_legacy_.load(relaxed) || filtering_.load(relaxed))
             {
                 POST_NOTIFY(do_transaction,
                     node::to_payload<node::chase::transaction>(value).link);

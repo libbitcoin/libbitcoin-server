@@ -143,6 +143,9 @@ void protocol_btcd::do_load_tx_filter(bool reload, const hashes& keys,
             at.first->second.spenders = query.get_spenders_history(prevout);
     }
 
+    const auto empty = address_watches_.empty() && outpoint_watches_.empty();
+    filtering_.store(!empty, relaxed);
+
     POST_BTCD(complete_load_tx_filter, ec, gate);
 }
 
@@ -166,8 +169,7 @@ void protocol_btcd::complete_load_tx_filter(const code& ec,
 
 // Handlers (notifyreceived/notifyspent).
 // ----------------------------------------------------------------------------
-// Confirmed-block matching only (no tx pool in v4), reusing loadtxfilter's
-// cursor-based history matching.
+// Confirmed-block matching reuses loadtxfilter's cursor-based history matching.
 
 void protocol_btcd::handle_notify_received(const code& ec,
     btcd_interface::notify_received,
@@ -1161,7 +1163,8 @@ void protocol_btcd::do_disconnected(node::header_t link_value) NOEXCEPT
     POST_BTCD(notify_disconnected, header, height);
 }
 
-// The amount is the sum of the output values (btcd).
+// Notifications are posted in btcd order: accepted, relevant, redeeming, then
+// received.
 void protocol_btcd::do_transaction(node::transaction_t link_value) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
@@ -1176,26 +1179,13 @@ void protocol_btcd::do_transaction(node::transaction_t link_value) NOEXCEPT
         return;
     }
 
-    if (!verbose_transactions_.load(relaxed))
-    {
-        const auto amount = tx->spend() /
-            to_floating(chain::satoshi_per_bitcoin);
+    if (subscribed_transactions_.load(relaxed))
+        post_accepted(*tx, link);
 
-        POST_BTCD(notify_transaction, false, emplace_shared<array_t>(array_t
-        {
-            encode_hash(tx->hash(false)),
-            amount
-        }));
-        return;
+    if (const auto fault = match_pool(*tx, link))
+    {
+        POST_BTCD(complete_overflow, fault);
     }
-
-    const auto model = btcd::verbose_transaction(query, link, *tx, {}, false,
-        p2kh_, p2sh_, witness_, flags_);
-
-    POST_BTCD(notify_transaction, true, emplace_shared<array_t>(array_t
-    {
-        system::json::value{ model }
-    }));
 }
 
 void protocol_btcd::notify_transaction(bool verbose,
@@ -1209,6 +1199,24 @@ void protocol_btcd::notify_transaction(bool verbose,
     auto notification = *params;
     send_notification(verbose ? "txacceptedverbose" : "txaccepted",
         std::move(notification));
+}
+
+void protocol_btcd::notify_pool(const text_ptr& tx, bool relevant,
+    bool redeemed, bool received) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (relevant)
+        send_notification("relevanttxaccepted", array_t{ *tx });
+
+    if (redeemed)
+        send_notification("redeemingtx", array_t{ *tx });
+
+    if (received)
+        send_notification("recvtx", array_t{ *tx });
 }
 
 void protocol_btcd::notify_connected(const header_cptr& header,
@@ -1336,6 +1344,102 @@ bool protocol_btcd::get_tx_text(std::string& out,
     stream::out::fast sink{ out };
     write::base16::fast writer{ sink };
     return query.get_wire_tx(writer, link, witness) && writer;
+}
+
+// The amount is the sum of the output values (btcd).
+void protocol_btcd::post_accepted(const chain::transaction& tx,
+    const database::tx_link& link) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    if (!verbose_transactions_.load(relaxed))
+    {
+        const auto amount = tx.spend() /
+            to_floating(chain::satoshi_per_bitcoin);
+
+        POST_BTCD(notify_transaction, false, emplace_shared<array_t>(array_t
+        {
+            encode_hash(tx.hash(false)),
+            amount
+        }));
+        return;
+    }
+
+    const auto model = btcd::verbose_transaction(archive(), link, tx, {},
+        false, p2kh_, p2sh_, witness_, flags_);
+
+    POST_BTCD(notify_transaction, true, emplace_shared<array_t>(array_t
+    {
+        system::json::value{ model }
+    }));
+}
+
+// A pool spend leaves its spent-watch armed until confirmed (btcd).
+code protocol_btcd::match_pool(const chain::transaction& tx,
+    const database::tx_link& link) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    const auto relevant = is_filtered(tx);
+    const auto redeemed = is_redeeming(tx);
+
+    bool received{};
+    if (const auto fault = arm_spent_watches(received, tx, tx.get_hash(false)))
+        return fault;
+
+    if (!relevant && !redeemed && !received)
+        return error::success;
+
+    std::string text{};
+    if (!get_tx_text(text, link))
+        return database::error::integrity;
+
+    POST_BTCD(notify_pool, emplace_shared<std::string>(std::move(text)),
+        relevant, redeemed, received);
+
+    return error::success;
+}
+
+// Pays a filtered address, or spends a filtered outpoint or address.
+bool protocol_btcd::is_filtered(const chain::transaction& tx) const NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    if (address_watches_.empty() && outpoint_watches_.empty())
+        return false;
+
+    const auto& query = archive();
+    const auto paying = [&](const auto& out) NOEXCEPT
+    {
+        return address_watches_.contains(out->script().hash());
+    };
+
+    const auto spending = [&](const auto& in) NOEXCEPT
+    {
+        if (outpoint_watches_.contains(in->point()))
+            return true;
+
+        const auto prevout = query.get_output(query.to_output(in->point()));
+        return prevout && address_watches_.contains(prevout->script().hash());
+    };
+
+    const auto& ins = *tx.inputs_ptr();
+    const auto& outs = *tx.outputs_ptr();
+    return std::any_of(outs.cbegin(), outs.cend(), paying) ||
+        std::any_of(ins.cbegin(), ins.cend(), spending);
+}
+
+bool protocol_btcd::is_redeeming(const chain::transaction& tx) const NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    const auto spending = [&](const auto& in) NOEXCEPT
+    {
+        return spent_watches_.contains(in->point());
+    };
+
+    const auto& ins = *tx.inputs_ptr();
+    return std::any_of(ins.cbegin(), ins.cend(), spending);
 }
 
 // Mirrors real btcd's auto-registration of a spent-watch on a match.

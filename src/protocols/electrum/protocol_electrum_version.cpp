@@ -211,7 +211,7 @@ bool protocol_electrum_version::set_version(const value_t& version) NOEXCEPT
         (channel_->negotiated() && floor != channel_->version()))
         return false;
 
-    LOGA("Electrum [" << opposite() << "] version ("
+    LOGP("Electrum [" << opposite() << "] version ("
         << electrum::version_to_string(floor) << ") " << client_name());
 
     channel_->set_version(floor);

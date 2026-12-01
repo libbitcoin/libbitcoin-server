@@ -223,6 +223,7 @@ protected:
     using header_cptr = system::chain::header::cptr;
     using hashes_ptr = std::shared_ptr<system::hashes>;
     using array_ptr = std::shared_ptr<network::rpc::array_t>;
+    using text_ptr = std::shared_ptr<std::string>;
     using legacy_ptr = std::shared_ptr<std::vector<network::rpc::array_t>>;
     using notification = std::pair<std::string, network::rpc::array_t>;
     using notifications = std::vector<notification>;
@@ -295,6 +296,8 @@ protected:
     void notify_disconnected(const header_cptr& header,
         size_t height) NOEXCEPT;
     void notify_transaction(bool verbose, const array_ptr& params) NOEXCEPT;
+    void notify_pool(const text_ptr& tx, bool relevant, bool redeemed,
+        bool received) NOEXCEPT;
 
     /// Utilities.
     /// -----------------------------------------------------------------------
@@ -317,6 +320,16 @@ protected:
         const point& prevout, const sizes& heights) NOEXCEPT;
     bool serialize_matches(network::rpc::array_t& out,
         const matched_txs& txs) NOEXCEPT;
+
+    // Posts txaccepted or txacceptedverbose for a pool tx.
+    void post_accepted(const system::chain::transaction& tx,
+        const database::tx_link& link) NOEXCEPT;
+
+    // Pool tx notifications, without block details.
+    code match_pool(const system::chain::transaction& tx,
+        const database::tx_link& link) NOEXCEPT;
+    bool is_filtered(const system::chain::transaction& tx) const NOEXCEPT;
+    bool is_redeeming(const system::chain::transaction& tx) const NOEXCEPT;
 
     // Base16 of the tx as stored, with witness.
     bool get_tx_text(std::string& out,
@@ -371,6 +384,10 @@ private:
     // Set once a legacy watch arms, so handle_chase posts do_connected
     // even without notifyblocks (unlike loadtxfilter, not required here).
     std::atomic_bool watching_legacy_{};
+
+    // Set while a loadtxfilter filter is loaded, so handle_chase posts
+    // do_transaction for relevanttxaccepted.
+    std::atomic_bool filtering_{};
 
     // This is protected by strand.
     btcd_dispatcher btcd_dispatcher_{};

@@ -979,6 +979,87 @@ BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__notified_outpoint_spent__delivered_once
     BC_REQUIRE_EQUAL(params[1].at("height").as_int64(), 10);
 }
 
+BC_AUTO_TEST_CASE(btcd_rpc__recvtx__pool_address_match__no_block_details)
+{
+    rpc("notifyreceived", std::format(R"([["{}"]])", found_address));
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+
+    const auto& tx = *test::mock_block10.transactions_ptr()->at(1);
+    const node::transaction_t link{ query_.to_tx(tx.hash(false)).value };
+    notify(node::chases::transaction{ link });
+
+    const auto recvtx = receive_notification();
+    BC_REQUIRE_EQUAL(as_text(recvtx.at("method")), "recvtx");
+    BC_REQUIRE_EQUAL(recvtx.at("params").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(as_text(recvtx.at("params").as_array()[0]), encode_base16(tx.to_data(true)));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__pool_outpoint_spent__no_block_details)
+{
+    constexpr auto request = R"([[{{"hash":"{}","index":0}}]])";
+    rpc("notifyspent", std::format(request, coinbase_txid(test::block1)));
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+
+    const auto& tx = *test::mock_block10.transactions_ptr()->at(1);
+    const node::transaction_t link{ query_.to_tx(tx.hash(false)).value };
+    notify(node::chases::transaction{ link });
+
+    const auto redeemingtx = receive_notification();
+    BC_REQUIRE_EQUAL(as_text(redeemingtx.at("method")), "redeemingtx");
+    BC_REQUIRE_EQUAL(redeemingtx.at("params").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(as_text(redeemingtx.at("params").as_array()[0]), encode_base16(tx.to_data(true)));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__pool_then_confirmed__delivered_twice)
+{
+    constexpr auto request = R"([[{{"hash":"{}","index":0}}]])";
+    rpc("notifyspent", std::format(request, coinbase_txid(test::block1)));
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+
+    const auto& tx = *test::mock_block10.transactions_ptr()->at(1);
+    const node::transaction_t link{ query_.to_tx(tx.hash(false)).value };
+    notify(node::chases::transaction{ link });
+    notify(node::chases::organized{ 10 });
+
+    const auto pooled = receive_notification();
+    const auto confirmed = receive_notification();
+    BC_REQUIRE_EQUAL(as_text(pooled.at("method")), "redeemingtx");
+    BC_REQUIRE_EQUAL(pooled.at("params").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(as_text(confirmed.at("method")), "redeemingtx");
+    BC_REQUIRE_EQUAL(confirmed.at("params").as_array()[1].at("height").as_int64(), 10);
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__relevanttxaccepted__pool_address_match__delivered)
+{
+    rpc("loadtxfilter", std::format(R"([true,["{}"],[]])", found_address));
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+
+    const auto& tx = *test::mock_block10.transactions_ptr()->at(1);
+    const node::transaction_t link{ query_.to_tx(tx.hash(false)).value };
+    notify(node::chases::transaction{ link });
+
+    const auto relevant = receive_notification();
+    BC_REQUIRE_EQUAL(as_text(relevant.at("method")), "relevanttxaccepted");
+    BC_REQUIRE_EQUAL(relevant.at("params").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(as_text(relevant.at("params").as_array()[0]), encode_base16(tx.to_data(true)));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__relevanttxaccepted__pool_outpoint_spent__delivered)
+{
+    constexpr auto request = R"([true,[],[{{"hash":"{}","index":0}}]])";
+    rpc("loadtxfilter", std::format(request, coinbase_txid(test::block1)));
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+
+    const auto& tx = *test::mock_block10.transactions_ptr()->at(1);
+    const node::transaction_t link{ query_.to_tx(tx.hash(false)).value };
+    notify(node::chases::transaction{ link });
+
+    const auto relevant = receive_notification();
+    BC_REQUIRE_EQUAL(as_text(relevant.at("method")), "relevanttxaccepted");
+    BC_REQUIRE_EQUAL(as_text(relevant.at("params").as_array()[0]), encode_base16(tx.to_data(true)));
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__rescan__unknown_beginblock__not_found)
 {
     const auto result = rpc_error("rescan", std::format(R"(["{}",[],[],""])", encode_hash(null_hash)));
