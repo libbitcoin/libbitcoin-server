@@ -90,6 +90,10 @@ code admin_target(request_t& out, const std::string_view& path) NOEXCEPT
         else
             return error::invalid_subcomponent;
     }
+    else if (target == "metrics")
+    {
+        method = "metrics";
+    }
     else if (target == "mining")
     {
         if (segment == segments.size())

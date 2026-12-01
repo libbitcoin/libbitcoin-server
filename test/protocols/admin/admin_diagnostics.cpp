@@ -341,27 +341,66 @@ BC_AUTO_TEST_CASE(admin__ws_event_subscribe__unsubscribed__not_notified)
 
 BC_AUTO_TEST_SUITE_END()
 
+BC_FIXTURE_TEST_SUITE(admin_disabled_metrics_tests, admin_ten_block_setup_fixture)
+
+BC_AUTO_TEST_CASE(admin__metrics__disabled__not_found)
+{
+    BC_REQUIRE(get_status("/v1/metrics?format=text") == status::not_found);
+}
+
+BC_AUTO_TEST_CASE(admin__mining__format_text__not_acceptable)
+{
+    BC_REQUIRE(get_status("/v1/mining?format=text") == status::not_acceptable);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(admin_metrics_tests, admin_metrics_setup_fixture)
+
+BC_AUTO_TEST_CASE(admin__metrics__format_text__exposition)
+{
+    BC_REQUIRE(get_text("/v1/metrics?format=text").find("# TYPE bs_block_validated_total counter\n") != std::string::npos);
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__prometheus_accept__ok)
+{
+    constexpr auto accept = "application/openmetrics-text;version=1.0.0,application/openmetrics-text;version=0.0.1;q=0.75,text/plain;version=0.0.4;q=0.5,*/*;q=0.1";
+    BC_REQUIRE(get_status("/v1/metrics", field::accept, accept) == status::ok);
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__format_json__not_acceptable)
+{
+    BC_REQUIRE(get_status("/v1/metrics?format=json") == status::not_acceptable);
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__extra_segment__bad_target)
+{
+    BC_REQUIRE(get_status("/v1/metrics/subscribe?format=text") == status::bad_request);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 BC_FIXTURE_TEST_SUITE(admin_scoped_credential_tests,
     admin_scoped_credential_setup_fixture)
 
 BC_AUTO_TEST_CASE(admin__event_subscribe__scoped_credential__ok)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/event/subscribe?filter=1&format=json", network::http::field::authorization, ADMIN_TEST_AUTHORIZATION), status::ok);
+    BC_REQUIRE(get_status("/v1/event/subscribe?filter=1&format=json", network::http::field::authorization, ADMIN_TEST_AUTHORIZATION) == status::ok);
 }
 
 BC_AUTO_TEST_CASE(admin__log_subscribe__scoped_credential_unlisted_method__forbidden)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/log/subscribe?filter=1&format=json", network::http::field::authorization, ADMIN_TEST_AUTHORIZATION), status::forbidden);
+    BC_REQUIRE(get_status("/v1/log/subscribe?filter=1&format=json", network::http::field::authorization, ADMIN_TEST_AUTHORIZATION) == status::forbidden);
 }
 
 BC_AUTO_TEST_CASE(admin__native_top__scoped_credential_unlisted_method__forbidden)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/top?format=json", network::http::field::authorization, ADMIN_TEST_AUTHORIZATION), status::forbidden);
+    BC_REQUIRE(get_status("/v1/top?format=json", network::http::field::authorization, ADMIN_TEST_AUTHORIZATION) == status::forbidden);
 }
 
 BC_AUTO_TEST_CASE(admin__event_subscribe__no_credential__unauthorized)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/event/subscribe?filter=1&format=json"), status::unauthorized);
+    BC_REQUIRE(get_status("/v1/event/subscribe?filter=1&format=json") == status::unauthorized);
 }
 
 BC_AUTO_TEST_SUITE_END()

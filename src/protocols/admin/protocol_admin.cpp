@@ -57,6 +57,7 @@ void protocol_admin::start() NOEXCEPT
     SUBSCRIBE_ADMIN(handle_get_event_subscribe, _1, _2, _3, _4);
     SUBSCRIBE_ADMIN(handle_get_mining, _1, _2, _3);
     SUBSCRIBE_ADMIN(handle_get_mining_subscribe, _1, _2, _3);
+    SUBSCRIBE_ADMIN(handle_get_metrics, _1, _2, _3);
     protocol_native::start();
 }
 
@@ -113,6 +114,14 @@ bool protocol_admin::try_dispatch_object(const http::request& request) NOEXCEPT
     // Falls through to html page dispatch.
     if (media == media_type::text_html)
         return false;
+
+    // Metrics are text only, and all other methods are json only.
+    const auto text = (media == media_type::text_plain);
+    if (text != (model.method == "metrics"))
+    {
+        send_not_acceptable();
+        return true;
+    }
 
     // The credential may be restricted to a subset of interface methods.
     if (!permitted(model.method))
@@ -261,6 +270,30 @@ void protocol_admin::handle_get_mining_subscribe(const code& ec,
         mining_subscribed_ = true;
         start_mining();
     }
+}
+
+void protocol_admin::handle_get_metrics(const code& ec,
+    admin_interface::metrics, uint8_t /*version*/) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped(ec))
+        return;
+
+    if (websocket())
+    {
+        send_not_acceptable();
+        return;
+    }
+
+    const auto& measures = *metrics();
+    if (!measures.enabled())
+    {
+        send_not_found();
+        return;
+    }
+
+    send_text(measures.render());
 }
 
 // Event handlers.

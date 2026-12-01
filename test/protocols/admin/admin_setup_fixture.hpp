@@ -93,6 +93,22 @@ struct admin_ten_block_setup_fixture
     }
 };
 
+// Configured with metrics enabled.
+struct admin_metrics_setup_fixture
+  : admin_setup_fixture
+{
+    inline admin_metrics_setup_fixture()
+      : admin_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](server::configuration& config)
+        {
+            config.server.admin.metrics = true;
+        })
+    {
+    }
+};
+
 // Configured with a credential scoped to the event_subscribe method.
 struct admin_scoped_credential_setup_fixture
   : admin_setup_fixture

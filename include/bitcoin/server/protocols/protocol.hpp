@@ -141,6 +141,12 @@ public:
         return session_->mining();
     }
 
+    /// The node event metrics of the admin service.
+    inline const meters::ptr& metrics() const NOEXCEPT
+    {
+        return session_->metrics();
+    }
+
     /// Create a timer on the channel strand.
     inline network::deadline::ptr make_timer() const NOEXCEPT
     {

@@ -449,6 +449,17 @@ public:
         uint32_t maximum_history{ 1'000'000 };
     };
 
+    /// Admin interface settings (native server with metrics).
+    struct BCS_API admin_server
+      : public native_server
+    {
+        using base = native_server;
+        using base::base;
+
+        /// Accumulate node events as metrics (Prometheus).
+        bool metrics{ false };
+    };
+
     struct BCS_API bitcoind_server
       : public network::settings::http_server
     {
@@ -522,7 +533,7 @@ public:
     signet_settings signet{};
 
     /// admin web interface, isolated (http/s, stateless html)
-    server::settings::native_server admin;
+    admin_server admin;
 
     /// RESTful block explorer (http/s, stateless html/websocket)
     server::settings::native_server native;

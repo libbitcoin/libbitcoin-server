@@ -49,7 +49,7 @@ BC_AUTO_TEST_CASE(parsers__admin_query__no_supported_media__unknown)
 {
     request_t out{};
     out.params = object_t{};
-    const media_types accepts{ media_type::text_plain };
+    const media_types accepts{ media_type::application_octet_stream };
     BC_REQUIRE(admin_query(out, "/", accepts));
     BC_REQUIRE_EQUAL(strip_media(out), media_type::unknown);
 }
@@ -107,13 +107,22 @@ BC_AUTO_TEST_CASE(parsers__admin_query__query_format_html__html)
     BC_REQUIRE_EQUAL(strip_media(out), media_type::text_html);
 }
 
-BC_AUTO_TEST_CASE(parsers__admin_query__query_format_text__false)
+BC_AUTO_TEST_CASE(parsers__admin_query__query_format_text__text_plain)
 {
-    // Text is not a supported admin format.
     request_t out{};
     out.params = object_t{};
     const media_types accepts{ media_type::application_json };
-    BC_REQUIRE(!admin_query(out, "/?format=text", accepts));
+    BC_REQUIRE(admin_query(out, "/?format=text", accepts));
+    BC_REQUIRE_EQUAL(strip_media(out), media_type::text_plain);
+}
+
+BC_AUTO_TEST_CASE(parsers__admin_query__accept_text__text_plain)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::text_plain };
+    BC_REQUIRE(admin_query(out, "/", accepts));
+    BC_REQUIRE_EQUAL(strip_media(out), media_type::text_plain);
 }
 
 BC_AUTO_TEST_CASE(parsers__admin_query__query_format_data__false)
@@ -307,7 +316,7 @@ BC_AUTO_TEST_CASE(parsers__strip_media__unsupported_value__unknown_not_erased)
     request_t model{};
     model.params = object_t{};
     auto& params = std::get<object_t>(model.params.value());
-    params["media"] = value_t{ static_cast<uint8_t>(media_type::text_plain) };
+    params["media"] = value_t{ static_cast<uint8_t>(media_type::application_octet_stream) };
     BC_REQUIRE_EQUAL(strip_media(model), media_type::unknown);
     BC_REQUIRE(params.find("media") != params.cend());
 }

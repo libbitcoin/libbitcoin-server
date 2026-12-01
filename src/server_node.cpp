@@ -38,7 +38,8 @@ server_node::server_node(query& query, const configuration& configuration,
   : full_node(query, configuration, log),
     config_(configuration),
     extranonces_(emplace_shared<extranonces>()),
-    miners_(emplace_shared<miners>())
+    miners_(emplace_shared<miners>()),
+    meters_(emplace_shared<meters>())
 {
 }
 
@@ -57,6 +58,11 @@ extranonces::prefix server_node::allocate_prefix(size_t size) NOEXCEPT
 const miners::ptr& server_node::mining() const NOEXCEPT
 {
     return miners_;
+}
+
+const meters::ptr& server_node::metrics() const NOEXCEPT
+{
+    return meters_;
 }
 
 const configuration& server_node::server_config() const NOEXCEPT
@@ -81,6 +87,23 @@ void server_node::run(result_handler&& handler) NOEXCEPT
 void server_node::do_run(const result_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
+
+    const auto& admin = config_.server.admin;
+    if (admin.enabled() && admin.metrics)
+    {
+        meters_->enable();
+        auto handler = [measures = meters_](const code& ec, uint8_t event_,
+            uint64_t value, const logger::time&) NOEXCEPT
+        {
+            if (ec)
+                return false;
+
+            measures->accumulate(event_, value);
+            return true;
+        };
+
+        log.subscribe_events(std::move(handler));
+    }
 
     // Start services after node is running.
     full_node::do_run(std::bind(&server_node::start_admin, this, _1, handler));

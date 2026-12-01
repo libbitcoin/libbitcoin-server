@@ -153,6 +153,9 @@ BC_AUTO_TEST_CASE(server__admin_server__defaults__expected)
 
     // native_server
     BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
+
+    // admin_server
+    BC_REQUIRE(!server.metrics);
 }
 
 BC_AUTO_TEST_CASE(server__native_server__defaults__expected)

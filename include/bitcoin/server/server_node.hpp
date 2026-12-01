@@ -70,6 +70,9 @@ public:
     /// The mining channels of the stratum services.
     virtual const miners::ptr& mining() const NOEXCEPT;
 
+    /// The node event metrics of the admin service.
+    virtual const meters::ptr& metrics() const NOEXCEPT;
+
 protected:
     /// Session attachments.
     /// -----------------------------------------------------------------------
@@ -107,6 +110,7 @@ private:
     const configuration& config_;
     const extranonces::ptr extranonces_;
     const miners::ptr miners_;
+    const meters::ptr meters_;
 };
 
 } // namespace server

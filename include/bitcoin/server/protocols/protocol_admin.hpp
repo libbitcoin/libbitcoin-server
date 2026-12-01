@@ -87,6 +87,8 @@ protected:
         admin_interface::mining, uint8_t version) NOEXCEPT;
     void handle_get_mining_subscribe(const code& ec,
         admin_interface::mining_subscribe, uint8_t version) NOEXCEPT;
+    void handle_get_metrics(const code& ec,
+        admin_interface::metrics, uint8_t version) NOEXCEPT;
 
 protected:
     /// Notification event handlers (protocol strand).

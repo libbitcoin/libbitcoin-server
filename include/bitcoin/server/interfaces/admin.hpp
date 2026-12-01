@@ -33,7 +33,8 @@ struct admin_methods
         method<"log_subscribe", uint8_t, optional<0_u64>>{ "version", "filter" },
         method<"event_subscribe", uint8_t, optional<0_u64>>{ "version", "filter" },
         method<"mining", uint8_t>{ "version" },
-        method<"mining_subscribe", uint8_t>{ "version" }
+        method<"mining_subscribe", uint8_t>{ "version" },
+        method<"metrics", uint8_t>{ "version" }
     };
 
     template <typename... Args>
@@ -48,6 +49,7 @@ struct admin_methods
     using event_subscribe = at<1>;
     using mining = at<2>;
     using mining_subscribe = at<3>;
+    using metrics = at<4>;
 };
 
 /// ?format=json|html (via query string).
@@ -68,6 +70,11 @@ struct admin_methods
 
 /// /v1/mining
 /// /v1/mining/subscribe {stream}
+
+/// Node event metrics, in the Prometheus text exposition format (0.0.4), if
+/// enabled. Text only (?format=text or accept text/plain), http only.
+
+/// /v1/metrics
 
 } // namespace interface
 } // namespace server

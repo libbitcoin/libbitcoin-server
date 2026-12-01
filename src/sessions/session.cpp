@@ -61,5 +61,10 @@ const miners::ptr& session::mining() const NOEXCEPT
     return node_.mining();
 }
 
+const meters::ptr& session::metrics() const NOEXCEPT
+{
+    return node_.metrics();
+}
+
 } // namespace server
 } // namespace libbitcoin
