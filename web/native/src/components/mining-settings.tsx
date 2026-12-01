@@ -3,6 +3,7 @@ import type { NetworkParams } from '@/lib/api/client';
 import { isAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import type { MinerProtocol, MinerSettings } from '@/lib/mining/miner';
 import { closeOnBackdrop } from '@/lib/utils/dialog';
+import { Toggle } from './toggle';
 
 /** The settings of a miner protocol, those of the dialog. */
 export interface ServiceSettings {
@@ -60,6 +61,11 @@ const PROTOCOLS: Record<MinerProtocol, string> = {
 export function protocolName(protocol: MinerProtocol = 'v1'): string {
   return PROTOCOLS[protocol];
 }
+
+const GPU: ReadonlyArray<{ id: 'on' | 'off'; label: string }> = [
+  { id: 'on', label: 'On' },
+  { id: 'off', label: 'Off' },
+];
 
 const INPUT =
   'border-accent/40 bg-surface text-textPrimary placeholder:text-textMuted focus:border-accent focus:ring-accent w-full rounded-md border px-3 py-1.5 text-sm';
@@ -195,7 +201,7 @@ export function MiningSettings({
             }}
           />
         </Field>
-        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]">
+        <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem_auto]">
           <Field label="Username">
             <input
               className={`${INPUT} disabled:opacity-60`}
@@ -221,24 +227,21 @@ export function MiningSettings({
               }}
             />
           </Field>
+          <div className="block space-y-1">
+            <span className="text-accentSecondary text-xs tracking-wide uppercase">GPU</span>
+            <div className="text-sm [&_button]:py-1.5">
+              <Toggle
+                label="GPU"
+                options={GPU}
+                value={draft.gpu === true ? 'on' : 'off'}
+                onChange={(value) => {
+                  const gpu = value === 'on';
+                  setDraft((current) => ({ ...current, gpu, threads: gpu ? current.threads : Math.max(1, current.threads) }));
+                }}
+              />
+            </div>
+          </div>
         </div>
-        <label className="flex items-start gap-3">
-          <input
-            type="checkbox"
-            className="border-accent/40 bg-surface text-accent focus:ring-accent mt-0.5 rounded"
-            checked={draft.gpu === true}
-            onChange={(event) => {
-              const gpu = event.target.checked;
-              setDraft((current) => ({ ...current, gpu, threads: gpu ? current.threads : Math.max(1, current.threads) }));
-            }}
-          />
-          <span className="space-y-0.5">
-            <span className="text-textPrimary block text-sm">Also mine on the graphics chip (WebGPU)</span>
-            <span className="text-textMuted block text-xs">
-              Keeps the graphics chip fully busy, so the screen may stutter. With it, threads may be 0.
-            </span>
-          </span>
-        </label>
         <Field label="Password">
           <input
             className={`${INPUT} disabled:opacity-60`}

@@ -283,11 +283,21 @@ export async function gpuAdapter(): Promise<
   { adapter: GpuAdapter; name: string; software: boolean } | { reason: string }
 > {
   const gpu = (globalThis.navigator as { gpu?: { requestAdapter(options: object): Promise<GpuAdapter | null> } }).gpu;
-  if (!gpu) return { reason: globalThis.isSecureContext ? 'no WebGPU in this browser' : 'WebGPU needs https or localhost' };
+  if (!gpu)
+    return {
+      reason: globalThis.isSecureContext
+        ? 'this browser has no WebGPU'
+        : 'WebGPU is offered only to a secure page, so open this page over https or as localhost',
+    };
   const adapter =
     (await gpu.requestAdapter({ powerPreference: 'high-performance' })) ??
     (await gpu.requestAdapter({ featureLevel: 'compatibility', powerPreference: 'high-performance' }));
-  if (!adapter) return { reason: 'no graphics chip offered to WebGPU' };
+  if (!adapter)
+    return {
+      reason:
+        'the browser offers WebGPU no graphics chip. On Linux, Chrome offers one only with ' +
+        'chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan enabled',
+    };
   const info = adapter.info ?? {};
   const name = [info.vendor, info.architecture, info.description].filter(Boolean).join(' ') || 'graphics chip';
   return { adapter, name, software: adapter.isFallbackAdapter === true || info.architecture === 'swiftshader' };

@@ -355,8 +355,7 @@ function MinerDetail({
       {settings.gpu && state.gpu?.status === 'unavailable' && (
         <Notice title="No graphics chip">
           {running ? 'Mining continues on the processor threads only: ' : 'The graphics chip was not usable: '}
-          {state.gpu.reason}. On Linux, Chrome offers a graphics chip to WebGPU only with
-          chrome://flags/#enable-unsafe-webgpu and chrome://flags/#enable-vulkan enabled.
+          {state.gpu.reason}.
         </Notice>
       )}
       {settings.gpu && state.gpu?.status === 'ready' && state.gpu.software && (
