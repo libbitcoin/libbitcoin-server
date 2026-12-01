@@ -483,7 +483,7 @@ function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }
                         {share.result === 'accepted'
                           ? 'Accepted'
                           : share.result === 'submitted'
-                            ? 'Submitted'
+                            ? 'Block'
                             : `Rejected: ${share.result}`}
                       </span>
                     </td>
@@ -504,30 +504,24 @@ function Blocks({ mining, now }: { mining: AdminMiningFrame; now: number }) {
     <section className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
       <h3 className="text-accent mb-3 text-lg font-semibold">Blocks found</h3>
       <div className="overflow-x-auto">
-        <table className="w-full table-fixed text-sm tabular-nums">
-          <colgroup>
-            <col className="w-24" />
-            <col className="w-28" />
-            <col />
-            <col className="w-40" />
-          </colgroup>
+        <table className="w-full text-sm tabular-nums">
           <thead className="text-textMuted text-left">
             <tr>
-              <th className="py-1 pr-4 font-normal">Height</th>
-              <th className="py-1 pr-4 font-normal">Found</th>
+              <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Height</th>
+              <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Found</th>
               <th className="py-1 pr-4 font-normal">Hash</th>
-              <th className="py-1 font-normal">Channel</th>
+              <th className="w-px py-1 font-normal whitespace-nowrap">Channel</th>
             </tr>
           </thead>
           <tbody>
             {mining.blocks.map((block) => (
               <tr key={block.hash} className="border-accent/10 border-t">
-                <td className="py-1 pr-4">{formatInteger(block.height)}</td>
+                <td className="py-1 pr-4 whitespace-nowrap">{formatInteger(block.height)}</td>
                 <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(block.time / 1000, now)}</td>
-                <td data-fit className="overflow-hidden py-1 pr-4 font-mono whitespace-nowrap">
+                <td data-fit className="max-w-0 overflow-hidden py-1 pr-4 font-mono whitespace-nowrap">
                   <FitHash value={block.hash} />
                 </td>
-                <td className="truncate py-1">{names.get(block.channel) ?? block.channel}</td>
+                <td className="py-1 whitespace-nowrap">{names.get(block.channel) ?? block.channel}</td>
               </tr>
             ))}
           </tbody>

@@ -517,7 +517,7 @@ function Outcome({ share }: { share: Share }) {
       </span>
     );
   }
-  if (share.block) return <span className="text-emerald-300">Submitted</span>;
+  if (share.block) return <span className="text-emerald-300">Block</span>;
   return <span className="text-sky-300">Accepted</span>;
 }
 
