@@ -225,6 +225,7 @@ jobs:
   windows:
     needs: [ version, fetch ]
     runs-on: windows-latest
+    environment: release
 
     permissions:
       contents: read
