@@ -200,6 +200,7 @@ private:
     network::logger log_;
     network::capture capture_{ input_, close_ };
     const interest_ptr log_interest_;
+    interest_ptr event_interest_{};
 
     // Shutdown.
     // ------------------------------------------------------------------------

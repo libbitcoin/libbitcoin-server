@@ -32,7 +32,6 @@ using namespace system;
 using namespace network;
 using namespace network::http;
 using namespace std::placeholders;
-constexpr auto relaxed = std::memory_order_relaxed;
 
 #define CLASS protocol_admin
 #define SUBSCRIBE_ADMIN(method, ...) \
@@ -65,6 +64,7 @@ void protocol_admin::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
     log_interest_->set(zero);
+    event_interest_->set(zero);
     mining_timer_->stop();
     admin_dispatcher_.stop(ec);
     protocol_native::stopping(ec);
@@ -228,9 +228,13 @@ void protocol_admin::handle_get_event_subscribe(const code& ec,
         return;
 
     // log outlives node, so cannot hold shared_ptr to the protocol.
-    uint64_t previous{};
-    if (update_filter(previous, filter, event_state_))
-        log.subscribe_events(BIND_WEAK(handle_event, _1, _2, _3, _4));
+    const auto previous = event_interest_->set(filter);
+    if (!is_zero(filter) && !event_subscribed_)
+    {
+        auto handler = BIND_WEAK(handle_event, _1, _2, _3, _4);
+        log.subscribe_events(event_interest_, std::move(handler));
+        event_subscribed_ = true;
+    }
 
     send_json({ { "previous", previous } });
 }
@@ -316,14 +320,14 @@ bool protocol_admin::handle_log(const code& ec, uint8_t level, time_t zulu,
 bool protocol_admin::handle_event(const code& ec, uint8_t event_,
     uint64_t value, const logger::time& point) NOEXCEPT
 {
-    bool filtered{};
-    if (stopped(ec) || !get_filter(filtered, event_, event_state_))
+    if (stopped(ec))
         return false;
 
-    if (!filtered || !websocket())
-        return true;
+    if (websocket())
+    {
+        POST(do_event, event_, to_zulu(point), value);
+    }
 
-    POST(do_event, event_, to_zulu(point), value);
     return true;
 }
 
@@ -475,33 +479,6 @@ uint64_t protocol_admin::to_zulu(const logger::time& point) NOEXCEPT
     const auto delta = duration_cast<system_clock::duration>(now - point);
     const auto time = (system_clock::now() - delta).time_since_epoch();
     return duration_cast<milliseconds>(time).count();
-}
-
-// Unsubscribe if false.
-bool protocol_admin::get_filter(bool& filtered, size_t bit,
-    filter_t& filter) NOEXCEPT
-{
-    auto state = filter.load(relaxed);
-    const auto next = set_left(state, zero, false);
-
-    // Empty filter unregisters, failure implies a new filter arrived.
-    if (is_zero(next) && filter.compare_exchange_strong(state, next, relaxed))
-        return false;
-
-    filtered = get_right(state, bit);
-    return true;
-}
-
-// Subscribe if true.
-bool protocol_admin::update_filter(uint64_t& prior, uint64_t value,
-    filter_t& filter) NOEXCEPT
-{
-    const auto next = set_left(value, zero, true);
-    const auto state = is_zero(value) ? filter.fetch_and(next, relaxed) :
-        filter.exchange(next, relaxed);
-
-    prior = set_left(state, zero, false);
-    return !is_zero(value) && !get_left(state);
 }
 
 } // namespace server

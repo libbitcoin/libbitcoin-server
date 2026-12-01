@@ -64,8 +64,12 @@ void executor::subscribe_events(std::ostream& sink)
     using namespace network;
     using namespace std::chrono;
 
+    event_interest_ = system::emplace_shared<logger::interest>(log_,
+        max_uint64, logger::topic::events);
+
     log_.subscribe_events
     (
+        event_interest_,
         [&sink, start = logger::now()](const code& ec, uint8_t event_,
             uint64_t value, const logger::time& point)
         {

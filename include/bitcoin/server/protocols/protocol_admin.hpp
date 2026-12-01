@@ -46,6 +46,8 @@ public:
       : protocol_native(session, channel, options),
         network::tracker<protocol_admin>(session->log),
         log_interest_(system::emplace_shared<interest_t>(session->log)),
+        event_interest_(system::emplace_shared<interest_t>(session->log,
+            zero, network::logger::topic::events)),
         mining_timer_(make_timer())
     {
     }
@@ -99,7 +101,6 @@ protected:
     void do_mining(const code& ec) NOEXCEPT;
 
 private:
-    using filter_t = std::atomic<uint64_t>;
     using interest_t = network::logger::interest;
 
     // Seconds between checks for opened or closed mining channels.
@@ -110,21 +111,18 @@ private:
 
     // Utils.
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
-    static bool get_filter(bool& filtered, size_t bit,
-        filter_t& filter) NOEXCEPT;
-    static bool update_filter(uint64_t& prior, uint64_t value,
-        filter_t& filter) NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
     void start_mining() NOEXCEPT;
 
     // These are thread safe.
     const interest_t::ptr log_interest_;
+    const interest_t::ptr event_interest_;
     const network::deadline::ptr mining_timer_;
-    filter_t event_state_{};
 
     // These are protected by strand.
     admin_dispatcher admin_dispatcher_{};
     bool log_subscribed_{};
+    bool event_subscribed_{};
     bool mining_subscribed_{};
     uint64_t mining_generation_{};
     size_t mining_checks_{};

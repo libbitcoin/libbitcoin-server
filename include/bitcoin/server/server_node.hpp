@@ -111,6 +111,9 @@ private:
     const extranonces::ptr extranonces_;
     const miners::ptr miners_;
     const meters::ptr meters_;
+
+    // This is protected by strand.
+    network::logger::interest::ptr metrics_interest_{};
 };
 
 } // namespace server

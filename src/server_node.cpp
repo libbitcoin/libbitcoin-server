@@ -92,6 +92,11 @@ void server_node::do_run(const result_handler& handler) NOEXCEPT
     if (admin.enabled() && admin.metrics)
     {
         meters_->enable();
+        const auto count = static_cast<size_t>(node::events::unknown);
+        const auto measured = sub1(power2<uint64_t>(count));
+        metrics_interest_ = emplace_shared<logger::interest>(log, measured,
+            logger::topic::events);
+
         auto handler = [measures = meters_](const code& ec, uint8_t event_,
             uint64_t value, const logger::time&) NOEXCEPT
         {
@@ -102,7 +107,7 @@ void server_node::do_run(const result_handler& handler) NOEXCEPT
             return true;
         };
 
-        log.subscribe_events(std::move(handler));
+        log.subscribe_events(metrics_interest_, std::move(handler));
     }
 
     // Start services after node is running.
