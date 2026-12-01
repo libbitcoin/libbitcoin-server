@@ -279,7 +279,7 @@ static bool pool_tx(query_t& query, const transaction& tx,
 {
     query.set_pooling();
     return query.populate_without_metadata(tx) &&
-        query.set_pooled(query.to_tx(tx.hash(false)), tx, ctx, 0);
+        query.pool.set_pooled(query.to_tx(tx.hash(false)), tx, ctx, 0);
 }
 
 static bool pool_block(query_t& query, const block& block,
