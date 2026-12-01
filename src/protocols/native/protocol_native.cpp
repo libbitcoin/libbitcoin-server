@@ -554,23 +554,6 @@ size_t protocol_native::to_root(std::vector<size_t>& roots,
 }
 
 std::vector<size_t> protocol_native::to_roots(
-    const database::template_txs& txs) NOEXCEPT
-{
-    std::vector<size_t> roots(txs.size());
-    std::iota(roots.begin(), roots.end(), zero);
-    for (size_t index{}; index < txs.size(); ++index)
-    {
-        for (const auto parent: txs.at(index).parents)
-        {
-            const auto child = to_root(roots, index);
-            roots.at(child) = to_root(roots, parent);
-        }
-    }
-
-    return roots;
-}
-
-std::vector<size_t> protocol_native::to_roots(
     const database::tx_links& txs) const NOEXCEPT
 {
     const auto& query = archive();

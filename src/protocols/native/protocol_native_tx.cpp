@@ -384,7 +384,8 @@ void protocol_native::get_template_view(uint32_t height, template_view view,
         return;
     }
 
-    get_template(BIND(handle_template, _1, _2, height, view, media, gate()));
+    get_template(false,
+        BIND(handle_template, _1, _2, height, view, media, gate()));
 }
 
 void protocol_native::handle_template(const code& ec,
@@ -423,8 +424,8 @@ void protocol_native::complete_get_template(const code& ec,
     if (held->context.height != height)
     {
         if (add1(archive().get_top_confirmed()) == height)
-            get_template(BIND(handle_template, _1, _2, height, view, media,
-                gate));
+            get_template(false,
+                BIND(handle_template, _1, _2, height, view, media, gate));
         else
             send_not_found();
 
@@ -464,7 +465,7 @@ void protocol_native::send_template_summary(
         maximal = ceilinged_add(maximal, heavy);
     }
 
-    auto roots = to_roots(held.txs);
+    auto roots = to_roots(held.links);
     std::vector<bool> labeled(roots.size(), false);
     size_t clusters{};
     for (size_t index{}; index < roots.size(); ++index)
@@ -494,11 +495,7 @@ void protocol_native::send_template_txs(const node::block_template& held,
     BC_ASSERT(stranded());
 
     // Position zero is the coinbase, which is not of the template.
-    hashes txids{ null_hash };
-    txids.reserve(add1(held.txs.size()));
-    for (const auto& tx: held.txs)
-        txids.push_back(tx.txid);
-
+    const auto txids = archive().get_merkle_leaves(held.links);
     const auto size = txids.size() * hash_size;
     const auto bytes = pointer_cast<const uint8_t>(txids.data());
     switch (media)
@@ -527,7 +524,7 @@ void protocol_native::send_template_txs_details(
 {
     BC_ASSERT(stranded());
     tx_details txs{};
-    if (!to_tx_details(txs, held.links, to_roots(held.txs)))
+    if (!to_tx_details(txs, held.links, to_roots(held.links)))
     {
         send_internal_server_error(database::error::integrity);
         return;

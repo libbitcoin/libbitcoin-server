@@ -109,8 +109,8 @@ bool CLASS::handle_chase(const code& ec, node::event_value value) NOEXCEPT
 
     if (node::to_chase(value) == node::chase::template_ &&
         active_.load(std::memory_order_relaxed))
-        this->get_template(this->template bind<CLASS>(&CLASS::handle_template,
-            _1, _2));
+        this->get_template(false,
+            this->template bind<CLASS>(&CLASS::handle_template, _1, _2));
 
     return base::handle_chase(ec, value);
 }
@@ -131,8 +131,8 @@ void CLASS::start_jobs() NOEXCEPT
         start_signing();
     }
 
-    this->get_template(this->template bind<CLASS>(&CLASS::handle_template,
-        _1, _2));
+    this->get_template(false,
+        this->template bind<CLASS>(&CLASS::handle_template, _1, _2));
 }
 
 TEMPLATE
@@ -159,8 +159,8 @@ void CLASS::do_template(const code& ec,
 
     if (held->previous != this->archive().get_top_confirmed_hash())
     {
-        this->get_template(this->template bind<CLASS>(&CLASS::handle_template,
-            _1, _2));
+        this->get_template(false,
+            this->template bind<CLASS>(&CLASS::handle_template, _1, _2));
         return;
     }
 
@@ -295,10 +295,8 @@ bool CLASS::set_suffix(const mining_channel& channel, job& job) const NOEXCEPT
         coinbase_unwitnessed(job.prefix, channel.extranonce(), bare), false
     };
 
-    hashes txids{ coinbase.hash(false) };
-    txids.reserve(add1(held.txs.size()));
-    for (const auto& tx: held.txs)
-        txids.push_back(tx.txid);
+    auto txids = this->archive().get_merkle_leaves(held.links);
+    txids.front() = coinbase.hash(false);
 
     data_chunk solution{};
     const chain::header header

@@ -399,8 +399,6 @@ private:
     static bool takes_body(const std::string& method) NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;
     static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
-    static std::vector<size_t> to_roots(
-        const database::template_txs& txs) NOEXCEPT;
 
     void inject(system::json::value& out, std::optional<uint32_t> height,
         const database::header_link& link) const NOEXCEPT;
