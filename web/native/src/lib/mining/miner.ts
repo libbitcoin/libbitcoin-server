@@ -1215,6 +1215,13 @@ class Miner {
 
 export const miner = new Miner();
 
+// A page kept by the browser to go back to is frozen with its connection
+// open, so the miner stops as the page is hidden.
+if (typeof window !== 'undefined')
+  window.addEventListener('pagehide', (event) => {
+    if (event.persisted) miner.stop();
+  });
+
 // Takes the complete json values (objects or arrays) from the text of the
 // holder, leaving any incomplete value as its text.
 export function takeJson(holder: { text: string }): string[] {
