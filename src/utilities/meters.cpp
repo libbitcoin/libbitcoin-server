@@ -31,7 +31,7 @@ constexpr size_t events = node::events::unknown;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
-enum class kind { height, count, gauge, rate, timespan };
+enum class kind { height, count, gauge, rate, timespan, reason };
 
 struct limit
 {
@@ -103,6 +103,8 @@ static kind to_kind(size_t event) NOEXCEPT
         case node::events::tx_refused:
         case node::events::tx_unserved:
             return kind::count;
+        case node::events::channel_closed:
+            return kind::reason;
         default:
             return to_scale(to_event_name(event)) == 0.0 ?
                 kind::height : kind::timespan;
@@ -144,6 +146,7 @@ static std::string to_name(size_t event) NOEXCEPT
     switch (kinds.at(event))
     {
         case kind::height:
+        case kind::reason:
             return std::format("bs_{}_total", name);
         case kind::rate:
             return std::format("bs_{}_fee_rate", name);
@@ -193,6 +196,12 @@ void meters::accumulate(uint8_t event, uint64_t value) NOEXCEPT
             sums_.at(event).store(value, relaxed);
             return;
         }
+        case kind::reason:
+        {
+            BC_ASSERT(value <= network::reasons::other);
+            histograms_.at(event).at(value).fetch_add(one, relaxed);
+            return;
+        }
         case kind::rate:
         case kind::timespan:
         {
@@ -225,6 +234,9 @@ std::string meters::render() const NOEXCEPT
                 break;
             case kind::gauge:
                 render_gauge(out, event);
+                break;
+            case kind::reason:
+                render_reasons(out, event);
                 break;
             case kind::rate:
             case kind::timespan:
@@ -264,6 +276,25 @@ void meters::render_gauge(std::string& out, size_t event) const NOEXCEPT
     const auto value = sums_.at(event).load(relaxed);
     out += std::format("# TYPE {} gauge\n", name);
     out += std::format("{} {}\n", name, value);
+}
+
+// A counter per closure reason, labeled by its published name.
+void meters::render_reasons(std::string& out, size_t event) const NOEXCEPT
+{
+    using reason = network::reasons::reason;
+    static_assert(add1(reason::other) <= buckets);
+
+    const auto name = to_name(event);
+    const auto& slots = histograms_.at(event);
+    out += std::format("# TYPE {} counter\n", name);
+
+    for (size_t value{}; value <= reason::other; ++value)
+    {
+        const auto label = network::reasons::to_string(
+            static_cast<reason>(value));
+        const auto count = slots.at(value).load(relaxed);
+        out += std::format("{}{{reason=\"{}\"}} {}\n", name, label, count);
+    }
 }
 
 // The count is the sum of the buckets, so the +Inf bucket always equals it.

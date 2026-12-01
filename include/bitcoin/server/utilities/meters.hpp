@@ -51,6 +51,7 @@ private:
     void render_height(std::string& out, size_t event) const NOEXCEPT;
     void render_count(std::string& out, size_t event) const NOEXCEPT;
     void render_gauge(std::string& out, size_t event) const NOEXCEPT;
+    void render_reasons(std::string& out, size_t event) const NOEXCEPT;
     void render_histogram(std::string& out, size_t event) const NOEXCEPT;
 
     // These are thread safe.

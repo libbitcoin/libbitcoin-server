@@ -113,4 +113,17 @@ BC_AUTO_TEST_CASE(meters__render__fee_rate__rate_histogram)
     BC_REQUIRE(contains(text, "bs_tx_archived_fee_rate_sum 2500\nbs_tx_archived_fee_rate_count 2\n"));
 }
 
+BC_AUTO_TEST_CASE(meters__render__closure_reasons__counted_by_reason)
+{
+    meters instance{};
+    instance.accumulate(events::channel_closed, network::reasons::stalled);
+    instance.accumulate(events::channel_closed, network::reasons::stalled);
+    instance.accumulate(events::channel_closed, network::reasons::timeout);
+    const auto text = instance.render();
+    BC_REQUIRE(contains(text, "# TYPE bs_channel_closed_total counter\nbs_channel_closed_total{reason=\"peer_disconnect\"} 0\n"));
+    BC_REQUIRE(contains(text, "bs_channel_closed_total{reason=\"timeout\"} 1\n"));
+    BC_REQUIRE(contains(text, "bs_channel_closed_total{reason=\"stalled\"} 2\n"));
+    BC_REQUIRE(contains(text, "bs_channel_closed_total{reason=\"other\"} 0\n"));
+}
+
 BC_AUTO_TEST_SUITE_END()
