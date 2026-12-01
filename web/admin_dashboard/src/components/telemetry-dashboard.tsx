@@ -23,6 +23,7 @@ import type { MetricsSnapshot } from '@/lib/live-metrics';
 import { getSignalDefinition, type SignalUnit } from '@/lib/signal-catalog';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { ChartEditor } from './chart-editor';
+import { ChartLayoutActions } from './chart-layout-actions';
 import { PoolFeeHistogram } from './pool-fee-histogram';
 import { TimeSeriesChart, type ChartSeries } from './time-series-chart';
 import { HEADER_ACTION } from '@/lib/styles';
@@ -152,6 +153,14 @@ export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
           >
             Add chart
           </button>
+          <ChartLayoutActions
+            charts={charts}
+            onImport={(next) => {
+              setCharts(next);
+              setResetArmed(false);
+              setEditor(null);
+            }}
+          />
           <button
             type="button"
             onClick={resetCharts}

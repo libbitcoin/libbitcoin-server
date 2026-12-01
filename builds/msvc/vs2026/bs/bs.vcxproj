@@ -134,6 +134,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\app\app.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\app\providers.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\chart-editor.tsx" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\chart-layout-actions.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\event-view.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\fit-hash.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\fleet-chart.tsx" />
