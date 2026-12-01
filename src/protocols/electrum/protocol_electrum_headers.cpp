@@ -435,7 +435,7 @@ void protocol_electrum::do_height(node::header_t link) NOEXCEPT
 
     if (height.is_terminal())
     {
-        LOGF("Electrum::do_height, height not found (" << link << ").");
+        LOGF("Electrum height not found (" << link << ").");
         return;
     }
 
@@ -460,7 +460,7 @@ void protocol_electrum::do_header(node::header_t link) NOEXCEPT
 
     if (height.is_terminal())
     {
-        LOGF("Electrum::do_header, header not found (" << link << ").");
+        LOGF("Electrum header not found (" << link << ").");
         return;
     }
 

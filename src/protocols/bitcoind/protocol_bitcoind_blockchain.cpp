@@ -794,7 +794,7 @@ void protocol_bitcoind_blockchain::do_get_tx_out_set_info(set_hash type,
     {
         if (ec != database::error::query_canceled)
         {
-            LOGF("Bitcoind::gettxoutsetinfo, " << ec.message());
+            LOGF("Bitcoind gettxoutsetinfo, " << ec.message());
         }
 
         POST(fail, error::bitcoind::internal_error, gate);
@@ -832,7 +832,7 @@ void protocol_bitcoind_blockchain::do_get_tx_out_set_info(set_hash type,
     object_t amounts{};
     if ((ec = block_info(amounts, query, settings, link, height)))
     {
-        LOGF("Bitcoind::gettxoutsetinfo, " << ec.message());
+        LOGF("Bitcoind gettxoutsetinfo, " << ec.message());
         POST(fail, error::bitcoind::internal_error, gate);
         return;
     }
@@ -997,7 +997,7 @@ void protocol_bitcoind_blockchain::do_scan_tx_out_set(
     {
         if (ec != database::error::query_canceled)
         {
-            LOGF("Bitcoind::scantxoutset, " << ec.message());
+            LOGF("Bitcoind scantxoutset, " << ec.message());
         }
 
         POST(fail, error::bitcoind::internal_error, gate);
@@ -1460,7 +1460,7 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
 
                 if (ec != database::error::query_canceled)
                 {
-                    LOGF("Bitcoind::getdescriptoractivity, " << ec.message());
+                    LOGF("Bitcoind getdescriptoractivity, " << ec.message());
                 }
 
                 POST(fail, error::bitcoind::internal_error, gate);

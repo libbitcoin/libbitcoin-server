@@ -223,7 +223,7 @@ void protocol_zmq::do_organized(node::header_t link) NOEXCEPT
     auto hash = query.get_header_key(link);
     if (hash == null_hash)
     {
-        LOGF("zmq::do_organized, block not found.");
+        LOGF("Zmq organized block not found.");
         return;
     }
 
@@ -251,7 +251,7 @@ void protocol_zmq::do_reorganized(node::header_t link) NOEXCEPT
     auto hash = query.get_header_key(link);
     if (hash == null_hash)
     {
-        LOGF("zmq::do_reorganized, block not found.");
+        LOGF("Zmq reorganized block not found.");
         return;
     }
 
@@ -283,7 +283,7 @@ void protocol_zmq::publish(node::transaction_t link,
     auto hash = query.get_tx_key(link);
     if (hash == null_hash)
     {
-        LOGF("zmq::publish, tx not found.");
+        LOGF("Zmq published tx not found.");
         return;
     }
 

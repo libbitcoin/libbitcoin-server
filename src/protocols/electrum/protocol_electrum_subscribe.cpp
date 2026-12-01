@@ -208,7 +208,7 @@ void protocol_electrum::do_scripthash(node::header_t) NOEXCEPT
 
             if (ec != error::not_found)
             {
-                LOGF("Electrum::do_scripthash, " << ec.message());
+                LOGF("Electrum scripthash, " << ec.message());
             }
         }
         else if (sub.status != previous)
