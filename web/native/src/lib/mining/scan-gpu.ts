@@ -303,6 +303,19 @@ export async function gpuAdapter(): Promise<
   return { adapter, name, software: adapter.isFallbackAdapter === true || info.architecture === 'swiftshader' };
 }
 
+// Why no graphics chip is usable by this page, or undefined where one is.
+export async function gpuRefusal(): Promise<string | undefined> {
+  try {
+    const found = await gpuAdapter();
+    if ('reason' in found) return found.reason;
+    return found.software
+      ? 'the browser offers WebGPU only a software stand-in that runs on the processor'
+      : undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 export interface GpuScanner {
   // The unit of work scanned by the following ranges.
   setWork(work: HeaderWork): void;

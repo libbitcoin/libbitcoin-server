@@ -79,6 +79,7 @@ export function MiningSettings({
   network,
   maximum,
   protocols,
+  noGpu,
   onSave,
   onClose,
 }: {
@@ -86,6 +87,8 @@ export function MiningSettings({
   settings: PageSettings;
   require: (protocol: MinerProtocol) => ProtocolFields;
   protocols: MinerProtocol[];
+  // Why the graphics chip is not usable, if it is not.
+  noGpu?: string;
   wallet?: NetworkParams;
   network?: string;
   maximum: number;
@@ -103,6 +106,8 @@ export function MiningSettings({
       element.showModal();
     } else if (!open && element.open) element.close();
   }, [open, settings]);
+
+  const gpu = draft.gpu === true && noGpu === undefined;
 
   const change = <Key extends keyof PageSettings>(key: Key, value: PageSettings[Key]) => {
     setDraft((current) => ({ ...current, [key]: value }));
@@ -218,12 +223,12 @@ export function MiningSettings({
             <input
               className={INPUT}
               type="number"
-              min={draft.gpu ? 0 : 1}
+              min={gpu ? 0 : 1}
               max={maximum}
               value={draft.threads}
               onChange={(event) => {
                 const threads = Math.floor(Number(event.target.value) || 0);
-                change('threads', Math.min(maximum, Math.max(draft.gpu ? 0 : 1, threads)));
+                change('threads', Math.min(maximum, Math.max(gpu ? 0 : 1, threads)));
               }}
             />
           </Field>
@@ -233,7 +238,8 @@ export function MiningSettings({
               <Toggle
                 label="GPU"
                 options={GPU}
-                value={draft.gpu === true ? 'on' : 'off'}
+                value={gpu ? 'on' : 'off'}
+                disabled={noGpu !== undefined}
                 onChange={(value) => {
                   const gpu = value === 'on';
                   setDraft((current) => ({ ...current, gpu, threads: gpu ? current.threads : Math.max(1, current.threads) }));
@@ -242,6 +248,7 @@ export function MiningSettings({
             </div>
           </div>
         </div>
+        {noGpu !== undefined && <p className="text-textMuted -mt-2 text-xs">No graphics chip: {noGpu}.</p>}
         <Field label="Password">
           <input
             className={`${INPUT} disabled:opacity-60`}

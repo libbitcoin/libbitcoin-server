@@ -31,6 +31,7 @@ import {
   formatShortRelativeTime,
   shareSeconds,
 } from '@/lib/mining/format';
+import { gpuRefusal } from '@/lib/mining/scan-gpu';
 import { formatInteger } from '@/lib/utils/format';
 import { addressPath, blockByHashPath, templatePath } from '@/lib/utils/routes';
 import { serviceSocketUrl } from '@/lib/utils/services';
@@ -187,6 +188,19 @@ export function WebMinerPage() {
   const now = Math.max(useNow(1_000), Date.now());
   const running = state.status === 'connecting' || state.status === 'waiting' || state.status === 'mining';
 
+  // Why the graphics chip is not usable, checked as the page opens and again
+  // as its settings are edited.
+  const [noGpu, setNoGpu] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    void gpuRefusal().then((reason) => {
+      if (live) setNoGpu(reason);
+    });
+    return () => {
+      live = false;
+    };
+  }, [editing]);
+
   // The miner settings of the page's protocol. The node's advertised service
   // and payout take precedence over the page. A stratum identity is the
   // username where the node pays its own address, else the payout address,
@@ -199,12 +213,13 @@ export function WebMinerPage() {
     const prompted = isPrompted(chosen);
     const pays = templated ? undefined : each?.payout_address;
     const named = page.worker ? `${page.address}.${page.worker}` : page.address;
+    const gpu = page.gpu === true && noGpu === undefined;
     return {
       url: serviceSocketUrl(each) ?? page.url,
       worker: prompted ? (pays ? DEFAULT_SERVICE.worker : page.address) : pays ? page.worker : named,
       password: prompted ? '' : page.password,
-      threads: page.gpu ? page.threads : Math.max(1, page.threads),
-      gpu: page.gpu === true,
+      threads: gpu ? page.threads : Math.max(1, page.threads),
+      gpu,
       protocol: chosen,
       payout: templated && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
       tag: templated ? page.tag : undefined,
@@ -282,6 +297,7 @@ export function WebMinerPage() {
           };
         }}
         protocols={protocols}
+        noGpu={noGpu}
         wallet={wallet}
         network={configuration?.network}
         maximum={maximumThreads()}
