@@ -182,6 +182,7 @@
     <ClCompile Include="..\..\..\..\src\protocols\protocol_html.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\protocol_http.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\sparrow\protocol_sparrow.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\stratum_sl\protocol_stratum_sl.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\stratum_v1\protocol_stratum_v1.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\stratum_v1\protocol_stratum_v1_handshake.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\stratum_v2\protocol_stratum_v2.cpp" />
@@ -220,6 +221,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_html.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_http.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_rpc.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_sl.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v1.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v2.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_zmq.hpp" />
@@ -298,7 +300,9 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_mining.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_native.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_rpc.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_sl.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_sparrow.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_sl.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v1.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v1_handshake.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v2.hpp" />

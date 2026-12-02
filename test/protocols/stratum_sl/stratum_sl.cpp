@@ -1,0 +1,267 @@
+/**
+ * Copyright (c) 2011-2026 libbitcoin developers
+ *
+ * This file is part of libbitcoin.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#include "../../test.hpp"
+#include "stratum_sl_setup_fixture.hpp"
+
+BC_AUTO_TEST_SUITE(stratum_sl_tests)
+
+using namespace system;
+using namespace network::messages::sl;
+
+// registration
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__address__accepted_target_job, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    BC_REQUIRE(session.session);
+    BC_REQUIRE(session.session->status == register_status::accepted);
+    BC_REQUIRE_EQUAL(session.session->network_magic, 0xd9b4bef9u);
+    BC_REQUIRE_EQUAL(session.session->session_extranonce.size(), 4u);
+    BC_REQUIRE(!session.session->server_agent.empty());
+    BC_REQUIRE(session.session->reject_reason.empty());
+    BC_REQUIRE(session.target);
+    BC_REQUIRE(session.job);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__job__closed_server_managed, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    BC_REQUIRE(session.job);
+    const auto& job = *session.job;
+    BC_REQUIRE_EQUAL(job.version_rolling_mask, 0x1fffe000u);
+    BC_REQUIRE_EQUAL(job.script_sig_len, job.script_sig_head.size() + 8u);
+    BC_REQUIRE(job.template_graffiti.empty());
+    BC_REQUIRE(job.script_sig_tail.empty());
+    BC_REQUIRE_EQUAL(job.template_vout_count, 1u);
+    BC_REQUIRE_EQUAL(job.total_sats, 5000000000u);
+    BC_REQUIRE_EQUAL(job.unallocated_sats, 0u);
+    BC_REQUIRE_EQUAL(job.tx_count, 1u);
+    BC_REQUIRE(job.merkle_path.empty());
+    BC_REQUIRE_EQUAL(job.coinbase_weight_budget, 32u);
+    BC_REQUIRE_EQUAL(job.graffiti_budget, 0u);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__invalid_identity__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto response = register_identity("bogus");
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == register_status::rejected);
+    BC_REQUIRE_EQUAL(response->reject_reason, "invalid-identity");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__configured_payout__accepted, stratum_sl_payout_setup_fixture)
+{
+    const auto response = register_identity("bogus");
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == register_status::accepted);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__tcp__length_prefixed_response, stratum_sl_ten_block_setup_fixture)
+{
+    register_request request{};
+    request.user_identity = address(0x01);
+    send_tcp(to_stream(request));
+    const auto response = to_message<register_response>(receive_tcp());
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == register_status::accepted);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__timeout__dropped, stratum_sl_authorize_timeout_setup_fixture)
+{
+    BC_REQUIRE(!upgrade());
+    BC_REQUIRE(receive().empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__before_registration__dropped, stratum_sl_ten_block_setup_fixture)
+{
+    BC_REQUIRE(!upgrade());
+    send_message(submit_share{});
+    BC_REQUIRE(receive().empty());
+}
+
+// shares
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__valid__accepted, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    send_message(to_share(session, 0, 7));
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::accepted);
+    BC_REQUIRE_EQUAL(response->share_id, 7u);
+    BC_REQUIRE_EQUAL(response->job_id, session.job->job_id);
+    BC_REQUIRE(!response->block_found);
+    BC_REQUIRE(response->reason.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__repeated__duplicate, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    send_message(to_share(session, 0));
+    const auto first = receive_message<share_response>();
+    send_message(to_share(session, 0));
+    const auto second = receive_message<share_response>();
+    BC_REQUIRE(first);
+    BC_REQUIRE(first->status == share_status::accepted);
+    BC_REQUIRE(second);
+    BC_REQUIRE(second->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(second->reason, "duplicate");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__stale, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.job_id += 1;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::stale);
+    BC_REQUIRE_EQUAL(response->reason, "stale-job");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__low_difficulty__rejected, stratum_sl_difficult_setup_fixture)
+{
+    const auto session = start();
+    send_message(to_share(session, 0));
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(response->reason, "low-difficulty");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__other_prefix__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_extranonce.front() ^= 0xff;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(response->reason, "invalid-extranonce-prefix");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__extranonce_size__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_extranonce.push_back(0x00);
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "invalid-scriptsig-length");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__graffiti__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_graffiti = base16_chunk("61");
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "graffiti-budget-exceeded");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__miner_vouts__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = base16_chunk("00000000000000000151");
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "coinbase-weight-exceeded");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__uncounted_vouts__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vouts = base16_chunk("00000000000000000151");
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "unexpected-miner-vouts");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__version_outside_mask__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.version ^= 0x00000001u;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "invalid-version-mask");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__zero_weight_need__dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.coinbase_weight_need = 0;
+    send_message(share);
+    BC_REQUIRE(receive().empty());
+}
+
+// jobs
+
+BC_FIXTURE_TEST_CASE(stratum_sl__job__pooled_transaction__branch, stratum_sl_broadcast_setup_fixture)
+{
+    const auto ec = submit(test::tx1c);
+    const auto session = start();
+    BC_REQUIRE(!ec);
+    BC_REQUIRE(session.job);
+    BC_REQUIRE_EQUAL(session.job->tx_count, 2u);
+    BC_REQUIRE_EQUAL(session.job->merkle_path.size(), 1u);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl_regtest_setup_fixture)
+{
+    const auto session = start();
+    const auto mined = mine(session);
+    send_message(to_share(session, mined.first, 9));
+    const auto response = receive_message<share_response>();
+    const auto top = confirmed(1);
+    const auto hash = query_.get_top_confirmed_hash();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::accepted);
+    BC_REQUIRE(response->block_found);
+    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(hash, mined.second);
+}
+
+BC_AUTO_TEST_SUITE_END()

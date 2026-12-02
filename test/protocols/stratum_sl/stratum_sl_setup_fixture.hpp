@@ -1,0 +1,236 @@
+/**
+ * Copyright (c) 2011-2026 libbitcoin developers
+ *
+ * This file is part of libbitcoin.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#ifndef LIBBITCOIN_SERVER_TEST_PROTOCOLS_STRATUM_SL_STRATUM_SL_SETUP_FIXTURE
+#define LIBBITCOIN_SERVER_TEST_PROTOCOLS_STRATUM_SL_STRATUM_SL_SETUP_FIXTURE
+
+#include "../../test.hpp"
+#include "../../mocks/blocks.hpp"
+#include "../fixture/rpc_client.hpp"
+#include "../fixture/rpc_setup_fixture.hpp"
+
+#define STRATUM_SL_ENDPOINT "127.0.0.1"
+
+/// The share difficulty of the fixtures, below that of the largest target.
+constexpr double stratum_sl_minimum_difficulty = 1.0e-12;
+
+struct stratum_sl_setup_fixture
+  : rpc_setup_fixture
+{
+    DELETE_COPY_MOVE(stratum_sl_setup_fixture);
+
+    using initializer = std::function<bool(test::query_t&)>;
+    using configurator = std::function<void(configuration&)>;
+    using register_request = network::messages::sl::register_request;
+    using register_response = network::messages::sl::register_response;
+    using mining_job = network::messages::sl::mining_job;
+    using set_target = network::messages::sl::set_target;
+    using submit_share = network::messages::sl::submit_share;
+    using share_response = network::messages::sl::share_response;
+
+    /// A registered session, its target and first job.
+    struct started
+    {
+        register_response::cptr session;
+        set_target::cptr target;
+        mining_job::cptr job;
+    };
+
+    explicit stratum_sl_setup_fixture(const initializer& setup,
+        const configurator& configure={});
+    ~stratum_sl_setup_fixture();
+
+    /// The address of a p2kh output of the fill, with the wallet's prefixes.
+    static std::string address(uint8_t fill,
+        system::chain::selection network=system::chain::selection::mainnet);
+
+    // Upgrade the connection to websocket.
+    network::code upgrade();
+
+    // One message to each binary frame (read empty if dropped).
+    void send(const system::data_chunk& stream);
+    system::data_chunk receive();
+
+    // Length prefixed messages over tcp (read empty if dropped).
+    void send_tcp(const system::data_chunk& stream);
+    system::data_chunk receive_tcp();
+
+    // The capnp stream (unprefixed) of a message.
+    template <class Message>
+    static system::data_chunk to_stream(const Message& message)
+    {
+        const auto stream = network::messages::sl::serialize(message);
+        BC_REQUIRE(stream);
+        return *stream;
+    }
+
+    // The message of a capnp stream (null if another or invalid).
+    template <class Message>
+    static typename Message::cptr to_message(const system::data_chunk& stream)
+    {
+        using namespace network::messages::sl;
+        const system::capnp::message message{ stream };
+        const auto envelope = message.root();
+        if (!message ||
+            envelope.get<uint16_t>(discriminant) != Message::identifier)
+            return {};
+
+        const auto out = Message::deserialize(envelope.get_struct(member));
+        return message ? out : typename Message::cptr{};
+    }
+
+    // Send the message as a binary frame.
+    template <class Message>
+    void send_message(const Message& message)
+    {
+        send(to_stream(message));
+    }
+
+    // Receive the message (null if another or dropped).
+    template <class Message>
+    typename Message::cptr receive_message()
+    {
+        return to_message<Message>(receive());
+    }
+
+    // Upgrade and register the identity, receiving the response.
+    register_response::cptr register_identity(const std::string& identity,
+        uint64_t hash_rate=0);
+
+    // Register the address of 0x01, receiving the response, target and job.
+    started start();
+
+    // A share of the first job with the nonce, a zero rolled extranonce.
+    static submit_share to_share(const started& session, uint32_t nonce,
+        uint8_t share_id=0);
+
+    // The coinbase (unwitnessed) a miner builds of the job and extranonce.
+    static system::data_chunk to_coinbase(const mining_job& job,
+        const system::data_chunk& extranonce);
+
+    // The nonce of the first job that meets the block target, and its hash.
+    static std::pair<uint32_t, system::hash_digest> mine(
+        const started& session);
+
+    // Submit a tx to the pool.
+    using rpc_setup_fixture::submit;
+
+    // Wait (bounded) for the confirmed top to reach height.
+    bool confirmed(size_t height);
+
+private:
+    rpc_client client_{ io_ };
+};
+
+/// Mainnet ten block store, every share above the block target accepted.
+struct stratum_sl_ten_block_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_ten_block_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        })
+    {
+    }
+};
+
+/// As ten block, with a configured payout address.
+struct stratum_sl_payout_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_payout_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.stratum_sl.payout_address = address(0x42);
+        })
+    {
+    }
+};
+
+/// As ten block, with a minimum difficulty no share meets.
+struct stratum_sl_difficult_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_difficult_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.stratum_sl.minimum_difficulty = 0.5;
+        })
+    {
+    }
+};
+
+/// As ten block, with a one second authorize timeout.
+struct stratum_sl_authorize_timeout_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_authorize_timeout_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.stratum_sl.authorize_timeout_seconds = 1;
+        })
+    {
+    }
+};
+
+/// Store with a pooled transaction, so the template has a branch and fees.
+struct stratum_sl_broadcast_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_broadcast_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_broadcast_store(query);
+        })
+    {
+    }
+};
+
+/// Regtest genesis store, where a share commonly meets the block target.
+struct stratum_sl_regtest_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_regtest_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            using namespace system::chain;
+            const system::settings regtest{ selection::regtest };
+            return query.initialize(regtest.genesis_block);
+        }, [](configuration& config)
+        {
+            using namespace system::chain;
+            config.bitcoin = system::settings{ selection::regtest };
+            config.server.wallet = { selection::regtest };
+            config.server.stratum_sl.payout_address =
+                address(0x42, selection::regtest);
+        })
+    {
+    }
+};
+
+#endif

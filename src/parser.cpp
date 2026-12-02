@@ -91,7 +91,8 @@ void parser::derive_coinbase() NOEXCEPT
 {
     const auto& v1 = configured.server.stratum_v1;
     const auto& v2 = configured.server.stratum_v2;
-    if (!v1.enabled() && !v2.enabled())
+    const auto& local = configured.server.stratum_sl;
+    if (!v1.enabled() && !v2.enabled() && !local.enabled())
         return;
 
     size_t weight{};
@@ -127,6 +128,7 @@ void parser::derive_coinbase() NOEXCEPT
 
     reserve(v1);
     reserve(v2);
+    reserve(local);
 
     // A signet solution is carried by the coinbase commitment.
     const auto signers = configured.server.signet.keys.size();
@@ -239,6 +241,7 @@ void parser::select_paths() NOEXCEPT
     secured(configured.server.esplora);
     secured(configured.server.stratum_v1);
     secured(configured.server.stratum_v2);
+    secured(configured.server.stratum_sl);
 
 #if defined (HAVE_WINDOWS)
     relative(configured.log.symbols_path);
@@ -2734,6 +2737,157 @@ options_metadata parser::load_settings() THROWS
     (
         "stratum_v2.check_blocks",
         setting<bool>(&configured.server.stratum_v2.check_blocks),
+        "Validate found blocks, otherwise organized as a milestone, defaults to {}."
+    )
+    /* [stratum_sl] */
+    (
+        "stratum_sl.bind",
+        setting<network::config::authorities>(&configured.server.stratum_sl.binds),
+        "IP address to bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "stratum_sl.safe",
+        setting<network::config::authorities>(&configured.server.stratum_sl.safes),
+        "IP address to secure bind (tls and/or Noise, detected), multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "stratum_sl.cert_auth",
+        setting<config::path>(&configured.server.stratum_sl.cert_auth),
+        "The trusted client certificate directory (*.PEM), enables client authentication."
+    )
+    (
+        "stratum_sl.cert_path",
+        setting<config::path>(&configured.server.stratum_sl.cert_path),
+        "The path to the server certificate file (.PEM), defaults to {}."
+    )
+    (
+        "stratum_sl.key_path",
+        setting<config::path>(&configured.server.stratum_sl.key_path),
+        "The path to the server private key file (.PEM), defaults to {}."
+    )
+    (
+        "stratum_sl.key_pass",
+        secret<std::string>(&configured.server.stratum_sl.key_pass),
+        "The password to decrypt the server private key file (.PEM), optional."
+    )
+    (
+        "stratum_sl.advertise",
+        setting<system::config::urls>(&configured.server.stratum_sl.advertise),
+        "The public [http|https://]host[:port] url, ws on its port, multiple allowed, defaults to {} (none)."
+    )
+    (
+        "stratum_sl.credential",
+        secret<network::config::credentials>(&configured.server.stratum_sl.credentials),
+        "The 'username:password' authorization (not secure), multiple allowed."
+    )
+    (
+        "stratum_sl.host",
+        setting<network::config::endpoints>(&configured.server.stratum_sl.hosts),
+        "The host name (http verification), multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "stratum_sl.origin",
+        setting<network::config::endpoints>(&configured.server.stratum_sl.origins),
+        "The allowed origin (see CORS), multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "stratum_sl.allow_opaque_origin",
+        setting<bool>(&configured.server.stratum_sl.allow_opaque_origin),
+        "Allow requests from opaque origin (see CORS), defaults to {}."
+    )
+    (
+        "stratum_sl.compression",
+        setting<bool>(&configured.server.stratum_sl.compression),
+        "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
+    )
+    (
+        "stratum_sl.connections",
+        setting<uint16_t>(&configured.server.stratum_sl.connections),
+        "The required maximum number of connections, defaults to {}."
+    )
+    (
+        "stratum_sl.rate_limit",
+        setting<uint32_t>(&configured.server.stratum_sl.rate_limit),
+        "The send rate limit in bytes per second, defaults to {} (network controls)."
+    )
+    (
+        "stratum_sl.connect_timeout_seconds",
+        setting<uint32_t>(&configured.server.stratum_sl.connect_timeout_seconds),
+        "The time limit for connection establishment, defaults to {} (network controls)."
+    )
+    (
+        "stratum_sl.inactivity_minutes",
+        setting<uint32_t>(&configured.server.stratum_sl.inactivity_minutes),
+        "The idle timeout (http keep-alive), defaults to {}."
+    )
+    (
+        "stratum_sl.expiration_minutes",
+        setting<uint32_t>(&configured.server.stratum_sl.expiration_minutes),
+        "The maximum connection duration, defaults to {}."
+    )
+    (
+        "stratum_sl.minimum_buffer",
+        setting<uint32_t>(&configured.server.stratum_sl.minimum_buffer),
+        "The minimum retained read buffer size, defaults to {}."
+    )
+    (
+        "stratum_sl.maximum_backlog",
+        setting<uint32_t>(&configured.server.stratum_sl.maximum_backlog),
+        "The maximum write backlog of a channel, defaults to {}."
+    )
+    (
+        "stratum_sl.maximum_buffer",
+        setting<uint32_t>(&configured.server.stratum_sl.maximum_buffer),
+        "The maximum json response buffer size, defaults to {}."
+    )
+    (
+        "stratum_sl.maximum_request",
+        setting<uint32_t>(&configured.server.stratum_sl.maximum_request),
+        "The maximum allowed request size, defaults to {}."
+    )
+    (
+        "stratum_sl.payout_address",
+        setting<std::string>(&configured.server.stratum_sl.payout_address),
+        "The address paid by the coinbase, defaults to {} (the user identity)."
+    )
+    (
+        "stratum_sl.coinbase_tag",
+        setting<std::string>(&configured.server.stratum_sl.coinbase_tag),
+        "The text carried by the coinbase input script, defaults to {}."
+    )
+    (
+        "stratum_sl.extranonce_prefix_size",
+        setting<uint8_t>(&configured.server.stratum_sl.extranonce_prefix_size),
+        "The bytes of coinbase extranonce assigned to each session, defaults to {}."
+    )
+    (
+        "stratum_sl.extranonce_size",
+        setting<uint8_t>(&configured.server.stratum_sl.extranonce_size),
+        "The bytes of coinbase extranonce rolled by the miner, defaults to {}."
+    )
+    (
+        "stratum_sl.minimum_difficulty",
+        setting<double>(&configured.server.stratum_sl.minimum_difficulty),
+        "The share difficulty floor of a channel, defaults to {}."
+    )
+    (
+        "stratum_sl.start_difficulty",
+        setting<double>(&configured.server.stratum_sl.start_difficulty),
+        "The share difficulty of a new channel, defaults to {} (automatic)."
+    )
+    (
+        "stratum_sl.share_interval_seconds",
+        setting<uint32_t>(&configured.server.stratum_sl.share_interval_seconds),
+        "The target seconds between shares of a channel, defaults to {} (0 fixes difficulty)."
+    )
+    (
+        "stratum_sl.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.stratum_sl.authorize_timeout_seconds),
+        "The seconds to register a connection, defaults to {} (0 is unlimited)."
+    )
+    (
+        "stratum_sl.check_blocks",
+        setting<bool>(&configured.server.stratum_sl.check_blocks),
         "Validate found blocks, otherwise organized as a milestone, defaults to {}."
     )
     /* [node] */

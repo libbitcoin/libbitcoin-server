@@ -59,7 +59,7 @@ code configuration::initialize_signet() NOEXCEPT
 
     auto ec = server.signet.initialize(bitcoin.signet_challenge, versions);
     const auto stratum = server.stratum_v1.enabled() ||
-        server.stratum_v2.enabled();
+        server.stratum_v2.enabled() || server.stratum_sl.enabled();
 
     if (!ec && stratum && server.signet.secrets.empty() &&
         !is_open_challenge(bitcoin.signet_challenge))

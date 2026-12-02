@@ -51,6 +51,8 @@
 #include <bitcoin/server/protocols/protocol_sparrow.hpp>
 #include <bitcoin/server/protocols/protocol_submit.hpp>
 #include <bitcoin/server/protocols/protocol_mining.hpp>
+#include <bitcoin/server/protocols/protocol_sl.hpp>
+#include <bitcoin/server/protocols/protocol_stratum_sl.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v1.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v1_handshake.hpp>
 #include <bitcoin/server/protocols/protocol_sv2.hpp>
@@ -71,6 +73,7 @@ Websocket and html are not independent subclasses (operate within http).
 
 network::protocol
 ├── [server::protocol_stratum_v2_setup]
+├── [server::protocol_sl]
 ├── [server::protocol_sv2]
 ├── protocol_rpc<Channel>
 │   └── [server::protocol_zmq]
@@ -108,6 +111,10 @@ node::protocol
 
 server::protocol → node::protocol
 ├── protocol_stratum_v2_setup          → network::protocol (handshake)
+├── protocol_sl                        → network::protocol
+│   └── protocol_submit<Base>
+│       └── protocol_mining<Base>
+│           └── protocol_stratum_sl
 ├── protocol_sv2                       → network::protocol
 │   └── protocol_submit<Base>
 │       └── protocol_mining<Base>

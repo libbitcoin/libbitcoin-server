@@ -26,6 +26,7 @@
 #include <bitcoin/server/channels/channel_html.hpp>
 #include <bitcoin/server/channels/channel_http.hpp>
 #include <bitcoin/server/channels/channel_rpc.hpp>
+#include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
 #include <bitcoin/server/channels/channel_zmq.hpp>
@@ -42,6 +43,8 @@ network::channel
 │   └── [server::channel_zmq]
 ├── channel_http
 │   ├── [server::channel_http]
+│   ├── channel_sl
+│   │   └── [server::channel_stratum_sl]
 │   └── channel_sv2
 │       └── [server::channel_stratum_v2]
 └── channel_peer
@@ -52,6 +55,7 @@ node::channel
 └── channel_peer       → network::channel_peer
 
 server::channel → node::channel
+├── channel_stratum_sl → network::channel_sl
 ├── channel_stratum_v2 → network::channel_sv2
 ├── channel_zmq        → network::channel_rpc<interface::zmq>
 └── channel_http       → network::channel_http

@@ -229,6 +229,21 @@ void server_node::start_stratum_v2(const code& ec,
     }
 
     attach_stratum_v2_session()->start(
+        std::bind(&server_node::start_stratum_sl, this, _1, handler));
+}
+
+void server_node::start_stratum_sl(const code& ec,
+    const result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    attach_stratum_sl_session()->start(
         std::bind(&server_node::start_zmq, this, _1, handler));
 }
 
@@ -301,6 +316,12 @@ session_stratum_v2::ptr server_node::attach_stratum_v2_session() NOEXCEPT
 {
     return net::attach<session_stratum_v2>(*this, config_,
         config_.server.stratum_v2);
+}
+
+session_stratum_sl::ptr server_node::attach_stratum_sl_session() NOEXCEPT
+{
+    return net::attach<session_stratum_sl>(*this, config_,
+        config_.server.stratum_sl);
 }
 
 session_zmq::ptr

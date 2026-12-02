@@ -342,6 +342,27 @@ public:
         std::unique_ptr<const network::noise::context> noise{};
     };
 
+    /// Stratum local is served over tcp/s (length prefixed capnp) and ws/s
+    /// (capnp binary frames).
+    struct BCS_API stratum_sl_server
+      : public mining_server
+    {
+        using base = mining_server;
+        using base::base;
+
+        /// Validate the extranonce sizes.
+        code initialize_context() NOEXCEPT override;
+
+        /// Bytes of coinbase extranonce, assigned and rolled.
+        size_t coinbase_extranonce_size() const NOEXCEPT override;
+
+        /// Bytes of coinbase extranonce assigned to each session.
+        uint8_t extranonce_prefix_size{ 4 };
+
+        /// Bytes of coinbase extranonce rolled by the miner.
+        uint8_t extranonce_size{ 4 };
+    };
+
     struct BCS_API esplora_server
       : public network::settings::websocket_server
     {
@@ -547,6 +568,7 @@ public:
 
     /// stratum v2 interface (ws/s, binary)
     stratum_v2_server stratum_v2{ "stratum_v2" };
+    stratum_sl_server stratum_sl{ "stratum_sl" };
 
     /// zmq notifications, bitcoind compatible (tcp, native zmtp publisher)
     zmq_server zmq{ "zmq" };

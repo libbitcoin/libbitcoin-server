@@ -92,6 +92,7 @@ void protocol_native::handle_get_configuration(const code& ec,
     advertise("esplora", services.esplora, {});
     advertise("stratum_v1", services.stratum_v1, mining(services.stratum_v1));
     advertise("stratum_v2", services.stratum_v2, mining(services.stratum_v2));
+    advertise("stratum_sl", services.stratum_sl, mining(services.stratum_sl));
 
     send_json(json::object
     {
