@@ -232,7 +232,7 @@ export function App() {
             }}
           />
         )}
-        {view === 'mining' && <Mining metrics={metrics} />}
+        {view === 'mining' && <Mining metrics={metrics} explorer={explorer} />}
       </main>
 
       <SyncStatusNotifier

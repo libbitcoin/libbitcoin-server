@@ -13,6 +13,7 @@ import {
   type FleetSlots,
 } from '@/lib/mining/fleet';
 import type { AdminMiningFrame, MiningChannel } from '@/lib/admin-contract';
+import { copyTextToClipboard } from '@/lib/clipboard';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { formatInteger } from '@/lib/format';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
@@ -25,7 +26,10 @@ import {
 
 // The node's mining console: the channels of its mining services, by
 // service, the detail of the one chosen, and the blocks they found.
-export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
+export function Mining({ metrics, explorer }: {
+  metrics: Pick<WorkerMetricsStore, 'subscribeMining' | 'getMining'>;
+  explorer?: string;
+}) {
   const mining = useSyncExternalStore(metrics.subscribeMining, metrics.getMining, metrics.getMining);
   const [chosen, setChosen] = useState<string>();
   const [pinned, setPinned] = useState<ReadonlySet<string>>(new Set());
@@ -186,7 +190,7 @@ export function Mining({ metrics }: { metrics: WorkerMetricsStore }) {
         </>
       )}
 
-      {mining && mining.blocks.length > 0 && <Blocks mining={mining} now={now} />}
+      {mining && mining.blocks.length > 0 && <Blocks mining={mining} now={now} explorer={explorer} />}
     </div>
   );
 }
@@ -498,8 +502,37 @@ function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }
   );
 }
 
-function Blocks({ mining, now }: { mining: AdminMiningFrame; now: number }) {
+function Blocks({
+  mining,
+  now,
+  explorer,
+}: {
+  mining: AdminMiningFrame;
+  now: number;
+  explorer?: string;
+}) {
   const names = new Map(mining.channels.map((channel) => [channel.id, channelName(channel)]));
+  const [copy, setCopy] = useState<{
+    hash: string;
+    status: 'copying' | 'copied' | 'failed';
+  } | null>(null);
+
+  useEffect(() => {
+    if (copy?.status !== 'copied') return;
+    const timer = setTimeout(() => {
+      setCopy(null);
+    }, 2000);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [copy]);
+
+  async function copyHash(hash: string) {
+    setCopy({ hash, status: 'copying' });
+    const copied = await copyTextToClipboard(hash);
+    setCopy({ hash, status: copied ? 'copied' : 'failed' });
+  }
+
   return (
     <section className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
       <h3 className="text-accent mb-3 text-lg font-semibold">Blocks found</h3>
@@ -517,15 +550,90 @@ function Blocks({ mining, now }: { mining: AdminMiningFrame; now: number }) {
             {mining.blocks.map((block) => (
               <tr key={block.hash} className="border-accent/10 border-t">
                 <td className="py-1 pr-4 whitespace-nowrap">{formatInteger(block.height)}</td>
-                <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(block.time / 1000, now)}</td>
-                <td data-fit className="max-w-0 overflow-hidden py-1 pr-4 font-mono whitespace-nowrap">
-                  <FitHash value={block.hash} />
+                <td className="py-1 pr-4 whitespace-nowrap">
+                  {formatShortRelativeTime(block.time / 1000, now)}
                 </td>
-                <td className="py-1 whitespace-nowrap">{names.get(block.channel) ?? block.channel}</td>
+                <td className="min-w-[8rem] max-w-0 py-1 pr-4 font-mono whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    <span
+                      data-fit
+                      title={block.hash}
+                      className="block min-w-0 flex-1 overflow-hidden"
+                    >
+                      {explorer ? (
+                        <a
+                          href={`${explorer}/v1/block/hash/${encodeURIComponent(block.hash)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`View block ${String(block.height)} in explorer (opens in a new tab)`}
+                          className="text-accent hover:text-accentSecondary hover:underline"
+                        >
+                          <FitHash value={block.hash} />
+                        </a>
+                      ) : (
+                        <FitHash value={block.hash} />
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Copy full hash of block ${String(block.height)}`}
+                      title={
+                        copy?.hash === block.hash && copy.status === 'copied'
+                          ? 'Copied'
+                          : 'Copy full block hash'
+                      }
+                      disabled={copy?.status === 'copying'}
+                      onClick={() => {
+                        void copyHash(block.hash);
+                      }}
+                      className="text-textMuted hover:text-accent shrink-0 rounded p-1 disabled:opacity-50"
+                    >
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        {copy?.hash === block.hash && copy.status === 'copied' ? (
+                          <path d="m5 12 4 4L19 6" />
+                        ) : (
+                          <>
+                            <rect x="8" y="8" width="12" height="12" rx="2" />
+                            <path d="M16 8V4H4v12h4" />
+                          </>
+                        )}
+                      </svg>
+                    </button>
+                  </div>
+                </td>
+                <td className="py-1 whitespace-nowrap">
+                  {names.get(block.channel) ?? block.channel}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+      <div role="status" className="text-textMuted text-xs">
+        {copy && (
+          <p className="mt-3">
+            {copy.status === 'copying' ? (
+              'Copying block hash…'
+            ) : copy.status === 'copied' ? (
+              'Full block hash copied.'
+            ) : (
+              <>
+                Could not copy. Select and copy the full hash:{' '}
+                <code className="break-all select-text">{copy.hash}</code>
+              </>
+            )}
+          </p>
+        )}
       </div>
     </section>
   );

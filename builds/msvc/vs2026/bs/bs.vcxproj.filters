@@ -292,6 +292,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-theme.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\clipboard.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\endpoints.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
