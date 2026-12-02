@@ -3115,20 +3115,20 @@ options_metadata parser::load_settings() THROWS
         "Set the transaction pool thread to high processing priority, defaults to {}."
     )
 
-    /* [stats] */
+    /* [metrics] */
     (
-        "stats.enable",
-        setting<bool>(&configured.node.stats.enabled),
-        "Collect node statistics, served by admin at /v1/metrics, defaults to {}."
+        "metrics.enable",
+        setting<bool>(&configured.node.metrics.enabled),
+        "Collect node metrics, served by admin at /v1/metrics, defaults to {}."
     )
     (
-        "stats.diagnostics_seconds",
-        setting<uint16_t>(&configured.node.stats.diagnostics_seconds),
+        "metrics.diagnostics_seconds",
+        setting<uint16_t>(&configured.node.metrics.diagnostics_seconds),
         "Seconds between peer channel diagnostics collections, defaults to {}."
     )
     (
-        "stats.totals_seconds",
-        setting<uint16_t>(&configured.node.stats.totals_seconds),
+        "metrics.totals_seconds",
+        setting<uint16_t>(&configured.node.metrics.totals_seconds),
         "Seconds between network totals collections, defaults to {}."
     )
 

@@ -121,7 +121,7 @@ export function Metrics({ adminUrl }: { adminUrl: string }) {
           {poll.status === 'loading'
             ? 'Loading metrics…'
             : poll.status === 'disabled'
-              ? 'Metrics are disabled; set enabled = true under [stats] in the node configuration.'
+              ? 'Metrics are disabled; set enable = true under [metrics] in the node configuration.'
               : `Metrics unavailable: ${poll.message}`}
         </p>
       ) : families.length === 0 ? (

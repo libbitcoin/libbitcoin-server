@@ -290,7 +290,7 @@ void protocol_admin::handle_get_metrics(const code& ec,
         return;
     }
 
-    const auto& measures = *metrics();
+    const auto& measures = *metrics().get_meters();
     if (!measures.enabled())
     {
         send_not_found();
@@ -511,7 +511,7 @@ void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    auto out = metrics()->render();
+    auto out = metrics().get_meters()->render();
     render_peers(out);
     render_chain(out);
     render_fees(out, rates);
@@ -563,8 +563,8 @@ void protocol_admin::render_fees(std::string& out,
 // Counters of closed channels plus the active channels of the last round.
 void protocol_admin::render_peers(std::string& out) const NOEXCEPT
 {
-    const auto peers = stats().get_peers();
-    const auto totals = stats().get_totals();
+    const auto peers = metrics().get_peers();
+    const auto totals = metrics().get_totals();
     const auto& closed = totals.closed;
     const auto& names = messages::peer::registry::commands();
 

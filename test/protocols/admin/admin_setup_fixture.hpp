@@ -103,7 +103,7 @@ struct admin_metrics_setup_fixture
             return test::setup_ten_block_store(query);
         }, [](server::configuration& config)
         {
-            config.node.stats.enabled = true;
+            config.node.metrics.enabled = true;
         }, true)
     {
     }
