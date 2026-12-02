@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <optional>
+#include <unordered_set>
 #include <bitcoin/server/channels/channels.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
@@ -275,6 +276,8 @@ protected:
     void do_block(node::header_t link, media_type media) NOEXCEPT;
     void do_transaction(node::transaction_t link, media_type media) NOEXCEPT;
     void do_template(node::height_t height, media_type media) NOEXCEPT;
+    void do_address(const database::tx_links& txs) NOEXCEPT;
+    void do_address_block(node::header_t link) NOEXCEPT;
 
 private:
     static constexpr uint8_t text = to_value(media_type::text_plain);
@@ -342,6 +345,7 @@ private:
 
     void do_get_address_balance(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
+    void notify_address(const database::address_touches& touches) NOEXCEPT;
     void complete_get_address_balance(const code& ec, uint8_t media,
         const uint64_t balance, const gate_t::ptr& gate) NOEXCEPT;
 
@@ -446,10 +450,10 @@ private:
     // TODO: map of outpoints (notify on spenders).
     std::atomic_bool output_subscribe_{};
 
-    // TODO: map of scripthashes (notify on instances).
-    std::atomic_bool address_subscribe_{};
+    std::atomic<media_type> address_subscribe_{ media_type::unknown };
 
-    // This is protected by strand.
+    // These are protected by strand.
+    std::unordered_set<system::hash_digest> address_subscriptions_{};
     dispatcher dispatcher_{};
 };
 

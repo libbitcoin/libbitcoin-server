@@ -478,6 +478,9 @@ public:
 
         /// Maximum number of address history entries upon one index walk.
         uint32_t maximum_history{ 1'000'000 };
+
+        /// Maximum cumulative number of address subscriptions per channel.
+        uint32_t maximum_subscriptions{ 1'000'000 };
     };
 
     struct BCS_API bitcoind_server

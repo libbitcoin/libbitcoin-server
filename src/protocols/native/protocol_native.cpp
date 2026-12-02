@@ -450,6 +450,11 @@ bool protocol_native::handle_chase(const code&,
                 POST(do_block, block.link, media);
             }
 
+            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            {
+                PARALLEL(do_address_block, block.link);
+            }
+
             break;
         }
         case node::chase::reorganized:
@@ -467,12 +472,18 @@ bool protocol_native::handle_chase(const code&,
         }
         case node::chase::transaction:
         {
+            const auto link =
+                node::to_payload<node::chase::transaction>(value).link;
+
             const auto media = tx_subscribe_.load(relaxed);
             if (media != media_type::unknown)
             {
-                POST(do_transaction,
-                    node::to_payload<node::chase::transaction>(value).link,
-                    media);
+                POST(do_transaction, link, media);
+            }
+
+            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            {
+                PARALLEL(do_address, database::tx_links{ link });
             }
 
             break;

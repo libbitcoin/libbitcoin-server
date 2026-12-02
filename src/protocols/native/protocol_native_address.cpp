@@ -28,6 +28,8 @@ namespace server {
 
 using namespace system;
 
+constexpr auto relaxed = std::memory_order_relaxed;
+
 BC_PUSH_WARNING(NO_INCOMPLETE_SWITCH)
 
 // handle_get_address
@@ -250,18 +252,91 @@ void protocol_native::handle_get_address_subscribe(const code& ec,
     interface::address_subscribe, uint8_t version, uint8_t media,
     const system::hash_cptr& hash, bool turbo, bool stop) NOEXCEPT
 {
+    BC_ASSERT(stranded());
+
     if (stopped(ec))
         return;
 
-    // TODO: map.
-    address_subscribe_.store(!stop, std::memory_order_relaxed);
     if (stop)
     {
+        address_subscriptions_.erase(*hash);
+        if (address_subscriptions_.empty())
+            address_subscribe_.store(media_type::unknown, relaxed);
+
         send_empty();
         return;
     }
 
-    return handle_get_address(ec, {}, version, media, hash, turbo);
+    if (!archive().address_enabled())
+    {
+        send_not_implemented();
+        return;
+    }
+
+    if (!address_subscriptions_.contains(*hash) &&
+        address_subscriptions_.size() >= options().maximum_subscriptions)
+    {
+        send_bad_request();
+        return;
+    }
+
+    address_subscriptions_.insert(*hash);
+    address_subscribe_.store(static_cast<media_type>(media), relaxed);
+    handle_get_address(ec, {}, version, media, hash, turbo);
+}
+
+// notify
+// ----------------------------------------------------------------------------
+
+void protocol_native::do_address_block(node::header_t link) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+    do_address(archive().to_transactions(link));
+}
+
+void protocol_native::do_address(const database::tx_links& txs) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    database::address_touches touches{};
+    if (archive().get_address_touches(stopping_, touches, txs))
+        return;
+
+    POST(notify_address, std::move(touches));
+}
+
+void protocol_native::notify_address(
+    const database::address_touches& touches) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    const auto media = address_subscribe_.load(relaxed);
+    if (stopped() || media == media_type::unknown)
+        return;
+
+    const auto subscribed = [this](const hash_digest& key) NOEXCEPT
+    {
+        return address_subscriptions_.contains(key);
+    };
+
+    for (const auto& [hash, keys]: touches)
+    {
+        if (std::none_of(keys.cbegin(), keys.cend(), subscribed))
+            continue;
+
+        switch (to_value(media))
+        {
+            case data:
+                notify_chunk(to_chunk(hash));
+                break;
+            case text:
+                notify_text(encode_base16(hash));
+                break;
+            case json:
+                notify_json(value_from(encode_hash(hash)));
+                break;
+        }
+    }
 }
 
 BC_POP_WARNING()

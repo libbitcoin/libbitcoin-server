@@ -1494,6 +1494,11 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.admin.maximum_history),
         "The maximum number of address history entries, defaults to {}."
     )
+    (
+        "admin.maximum_subscriptions",
+        setting<uint32_t>(&configured.server.admin.maximum_subscriptions),
+        "The maximum address subscriptions per connection, defaults to {}."
+    )
 
     /* [native] */
     (
@@ -1620,6 +1625,11 @@ options_metadata parser::load_settings() THROWS
         "native.maximum_history",
         setting<uint32_t>(&configured.server.native.maximum_history),
         "The maximum number of address history entries, defaults to {}."
+    )
+    (
+        "native.maximum_subscriptions",
+        setting<uint32_t>(&configured.server.native.maximum_subscriptions),
+        "The maximum address subscriptions per connection, defaults to {}."
     )
 
     /* [bitcoind] */
