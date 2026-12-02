@@ -41,7 +41,7 @@ const LINK = 'text-accent hover:text-accentSecondary';
 
 const STORAGE_KEY = 'libbitcoin.miner';
 
-const PROTOCOLS: MinerProtocol[] = ['v1', 'v2', 'bitcoind', 'btcd'];
+const PROTOCOLS: MinerProtocol[] = ['v1', 'v2', 'sl', 'bitcoind', 'btcd'];
 
 // A share is expected slower than this, in seconds, before a warning shows.
 const SLOW = 60 * 60;
@@ -160,7 +160,7 @@ function save(settings: PageSettings) {
 }
 
 // Mines the node's block templates in this browser, as a client of its stratum
-// v1 or v2 service, or of the templates of its bitcoind or btcd service, each
+// v1, v2 or local service, or of the templates of its bitcoind or btcd service, each
 // over a websocket. Mining continues across page navigation.
 export function WebMinerPage() {
   usePageTitle('Web Miner');
@@ -173,6 +173,7 @@ export function WebMinerPage() {
   const services = {
     v1: server?.stratum_v1,
     v2: server?.stratum_v2,
+    sl: server?.stratum_sl,
     bitcoind: server?.bitcoind,
     btcd: server?.btcd,
   };

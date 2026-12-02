@@ -1,9 +1,10 @@
 import GpuWorker from './gpu.worker?worker&inline';
 import MinerWorker from './miner.worker?worker&inline';
 import type { WorkerRequest, WorkerResponse } from './miner.worker';
-import { bytesToHex, headerWork } from './sha256';
+import { bytesToHex, headerWork, hexToBytes } from './sha256';
 import {
   bitsHex,
+  fromU256,
   openStandardMiningChannel,
   parseFrame,
   setupConnection,
@@ -11,6 +12,14 @@ import {
   submitSharesStandard,
   type ServerMessage,
 } from './sv2';
+import {
+  parseFrame as parseLocal,
+  registerRequest,
+  shareWeight,
+  stratumJob,
+  submitShare,
+  type ServerMessage as LocalMessage,
+} from './sl';
 import { blockHex, EXTRANONCE_SIZE, isSignedTemplate, parseTemplate, templateJob, type Template } from './template';
 import {
   bitsTarget,
@@ -33,7 +42,7 @@ import {
   type Job,
 } from './stratum';
 
-export type MinerProtocol = 'v1' | 'v2' | 'bitcoind' | 'btcd';
+export type MinerProtocol = 'v1' | 'v2' | 'sl' | 'bitcoind' | 'btcd';
 
 // A protocol of block templates (getblocktemplate), mined to the block target.
 export function isTemplate(protocol?: MinerProtocol): boolean {
@@ -43,7 +52,7 @@ export function isTemplate(protocol?: MinerProtocol): boolean {
 /** True if the protocol's credential is prompted by the browser, which sends
  * it with the websocket upgrade, not entered. */
 export function isPrompted(protocol?: MinerProtocol): boolean {
-  return protocol === 'v2' || protocol === 'bitcoind';
+  return protocol === 'v2' || protocol === 'sl' || protocol === 'bitcoind';
 }
 
 export interface MinerSettings {
@@ -228,6 +237,9 @@ const RULES = ['segwit', 'consensuscleanup', 'signet'];
 // The fault of a template that requires a signature (a signed signet).
 const SIGNED = 'This signet requires block signatures; use stratum (v1 or v2).';
 
+// The user agent of the miner.
+const AGENT = 'libbitcoin-web/1.0';
+
 // The fault of a service refusing authorization.
 const UNAUTHORIZED = 'Not authorized.';
 
@@ -289,10 +301,11 @@ class Miner {
   private gpu?: Worker;
   // Hashes per second of the graphics chip, as measured by its worker.
   private gpuRate = 0;
-  // The difficulty suggestion (stratum v1) or channel (stratum v2) waits for
-  // the graphics chip to be measured.
+  // The difficulty suggestion (stratum v1), channel (stratum v2) or
+  // registration (stratum local) waits for the graphics chip to be measured.
   private suggesting = false;
   private opening = false;
+  private registering = false;
   private units = new Map<number, Unit>();
   private assigned = new Map<Worker, number>();
   private unitCounter = 0;
@@ -387,17 +400,24 @@ class Miner {
     }
 
     const v2 = settings.protocol === 'v2';
-    if (v2) socket.binaryType = 'arraybuffer';
+    const local = settings.protocol === 'sl';
+    if (v2 || local) socket.binaryType = 'arraybuffer';
     this.socket = socket;
     socket.onopen = () => {
-      if (v2) {
-        const url = new URL(settings.url);
-        const port = Number(url.port) || (url.protocol === 'wss:' ? 443 : 80);
-        socket.send(setupConnection(url.hostname, port, 'libbitcoin-web/1.0'));
+      if (local) {
+        if (this.measuring()) this.registering = true;
+        else this.register();
         return;
       }
 
-      this.send(SUBSCRIBE, 'mining.subscribe', ['libbitcoin-web/1.0']);
+      if (v2) {
+        const url = new URL(settings.url);
+        const port = Number(url.port) || (url.protocol === 'wss:' ? 443 : 80);
+        socket.send(setupConnection(url.hostname, port, AGENT));
+        return;
+      }
+
+      this.send(SUBSCRIBE, 'mining.subscribe', [AGENT]);
       this.send(AUTHORIZE, 'mining.authorize', [settings.worker, settings.password]);
     };
     socket.onmessage = (event: MessageEvent) => {
@@ -665,6 +685,7 @@ class Miner {
     if (clock && this.state.gpu?.status === 'starting') this.update({ gpu: undefined });
     this.suggesting = false;
     this.opening = false;
+    this.registering = false;
     this.assigned.clear();
     this.units.clear();
     this.pending.clear();
@@ -822,6 +843,12 @@ class Miner {
     this.socket?.send(frame);
   }
 
+  // Registers the stratum local session at the expected hashrate.
+  private register() {
+    this.registering = false;
+    this.socket?.send(registerRequest(this.state.settings?.worker ?? '', AGENT, this.expected()));
+  }
+
   // The graphics chip worker checks and measures the chip, then hashes the
   // work assigned with the other workers.
   private startGpu(settings: MinerSettings) {
@@ -834,10 +861,51 @@ class Miner {
     return this.gpu ? [...this.workers, this.gpu] : this.workers;
   }
 
-  // A stratum v2 frame, one to each binary websocket message.
+  // A stratum v2 or stratum local frame, one to each binary websocket message.
   private receiveFrame(data: Uint8Array) {
+    if (this.state.settings?.protocol === 'sl') {
+      const message = parseLocal(data);
+      if (message) this.handleLocal(message);
+      return;
+    }
+
     const message = parseFrame(data);
     if (message) this.handleFrame(message);
+  }
+
+  // The registration is answered with the target and first job. A job is
+  // mined as the stratum v1 job of the session's extranonce.
+  private handleLocal(message: LocalMessage) {
+    switch (message.type) {
+      case 'register_response':
+        if (message.status !== 'accepted') {
+          this.fail(message.status === 'unauthorized' ? UNAUTHORIZED : `Worker not authorized: ${message.reason || message.status}`);
+          return;
+        }
+        this.extranonce1 = bytesToHex(message.extranonce);
+        this.subscribed = true;
+        this.attempts = 0;
+        if (this.state.status === 'connecting') this.update({ status: 'waiting', message: undefined });
+        return;
+      case 'target':
+        this.setTarget(fromU256(message.target));
+        return;
+      case 'job': {
+        const derived = stratumJob(message, hexToBytes(this.extranonce1));
+        if (!derived) {
+          this.fail('Job refused: its coinbase script cannot hold the extranonce.');
+          return;
+        }
+        this.extranonce2Size = derived.rolled;
+        this.setJob(derived.job, message.height);
+        return;
+      }
+      case 'share_response':
+        this.answer((share) => share === message.share, message.status === 'accepted', message.reason || message.status);
+        return;
+      default:
+        return;
+    }
   }
 
   private handleFrame(message: ServerMessage) {
@@ -1112,6 +1180,7 @@ class Miner {
     this.retarget();
     if (this.suggesting) this.suggest();
     if (this.opening) this.open();
+    if (this.registering) this.register();
   }
 
   // A graphics chip that cannot hash is dropped, and mining fails if it was
@@ -1169,6 +1238,20 @@ class Miner {
       const sequence = ++this.sequence;
       this.pending.set(sequence, { key, sent: Date.now(), block });
       this.socket?.send(submitSharesStandard(this.channel, sequence, standard.job, nonce, standard.ntime, standard.version));
+    } else if (unit.job && unit.extranonce2 !== undefined && this.state.settings?.protocol === 'sl') {
+      const share = ++this.sequence & 0xff;
+      this.pending.set(share, { key, sent: Date.now(), block });
+      this.socket?.send(
+        submitShare({
+          share,
+          job: Number.parseInt(unit.job.id, 16),
+          nonce,
+          ntime: Number.parseInt(unit.job.time, 16),
+          version: Number.parseInt(unit.job.version, 16),
+          extranonce: hexToBytes(this.extranonce1 + unit.extranonce2),
+          weight: shareWeight(unit.job, this.extranonce1, unit.extranonce2),
+        })
+      );
     } else if (unit.job && unit.extranonce2 !== undefined) {
       const id = ++this.requestId;
       this.pending.set(id, { key, sent: Date.now(), block });
