@@ -336,6 +336,27 @@ struct native_advertise_setup_fixture
     }
 };
 
+struct native_stratum_sl_setup_fixture
+  : native_setup_fixture
+{
+    inline native_stratum_sl_setup_fixture()
+      : native_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](server::configuration& config)
+        {
+            config.server.stratum_sl.connections = 1;
+            config.server.stratum_sl.graffiti_budget = 16;
+            config.server.stratum_sl.miner_outputs = 1;
+            config.server.stratum_sl.advertise =
+            {
+                system::config::url{ "http://example.com:9080" }
+            };
+        })
+    {
+    }
+};
+
 struct native_origins_setup_fixture
   : native_setup_fixture
 {

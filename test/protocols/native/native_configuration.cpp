@@ -145,6 +145,19 @@ BC_AUTO_TEST_CASE(native__ws_configuration__default__json)
 
 BC_AUTO_TEST_SUITE_END()
 
+BC_FIXTURE_TEST_SUITE(native_stratum_sl_tests, native_stratum_sl_setup_fixture)
+
+BC_AUTO_TEST_CASE(native__configuration__stratum_sl__open_coinbase)
+{
+    const auto response = get_json("/v1/configuration?format=json");
+    const auto& service = response.as_object().at("server").as_object().at("stratum_sl").as_object();
+    BC_REQUIRE_EQUAL(service.at("graffiti_budget").as_int64(), 16);
+    BC_REQUIRE_EQUAL(service.at("miner_outputs").as_int64(), 1);
+    BC_REQUIRE_EQUAL(service.at("advertise").as_array().at(0).as_string(), "http://example.com:9080");
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 BC_FIXTURE_TEST_SUITE(native_limited_tests, native_limited_setup_fixture)
 
 BC_AUTO_TEST_CASE(native__configuration__limited_blocks_unreached_milestone__pruned_zero)

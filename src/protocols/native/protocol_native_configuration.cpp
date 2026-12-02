@@ -92,7 +92,12 @@ void protocol_native::handle_get_configuration(const code& ec,
     advertise("esplora", services.esplora, {});
     advertise("stratum_v1", services.stratum_v1, mining(services.stratum_v1));
     advertise("stratum_v2", services.stratum_v2, mining(services.stratum_v2));
-    advertise("stratum_sl", services.stratum_sl, mining(services.stratum_sl));
+    auto local = mining(services.stratum_sl);
+    local.emplace("graffiti_budget",
+        uint64_t{ services.stratum_sl.graffiti_budget });
+    local.emplace("miner_outputs",
+        uint64_t{ services.stratum_sl.miner_outputs });
+    advertise("stratum_sl", services.stratum_sl, std::move(local));
 
     send_json(json::object
     {
