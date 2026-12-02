@@ -3091,7 +3091,7 @@ options_metadata parser::load_settings() THROWS
 
     /* [stats] */
     (
-        "stats.enabled",
+        "stats.enable",
         setting<bool>(&configured.node.stats.enabled),
         "Collect node statistics, served by admin at /v1/metrics, defaults to {}."
     )
