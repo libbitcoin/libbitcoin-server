@@ -285,14 +285,12 @@ data_chunk coinbase_wire(const context& ctx,
 {
     constexpr auto field = sizeof(uint32_t);
     BC_ASSERT(coinbase.size() >= two * field);
-    const data_chunk version{ coinbase.begin(), std::next(coinbase.begin(),
-        field) };
-    const data_chunk body{ std::next(coinbase.begin(), field),
-        std::prev(coinbase.end(), field) };
-    const data_chunk locktime{ std::prev(coinbase.end(), field),
-        coinbase.end() };
-
-    return coinbase_wire(ctx, version, body, locktime);
+    const auto begin = coinbase.begin();
+    const auto end = coinbase.end();
+    const auto body = std::next(begin, field);
+    const auto locktime = std::prev(end, field);
+    return coinbase_wire(ctx, { begin, body }, { body, locktime },
+        { locktime, end });
 }
 
 data_chunk coinbase_unwitnessed(const data_chunk& prefix,

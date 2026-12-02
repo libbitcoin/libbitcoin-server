@@ -275,8 +275,9 @@ void protocol_stratum_sl::submit_closed(session_state& session,
 
     code failed{};
     chain::header header{};
-    const data_chunk rolled{ std::next(extranonce.begin(),
-        session.extranonce().size()), extranonce.end() };
+    const auto start = std::next(extranonce.begin(),
+        session.extranonce().size());
+    const data_chunk rolled{ start, extranonce.end() };
 
     const auto outcome = check_share(session, job, share.version,
         share.ntime, share.nonce, rolled, header, failed);
@@ -554,21 +555,23 @@ bool protocol_stratum_sl::to_template(coinbase_template& out,
     if (!head || !tail || start > end || outputs > max_uint16)
         return false;
 
+    const auto first = std::next(suffix.begin(), start);
+    const auto last = std::next(suffix.begin(), end);
+    const auto script = std::next(prefix.begin(), add1(script_offset));
+
     out.version = version;
     out.sequence = sequence;
     out.lock_time = from_little_endian<uint32_t>(data_chunk
     {
-        std::next(suffix.begin(), end), suffix.end()
+        last, suffix.end()
     });
 
     out.outputs = possible_narrow_cast<size_t>(outputs);
-    out.vouts = { std::next(suffix.begin(), start),
-        std::next(suffix.begin(), end) };
+    out.vouts = { first, last };
 
     if (!open())
     {
-        out.head = { std::next(prefix.begin(), add1(script_offset)),
-            prefix.end() };
+        out.head = { script, prefix.end() };
         out.script_size = script_size;
         return true;
     }

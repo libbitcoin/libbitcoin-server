@@ -237,8 +237,10 @@ std::pair<uint32_t, hash_digest> stratum_sl_setup_fixture::mine(
     const auto target = chain::compact::expand(job.nbits);
     for (uint32_t nonce{}; nonce < max_uint32; ++nonce)
     {
-        const chain::header header{ job.version, job.prev_hash, root,
-            job.ntime, job.nbits, nonce };
+        const chain::header header
+        {
+            job.version, job.prev_hash, root, job.ntime, job.nbits, nonce
+        };
 
         const auto hash = header.hash();
         if (to_uintx(hash) <= target)
