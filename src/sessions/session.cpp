@@ -61,19 +61,14 @@ const miners::ptr& session::mining() const NOEXCEPT
     return node_.mining();
 }
 
-const node::meters::ptr& session::metrics() const NOEXCEPT
+const node::chaser_metrics& session::metrics() const NOEXCEPT
 {
-    return node_.stats().metrics();
+    return node_.metrics();
 }
 
 size_t session::connections(service value) const NOEXCEPT
 {
     return node_.connections(value);
-}
-
-const node::chaser_stats& session::stats() const NOEXCEPT
-{
-    return node_.stats();
 }
 
 } // namespace server

@@ -92,14 +92,11 @@ public:
     /// The mining channels of the stratum services.
     const miners::ptr& mining() const NOEXCEPT;
 
-    /// The node event metrics (node statistics).
-    const node::meters::ptr& metrics() const NOEXCEPT;
+    /// The node metrics collector.
+    const node::chaser_metrics& metrics() const NOEXCEPT;
 
     /// The number of connected channels of the service.
     size_t connections(service value) const NOEXCEPT;
-
-    /// The node statistics collector.
-    const node::chaser_stats& stats() const NOEXCEPT;
 
 private:
     // These are thread safe.

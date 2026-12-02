@@ -141,16 +141,10 @@ public:
         return session_->mining();
     }
 
-    /// The node event metrics (node statistics).
-    inline const node::meters::ptr& metrics() const NOEXCEPT
+    /// The node metrics collector.
+    inline const node::chaser_metrics& metrics() const NOEXCEPT
     {
         return session_->metrics();
-    }
-
-    /// The node statistics collector.
-    inline const node::chaser_stats& stats() const NOEXCEPT
-    {
-        return session_->stats();
     }
 
     /// The number of connected channels of the service.
