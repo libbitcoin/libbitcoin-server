@@ -58,6 +58,7 @@ using session_stratum_v1 = session_handshake<protocol_stratum_v1_handshake,
     protocol_stratum_v1>;
 using session_stratum_v2 = session_handshake<protocol_stratum_v2_setup,
     protocol_stratum_v2>;
+using session_stratum_sl = session_server<protocol_stratum_sl>;
 using session_zmq = session_server<protocol_zmq>;
 using session_electrum = session_handshake<protocol_electrum_version,
     protocol_electrum>;

@@ -29,6 +29,22 @@ namespace server {
 
 class server_node;
 
+/// The client-server services.
+enum class service : uint8_t
+{
+    admin,
+    native,
+    bitcoind,
+    btcd,
+    electrum,
+    sparrow,
+    esplora,
+    stratum_v1,
+    stratum_v2,
+    stratum_sl,
+    zmq
+};
+
 /// Intermediate base class for future server injection.
 class BCS_API session
   : public node::session,
@@ -78,6 +94,9 @@ public:
 
     /// The node event metrics (node statistics).
     const node::meters::ptr& metrics() const NOEXCEPT;
+
+    /// The number of connected channels of the service.
+    size_t connections(service value) const NOEXCEPT;
 
     /// The node statistics collector.
     const node::chaser_stats& stats() const NOEXCEPT;

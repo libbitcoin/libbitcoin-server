@@ -41,7 +41,7 @@ const LINK = 'text-accent hover:text-accentSecondary';
 
 const STORAGE_KEY = 'libbitcoin.miner';
 
-const PROTOCOLS: MinerProtocol[] = ['v1', 'v2', 'bitcoind', 'btcd'];
+const PROTOCOLS: MinerProtocol[] = ['v1', 'v2', 'sl', 'bitcoind', 'btcd'];
 
 // A share is expected slower than this, in seconds, before a warning shows.
 const SLOW = 60 * 60;
@@ -160,7 +160,7 @@ function save(settings: PageSettings) {
 }
 
 // Mines the node's block templates in this browser, as a client of its stratum
-// v1 or v2 service, or of the templates of its bitcoind or btcd service, each
+// v1, v2 or local service, or of the templates of its bitcoind or btcd service, each
 // over a websocket. Mining continues across page navigation.
 export function WebMinerPage() {
   usePageTitle('Web Miner');
@@ -168,20 +168,27 @@ export function WebMinerPage() {
   const [settings, setSettings] = useState<PageSettings>(load);
   const configuration = useServerConfiguration().data;
   // Protocols other than stratum v1 are chosen only where the node advertises
-  // them. A template protocol pays the page's own address.
+  // them.
   const server = configuration?.server;
   const services = {
     v1: server?.stratum_v1,
     v2: server?.stratum_v2,
+    sl: server?.stratum_sl,
     bitcoind: server?.bitcoind,
     btcd: server?.btcd,
   };
   const protocols = PROTOCOLS.filter((value) => value === 'v1' || services[value] !== undefined);
   const protocol = protocols.find((value) => value === settings.protocol) ?? 'v1';
-  const template = isTemplate(protocol);
+  // The miner allocates the reward of a template, or of a stratum local
+  // service that takes miner outputs, and tags one that takes its graffiti.
+  const allocates = (value: MinerProtocol) =>
+    isTemplate(value) || (value === 'sl' && (services.sl?.miner_outputs ?? 0) > 0);
+  const tags = (value: MinerProtocol) =>
+    isTemplate(value) || (value === 'sl' && (services.sl?.graffiti_budget ?? 0) > 0);
+  const owned = allocates(protocol);
   const service = services[protocol];
-  const payout = template ? undefined : service?.payout_address;
-  const coinbaseTag = template ? undefined : service?.coinbase_tag;
+  const payout = owned ? undefined : service?.payout_address;
+  const coinbaseTag = tags(protocol) ? undefined : service?.coinbase_tag;
   const wallet = configuration?.wallet;
   const [editing, setEditing] = useState(false);
   // Events are newer than the last tick of the clock.
@@ -211,7 +218,7 @@ export function WebMinerPage() {
     const each = services[chosen];
     const templated = isTemplate(chosen);
     const prompted = isPrompted(chosen);
-    const pays = templated ? undefined : each?.payout_address;
+    const pays = allocates(chosen) ? undefined : each?.payout_address;
     const named = page.worker ? `${page.address}.${page.worker}` : page.address;
     const gpu = page.gpu === true && noGpu === undefined;
     return {
@@ -221,8 +228,8 @@ export function WebMinerPage() {
       threads: gpu ? page.threads : Math.max(1, page.threads),
       gpu,
       protocol: chosen,
-      payout: templated && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
-      tag: templated ? page.tag : undefined,
+      payout: allocates(chosen) && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
+      tag: tags(chosen) ? page.tag : undefined,
       user: templated && !prompted ? page.worker : undefined,
     };
   };
@@ -266,7 +273,7 @@ export function WebMinerPage() {
           <button
             type="button"
             onClick={toggle}
-            disabled={!running && (!current.url || !current.worker || (template && !current.payout))}
+            disabled={!running && (!current.url || !current.worker || (owned && !current.payout))}
             className={`${HEADER_ACTION} disabled:cursor-not-allowed`}
           >
             {running ? 'Stop' : 'Start'}
@@ -288,11 +295,10 @@ export function WebMinerPage() {
         settings={settings}
         require={(value) => {
           const each = services[value];
-          const template = isTemplate(value);
           return {
             url: !serviceSocketUrl(each),
-            payout: template ? undefined : each?.payout_address ?? undefined,
-            tag: template ? undefined : each?.coinbase_tag ?? undefined,
+            payout: allocates(value) ? undefined : each?.payout_address ?? undefined,
+            tag: tags(value) ? undefined : each?.coinbase_tag ?? undefined,
             prompted: isPrompted(value),
           };
         }}

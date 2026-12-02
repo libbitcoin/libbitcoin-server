@@ -30,6 +30,7 @@
 #include <bitcoin/server/channels/channel_html.hpp>
 #include <bitcoin/server/channels/channel_http.hpp>
 #include <bitcoin/server/channels/channel_rpc.hpp>
+#include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
 #include <bitcoin/server/channels/channel_zmq.hpp>
@@ -103,7 +104,9 @@
 #include <bitcoin/server/protocols/protocol_mining.hpp>
 #include <bitcoin/server/protocols/protocol_native.hpp>
 #include <bitcoin/server/protocols/protocol_rpc.hpp>
+#include <bitcoin/server/protocols/protocol_sl.hpp>
 #include <bitcoin/server/protocols/protocol_sparrow.hpp>
+#include <bitcoin/server/protocols/protocol_stratum_sl.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v1.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v1_handshake.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v2.hpp>

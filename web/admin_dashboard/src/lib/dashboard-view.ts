@@ -1,15 +1,15 @@
 // The views of the dashboard, the overview being the default.
-const VIEWS = ['overview', 'logs', 'events', 'mining'] as const;
+const VIEWS = ['overview', 'logs', 'events', 'mining', 'metrics'] as const;
 
 export type DashboardView = (typeof VIEWS)[number];
 
-// The view named by the view parameter of the query string, else overview.
-export function viewOf(search: string): DashboardView {
-  const view = new URLSearchParams(search).get('view');
-  return VIEWS.find((item) => item === view) ?? 'overview';
+// The view of a path (/v1/<view>), else overview.
+export function viewOf(path: string): DashboardView {
+  const view = /^\/v1\/([a-z]+)\/?$/u.exec(path)?.[1];
+  return VIEWS.find((item) => item !== 'overview' && item === view) ?? 'overview';
 }
 
-// The query string of a view, empty for the overview.
-export function searchOf(view: DashboardView): string {
-  return view === 'overview' ? '' : `?view=${view}`;
+// The path of a view, the root for the overview.
+export function pathOf(view: DashboardView): string {
+  return view === 'overview' ? '/' : `/v1/${view}`;
 }

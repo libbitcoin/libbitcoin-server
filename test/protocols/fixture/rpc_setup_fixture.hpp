@@ -64,7 +64,7 @@ protected:
         network::threadpool pool{ 1 };
         const network::socket::parameters params{ .maximum_request = 42 };
         const auto session = std::make_shared<accessor>(server_, 42, config_,
-            options);
+            options, server::service::admin);
 
         const auto socket = std::make_shared<network::socket>(log_,
             pool.service(), params);

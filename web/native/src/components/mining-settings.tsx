@@ -53,6 +53,7 @@ export interface ProtocolFields {
 const PROTOCOLS: Record<MinerProtocol, string> = {
   v1: 'Stratum v1',
   v2: 'Stratum v2',
+  sl: 'Stratum local',
   bitcoind: 'GBT (bitcoind)',
   btcd: 'GBT (btcd)',
 };

@@ -50,7 +50,7 @@ function concat(...parts: Uint8Array[]): Uint8Array {
 }
 
 // Reverses the bytes within each 4 byte word.
-function swapWords(bytes: Uint8Array): Uint8Array {
+export function swapWords(bytes: Uint8Array): Uint8Array {
   const out = new Uint8Array(bytes.length);
   for (let i = 0; i < bytes.length; i += 4) {
     out[i] = bytes[i + 3];

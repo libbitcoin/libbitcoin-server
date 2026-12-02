@@ -131,6 +131,11 @@ settings::settings(system::chain::selection context,
     stratum_v1.expiration_minutes = 0;
     stratum_v2.inactivity_minutes = 0;
     stratum_v2.expiration_minutes = 0;
+    stratum_sl.inactivity_minutes = 0;
+    stratum_sl.expiration_minutes = 0;
+
+    // Stratum local frames are bounded (capnp stream of a message).
+    stratum_sl.maximum_request = network::megabyte;
 
     // A submitted block is base16 encoded within a json envelope.
     constexpr auto encoded = 2 * network::max_payload + 4 * network::kilobyte;
@@ -186,6 +191,8 @@ code settings::initialize() NOEXCEPT
     stratum_v1.safe_port = port(8843);
     stratum_v2.bind_port = port(8980);
     stratum_v2.safe_port = port(8943);
+    stratum_sl.bind_port = port(9080);
+    stratum_sl.safe_port = port(9043);
 
     // Service bindings without a port take the service's default port.
     admin.default_ports();
@@ -198,6 +205,7 @@ code settings::initialize() NOEXCEPT
     esplora.default_ports();
     stratum_v1.default_ports();
     stratum_v2.default_ports();
+    stratum_sl.default_ports();
 
     admin.default_buffers();
     native.default_buffers();
@@ -209,6 +217,7 @@ code settings::initialize() NOEXCEPT
     esplora.default_buffers();
     stratum_v1.default_buffers();
     stratum_v2.default_buffers();
+    stratum_sl.default_buffers();
 
     const auto initialize = [this](auto& service) NOEXCEPT
     {
@@ -228,6 +237,7 @@ code settings::initialize() NOEXCEPT
     if (const auto ec = initialize(esplora)) return ec;
     if (const auto ec = initialize(stratum_v1)) return ec;
     if (const auto ec = initialize(stratum_v2)) return ec;
+    if (const auto ec = initialize(stratum_sl)) return ec;
     return initialize(zmq);
 }
 
@@ -568,6 +578,35 @@ settings::stratum_v2_server::secure_context() const NOEXCEPT
 size_t settings::stratum_v2_server::coinbase_extranonce_size() const NOEXCEPT
 {
     return add<size_t>(extranonce_prefix_size, extranonce_size);
+}
+
+code settings::stratum_sl_server::initialize_context() NOEXCEPT
+{
+    if (const auto ec = base::initialize_context())
+        return ec;
+
+    if (extranonce_prefix_size < sizeof(uint32_t) || is_zero(extranonce_size))
+        return network::error::invalid_configuration;
+
+    // The open coinbase script fits its consensus limit and the output count
+    // (with the payout and commitment) is a one byte varint.
+    const auto script = coinbase_head_size(coinbase_tag.size()) +
+        coinbase_extranonce_size() + graffiti_budget;
+    if (open() && (script > system::chain::max_coinbase_size ||
+        add<size_t>(miner_outputs, two) >= varint_two_bytes))
+        return network::error::invalid_configuration;
+
+    return network::error::success;
+}
+
+size_t settings::stratum_sl_server::coinbase_extranonce_size() const NOEXCEPT
+{
+    return add<size_t>(extranonce_prefix_size, extranonce_size);
+}
+
+bool settings::stratum_sl_server::open() const NOEXCEPT
+{
+    return !is_zero(graffiti_budget) || !is_zero(miner_outputs);
 }
 
 code settings::esplora_server::initialize_context() NOEXCEPT

@@ -106,6 +106,13 @@ protected:
         const system::data_chunk& rolled, system::chain::header& out,
         code& ec) NOEXCEPT;
 
+    /// Check the share of the job, with the coinbase (without witness) of the
+    /// miner, setting its header (requires strand).
+    share_outcome check_coinbase(mining_channel& channel, const job& job,
+        uint32_t version, uint32_t timestamp, uint32_t nonce,
+        const system::data_chunk& coinbase, system::chain::header& out,
+        code& ec) NOEXCEPT;
+
     /// Record a share refused before it is checked (requires strand).
     void reject_share(const mining_channel& channel,
         const std::string& result) NOEXCEPT;
@@ -115,6 +122,12 @@ protected:
     void accept_share(mining_channel& channel, const job& job,
         const system::chain::header& header,
         const system::data_chunk& rolled) NOEXCEPT;
+
+    /// Submit the block of an accepted share of the miner's coinbase (without
+    /// witness) if it mines one, and retarget the channel (requires strand).
+    void accept_coinbase(mining_channel& channel, const job& job,
+        const system::chain::header& header,
+        const system::data_chunk& coinbase) NOEXCEPT;
 
     /// Set the difficulty of the channel, at or above its floor.
     void suggest(mining_channel& channel, double difficulty) NOEXCEPT;
@@ -160,10 +173,10 @@ private:
     bool set_suffix(const mining_channel& channel, job& job) const NOEXCEPT;
     void submit_mined(const mining_channel& channel,
         const system::chain::header& header, const job& job,
-        const system::data_chunk& extranonce) NOEXCEPT;
+        const system::data_chunk& unwitnessed) NOEXCEPT;
     share_outcome to_outcome(mining_channel& channel, const job& job,
         uint32_t version, uint32_t timestamp, uint32_t nonce,
-        const system::data_chunk& rolled, system::chain::header& out,
+        const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
     void record_share(const mining_channel& channel, const job& job,
         const system::chain::header& header, share_outcome outcome) NOEXCEPT;

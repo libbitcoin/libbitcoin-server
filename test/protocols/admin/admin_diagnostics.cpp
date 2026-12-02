@@ -371,6 +371,7 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
     BC_REQUIRE(text.find("# TYPE bs_store_bytes gauge\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_mining_channels 0\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_fee_estimate gauge\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_connections{service=\"admin\"} 1\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_build_info{version=\"") != std::string::npos);
 }
 

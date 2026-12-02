@@ -51,6 +51,18 @@ BCS_API size_t coinbase_weight(size_t script, size_t payout) NOEXCEPT;
 BCS_API system::data_chunk coinbase_prefix(size_t height,
     const std::string& tag, size_t extranonce) NOEXCEPT;
 
+/// Coinbase input script of the bip34 height and tag, ending in a push longer
+/// than the remaining script, so that no following byte is an operation.
+BCS_API system::data_chunk coinbase_head(size_t height,
+    const std::string& tag) NOEXCEPT;
+
+/// Size of a coinbase input script head, the bip34 height at its largest.
+BCS_API size_t coinbase_head_size(size_t tag) NOEXCEPT;
+
+/// Witness commitment output serialized (bip141).
+BCS_API system::data_chunk coinbase_commitment(
+    const system::hash_digest& commitment) NOEXCEPT;
+
 /// Coinbase serialized without witness, following the extranonce.
 BCS_API system::data_chunk coinbase_suffix(size_t height, uint64_t value,
     const system::chain::script& payout) NOEXCEPT;
@@ -91,6 +103,11 @@ BCS_API size_t signet_solution_size(size_t signatures) NOEXCEPT;
 BCS_API system::data_chunk coinbase_wire(const system::chain::context& ctx,
     const system::data_chunk& prefix, const system::data_chunk& extranonce,
     const system::data_chunk& suffix) NOEXCEPT;
+
+/// Coinbase serialized without witness, with witness (null reserved) where
+/// the context enables bip141.
+BCS_API system::data_chunk coinbase_wire(const system::chain::context& ctx,
+    const system::data_chunk& coinbase) NOEXCEPT;
 
 /// Coinbase of prefix, extranonce and suffix, without witness.
 BCS_API system::data_chunk coinbase_unwitnessed(

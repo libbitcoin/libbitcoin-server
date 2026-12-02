@@ -1,10 +1,9 @@
 import { Fragment, type ReactNode } from 'react';
 import { coinOf, describePrefix } from '@/lib/wallet-prefixes';
-import { getEventDefinition } from '@/lib/admin-contract';
+import { pathOf } from '@/lib/dashboard-view';
 import { toWebSocketUrl, type EndpointConfiguration } from '@/lib/endpoints';
 import {
   formatElapsed,
-  formatEventValue,
   formatInteger,
   formatRate,
   formatTimestamp,
@@ -51,6 +50,7 @@ interface OverviewProps {
   metrics: MetricsSnapshot;
   native: NativeTelemetry;
   sync: ChainSync | null;
+  onMetrics: () => void;
 }
 const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 0, label: 'Header archived' },
@@ -61,7 +61,7 @@ const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 14, label: 'Block reorganized' },
 ];
 
-export function Overview({ adminStatus, endpoints, explorer, metrics, native, sync }: OverviewProps) {
+export function Overview({ adminStatus, endpoints, explorer, metrics, native, sync, onMetrics }: OverviewProps) {
   const configuration = native.configuration;
   const pooling = configuration?.network?.relay === true && sync?.blocksRemaining === 0;
   const activity = detectNodeActivity(metrics, 10, pooling);
@@ -183,7 +183,18 @@ export function Overview({ adminStatus, endpoints, explorer, metrics, native, sy
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="border-accent/30 bg-surface/80 overflow-hidden rounded-2xl border">
           <header className="border-accentSecondary/20 border-b px-5 py-4">
-            <h2 className="text-accent text-lg font-semibold">Lifecycle heights</h2>
+            <h2 className="text-accent text-lg font-semibold">
+              <a
+                href={pathOf('metrics')}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onMetrics();
+                }}
+                className="hover:text-accentSecondary"
+              >
+                Lifecycle heights
+              </a>
+            </h2>
           </header>
           <div className="bg-accentSecondary/10 grid gap-px sm:grid-cols-2 lg:grid-cols-3">
             {lifecycleEvents.map(({ event, label }) => {
@@ -202,7 +213,9 @@ export function Overview({ adminStatus, endpoints, explorer, metrics, native, sy
 
         <div className="border-accent/30 bg-surface/80 rounded-2xl border">
           <header className="border-accentSecondary/20 border-b px-5 py-4">
-            <h2 className="text-accent text-lg font-semibold">Native configuration</h2>
+            <h2 className="text-accent text-lg font-semibold">
+              <ExplorerLink explorer={explorer} path="/v1/configuration">Native configuration</ExplorerLink>
+            </h2>
           </header>
           {configuration ? (
             <div className="space-y-4 p-5 text-sm">
@@ -333,32 +346,6 @@ export function Overview({ adminStatus, endpoints, explorer, metrics, native, sy
         </div>
       </section>
 
-      <section>
-        <div className="border-accent/30 bg-surface/80 rounded-2xl border">
-          <header className="border-accentSecondary/20 border-b px-5 py-4">
-            <p className="text-accentSecondary text-xs tracking-wide uppercase">Recent events</p>
-          </header>
-          {metrics.recentEvents.length === 0 ? (
-            <EmptyRow text="No events observed yet." />
-          ) : (
-            <ul className="divide-accentSecondary/20 divide-y">
-              {metrics.recentEvents.slice(0, 6).map((event) => (
-                <li key={event.id} className="flex items-center gap-3 px-5 py-3 text-xs">
-                  <time className="text-textMuted w-24 shrink-0 font-mono">
-                    {formatTimestamp(event.time)}
-                  </time>
-                  <span className="text-textPrimary min-w-0 flex-1 truncate font-mono">
-                    {getEventDefinition(event.event).name}
-                  </span>
-                  <span className="text-accent tabular-nums">
-                    {formatEventValue(event.event, event.value)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
     </div>
   );
 }
@@ -433,10 +420,6 @@ function Values({
 
 function toHex32(value: number) {
   return `0x${value.toString(16).padStart(8, '0')}`;
-}
-
-function EmptyRow({ text }: { text: string }) {
-  return <p className="text-textMuted px-5 py-10 text-center text-sm">{text}</p>;
 }
 
 function nativeSyncDescription(sync: ChainSync | null): string {
