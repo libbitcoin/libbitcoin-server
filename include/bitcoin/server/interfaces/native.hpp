@@ -55,6 +55,8 @@ struct native_methods
         method<"tx_header", uint8_t, uint8_t, system::hash_cptr>{ "version", "media", "hash" },
         method<"tx_details", uint8_t, uint8_t, system::hash_cptr>{ "version", "media", "hash" },
         method<"tx_subscribe", uint8_t, uint8_t, optional<false>>{ "version", "media", "stop" },
+        method<"tx_broadcast", uint8_t, uint8_t, system::chain::transaction::cptr>{ "version", "media", "transaction" },
+        method<"tx_test", uint8_t, uint8_t, system::chain::transaction::cptr>{ "version", "media", "transaction" },
 
         method<"inputs", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "witness" },
         method<"input", uint8_t, uint8_t, system::hash_cptr, uint32_t, optional<true>>{ "version", "media", "hash", "index", "witness" },
@@ -126,42 +128,44 @@ struct native_methods
     using tx_header = at<19>;
     using tx_details = at<20>;
     using tx_subscribe = at<21>;
+    using tx_broadcast = at<22>;
+    using tx_test = at<23>;
 
-    using inputs = at<22>;
-    using input = at<23>;
-    using input_script = at<24>;
-    using input_witness = at<25>;
+    using inputs = at<24>;
+    using input = at<25>;
+    using input_script = at<26>;
+    using input_witness = at<27>;
 
-    using outputs = at<26>;
-    using output = at<27>;
-    using output_script = at<28>;
-    using output_spender = at<29>;
-    using output_spenders = at<30>;
-    using output_subscribe = at<31>;
+    using outputs = at<28>;
+    using output = at<29>;
+    using output_script = at<30>;
+    using output_spender = at<31>;
+    using output_spenders = at<32>;
+    using output_subscribe = at<33>;
 
-    using address = at<32>;
-    using address_confirmed = at<33>;
-    using address_unconfirmed = at<34>;
-    using address_balance = at<35>;
-    using address_subscribe = at<36>;
+    using address = at<34>;
+    using address_confirmed = at<35>;
+    using address_unconfirmed = at<36>;
+    using address_balance = at<37>;
+    using address_subscribe = at<38>;
 
-    using template_ = at<37>;
-    using template_txs = at<38>;
-    using template_txs_details = at<39>;
-    using template_subscribe = at<40>;
-    using fees = at<41>;
+    using template_ = at<39>;
+    using template_txs = at<40>;
+    using template_txs_details = at<41>;
+    using template_subscribe = at<42>;
+    using fees = at<43>;
 
-    using headers = at<42>;
-    using headers_confirmed = at<43>;
-    using headers_candidate = at<44>;
-    using headers_top = at<45>;
+    using headers = at<44>;
+    using headers_confirmed = at<45>;
+    using headers_candidate = at<46>;
+    using headers_top = at<47>;
 
-    using txs = at<46>;
-    using txs_details = at<47>;
-    using txs_confirmed = at<48>;
-    using txs_confirmed_details = at<49>;
-    using txs_unconfirmed = at<50>;
-    using txs_unconfirmed_details = at<51>;
+    using txs = at<48>;
+    using txs_details = at<49>;
+    using txs_confirmed = at<50>;
+    using txs_confirmed_details = at<51>;
+    using txs_unconfirmed = at<52>;
+    using txs_unconfirmed_details = at<53>;
 };
 
 /// ?format=data|text|json (via query string).

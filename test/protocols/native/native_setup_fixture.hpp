@@ -73,6 +73,10 @@ struct native_setup_fixture
     system::data_chunk get_data(std::string_view target);
     system::json::value get_json(std::string_view target);
 
+    // The full response to a post of body, typed as type unless empty.
+    string_response post_response(std::string_view target,
+        std::string_view body, std::string_view type="text/plain");
+
     network::code ws_upgrade();
     void ws_send(std::string_view message);
     system::data_chunk ws_receive();
@@ -95,6 +99,8 @@ private:
     using string_body = network::http::string_body;
     using string_request = network::http::message<true, string_body>;
     static string_request create_request(std::string_view target);
+    static string_request create_post(std::string_view target,
+        std::string_view body, std::string_view type);
 
     using tcp_stream = network::io::socket;
     using websocket_stream = network::ws::client<network::io::socket>;

@@ -204,6 +204,22 @@ native_setup_fixture::create_request(std::string_view target)
     return request;
 }
 
+native_setup_fixture::string_request
+native_setup_fixture::create_post(std::string_view target,
+    std::string_view body, std::string_view type)
+{
+    string_request request{ http::verb::post, target, network::http::version_1_1 };
+    request.set(http::field::host, "localhost");
+    request.set(http::field::user_agent, "libbitcoin");
+    if (!type.empty())
+        request.set(http::field::content_type, type);
+
+    request.body() = std::string{ body };
+    request.prepare_payload();
+    request.keep_alive(true);
+    return request;
+}
+
 bool native_setup_fixture::expect_dropped(std::string_view target)
 {
     test::write_http(socket_, create_request(target));
@@ -321,6 +337,19 @@ system::json::value native_setup_fixture::get_json(std::string_view target)
     BC_CHECK_EQUAL(response.result(), http::status::ok);
 
     return test::parse_json(response.body());
+}
+
+native_setup_fixture::string_response native_setup_fixture::post_response(
+    std::string_view target, std::string_view body, std::string_view type)
+{
+    test::write_http(socket_, create_post(target, body, type));
+
+    http::flat_buffer buffer{};
+    network::code ec{};
+    string_response response{};
+    http::read(socket_, buffer, response, ec);
+    BC_CHECK_MESSAGE(!ec, ec.message());
+    return response;
 }
 
 network::code native_setup_fixture::ws_upgrade()

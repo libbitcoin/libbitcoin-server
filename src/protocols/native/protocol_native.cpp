@@ -37,6 +37,22 @@ constexpr auto relaxed = std::memory_order_relaxed;
 #define SUBSCRIBE_NATIVE(method, ...) \
     subscribe<CLASS>(&CLASS::method, __VA_ARGS__)
 
+// A transaction from its base16 encoding, null if invalid.
+static chain::transaction::cptr to_transaction(const std::string& hex) NOEXCEPT
+{
+    read::base16::copy reader{ hex };
+    const auto tx = to_shared<chain::transaction>(reader, true);
+    return tx->is_valid() && reader.is_exhausted() ? tx : nullptr;
+}
+
+// A transaction from its wire encoding, null if invalid.
+static chain::transaction::cptr to_transaction(const data_chunk& data) NOEXCEPT
+{
+    read::bytes::copy reader{ data };
+    const auto tx = to_shared<chain::transaction>(reader, true);
+    return tx->is_valid() && reader.is_exhausted() ? tx : nullptr;
+}
+
 // Start.
 // ----------------------------------------------------------------------------
 
@@ -46,6 +62,8 @@ void protocol_native::start() NOEXCEPT
 
     if (started())
         return;
+
+    allow("POST");
 
     // Chaser subscription is asynchronous, events may be missed.
     subscribe_chase(BIND(handle_chase, _1, _2));
@@ -79,6 +97,8 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_tx_header, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_tx_details, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_tx_subscribe, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_post_tx_broadcast, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_post_tx_test, _1, _2, _3, _4, _5);
 
     // Input methods.
     SUBSCRIBE_NATIVE(handle_get_inputs, _1, _2, _3, _4, _5, _6);
@@ -136,6 +156,103 @@ void protocol_native::stopping(const code& ec) NOEXCEPT
     protocol_html::stopping(ec);
 }
 
+std::string protocol_native::allowed(
+    const http::request& request) const NOEXCEPT
+{
+    rpc::request_t model{};
+    if (native_target(model, request.target()))
+        return protocol_html::allowed(request);
+
+    return takes_body(model.method) ? "POST" : "GET";
+}
+
+// Handle post method.
+// ----------------------------------------------------------------------------
+
+void protocol_native::handle_receive_post(const code& ec,
+    const http::method::post::cptr& post) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped(ec))
+        return;
+
+    if (!http::is_origin_form(post->target()))
+    {
+        send_bad_target({}, *post);
+        return;
+    }
+
+    if (!is_allowed_origin(*post, post->version()))
+    {
+        send_forbidden(*post);
+        return;
+    }
+
+    if (!is_allowed_host(*post, post->version()))
+    {
+        send_bad_host(*post);
+        return;
+    }
+
+    set_request(post);
+
+    BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
+    const auto target = post->target();
+    BC_POP_WARNING()
+
+    rpc::request_t model{};
+    if (const auto fault = native_target(model, target))
+    {
+        send_bad_target(fault, *reset_request());
+        return;
+    }
+
+    if (!takes_body(model.method))
+    {
+        send_method_not_allowed();
+        return;
+    }
+
+    if (!native_query(model, *post))
+    {
+        send_bad_request();
+        return;
+    }
+
+    const auto media = get_media(model);
+    if (media == media_type::unknown || media == media_type::text_html)
+    {
+        send_not_acceptable();
+        return;
+    }
+
+    const auto& body = post->body();
+    chain::transaction::cptr tx{};
+    if (body.contains<http::string_value>())
+        tx = to_transaction(body.get<http::string_value>());
+    else if (body.contains<http::data_value>())
+        tx = to_transaction(body.get<http::data_value>());
+
+    if (!tx)
+    {
+        send_bad_request();
+        return;
+    }
+
+    std::get<rpc::object_t>(model.params.value())["transaction"] = tx;
+
+    // The credential may be restricted to a subset of interface methods.
+    if (!permitted(model.method))
+    {
+        send_forbidden();
+        return;
+    }
+
+    if (dispatcher_.notify(model))
+        send_bad_request();
+}
+
 // Dispatch.
 // ----------------------------------------------------------------------------
 
@@ -156,6 +273,12 @@ bool protocol_native::try_dispatch_object(const http::request& request) NOEXCEPT
             return false;
 
         send_bad_target(ec, *reset_request());
+        return true;
+    }
+
+    if (takes_body(model.method))
+    {
+        send_method_not_allowed();
         return true;
     }
 
@@ -217,8 +340,11 @@ void protocol_native::dispatch_websocket(const http::request& request) NOEXCEPT
         return;
     }
 
-    // Target with query string is passed via websocket string body.
-    const auto target = request.body().get<http::string_value>();
+    // Target with query string is passed via websocket string body, and a
+    // body-bearing target is delimited from its body by the first newline.
+    const auto frame = request.body().get<http::string_value>();
+    const auto split = frame.find('\n');
+    const auto target = frame.substr(zero, split);
 
     rpc::request_t model{};
     if (const auto ec = native_target(model, target))
@@ -238,6 +364,20 @@ void protocol_native::dispatch_websocket(const http::request& request) NOEXCEPT
     {
         send_not_acceptable(request);
         return;
+    }
+
+    if (takes_body(model.method))
+    {
+        const auto tx = split == std::string::npos ? chain::transaction::cptr{} :
+            to_transaction(frame.substr(add1(split)));
+
+        if (!tx)
+        {
+            send_bad_request(request);
+            return;
+        }
+
+        std::get<rpc::object_t>(model.params.value())["transaction"] = tx;
     }
 
     // The credential may be restricted to a subset of interface methods.
@@ -265,6 +405,17 @@ void protocol_native::send_not_found(const http::request& request) NOEXCEPT
     }
 
     protocol_html::send_not_found(request);
+}
+
+void protocol_native::send_rejected(const code& reason) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    auto response = to_response(http::status::bad_request);
+    const auto media = http::from_media_type(media_type::text_plain);
+    response.set(http::field::content_type, media);
+    response.body() = reason.message();
+    response.prepare_payload();
+    SEND(std::move(response), handle_complete, _1, error::success);
 }
 
 // Event handlers.
@@ -355,6 +506,13 @@ protocol_native::media_type protocol_native::to_media(bool stop,
     uint8_t media) NOEXCEPT
 {
     return stop ? media_type::unknown : static_cast<media_type>(media);
+}
+
+bool protocol_native::takes_body(const std::string& method) NOEXCEPT
+{
+    return
+        method == interface::tx_broadcast::name ||
+        method == interface::tx_test::name;
 }
 
 uint64_t protocol_native::to_subsidy(size_t height, bool bip42) const NOEXCEPT

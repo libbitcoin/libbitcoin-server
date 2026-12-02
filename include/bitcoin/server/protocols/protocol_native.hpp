@@ -67,6 +67,14 @@ protected:
         dispatcher_.subscribe(BIND_SHARED(method, args));
     }
 
+    /// The http verbs allowed for the target of the request.
+    std::string allowed(
+        const network::http::request& request) const NOEXCEPT override;
+
+    /// Message handlers by http method.
+    void handle_receive_post(const code& ec,
+        const network::http::method::post::cptr& post) NOEXCEPT override;
+
     /// Dispatch.
     bool try_dispatch_object(
         const network::http::request& request) NOEXCEPT override;
@@ -81,6 +89,7 @@ protected:
     using protocol_html::send_not_found;
     void send_not_found(
         const network::http::request& request) NOEXCEPT override;
+    virtual void send_rejected(const code& reason) NOEXCEPT;
 
 
     /// Event handlers.
@@ -163,6 +172,12 @@ protected:
         const system::hash_cptr& hash) NOEXCEPT;
     void handle_get_tx_subscribe(const code& ec, interface::tx_subscribe,
         uint8_t version, uint8_t media, bool stop) NOEXCEPT;
+    void handle_post_tx_broadcast(const code& ec, interface::tx_broadcast,
+        uint8_t version, uint8_t media,
+        const system::chain::transaction::cptr& tx) NOEXCEPT;
+    void handle_post_tx_test(const code& ec, interface::tx_test,
+        uint8_t version, uint8_t media,
+        const system::chain::transaction::cptr& tx) NOEXCEPT;
 
     void handle_get_inputs(const code& ec, interface::inputs,
         uint8_t version, uint8_t media, const system::hash_cptr& hash,
@@ -364,10 +379,20 @@ private:
         const database::tx_links& links, bool details, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
 
+    void submit_tx(const system::chain::transaction::cptr& tx, bool test,
+        uint8_t media) NOEXCEPT;
+    void handle_submit_tx(const code& ec, size_t link,
+        const system::chain::transaction::cptr& tx, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_submit_tx(const code& ec,
+        const system::chain::transaction::cptr& tx, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+
     // Utilities.
     // ------------------------------------------------------------------------
 
     static media_type to_media(bool stop, uint8_t media) NOEXCEPT;
+    static bool takes_body(const std::string& method) NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;
     static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
     static std::vector<size_t> to_roots(

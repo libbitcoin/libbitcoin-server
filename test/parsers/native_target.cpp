@@ -909,12 +909,6 @@ BC_AUTO_TEST_CASE(parsers__native_target__tx_valid__expected)
     BC_REQUIRE_EQUAL(to_uintx(*hash_cptr), uint256_t{ 0x42 });
 }
 
-BC_AUTO_TEST_CASE(parsers__native_target__tx_missing_hash__missing_hash)
-{
-    request_t out{};
-    BC_REQUIRE_EQUAL(native_target(out, "/v3/tx"), server::error::missing_hash);
-}
-
 BC_AUTO_TEST_CASE(parsers__native_target__transaction_invalid_hash__invalid_hash)
 {
     request_t out{};
@@ -994,6 +988,55 @@ BC_AUTO_TEST_CASE(parsers__native_target__tx_subscribe_valid__expected)
 BC_AUTO_TEST_CASE(parsers__native_target__tx_subscribe_extra_segment__extra_segment)
 {
     const std::string path = "/v3/tx/subscribe/extra";
+    request_t out{};
+    BC_REQUIRE_EQUAL(native_target(out, path), server::error::extra_segment);
+}
+
+// tx
+
+BC_AUTO_TEST_CASE(parsers__native_target__tx_broadcast_valid__expected)
+{
+    const std::string path = "/v42/tx";
+
+    request_t request{};
+    BC_REQUIRE(!native_target(request, path));
+    BC_REQUIRE_EQUAL(request.method, "tx_broadcast");
+    BC_REQUIRE(request.params.has_value());
+
+    const auto& params = request.params.value();
+    BC_REQUIRE(std::holds_alternative<object_t>(params));
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(object.size(), 1u);
+
+    const auto version = std::get<uint8_t>(object.at("version").value());
+    BC_REQUIRE_EQUAL(version, 42u);
+}
+
+// tx/test
+
+BC_AUTO_TEST_CASE(parsers__native_target__tx_test_valid__expected)
+{
+    const std::string path = "/v42/tx/test";
+
+    request_t request{};
+    BC_REQUIRE(!native_target(request, path));
+    BC_REQUIRE_EQUAL(request.method, "tx_test");
+    BC_REQUIRE(request.params.has_value());
+
+    const auto& params = request.params.value();
+    BC_REQUIRE(std::holds_alternative<object_t>(params));
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(object.size(), 1u);
+
+    const auto version = std::get<uint8_t>(object.at("version").value());
+    BC_REQUIRE_EQUAL(version, 42u);
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__tx_test_extra_segment__extra_segment)
+{
+    const std::string path = "/v3/tx/test/extra";
     request_t out{};
     BC_REQUIRE_EQUAL(native_target(out, path), server::error::extra_segment);
 }

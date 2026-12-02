@@ -232,6 +232,76 @@ void protocol_native::do_transaction(node::transaction_t link,
     }
 }
 
+void protocol_native::handle_post_tx_broadcast(const code& ec,
+    interface::tx_broadcast, uint8_t, uint8_t media,
+    const chain::transaction::cptr& tx) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    submit_tx(tx, false, media);
+}
+
+void protocol_native::handle_post_tx_test(const code& ec,
+    interface::tx_test, uint8_t, uint8_t media,
+    const chain::transaction::cptr& tx) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    submit_tx(tx, true, media);
+}
+
+// private
+void protocol_native::submit_tx(const chain::transaction::cptr& tx,
+    bool test, uint8_t media) NOEXCEPT
+{
+    // A single tx is the minimal package.
+    submit(to_shared(chain::transaction_cptrs{ tx }), test,
+        BIND(handle_submit_tx, _1, _2, tx, media, gate()));
+}
+
+// private
+void protocol_native::handle_submit_tx(const code& ec, size_t,
+    const chain::transaction::cptr& tx, uint8_t media,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_submit_tx, ec, tx, media, gate);
+}
+
+// private
+void protocol_native::complete_submit_tx(const code& ec,
+    const chain::transaction::cptr& tx, uint8_t media,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec && ec != node::error::duplicate_transaction)
+    {
+        send_rejected(ec);
+        return;
+    }
+
+    const auto hash = tx->hash(false);
+    switch (media)
+    {
+        case data:
+            send_chunk(to_chunk(hash));
+            return;
+        case text:
+            send_text(encode_base16(hash));
+            return;
+        case json:
+            send_json(value_from(encode_hash(hash)));
+            return;
+    }
+
+    send_not_found();
+}
+
 void protocol_native::handle_get_template_subscribe(const code& ec,
     interface::template_subscribe, uint8_t, uint8_t media, bool stop) NOEXCEPT
 {

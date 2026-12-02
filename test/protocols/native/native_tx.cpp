@@ -142,6 +142,67 @@ BC_AUTO_TEST_CASE(native__tx_details__unknown__not_found)
     BC_REQUIRE_EQUAL(get_status("/v1/tx/" + hash + "/details?format=json"), http::status::not_found);
 }
 
+// tx (post)
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__get__method_not_allowed)
+{
+    const auto response = get_response("/v1/tx?format=json", http::field::user_agent, "libbitcoin");
+    BC_REQUIRE(response.result() == http::status::method_not_allowed);
+    BC_REQUIRE_EQUAL(response[http::field::allow], "POST");
+}
+
+BC_AUTO_TEST_CASE(native__tx_test__get__method_not_allowed)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/tx/test?format=json"), http::status::method_not_allowed);
+}
+
+BC_AUTO_TEST_CASE(native__tx__post__method_not_allowed)
+{
+    const auto response = post_response("/v1/tx/" + coinbase1_hash + "?format=json", "00");
+    BC_REQUIRE(response.result() == http::status::method_not_allowed);
+    BC_REQUIRE_EQUAL(response[http::field::allow], "GET");
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__invalid_encoding__bad_request)
+{
+    BC_REQUIRE(post_response("/v1/tx?format=json", "xxxx").result() == http::status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__truncated__bad_request)
+{
+    BC_REQUIRE(post_response("/v1/tx?format=json", "0100000001").result() == http::status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__truncated_data__bad_request)
+{
+    BC_REQUIRE(post_response("/v1/tx?format=json", to_string(base16_chunk("0100000001")), "application/octet-stream").result() == http::status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__no_media__not_acceptable)
+{
+    BC_REQUIRE(post_response("/v1/tx", encode_base16(coinbase1().to_data(true))).result() == http::status::not_acceptable);
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__html__not_acceptable)
+{
+    BC_REQUIRE(post_response("/v1/tx?format=html", encode_base16(coinbase1().to_data(true))).result() == http::status::not_acceptable);
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__missing_version__bad_request)
+{
+    BC_REQUIRE(post_response("/tx?format=json", encode_base16(coinbase1().to_data(true))).result() == http::status::bad_request);
+}
+
+// The tx chaser refuses submission while the pool is closed.
+BC_AUTO_TEST_CASE(native__tx_broadcast__closed_pool__pooling_disabled)
+{
+    const code pooling_disabled{ node::error::pooling_disabled };
+    const auto response = post_response("/v1/tx?format=json", encode_base16(coinbase1().to_data(true)));
+    BC_REQUIRE(response.result() == http::status::bad_request);
+    BC_REQUIRE_EQUAL(response.body(), pooling_disabled.message());
+}
+
 // tx/subscribe
 // ----------------------------------------------------------------------------
 
@@ -534,6 +595,80 @@ BC_AUTO_TEST_CASE(native__template_txs__pooled__text_hashes)
 {
     BC_REQUIRE(!submit(test::tx1c));
     BC_REQUIRE_EQUAL(get_text("/v1/template/2/txs?format=text"), encode_base16(splice(null_hash, test::tx1c.hash(false))));
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__json__hash)
+{
+    const auto tx1c = encode_base16(test::tx1c.to_data(true));
+    const auto response = post_response("/v1/tx?format=json", tx1c);
+    BC_REQUIRE(response.result() == http::status::ok);
+    BC_REQUIRE_EQUAL(test::parse_json(response.body()).as_string(), encode_hash(test::tx1c.hash(false)));
+    BC_REQUIRE_EQUAL(get_data("/v1/txs/unconfirmed?format=data"), to_chunk(test::tx1c.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__text__hash)
+{
+    const auto tx1c = encode_base16(test::tx1c.to_data(true));
+    const auto response = post_response("/v1/tx?format=text", tx1c);
+    BC_REQUIRE(response.result() == http::status::ok);
+    BC_REQUIRE_EQUAL(response.body(), encode_base16(test::tx1c.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__data__hash)
+{
+    const auto tx1c = to_string(test::tx1c.to_data(true));
+    const auto response = post_response("/v1/tx?format=data", tx1c, "application/octet-stream");
+    BC_REQUIRE(response.result() == http::status::ok);
+    BC_REQUIRE_EQUAL(to_chunk(response.body()), to_chunk(test::tx1c.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__duplicate__hash)
+{
+    const auto tx1c = encode_base16(test::tx1c.to_data(true));
+    BC_REQUIRE(post_response("/v1/tx?format=json", tx1c).result() == http::status::ok);
+
+    const auto response = post_response("/v1/tx?format=json", tx1c);
+    BC_REQUIRE(response.result() == http::status::ok);
+    BC_REQUIRE_EQUAL(test::parse_json(response.body()).as_string(), encode_hash(test::tx1c.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(native__tx_broadcast__coinbase__coinbase_transaction)
+{
+    const code coinbase_transaction{ system::error::coinbase_transaction };
+    const auto response = post_response("/v1/tx?format=json", encode_base16(coinbase1().to_data(true)));
+    BC_REQUIRE(response.result() == http::status::bad_request);
+    BC_REQUIRE_EQUAL(response.body(), coinbase_transaction.message());
+}
+
+BC_AUTO_TEST_CASE(native__tx_test__json__hash_not_pooled)
+{
+    const auto tx1c = encode_base16(test::tx1c.to_data(true));
+    const auto response = post_response("/v1/tx/test?format=json", tx1c);
+    BC_REQUIRE(response.result() == http::status::ok);
+    BC_REQUIRE_EQUAL(test::parse_json(response.body()).as_string(), encode_hash(test::tx1c.hash(false)));
+    BC_REQUIRE(get_json("/v1/txs/unconfirmed?format=json").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(native__tx_test__coinbase__coinbase_transaction)
+{
+    const code coinbase_transaction{ system::error::coinbase_transaction };
+    const auto response = post_response("/v1/tx/test?format=json", encode_base16(coinbase1().to_data(true)));
+    BC_REQUIRE(response.result() == http::status::bad_request);
+    BC_REQUIRE_EQUAL(response.body(), coinbase_transaction.message());
+}
+
+BC_AUTO_TEST_CASE(native__ws_tx_broadcast__json__hash)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto tx1c = encode_base16(test::tx1c.to_data(true));
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/tx?format=json\n" + tx1c).as_string(), encode_hash(test::tx1c.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(native__ws_tx_test__text__hash)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto tx1c = encode_base16(test::tx1c.to_data(true));
+    BC_REQUIRE_EQUAL(ws_get_text("/v1/tx/test?format=text\n" + tx1c), encode_base16(test::tx1c.hash(false)));
 }
 
 BC_AUTO_TEST_CASE(native__tx_details__pooled__time)
