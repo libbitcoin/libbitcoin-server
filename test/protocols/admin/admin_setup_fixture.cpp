@@ -28,7 +28,7 @@ namespace ws = network::ws;
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 admin_setup_fixture::admin_setup_fixture(const initializer& setup,
-    const configurator& configure)
+    const configurator& configure, bool start)
   : config_
     {
         system::chain::selection::mainnet,
@@ -77,6 +77,19 @@ admin_setup_fixture::admin_setup_fixture(const initializer& setup,
         test::ephemeral(config_);
 
         setup(query_);
+
+        // Start the node (chasers), as the server does before running.
+        if (start)
+        {
+            std::promise<code> started{};
+            server_.start([&](const code& ec) NOEXCEPT
+            {
+                started.set_value(ec);
+            });
+
+            ec = started.get_future().get();
+            BC_REQUIRE_MESSAGE(!ec, ec.message());
+        }
 
         // Run the server.
         std::promise<code> running{};

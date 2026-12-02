@@ -34,7 +34,7 @@ struct admin_setup_fixture
 
     DELETE_COPY_MOVE(admin_setup_fixture);
     explicit admin_setup_fixture(const initializer& setup,
-        const configurator& configure={});
+        const configurator& configure={}, bool start=false);
     ~admin_setup_fixture();
 
     bool expect_dropped(std::string_view target);
@@ -104,7 +104,7 @@ struct admin_metrics_setup_fixture
         }, [](server::configuration& config)
         {
             config.node.stats.enabled = true;
-        })
+        }, true)
     {
     }
 };
