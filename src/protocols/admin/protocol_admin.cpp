@@ -297,7 +297,13 @@ void protocol_admin::handle_get_metrics(const code& ec,
         return;
     }
 
-    send_text(measures.render());
+    auto out = measures.render();
+    render_peers(out);
+    render_chain(out);
+    render_store(out);
+    render_mining(out);
+    render_identity(out);
+    send_text(std::move(out));
 }
 
 // Event handlers.
@@ -469,6 +475,160 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
         { "channels", std::move(channels) },
         { "blocks", std::move(blocks) }
     };
+}
+
+// Counters of closed channels plus the active channels of the last round.
+void protocol_admin::render_peers(std::string& out) const NOEXCEPT
+{
+    const auto peers = stats().get_peers();
+    const auto totals = stats().get_totals();
+    const auto& closed = totals.closed;
+    const auto& names = messages::peer::registry::commands();
+
+    out += "# TYPE bs_peers gauge\n";
+    out += std::format("bs_peers{{direction=\"inbound\"}} {}\n",
+        peers.inbound);
+    out += std::format("bs_peers{{direction=\"outbound\"}} {}\n",
+        peers.outbound);
+    out += std::format("bs_peers{{direction=\"manual\"}} {}\n",
+        peers.manual);
+
+    out += "# TYPE bs_peers_encrypted gauge\n";
+    out += std::format("bs_peers_encrypted {}\n", peers.encrypted);
+
+    out += "# TYPE bs_peer_ping_seconds gauge\n";
+    out += std::format("bs_peer_ping_seconds{{stat=\"minimum\"}} {}\n",
+        peers.minimum_ping);
+    out += std::format("bs_peer_ping_seconds{{stat=\"average\"}} {}\n",
+        peers.average_ping);
+    out += std::format("bs_peer_ping_seconds{{stat=\"maximum\"}} {}\n",
+        peers.maximum_ping);
+
+    const auto sent = ceilinged_add(closed.sent, peers.bytes_sent);
+    const auto received = ceilinged_add(closed.received,
+        peers.bytes_received);
+
+    out += "# TYPE bs_bytes_sent_total counter\n";
+    out += std::format("bs_bytes_sent_total {}\n", sent);
+    out += "# TYPE bs_bytes_received_total counter\n";
+    out += std::format("bs_bytes_received_total {}\n", received);
+
+    out += "# TYPE bs_messages_total counter\n";
+    for (size_t index{}; index < names.size(); ++index)
+    {
+        const auto sends = ceilinged_add(
+            closed.messages_sent_by_message.at(index),
+            peers.messages_sent_by_message.at(index));
+        const auto receipts = ceilinged_add(
+            closed.messages_received_by_message.at(index),
+            peers.messages_received_by_message.at(index));
+
+        out += std::format(
+            "bs_messages_total{{direction=\"sent\",message=\"{}\"}} {}\n",
+            names.at(index), sends);
+        out += std::format(
+            "bs_messages_total{{direction=\"received\",message=\"{}\"}} {}\n",
+            names.at(index), receipts);
+    }
+
+    out += "# TYPE bs_message_bytes_total counter\n";
+    for (size_t index{}; index < names.size(); ++index)
+    {
+        const auto bytes_sent = ceilinged_add(
+            closed.bytes_sent_by_message.at(index),
+            peers.bytes_sent_by_message.at(index));
+        const auto bytes_received = ceilinged_add(
+            closed.bytes_received_by_message.at(index),
+            peers.bytes_received_by_message.at(index));
+
+        out += std::format(
+            "bs_message_bytes_total{{direction=\"sent\",message=\"{}\"}} {}\n",
+            names.at(index), bytes_sent);
+        out += std::format(
+            "bs_message_bytes_total{{direction=\"received\",message=\"{}\"}} {}\n",
+            names.at(index), bytes_received);
+    }
+
+    // Address types by BIP155 network identifier, tor versions combined.
+    static constexpr std::array<std::string_view, 7> networks
+    {
+        "", "ipv4", "ipv6", "onion", "onion", "i2p", "cjdns"
+    };
+
+    std::map<std::string_view, size_t> addresses{};
+    const auto& counts = totals.addresses;
+    for (size_t index{ one }; index < counts.size(); ++index)
+        addresses[networks.at(index)] += counts.at(index);
+
+    out += "# TYPE bs_addresses gauge\n";
+    for (const auto& [name, count]: addresses)
+        out += std::format("bs_addresses{{network=\"{}\"}} {}\n", name, count);
+}
+
+void protocol_admin::render_chain(std::string& out) const NOEXCEPT
+{
+    const auto& query = archive();
+    out += "# TYPE bs_candidate_height gauge\n";
+    out += std::format("bs_candidate_height {}\n", query.get_top_candidate());
+    out += "# TYPE bs_confirmed_height gauge\n";
+    out += std::format("bs_confirmed_height {}\n", query.get_top_confirmed());
+    out += "# TYPE bs_current gauge\n";
+    out += std::format("bs_current {}\n", to_int(is_current_chain(true)));
+}
+
+void protocol_admin::render_store(std::string& out) const NOEXCEPT
+{
+    const auto& query = archive();
+    out += "# TYPE bs_store_bytes gauge\n";
+    out += std::format("bs_store_bytes{{part=\"head\"}} {}\n",
+        query.store_head_size());
+    out += std::format("bs_store_bytes{{part=\"body\"}} {}\n",
+        query.store_body_size());
+    out += "# TYPE bs_archive_bytes gauge\n";
+    out += std::format("bs_archive_bytes{{part=\"head\"}} {}\n",
+        query.archive_head_size());
+    out += std::format("bs_archive_bytes{{part=\"body\"}} {}\n",
+        query.archive_body_size());
+}
+
+// Aggregates of the open mining channels.
+void protocol_admin::render_mining(std::string& out) const NOEXCEPT
+{
+    auto& registry = *mining();
+    const auto channels = registry.get_channels(miners::now());
+
+    double hashrate{};
+    uint64_t accepted{};
+    uint64_t rejected{};
+    uint64_t blocks{};
+    for (const auto& channel: channels)
+    {
+        hashrate += channel.hashrate;
+        accepted = ceilinged_add(accepted, channel.accepted);
+        rejected = ceilinged_add(rejected, channel.rejected);
+        blocks = ceilinged_add(blocks, channel.blocks);
+    }
+
+    out += "# TYPE bs_mining_channels gauge\n";
+    out += std::format("bs_mining_channels {}\n", channels.size());
+    out += "# TYPE bs_mining_hashrate gauge\n";
+    out += std::format("bs_mining_hashrate {}\n", hashrate);
+    out += "# TYPE bs_mining_shares gauge\n";
+    out += std::format("bs_mining_shares{{result=\"accepted\"}} {}\n",
+        accepted);
+    out += std::format("bs_mining_shares{{result=\"rejected\"}} {}\n",
+        rejected);
+    out += "# TYPE bs_mining_blocks gauge\n";
+    out += std::format("bs_mining_blocks {}\n", blocks);
+}
+
+void protocol_admin::render_identity(std::string& out) const NOEXCEPT
+{
+    out += "# TYPE bs_build_info gauge\n";
+    out += std::format("bs_build_info{{version=\"{}\"}} 1\n",
+        LIBBITCOIN_SERVER_VERSION);
+    out += "# TYPE bs_start_time_seconds gauge\n";
+    out += std::format("bs_start_time_seconds {}\n", start_time());
 }
 
 // zulu time in milliseconds since epoch (native js time format).

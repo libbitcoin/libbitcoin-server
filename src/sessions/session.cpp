@@ -66,5 +66,10 @@ const node::meters::ptr& session::metrics() const NOEXCEPT
     return node_.stats().metrics();
 }
 
+const node::chaser_stats& session::stats() const NOEXCEPT
+{
+    return node_.stats();
+}
+
 } // namespace server
 } // namespace libbitcoin

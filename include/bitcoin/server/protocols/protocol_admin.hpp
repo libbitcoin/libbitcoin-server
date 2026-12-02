@@ -112,6 +112,11 @@ private:
     // Utils.
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
+    void render_peers(std::string& out) const NOEXCEPT;
+    void render_chain(std::string& out) const NOEXCEPT;
+    void render_store(std::string& out) const NOEXCEPT;
+    void render_mining(std::string& out) const NOEXCEPT;
+    void render_identity(std::string& out) const NOEXCEPT;
     void start_mining() NOEXCEPT;
 
     // These are thread safe.

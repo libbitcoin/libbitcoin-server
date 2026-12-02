@@ -362,6 +362,17 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__exposition)
     BC_REQUIRE(get_text("/v1/metrics?format=text").find("# TYPE bs_block_validated_total counter\n") != std::string::npos);
 }
 
+BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
+{
+    const auto text = get_text("/v1/metrics?format=text");
+    BC_REQUIRE(text.find("# TYPE bs_peers gauge\nbs_peers{direction=\"inbound\"} 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_messages_total counter\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_confirmed_height 9\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_store_bytes gauge\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_channels 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_build_info{version=\"") != std::string::npos);
+}
+
 BC_AUTO_TEST_CASE(admin__metrics__prometheus_accept__ok)
 {
     constexpr auto accept = "application/openmetrics-text;version=1.0.0,application/openmetrics-text;version=0.0.1;q=0.75,text/plain;version=0.0.4;q=0.5,*/*;q=0.1";

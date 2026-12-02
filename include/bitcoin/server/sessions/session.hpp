@@ -79,6 +79,9 @@ public:
     /// The node event metrics (node statistics).
     const node::meters::ptr& metrics() const NOEXCEPT;
 
+    /// The node statistics collector.
+    const node::chaser_stats& stats() const NOEXCEPT;
+
 private:
     // These are thread safe.
     const configuration& config_;
