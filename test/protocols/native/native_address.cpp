@@ -216,8 +216,8 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__maximum_subscriptions__bad_reque
     config_.server.native.maximum_subscriptions = 1;
     BC_REQUIRE(!ws_upgrade());
     BC_REQUIRE(!ws_get_text("/v1/address/" + funded() + "/subscribe?format=text").empty());
-    BC_REQUIRE(ws_get_text("/v1/address/" + funded2() + "/subscribe?format=text").starts_with("Bad Request"));
     BC_REQUIRE(!ws_get_text("/v1/address/" + funded() + "/subscribe?format=text").empty());
+    BC_REQUIRE(ws_get_text("/v1/address/" + funded2() + "/subscribe?format=text").starts_with("Bad Request"));
 }
 
 BC_AUTO_TEST_SUITE_END()
