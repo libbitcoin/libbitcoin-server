@@ -1711,7 +1711,7 @@ export function createLibbitcoinClient({
       });
 
       const [header, tip, details, prevouts] = await Promise.all([
-        tryFetchJson<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
+        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
         fetchTopHeightCached(baseUrl).catch(() => null),
         tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
         prevoutsPromise,
@@ -1757,7 +1757,7 @@ export function createLibbitcoinClient({
       const [details, outputs, header, tip] = await Promise.all([
         fetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
         fetchJson<TxOutputResponse[]>(baseUrl, `/v1/output/${txid}?format=json`),
-        tryFetchJson<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
+        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
         fetchTopHeightCached(baseUrl).catch(() => null),
       ]);
       if (typeof tip === 'number') {
