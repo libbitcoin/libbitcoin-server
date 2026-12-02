@@ -402,17 +402,37 @@ async function tryFetchJson<T>(baseUrl: string, path: string, turbo?: boolean): 
 }
 
 async function fetchBytes(baseUrl: string, path: string): Promise<Uint8Array> {
-  const response = await fetch(`${baseUrl}${path}`, {
-    headers: { Accept: 'application/octet-stream' },
+  const controller = new AbortController();
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timeout = setTimeout(() => {
+      const seconds = String(HTTP_REQUEST_TIMEOUT_MS / 1_000);
+      const error = new Error(`Request timed out after ${seconds} seconds`);
+      reject(error);
+      controller.abort(error);
+    }, HTTP_REQUEST_TIMEOUT_MS);
   });
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new LibbitcoinApiError(
-      `Request failed ${String(response.status)}: ${text || response.statusText}`,
-      response.status
-    );
+
+  try {
+    const request = (async () => {
+      const response = await fetch(`${baseUrl}${path}`, {
+        signal: controller.signal,
+        headers: { Accept: 'application/octet-stream' },
+      });
+      if (!response.ok) {
+        const text = await response.text().catch(() => '');
+        throw new LibbitcoinApiError(
+          `Request failed ${String(response.status)}: ${text || response.statusText}`,
+          response.status
+        );
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    })();
+    // Bound body consumption too, even if the transport ignores cancellation.
+    return await Promise.race([request, deadline]);
+  } finally {
+    clearTimeout(timeout);
   }
-  return new Uint8Array(await response.arrayBuffer());
 }
 
 const HASH_SIZE = 32;
