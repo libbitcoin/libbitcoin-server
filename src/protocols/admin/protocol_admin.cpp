@@ -297,13 +297,7 @@ void protocol_admin::handle_get_metrics(const code& ec,
         return;
     }
 
-    auto out = measures.render();
-    render_peers(out);
-    render_chain(out);
-    render_store(out);
-    render_mining(out);
-    render_identity(out);
-    send_text(std::move(out));
+    estimate_fees(zero, emplace_shared<estimates>());
 }
 
 // Event handlers.
@@ -475,6 +469,71 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
         { "channels", std::move(channels) },
         { "blocks", std::move(blocks) }
     };
+}
+
+// Each estimate is obtained in turn, and the metrics sent after the last.
+void protocol_admin::estimate_fees(size_t index,
+    const estimates_ptr& rates) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (index == targets.size())
+    {
+        send_metrics(*rates);
+        return;
+    }
+
+    estimate(targets.at(index), node::estimate_mode::basic,
+        BIND(handle_estimate, _1, _2, index, rates));
+}
+
+void protocol_admin::handle_estimate(const code& ec, uint64_t rate,
+    size_t index, const estimates_ptr& rates) NOEXCEPT
+{
+    POST(do_estimate, ec, rate, index, rates);
+}
+
+void protocol_admin::do_estimate(const code& ec, uint64_t rate, size_t index,
+    const estimates_ptr& rates) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (!ec)
+        rates->at(index) = rate;
+
+    estimate_fees(add1(index), rates);
+}
+
+void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    auto out = metrics()->render();
+    render_peers(out);
+    render_chain(out);
+    render_fees(out, rates);
+    render_store(out);
+    render_mining(out);
+    render_identity(out);
+    send_text(std::move(out));
+}
+
+// Satoshis per virtual kilobyte, absent where not estimable.
+void protocol_admin::render_fees(std::string& out,
+    const estimates& rates) const NOEXCEPT
+{
+    out += "# TYPE bs_fee_estimate gauge\n";
+    for (size_t index{}; index < rates.size(); ++index)
+    {
+        if (!rates.at(index).has_value())
+            continue;
+
+        out += std::format("bs_fee_estimate{{target=\"{}\"}} {}\n",
+            targets.at(index), rates.at(index).value());
+    }
 }
 
 // Counters of closed channels plus the active channels of the last round.

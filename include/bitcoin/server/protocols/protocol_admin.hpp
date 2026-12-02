@@ -102,6 +102,11 @@ protected:
 
 private:
     using interest_t = network::logger::interest;
+    using estimates = std::array<std::optional<uint64_t>, 4>;
+    using estimates_ptr = std::shared_ptr<estimates>;
+
+    // Confirmation targets of the fee estimates, in blocks.
+    static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
 
     // Seconds between checks for opened or closed mining channels.
     static constexpr size_t mining_check_seconds = 1;
@@ -117,6 +122,13 @@ private:
     void render_store(std::string& out) const NOEXCEPT;
     void render_mining(std::string& out) const NOEXCEPT;
     void render_identity(std::string& out) const NOEXCEPT;
+    void render_fees(std::string& out, const estimates& rates) const NOEXCEPT;
+    void estimate_fees(size_t index, const estimates_ptr& rates) NOEXCEPT;
+    void handle_estimate(const code& ec, uint64_t rate, size_t index,
+        const estimates_ptr& rates) NOEXCEPT;
+    void do_estimate(const code& ec, uint64_t rate, size_t index,
+        const estimates_ptr& rates) NOEXCEPT;
+    void send_metrics(const estimates& rates) NOEXCEPT;
     void start_mining() NOEXCEPT;
 
     // These are thread safe.
