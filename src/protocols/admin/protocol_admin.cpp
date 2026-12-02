@@ -116,8 +116,8 @@ bool protocol_admin::try_dispatch_object(const http::request& request) NOEXCEPT
         return false;
 
     // Metrics are text only, and all other methods are json only.
-    const auto text = (media == media_type::text_plain);
-    if (text != (model.method == "metrics"))
+    const auto plain = (media == media_type::text_plain);
+    if (plain != (model.method == "metrics"))
     {
         send_not_acceptable();
         return true;
