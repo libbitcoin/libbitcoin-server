@@ -998,6 +998,32 @@ BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(stratum_v2_regtest_tests, stratum_v2_regtest_setup_fixture)
 
+BC_AUTO_TEST_CASE(stratum_v2__open_extended_mining_channel__difficulty_above_block__job_target_without_set_target)
+{
+    const auto ready = setup();
+    open_extended(user(), 1.0e12f);
+    const auto success = receive_message<extended_success>();
+    const auto job = receive_message<extended_job>();
+    const auto previous = receive_message<prev_hash>();
+    BC_REQUIRE(ready);
+    BC_REQUIRE(success);
+    BC_REQUIRE(job);
+    BC_REQUIRE(previous);
+}
+
+BC_AUTO_TEST_CASE(stratum_v2__open_standard_mining_channel__difficulty_above_block__job_target_without_set_target)
+{
+    const auto ready = setup();
+    open_standard(user(), 1.0e12f);
+    const auto success = receive_message<standard_success>();
+    const auto job = receive_message<standard_job>();
+    const auto previous = receive_message<prev_hash>();
+    BC_REQUIRE(ready);
+    BC_REQUIRE(success);
+    BC_REQUIRE(job);
+    BC_REQUIRE(previous);
+}
+
 BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__block_target__block_confirmed_and_previous)
 {
     const auto started = start_extended();

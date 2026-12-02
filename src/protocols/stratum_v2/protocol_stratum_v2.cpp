@@ -233,13 +233,22 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     });
     authorize_timer_->stop();
 
-    const auto target = to_bounded_target(difficulty, max_target);
-    channel->notified_target = target;
-    if (standard)
+    channel->opening = request_id;
+    channel->rolled = rolled;
+    start_jobs();
+}
+
+void protocol_stratum_v2::send_opened(channel_state& channel,
+    const hash_digest& target) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto request_id = channel.opening.value();
+    channel.opening.reset();
+    if (channel.standard)
     {
         const open_standard_mining_channel_success success
         {
-            request_id, id, target, *prefix, {}
+            request_id, channel.id, target, channel.extranonce(), {}
         };
 
         SEND(success, handle_send, _1);
@@ -248,13 +257,12 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     {
         const open_extended_mining_channel_success success
         {
-            request_id, id, target, rolled, *prefix, {}
+            request_id, channel.id, target, channel.rolled,
+            channel.extranonce(), {}
         };
 
         SEND(success, handle_send, _1);
     }
-
-    start_jobs();
 }
 
 void protocol_stratum_v2::open_failed(uint32_t request_id,
@@ -451,7 +459,12 @@ void protocol_stratum_v2::send_job(mining_channel& channel,
     BC_ASSERT(stranded());
     auto& state = static_cast<channel_state&>(channel);
     const auto bounded = to_bounded_target(job->difficulty, state.max_target);
-    if (bounded != state.notified_target)
+    if (state.opening.has_value())
+    {
+        state.notified_target = bounded;
+        send_opened(state, bounded);
+    }
+    else if (bounded != state.notified_target)
     {
         state.notified_target = bounded;
         const set_target target{ state.id, bounded };
