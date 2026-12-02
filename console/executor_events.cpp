@@ -26,63 +26,22 @@ namespace server {
 
 using namespace node;
 
-const std::unordered_map<uint8_t, std::string> executor::fired_
+// Names are dot-padded to a common width, for column alignment.
+const std::unordered_map<uint8_t, std::string> executor::fired_ = []() NOEXCEPT
 {
-    { events::header_archived,      "header_archived....." },
-    { events::header_organized,     "header_organized...." },
-    { events::header_reorganized,   "header_reorganized.." },
+    constexpr size_t width = 20;
+    std::unordered_map<uint8_t, std::string> out{};
+    for (uint8_t event{}; event <= events::unknown; ++event)
+    {
+        std::string name{ node::to_string(static_cast<events>(event)) };
+        if (name.size() < width)
+            name.append(width - name.size(), '.');
 
-    { events::block_archived,       "block_archived......" },
-    { events::block_buffered,       "block_buffered......" },
-    { events::block_validated,      "block_validated....." },
-    { events::block_confirmed,      "block_confirmed....." },
-    { events::block_unconfirmable,  "block_unconfirmable." },
-    { events::validate_bypassed,    "validate_bypassed..." },
-    { events::confirm_bypassed,     "confirm_bypassed...." },
+        out.emplace(event, std::move(name));
+    }
 
-    { events::tx_archived,          "tx_archived........." },
-    { events::tx_validated,         "tx_validated........" },
-    { events::tx_invalidated,       "tx_invalidated......" },
-
-    { events::block_organized,      "block_organized....." },
-    { events::block_reorganized,    "block_reorganized..." },
-
-    { events::template_issued,      "template_issued....." },
-
-    { events::snapshot_secs,        "snapshot_secs......." },
-    { events::trim_msecs,           "trim_msecs.........." },
-    { events::reload_msecs,         "reload_msecs........" },
-    { events::block_usecs,          "block_usecs........." },
-    { events::ancestry_msecs,       "ancestry_msecs......" },
-    { events::filter_msecs,         "filter_msecs........" },
-    { events::filterhashes_msecs,   "filterhashes_msecs.." },
-    { events::filterchecks_msecs,   "filterchecks_msecs.." },
-    { events::ecdsa_secs,           "ecdsa_secs.........." },
-    { events::schnorr_secs,         "schnorr_secs........" },
-    { events::silent_secs,          "silent_secs........." },
-    { events::validate_usecs,       "validate_usecs......" },
-    { events::top_usecs,            "top_usecs..........." },
-
-    { events::pool_rows,            "pool_rows..........." },
-
-    { events::pool_submit_usecs,    "pool_submit_usecs..." },
-    { events::pool_coverage_usecs,  "pool_coverage_usecs." },
-    { events::pool_connect_usecs,   "pool_connect_usecs.." },
-    { events::pool_admit_usecs,     "pool_admit_usecs...." },
-    { events::pool_compact_usecs,   "pool_compact_usecs.." },
-    { events::pool_block_in_usecs,  "pool_block_in_usecs." },
-    { events::pool_block_out_usecs, "pool_block_out_usecs" },
-    { events::pool_context_usecs,   "pool_context_usecs.." },
-    { events::pool_template_usecs,  "pool_template_usecs." },
-    { events::pool_project_usecs,   "pool_project_usecs.." },
-    { events::pool_confirmable_usecs, "pool_confirmable_usecs" },
-
-    { events::tx_dropped,           "tx_dropped.........." },
-    { events::tx_refused,           "tx_refused.........." },
-    { events::tx_unserved,          "tx_unserved........." },
-
-    { events::unknown,              "unknown............." }
-};
+    return out;
+}();
 
 // Events.
 // ----------------------------------------------------------------------------
@@ -105,8 +64,12 @@ void executor::subscribe_events(std::ostream& sink)
     using namespace network;
     using namespace std::chrono;
 
+    event_interest_ = system::emplace_shared<logger::interest>(log_,
+        max_uint64, logger::topic::events);
+
     log_.subscribe_events
     (
+        event_interest_,
         [&sink, start = logger::now()](const code& ec, uint8_t event_,
             uint64_t value, const logger::time& point)
         {

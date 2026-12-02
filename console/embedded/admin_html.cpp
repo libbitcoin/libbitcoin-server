@@ -32,17 +32,17 @@ R"DELIM(<!doctype html>
       name="description"
       content="An embedded administration dashboard for Libbitcoin Server."
     />
-    <meta name="theme-color" content="#272822" />
+    <meta name="theme-color" content="#0e1525" />
     <script>
       // Apply the saved palette before the page paints; the app handles later changes.
+      let theme = 'midnight';
       try {
-        const theme = localStorage.getItem('libbitcoinTheme');
-        if (theme === 'light' || theme === 'midnight') {
-          document.documentElement.dataset.theme = theme;
-        }
+        const saved = localStorage.getItem('libbitcoinTheme');
+        if (saved === 'current' || saved === 'light') theme = saved;
       } catch {
-        // Use the current theme when browser storage is unavailable.
+        // Use the default theme when browser storage is unavailable.
       }
+      document.documentElement.dataset.theme = theme;
     </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Libbitcoin Admin</title>

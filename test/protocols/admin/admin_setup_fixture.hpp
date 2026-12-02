@@ -34,7 +34,7 @@ struct admin_setup_fixture
 
     DELETE_COPY_MOVE(admin_setup_fixture);
     explicit admin_setup_fixture(const initializer& setup,
-        const configurator& configure={});
+        const configurator& configure={}, bool start=false);
     ~admin_setup_fixture();
 
     bool expect_dropped(std::string_view target);
@@ -89,6 +89,22 @@ struct admin_ten_block_setup_fixture
         {
             return test::setup_ten_block_store(query);
         })
+    {
+    }
+};
+
+// Configured with metrics enabled.
+struct admin_metrics_setup_fixture
+  : admin_setup_fixture
+{
+    inline admin_metrics_setup_fixture()
+      : admin_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](server::configuration& config)
+        {
+            config.node.stats.enabled = true;
+        }, true)
     {
     }
 };

@@ -4787,10 +4787,17 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__testmempoolaccept__pooled__txn_already_in_mempoo
     BC_REQUIRE_EQUAL(response.at("result").at(0).at("reject-reason").as_string(), "txn-already-in-mempool");
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__no_segwit_rule__invalid_parameter)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__inactive_segwit_undeclared__template)
 {
-    BC_REQUIRE(has_code(rpc("getblocktemplate", R"([{}])"), -8));
-    BC_REQUIRE(has_code(rpc("getblocktemplate", R"([{"rules":["csv"]}])"), -8));
+    const auto response = rpc("getblocktemplate", R"([{"rules":["csv"]}])");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__optional_rule_undeclared__template)
+{
+    const auto response = rpc("getblocktemplate", R"([{}])");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(as_text(response.at("result").at("rules").as_array().front()), "csv");
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__proposal_mode__invalid_parameter)

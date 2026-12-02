@@ -141,6 +141,18 @@ public:
         return session_->mining();
     }
 
+    /// The node event metrics (node statistics).
+    inline const node::meters::ptr& metrics() const NOEXCEPT
+    {
+        return session_->metrics();
+    }
+
+    /// The node statistics collector.
+    inline const node::chaser_stats& stats() const NOEXCEPT
+    {
+        return session_->stats();
+    }
+
     /// Create a timer on the channel strand.
     inline network::deadline::ptr make_timer() const NOEXCEPT
     {

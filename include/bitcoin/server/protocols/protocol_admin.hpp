@@ -46,6 +46,8 @@ public:
       : protocol_native(session, channel, options),
         network::tracker<protocol_admin>(session->log),
         log_interest_(system::emplace_shared<interest_t>(session->log)),
+        event_interest_(system::emplace_shared<interest_t>(session->log,
+            zero, network::logger::topic::events)),
         mining_timer_(make_timer())
     {
     }
@@ -87,6 +89,8 @@ protected:
         admin_interface::mining, uint8_t version) NOEXCEPT;
     void handle_get_mining_subscribe(const code& ec,
         admin_interface::mining_subscribe, uint8_t version) NOEXCEPT;
+    void handle_get_metrics(const code& ec,
+        admin_interface::metrics, uint8_t version) NOEXCEPT;
 
 protected:
     /// Notification event handlers (protocol strand).
@@ -97,8 +101,12 @@ protected:
     void do_mining(const code& ec) NOEXCEPT;
 
 private:
-    using filter_t = std::atomic<uint64_t>;
     using interest_t = network::logger::interest;
+    using estimates = std::array<std::optional<uint64_t>, 4>;
+    using estimates_ptr = std::shared_ptr<estimates>;
+
+    // Confirmation targets of the fee estimates, in blocks.
+    static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
 
     // Seconds between checks for opened or closed mining channels.
     static constexpr size_t mining_check_seconds = 1;
@@ -108,21 +116,30 @@ private:
 
     // Utils.
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
-    static bool get_filter(bool& filtered, size_t bit,
-        filter_t& filter) NOEXCEPT;
-    static bool update_filter(uint64_t& prior, uint64_t value,
-        filter_t& filter) NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
+    void render_peers(std::string& out) const NOEXCEPT;
+    void render_chain(std::string& out) const NOEXCEPT;
+    void render_store(std::string& out) const NOEXCEPT;
+    void render_mining(std::string& out) const NOEXCEPT;
+    void render_identity(std::string& out) const NOEXCEPT;
+    void render_fees(std::string& out, const estimates& rates) const NOEXCEPT;
+    void estimate_fees(size_t index, const estimates_ptr& rates) NOEXCEPT;
+    void handle_estimate(const code& ec, uint64_t rate, size_t index,
+        const estimates_ptr& rates) NOEXCEPT;
+    void do_estimate(const code& ec, uint64_t rate, size_t index,
+        const estimates_ptr& rates) NOEXCEPT;
+    void send_metrics(const estimates& rates) NOEXCEPT;
     void start_mining() NOEXCEPT;
 
     // These are thread safe.
     const interest_t::ptr log_interest_;
+    const interest_t::ptr event_interest_;
     const network::deadline::ptr mining_timer_;
-    filter_t event_state_{};
 
     // These are protected by strand.
     admin_dispatcher admin_dispatcher_{};
     bool log_subscribed_{};
+    bool event_subscribed_{};
     bool mining_subscribed_{};
     uint64_t mining_generation_{};
     size_t mining_checks_{};

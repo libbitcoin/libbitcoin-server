@@ -43,15 +43,20 @@ BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
 // bitcoind names the deployments of bip9 bits zero to three csv, segwit,
-// taproot and consensuscleanup, and marks as required (!) a rule a client
-// cannot ignore.
+// taproot and consensuscleanup.
 struct named_deployment
 {
     std::string_view name;
     const chain::chain_state::deployment& deployment;
     uint32_t bit;
-    bool required;
 };
+
+// Rules of what the client builds, the coinbase and the block solution, which
+// the client cannot ignore. Other rules are of the txs, which the node selects.
+constexpr uint32_t client_rules =
+    chain::flags::bip141_rule |
+    chain::flags::bip54_coinbase_rule |
+    chain::flags::signet_rule;
 
 using named_deployments = std::array<named_deployment, 4>;
 
@@ -61,19 +66,19 @@ static named_deployments to_named(const system::settings& bitcoin) NOEXCEPT
     {{
         {
             "csv", bitcoin.bip9_bit0_deployment,
-            bitcoin.bip9_version_bit0, false
+            bitcoin.bip9_version_bit0
         },
         {
             "segwit", bitcoin.bip9_bit1_deployment,
-            bitcoin.bip9_version_bit1, true
+            bitcoin.bip9_version_bit1
         },
         {
             "taproot", bitcoin.bip9_bit2_deployment,
-            bitcoin.bip9_version_bit2, false
+            bitcoin.bip9_version_bit2
         },
         {
             "consensuscleanup", bitcoin.bip9_bit3_deployment,
-            bitcoin.bip9_version_bit3, true
+            bitcoin.bip9_version_bit3
         }
     }};
 }
@@ -466,7 +471,6 @@ void protocol_bitcoind_mining::do_submit_header(const code& ec,
 }
 
 // bip22: template mode only (not bip23 proposals).
-// bip145: client must declare segwit rule.
 void protocol_bitcoind_mining::handle_get_block_template(const code& ec,
     rpc_interface::get_block_template,
     const object_t& template_request) NOEXCEPT
@@ -487,11 +491,6 @@ void protocol_bitcoind_mining::handle_get_block_template(const code& ec,
 
     const auto& bitcoin = system_settings();
     const auto declared = to_declared(template_request, to_named(bitcoin));
-    if (!to_bool(declared & bitcoin.bip9_bit1_deployment.flags))
-    {
-        send_error(error::bitcoind::invalid_parameter);
-        return;
-    }
 
     uint64_t sequence{};
     const auto longpollid = template_request.find("longpollid");
@@ -587,22 +586,26 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         });
     }
 
-    // A deployment is a rule once active, and available while signaled.
+    // A deployment configured and active at the context is a rule, required of
+    // the client (declared) where of what it builds. One not active is
+    // available while signaled.
     array_t rules{};
     object_t available{};
     for (const auto& item: to_named(bitcoin))
     {
         const string_t name{ item.name };
         const auto& deployment = item.deployment;
-        if (to_bool(ctx.flags & deployment.flags))
+        const auto active = bit_and(ctx.flags, deployment.flags);
+        if (to_bool(active))
         {
-            if (item.required && !to_bool(declared & deployment.flags))
+            const auto required = to_bool(bit_and(active, client_rules));
+            if (required && !to_bool(declared & deployment.flags))
             {
                 send_error(error::bitcoind::invalid_parameter);
                 return;
             }
 
-            rules.emplace_back(item.required ? "!" + name : name);
+            rules.emplace_back(required ? "!" + name : name);
         }
         else if (chain_state::is_signal(ctx.version,
             bitcoin.bip9_version_base, item.bit))

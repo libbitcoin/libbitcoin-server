@@ -115,6 +115,8 @@ private:
         const bool standard;
         system::hash_digest max_target{};
         system::hash_digest notified_target{};
+        std::optional<uint32_t> opening{};
+        uint8_t rolled{};
     };
 
     // A share of a channel, the extranonce empty for a standard channel.
@@ -133,6 +135,8 @@ private:
         float hash_rate, const system::hash_digest& max_target,
         bool standard) NOEXCEPT;
     void open_failed(uint32_t request_id, const std::string& reason) NOEXCEPT;
+    void send_opened(channel_state& channel,
+        const system::hash_digest& target) NOEXCEPT;
     void submit_share(const share& share, bool standard) NOEXCEPT;
     void share_failed(const share& share, const std::string& reason) NOEXCEPT;
     void share_dropped(const share& share, const std::string& reason,

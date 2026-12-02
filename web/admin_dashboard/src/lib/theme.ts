@@ -11,14 +11,14 @@ const STORAGE_KEY = 'libbitcoinTheme';
 const CHANGE_EVENT = 'libbitcoin-theme-change';
 
 function parseTheme(value: unknown): Theme {
-  return value === 'light' || value === 'midnight' ? value : 'current';
+  return value === 'current' || value === 'light' ? value : 'midnight';
 }
 
 function readTheme(): Theme {
   try {
     return parseTheme(localStorage.getItem(STORAGE_KEY));
   } catch {
-    return 'current';
+    return 'midnight';
   }
 }
 
@@ -67,5 +67,5 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function useTheme(): Theme {
-  return useSyncExternalStore(subscribe, getTheme, () => 'current');
+  return useSyncExternalStore(subscribe, getTheme, () => 'midnight');
 }
