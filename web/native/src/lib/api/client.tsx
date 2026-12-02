@@ -102,6 +102,10 @@ export interface AdvertisedService {
   advertise: string[];
   payout_address?: string | null;
   coinbase_tag?: string | null;
+  /** Bytes of graffiti a stratum local miner may add to the coinbase. */
+  graffiti_budget?: number | null;
+  /** Outputs a stratum local miner adds, allocating the reward. */
+  miner_outputs?: number | null;
 }
 
 export interface BlockchainClientConfiguration {

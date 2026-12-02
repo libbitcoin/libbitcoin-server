@@ -18,6 +18,7 @@ import {
   shareWeight,
   stratumJob,
   submitShare,
+  type Additions,
   type ServerMessage as LocalMessage,
 } from './sl';
 import { blockHex, EXTRANONCE_SIZE, isSignedTemplate, parseTemplate, templateJob, type Template } from './template';
@@ -237,6 +238,13 @@ const RULES = ['segwit', 'consensuscleanup', 'signet'];
 // The fault of a template that requires a signature (a signed signet).
 const SIGNED = 'This signet requires block signatures; use stratum (v1 or v2).';
 
+// The fault of an open stratum local job without a payout address, whose
+// reward the miner's outputs must allocate.
+const UNPAID = 'This service pays the reward to the miner; set a payout address.';
+
+// Stratum local jobs whose coinbase additions are kept for their shares.
+const JOBS = 16;
+
 // The user agent of the miner.
 const AGENT = 'libbitcoin-web/1.0';
 
@@ -328,6 +336,8 @@ class Miner {
   private shareKey = 0;
   private channel?: number;
   private standardJobs = new Map<number, { version: number; merkle: Uint8Array }>();
+  // The miner's additions to the coinbase of each recent stratum local job.
+  private additions = new Map<string, Additions>();
   private previous?: { job: number; previous: Uint8Array; ntime: number; bits: number };
   private standard?: StandardJob;
   private timeCounter = 0;
@@ -381,6 +391,7 @@ class Miner {
     this.buffer = '';
     this.channel = undefined;
     this.standardJobs.clear();
+    this.additions.clear();
     this.previous = undefined;
     this.standard = undefined;
     this.template = undefined;
@@ -891,11 +902,20 @@ class Miner {
         this.setTarget(fromU256(message.target));
         return;
       case 'job': {
-        const derived = stratumJob(message, hexToBytes(this.extranonce1));
-        if (!derived) {
-          this.fail('Job refused: its coinbase script cannot hold the extranonce.');
+        const settings = this.state.settings;
+        const payout = settings?.payout ? hexToBytes(settings.payout) : undefined;
+        if (message.scriptSigLength === 0 && message.unallocatedSats > 0n && !payout) {
+          this.fail(UNPAID);
           return;
         }
+        const graffiti = new TextEncoder().encode(settings?.tag ?? '');
+        const derived = stratumJob(message, hexToBytes(this.extranonce1), payout, graffiti);
+        if (!derived) {
+          this.fail('Job refused: its coinbase cannot hold the extranonce and additions.');
+          return;
+        }
+        this.additions.set(derived.job.id, derived.additions);
+        while (this.additions.size > JOBS) this.additions.delete(this.additions.keys().next().value ?? '');
         this.extranonce2Size = derived.rolled;
         this.setJob(derived.job, message.height);
         return;
@@ -1240,9 +1260,11 @@ class Miner {
       this.socket?.send(submitSharesStandard(this.channel, sequence, standard.job, nonce, standard.ntime, standard.version));
     } else if (unit.job && unit.extranonce2 !== undefined && this.state.settings?.protocol === 'sl') {
       const share = ++this.sequence & 0xff;
+      const additions = this.additions.get(unit.job.id);
       this.pending.set(share, { key, sent: Date.now(), block });
       this.socket?.send(
         submitShare({
+          ...additions,
           share,
           job: Number.parseInt(unit.job.id, 16),
           nonce,

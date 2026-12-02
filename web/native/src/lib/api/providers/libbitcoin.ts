@@ -231,6 +231,8 @@ const configurationSchema = z.object({
         advertise: z.array(z.string()),
         payout_address: z.string().nullable().optional(),
         coinbase_tag: z.string().nullable().optional(),
+        graffiti_budget: z.number().int().nonnegative().nullable().optional(),
+        miner_outputs: z.number().int().nonnegative().nullable().optional(),
       })
     )
     .optional(),

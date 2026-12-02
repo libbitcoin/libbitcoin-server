@@ -70,6 +70,16 @@ export interface SubmitShare {
   version: number;
   extranonce: Uint8Array;
   weight: number;
+  graffiti?: Uint8Array;
+  vouts?: Uint8Array;
+  count?: number;
+}
+
+// The miner's additions to an open coinbase: its graffiti and outputs.
+export interface Additions {
+  graffiti: Uint8Array;
+  vouts: Uint8Array;
+  count: number;
 }
 
 // A struct of the segment: its data section and pointer section, in words.
@@ -238,12 +248,15 @@ export function submitShare(share: SubmitShare): Uint8Array {
   const build = new Builder();
   const value = build.member(MESSAGE.submitShare, 3, 3);
   build.u8(value, 0, share.share);
+  build.u16(value, 2, share.count ?? 0);
   build.u32(value, 4, share.job);
   build.u32(value, 8, share.nonce);
   build.u32(value, 12, share.ntime);
   build.u32(value, 16, share.version);
   build.u32(value, 20, share.weight);
   build.data(value, 0, share.extranonce);
+  build.data(value, 1, share.graffiti ?? new Uint8Array(0));
+  build.data(value, 2, share.vouts ?? new Uint8Array(0));
   return build.done();
 }
 
@@ -336,18 +349,45 @@ const WITNESS_WEIGHT = 2 + 1 + 1 + 32;
 
 const WITNESS_COMMITMENT = '6a24aa21a9ed';
 
+// The output paying the value to the script.
+export function payoutOutput(value: bigint, script: Uint8Array): Uint8Array {
+  const out = new Uint8Array(8);
+  new DataView(out.buffer).setBigUint64(0, value, true);
+  return Uint8Array.from([...out, ...varint(script.length), ...script]);
+}
+
 // A mining job as the stratum v1 job of the session's extranonce, the bytes of
-// the extranonce rolled by the miner, and the coinbase weight a share needs;
-// undefined if the script cannot hold the extranonce.
+// the extranonce rolled by the miner, the coinbase weight a share needs, and
+// the miner's additions. An open job takes the graffiti within its budget, and
+// pays its unallocated value to the payout script. Undefined if the script
+// cannot hold the extranonce or the additions exceed the weight budget.
 export function stratumJob(
   job: MiningJob,
-  session: Uint8Array
-): { job: Job; rolled: number; weight: number } | undefined {
-  const fixed = job.scriptSigHead.length + job.templateGraffiti.length + job.scriptSigTail.length + session.length;
+  session: Uint8Array,
+  payout?: Uint8Array,
+  graffiti: Uint8Array = new Uint8Array(0)
+): { job: Job; rolled: number; weight: number; additions: Additions } | undefined {
   const open = job.scriptSigLength === 0;
+  const pays = open && job.unallocatedSats > 0n && payout !== undefined;
+  const additions: Additions = {
+    graffiti: open ? graffiti.slice(0, job.graffitiBudget) : new Uint8Array(0),
+    vouts: pays ? payoutOutput(job.unallocatedSats, payout) : new Uint8Array(0),
+    count: pays ? 1 : 0,
+  };
+  const fixed =
+    job.scriptSigHead.length +
+    job.templateGraffiti.length +
+    additions.graffiti.length +
+    job.scriptSigTail.length +
+    session.length;
   const script = open ? Math.min(MAXIMUM_SCRIPT, fixed + OPEN_ROLLED) : job.scriptSigLength;
   const rolled = script - fixed;
   if (rolled < 0) return undefined;
+
+  const count = job.templateVoutCount + additions.count;
+  const delta = varint(count).length - varint(job.templateVoutCount).length;
+  const added = session.length + rolled + additions.graffiti.length + additions.vouts.length + delta;
+  if (open && 4 * added > job.coinbaseWeightBudget) return undefined;
 
   const word = (value: number) => (value >>> 0).toString(16).padStart(8, '0');
   const little = (value: number) => bytesToHex(hexToBytes(word(value)).reverse());
@@ -360,9 +400,11 @@ export function stratumJob(
     bytesToHex(job.scriptSigHead);
   const suffix =
     bytesToHex(job.templateGraffiti) +
+    bytesToHex(additions.graffiti) +
     bytesToHex(job.scriptSigTail) +
     little(job.coinbaseSequence) +
-    bytesToHex(varint(job.templateVoutCount)) +
+    bytesToHex(varint(count)) +
+    bytesToHex(additions.vouts) +
     bytesToHex(job.templateVouts) +
     little(job.coinbaseLockTime);
   const stratum: Job = {
@@ -376,7 +418,7 @@ export function stratumJob(
     time: word(job.ntime),
     clean: true,
   };
-  return { job: stratum, rolled, weight: shareWeight(stratum, bytesToHex(session), '00'.repeat(rolled)) };
+  return { job: stratum, rolled, weight: shareWeight(stratum, bytesToHex(session), '00'.repeat(rolled)), additions };
 }
 
 // The coinbase weight of a share of a job and its extranonce.
