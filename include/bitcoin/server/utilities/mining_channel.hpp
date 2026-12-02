@@ -91,6 +91,9 @@ public:
     /// The identifier was issued, whether or not retained.
     bool issued(uint32_t id) const NOEXCEPT;
 
+    /// The identifier was invalidated by a superseded previous block hash.
+    bool superseded(uint32_t id) const NOEXCEPT;
+
     /// The most recently issued job, empty if none.
     job::cptr current() const NOEXCEPT;
 
@@ -114,6 +117,7 @@ private:
     std::string key_{};
     system::chain::script payout_{};
     std::deque<entry> jobs_{};
+    std::deque<uint32_t> superseded_{};
     std::unordered_set<system::hash_digest> hashes_{};
     network::steady_clock::time_point window_;
     double difficulty_;

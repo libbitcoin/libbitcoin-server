@@ -92,6 +92,17 @@ uint32_t mining_channel::issue(const job::cptr& job, bool clean) NOEXCEPT
 {
     if (clean)
     {
+        for (const auto& [id, prior]: jobs_)
+        {
+            if (prior && job && prior->previous != job->previous)
+            {
+                if (superseded_.size() >= maximum_jobs * 4u)
+                    superseded_.pop_front();
+
+                superseded_.push_back(id);
+            }
+        }
+
         jobs_.clear();
         hashes_.clear();
     }
@@ -113,6 +124,11 @@ mining_channel::job::cptr mining_channel::find(uint32_t id) const NOEXCEPT
 bool mining_channel::issued(uint32_t id) const NOEXCEPT
 {
     return id < next_;
+}
+
+bool mining_channel::superseded(uint32_t id) const NOEXCEPT
+{
+    return std::ranges::find(superseded_, id) != superseded_.end();
 }
 
 mining_channel::job::cptr mining_channel::current() const NOEXCEPT

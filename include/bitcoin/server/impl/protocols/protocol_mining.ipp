@@ -431,7 +431,8 @@ share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
 
     const auto hash = out.hash();
     const auto value = to_uintx(hash);
-    if (value > to_share_target(job.difficulty) &&
+    const auto effective = std::min(job.difficulty, channel.difficulty());
+    if (value > to_share_target(effective) &&
         value > chain::compact::expand(job.bits))
         return share_outcome::low_difficulty;
 

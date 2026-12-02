@@ -41,6 +41,8 @@ extranonces::prefix extranonces::allocate(size_t size) NOEXCEPT
         return {};
 
     std::lock_guard lock(mutex_);
+    prune_quarantine(network::steady_clock::now());
+
     for (size_t attempt{}; attempt < maximum_attempts; ++attempt)
     {
         data_chunk candidate(size);
@@ -68,22 +70,48 @@ size_t extranonces::size() const NOEXCEPT
 }
 
 // private
-// Prefixes in use do not overlap, so only the neighbors of a candidate in
+// Prefixes in a set do not overlap, so only the neighbors of a candidate in
 // order can be its start or begin with it.
-bool extranonces::overlaps(const data_chunk& candidate) const NOEXCEPT
+bool extranonces::overlaps_set(const std::set<data_chunk>& set,
+    const data_chunk& candidate) NOEXCEPT
 {
-    const auto next = used_.lower_bound(candidate);
-    if (next != used_.end() && begins(*next, candidate))
+    const auto next = set.lower_bound(candidate);
+    if (next != set.end() && begins(*next, candidate))
         return true;
 
-    return next != used_.begin() && begins(candidate, *std::prev(next));
+    return next != set.begin() && begins(candidate, *std::prev(next));
+}
+
+// private
+bool extranonces::overlaps(const data_chunk& candidate) const NOEXCEPT
+{
+    return overlaps_set(used_, candidate) ||
+        overlaps_set(quarantined_, candidate);
+}
+
+// private
+void extranonces::prune_quarantine(
+    network::steady_clock::time_point now) NOEXCEPT
+{
+    while (!quarantine_queue_.empty() &&
+        now - quarantine_queue_.front().first >= quarantine_duration)
+    {
+        quarantined_.erase(quarantine_queue_.front().second);
+        quarantine_queue_.pop_front();
+    }
 }
 
 // private
 void extranonces::release(const data_chunk& value) NOEXCEPT
 {
     std::lock_guard lock(mutex_);
-    used_.erase(value);
+    if (used_.erase(value) > zero)
+    {
+        const auto now = network::steady_clock::now();
+        prune_quarantine(now);
+        if (quarantined_.insert(value).second)
+            quarantine_queue_.emplace_back(now, value);
+    }
 }
 
 BC_POP_WARNING()

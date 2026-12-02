@@ -49,6 +49,11 @@ constexpr size_t weight_factor = chain::base_size_contribution +
 // Value below which a spendable miner output is dust.
 constexpr uint64_t minimum_output_value = 546;
 
+// Spec bounds on registration strings and miner extranonce (Appendix B.1).
+constexpr size_t maximum_user_identity_size = 64;
+constexpr size_t maximum_user_agent_size = 128;
+constexpr size_t maximum_miner_extranonce_size = 16;
+
 // Start.
 // ----------------------------------------------------------------------------
 
@@ -94,14 +99,19 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     if (stopped(ec))
         return false;
 
+    const auto identity = message->user_identity.substr(zero,
+        maximum_user_identity_size);
+    const auto agent = message->user_agent.substr(zero,
+        maximum_user_agent_size);
+
     channel_->set_handshaked();
-    channel_->set_client(message->user_agent);
+    channel_->set_client(agent);
     authorize_timer_->stop();
 
     // Miner outputs allocate the reward, so the identity need not pay.
     chain::script payout{};
     const auto managed = open() && !is_zero(options_.miner_outputs);
-    if (!managed && !to_payout(payout, message->user_identity))
+    if (!managed && !to_payout(payout, identity))
     {
         register_failed(register_status::rejected, "invalid-identity");
         return true;
@@ -126,7 +136,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
         .transport = miners::to_transport(false, channel_->websocket(),
             channel_->secure()),
         .client = channel_->client(),
-        .workers = { message->user_identity }
+        .workers = { identity }
     });
 
     start_jobs();
@@ -207,8 +217,27 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     const auto job = session->find(share.job_id);
     if (!job)
     {
+        const auto reason = session->superseded(share.job_id) ?
+            "stale-prevhash" : "stale-job";
         reject_share(*session, "stale");
-        share_responded(share, share_status::stale, "stale-job");
+        share_responded(share, share_status::stale, reason);
+        return true;
+    }
+
+    // Spec Section 2.2: share.ntime must be >= job.ntime and <= adjustedTime + 7200.
+    if (share.ntime < job->timestamp)
+    {
+        reject_share(*session, "time-too-old");
+        share_responded(share, share_status::rejected, "time-too-old");
+        return true;
+    }
+
+    const auto limit = add<uint64_t>(network::unix_time(),
+        system_settings().timestamp_limit_seconds);
+    if (share.ntime > limit)
+    {
+        reject_share(*session, "time-too-new");
+        share_responded(share, share_status::rejected, "time-too-new");
         return true;
     }
 
@@ -224,6 +253,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     const auto& extranonce = share.miner_extranonce;
     const auto& prefix = session->extranonce();
     if (extranonce.size() < prefix.size() ||
+        extranonce.size() > maximum_miner_extranonce_size ||
         !std::equal(prefix.begin(), prefix.end(), extranonce.begin()))
     {
         share_dropped(share, "invalid-extranonce-prefix",
@@ -387,6 +417,18 @@ bool protocol_stratum_sl::respond(session_state&, const job& job,
     {
         case share_outcome::invalid:
         {
+            if (ec == system::error::anachronistic_timestamp)
+            {
+                share_responded(share, share_status::rejected, "time-too-old");
+                return false;
+            }
+
+            if (ec == system::error::futuristic_timestamp)
+            {
+                share_responded(share, share_status::rejected, "time-too-new");
+                return false;
+            }
+
             share_dropped(share, "consensus-invalid", ec);
             return false;
         }
@@ -430,7 +472,24 @@ std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
         if (data.empty())
             return "script0-prohibited";
 
-        const chain::output output{ value, chain::script{ data, false } };
+        const chain::script script{ data, false };
+        if (!script.is_valid())
+            return "malformed-payout-script";
+
+        if (chain::script::is_pay_op_return_pattern(script.ops()))
+        {
+            const auto& ops = script.ops();
+            const auto push_only = std::all_of(std::next(ops.cbegin()),
+                ops.cend(), [](const chain::operation& op) NOEXCEPT
+            {
+                return chain::operation::is_push(op.code());
+            });
+
+            if (!push_only)
+                return "malformed-payout-script";
+        }
+
+        const chain::output output{ value, script };
         if (output.is_dust(minimum_output_value))
             return "dust-output";
 
