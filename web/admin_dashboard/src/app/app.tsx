@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { Settings } from '@/components/settings';
 import { EventView } from '@/components/event-view';
 import { LogView } from '@/components/log-view';
+import { Metrics } from '@/components/metrics';
 import { Mining } from '@/components/mining';
 import { Overview } from '@/components/overview';
 import { SyncStatusNotifier } from '@/components/sync-status-notifier';
@@ -16,7 +17,7 @@ import { chainSync } from '@/lib/sync-status';
 import { useAdminTelemetry, useNativeTelemetry } from '@/lib/use-telemetry';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { coinOf } from '@/lib/wallet-prefixes';
-import { searchOf, viewOf, type DashboardView } from '@/lib/dashboard-view';
+import { pathOf, viewOf, type DashboardView } from '@/lib/dashboard-view';
 import { HEADER_ACTION } from '@/lib/styles';
 import { explorerUrl } from '@/lib/native-contract';
 import { showBrowserNotification } from '@/lib/browser-notifications';
@@ -33,13 +34,13 @@ export function App() {
   const metrics = useMemo(() => new WorkerMetricsStore(), []);
   const now = useCurrentTime();
   const [endpoints] = useState(loadEndpointConfiguration);
-  const [view, setView] = useState<DashboardView>(() => viewOf(window.location.search));
+  const [view, setView] = useState<DashboardView>(() => viewOf(window.location.pathname));
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // The view is kept in the query string, so a reload shows it.
+  // The view is kept in the path, so a reload shows it.
   useEffect(() => {
-    const search = searchOf(view);
-    if (window.location.search !== search) window.history.replaceState(null, '', `/${search}`);
+    const path = pathOf(view);
+    if (window.location.pathname !== path) window.history.replaceState(null, '', path);
   }, [view]);
   const [logFilter, setLogFilter] = useState(loadLogFilter);
   const [logsPaused, setLogsPaused] = useState(false);
@@ -197,6 +198,9 @@ export function App() {
             metrics={snapshot}
             native={native}
             sync={sync}
+            onMetrics={() => {
+              setView('metrics');
+            }}
           />
         )}
         {view === 'logs' && (
@@ -233,6 +237,7 @@ export function App() {
           />
         )}
         {view === 'mining' && <Mining metrics={metrics} explorer={explorer} />}
+        {view === 'metrics' && <Metrics adminUrl={endpoints.adminUrl} />}
       </main>
 
       <SyncStatusNotifier
