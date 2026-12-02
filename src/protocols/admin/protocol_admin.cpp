@@ -291,7 +291,7 @@ void protocol_admin::handle_get_metrics(const code& ec,
     }
 
     const auto& measures = *metrics();
-    if (!server_settings().admin.metrics || !measures.enabled())
+    if (!measures.enabled())
     {
         send_not_found();
         return;

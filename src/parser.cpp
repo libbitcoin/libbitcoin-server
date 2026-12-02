@@ -1401,11 +1401,6 @@ options_metadata parser::load_settings() THROWS
         "The required maximum number of connections, defaults to {}."
     )
     (
-        "admin.metrics",
-        setting<bool>(&configured.server.admin.metrics),
-        "Enable metrics (Prometheus) at /v1/metrics, requires stats, defaults to {}."
-    )
-    (
         "admin.rate_limit",
         setting<uint32_t>(&configured.server.admin.rate_limit),
         "The send rate limit in bytes per second, defaults to {} (network controls)."
@@ -2944,7 +2939,7 @@ options_metadata parser::load_settings() THROWS
     (
         "stats.enabled",
         setting<bool>(&configured.node.stats.enabled),
-        "Collect node statistics (see admin.metrics), defaults to {}."
+        "Collect node statistics, served by admin at /v1/metrics, defaults to {}."
     )
     (
         "stats.diagnostics_seconds",

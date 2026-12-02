@@ -71,8 +71,8 @@ struct admin_methods
 /// /v1/mining
 /// /v1/mining/subscribe {stream}
 
-/// Node event metrics, in the Prometheus text exposition format (0.0.4), if
-/// enabled. Text only (?format=text or accept text/plain), http only.
+/// Node statistics, in the Prometheus text exposition format (0.0.4), if
+/// [stats] is enabled. Text only (?format=text or accept text/plain), http only.
 
 /// /v1/metrics
 
