@@ -65,6 +65,27 @@ export function formatElapsed(milliseconds: number): string {
   return `${String(seconds)}s`;
 }
 
+// Peer channel directions, indexed by diagnostics target.
+const CHANNEL_DIRECTIONS = ['all', 'inbound', 'outbound', 'manual', 'channel'] as const;
+
+// Published closure reasons, indexed by reason.
+const CLOSURE_REASONS = [
+  'peer_disconnect',
+  'service_stopped',
+  'timeout',
+  'protocol_violation',
+  'version',
+  'connect',
+  'other_network',
+  'slow',
+  'stalled',
+  'exhausted',
+  'other_node',
+  'consensus',
+  'store',
+  'other',
+] as const;
+
 export function formatEventValue(event: number, value: number): string {
   const definition = getEventDefinition(event);
   switch (definition.valueKind) {
@@ -85,6 +106,12 @@ export function formatEventValue(event: number, value: number): string {
     }
     case 'fee-rate': {
       return `${formatNumber(value / 1_000, 3)} sat/vB`;
+    }
+    case 'direction': {
+      return CHANNEL_DIRECTIONS[value] ?? String(value);
+    }
+    case 'reason': {
+      return CLOSURE_REASONS[value] ?? String(value);
     }
     default: {
       return String(value);

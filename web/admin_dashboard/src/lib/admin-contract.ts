@@ -30,7 +30,15 @@ export type EventCategory =
   | 'pool'
   | 'peers';
 export type EventValueKind =
-  'height' | 'count' | 'fee-rate' | 'seconds' | 'milliseconds' | 'microseconds' | 'unknown';
+  | 'height'
+  | 'count'
+  | 'fee-rate'
+  | 'seconds'
+  | 'milliseconds'
+  | 'microseconds'
+  | 'direction'
+  | 'reason'
+  | 'unknown';
 
 interface EventDefinition {
   id: number;
@@ -323,8 +331,8 @@ export const EVENT_DEFINITIONS = [
   },
   {
     id: 40,
-    name: 'pool_list_usecs',
-    label: 'Pool listing',
+    name: 'pool_confirmable_usecs',
+    label: 'Pool confirmable scan',
     category: 'pool',
     valueKind: 'microseconds',
   },
@@ -349,7 +357,21 @@ export const EVENT_DEFINITIONS = [
     category: 'peers',
     valueKind: 'count',
   },
-  { id: 44, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
+  {
+    id: 44,
+    name: 'channel_opened',
+    label: 'Peer channel opened',
+    category: 'peers',
+    valueKind: 'direction',
+  },
+  {
+    id: 45,
+    name: 'channel_closed',
+    label: 'Peer channel closed',
+    category: 'peers',
+    valueKind: 'reason',
+  },
+  { id: 46, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
 ] as const satisfies readonly EventDefinition[];
 
 // JavaScript Date supports at most 100,000,000 days from the Unix epoch.
