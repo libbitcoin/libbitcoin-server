@@ -153,6 +153,12 @@ public:
         return session_->stats();
     }
 
+    /// The number of connected channels of the service.
+    inline size_t connections(service value) const NOEXCEPT
+    {
+        return session_->connections(value);
+    }
+
     /// Create a timer on the channel strand.
     inline network::deadline::ptr make_timer() const NOEXCEPT
     {

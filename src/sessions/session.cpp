@@ -66,6 +66,11 @@ const node::meters::ptr& session::metrics() const NOEXCEPT
     return node_.stats().metrics();
 }
 
+size_t session::connections(service value) const NOEXCEPT
+{
+    return node_.connections(value);
+}
+
 const node::chaser_stats& session::stats() const NOEXCEPT
 {
     return node_.stats();

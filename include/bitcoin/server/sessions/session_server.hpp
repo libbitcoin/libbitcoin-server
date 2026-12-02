@@ -56,9 +56,11 @@ public:
 
     /// Construct an instance (network should be started).
     inline session_server(server_node& node, uint64_t identifier,
-        const configuration& config, const options_t& options) NOEXCEPT
+        const configuration& config, const options_t& options,
+        service value) NOEXCEPT
       : server::session(node, config),
-        network::session_server((network::net&)node, identifier, options),
+        network::session_server((network::net&)node, identifier, options,
+            to_value(value)),
         network::tracker<session_server<Protocols...>>(node),
         options_(options)
     {

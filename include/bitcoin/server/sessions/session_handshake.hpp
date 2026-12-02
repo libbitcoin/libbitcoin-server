@@ -42,8 +42,10 @@ public:
 
     /// Construct an instance (network should be started).
     inline session_handshake(server_node& node, uint64_t identifier,
-        const configuration& config, const base::options_t& options) NOEXCEPT
-      : session_server<Protocols...>(node, identifier, config, options),
+        const configuration& config, const base::options_t& options,
+        service value) NOEXCEPT
+      : session_server<Protocols...>(node, identifier, config, options,
+            value),
         network::tracker<session_handshake<Handshake, Protocols...>>(node)
     {
     }

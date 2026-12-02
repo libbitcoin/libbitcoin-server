@@ -516,9 +516,33 @@ void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
     render_chain(out);
     render_fees(out, rates);
     render_store(out);
+    render_services(out);
     render_mining(out);
     render_identity(out);
     send_text(std::move(out));
+}
+
+void protocol_admin::render_services(std::string& out) const NOEXCEPT
+{
+    constexpr std::array services
+    {
+        std::pair{ service::admin, "admin" },
+        std::pair{ service::native, "native" },
+        std::pair{ service::bitcoind, "bitcoind" },
+        std::pair{ service::btcd, "btcd" },
+        std::pair{ service::electrum, "electrum" },
+        std::pair{ service::sparrow, "sparrow" },
+        std::pair{ service::esplora, "esplora" },
+        std::pair{ service::stratum_v1, "stratum_v1" },
+        std::pair{ service::stratum_v2, "stratum_v2" },
+        std::pair{ service::stratum_sl, "stratum_sl" },
+        std::pair{ service::zmq, "zmq" }
+    };
+
+    out += "# TYPE bs_connections gauge\n";
+    for (const auto& [value, name]: services)
+        out += std::format("bs_connections{{service=\"{}\"}} {}\n", name,
+            connections(value));
 }
 
 // Satoshis per virtual kilobyte, absent where not estimable.

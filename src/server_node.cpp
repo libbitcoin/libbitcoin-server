@@ -29,6 +29,7 @@ using namespace database;
 using namespace network;
 using namespace node;
 using namespace std::placeholders;
+constexpr auto relaxed = std::memory_order_relaxed;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
@@ -57,6 +58,16 @@ extranonces::prefix server_node::allocate_prefix(size_t size) NOEXCEPT
 const miners::ptr& server_node::mining() const NOEXCEPT
 {
     return miners_;
+}
+
+void server_node::set_connections(uint8_t service, size_t count) NOEXCEPT
+{
+    connections_.at(service).store(count, relaxed);
+}
+
+size_t server_node::connections(server::service value) const NOEXCEPT
+{
+    return connections_.at(to_value(value)).load(relaxed);
 }
 
 const configuration& server_node::server_config() const NOEXCEPT
@@ -267,68 +278,68 @@ void server_node::start_zmq(const code& ec,
 session_admin::ptr server_node::attach_admin_session() NOEXCEPT
 {
     return net::attach<session_admin>(*this, config_,
-        config_.server.admin);
+        config_.server.admin, service::admin);
 }
 
 session_native::ptr server_node::attach_native_session() NOEXCEPT
 {
     return net::attach<session_native>(*this, config_,
-        config_.server.native);
+        config_.server.native, service::native);
 }
 
 session_bitcoind::ptr server_node::attach_bitcoind_session() NOEXCEPT
 {
     return net::attach<session_bitcoind>(*this, config_,
-        config_.server.bitcoind);
+        config_.server.bitcoind, service::bitcoind);
 }
 
 session_btcd::ptr server_node::attach_btcd_session() NOEXCEPT
 {
     return net::attach<session_btcd>(*this, config_,
-        config_.server.btcd);
+        config_.server.btcd, service::btcd);
 }
 
 session_electrum::ptr server_node::attach_electrum_session() NOEXCEPT
 {
     return net::attach<session_electrum>(*this, config_,
-        config_.server.electrum);
+        config_.server.electrum, service::electrum);
 }
 
 session_sparrow::ptr server_node::attach_sparrow_session() NOEXCEPT
 {
     return net::attach<session_sparrow>(*this, config_,
-        config_.server.sparrow);
+        config_.server.sparrow, service::sparrow);
 }
 
 session_esplora::ptr server_node::attach_esplora_session() NOEXCEPT
 {
     return net::attach<session_esplora>(*this, config_,
-        config_.server.esplora);
+        config_.server.esplora, service::esplora);
 }
 
 session_stratum_v1::ptr server_node::attach_stratum_v1_session() NOEXCEPT
 {
     return net::attach<session_stratum_v1>(*this, config_,
-        config_.server.stratum_v1);
+        config_.server.stratum_v1, service::stratum_v1);
 }
 
 session_stratum_v2::ptr server_node::attach_stratum_v2_session() NOEXCEPT
 {
     return net::attach<session_stratum_v2>(*this, config_,
-        config_.server.stratum_v2);
+        config_.server.stratum_v2, service::stratum_v2);
 }
 
 session_stratum_sl::ptr server_node::attach_stratum_sl_session() NOEXCEPT
 {
     return net::attach<session_stratum_sl>(*this, config_,
-        config_.server.stratum_sl);
+        config_.server.stratum_sl, service::stratum_sl);
 }
 
 session_zmq::ptr
 server_node::attach_zmq_session() NOEXCEPT
 {
     return net::attach<session_zmq>(*this, config_,
-        config_.server.zmq);
+        config_.server.zmq, service::zmq);
 }
 
 BC_POP_WARNING()

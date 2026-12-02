@@ -122,6 +122,7 @@ private:
     void render_store(std::string& out) const NOEXCEPT;
     void render_mining(std::string& out) const NOEXCEPT;
     void render_identity(std::string& out) const NOEXCEPT;
+    void render_services(std::string& out) const NOEXCEPT;
     void render_fees(std::string& out, const estimates& rates) const NOEXCEPT;
     void estimate_fees(size_t index, const estimates_ptr& rates) NOEXCEPT;
     void handle_estimate(const code& ec, uint64_t rate, size_t index,
