@@ -159,6 +159,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-scale.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-theme.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\clipboard.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\dashboard-view.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\endpoints.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\event-window.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\fee-histogram.ts" />
@@ -192,6 +193,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\vite-env.d.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\tailwind.config.js" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-contract.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\dashboard-view.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\endpoints.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\fee-histogram.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\format.test.ts" />
