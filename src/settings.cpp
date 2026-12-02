@@ -588,12 +588,25 @@ code settings::stratum_sl_server::initialize_context() NOEXCEPT
     if (extranonce_prefix_size < sizeof(uint32_t) || is_zero(extranonce_size))
         return network::error::invalid_configuration;
 
+    // The open coinbase script fits its consensus limit and the output count
+    // (with the payout and commitment) is a one byte varint.
+    const auto script = coinbase_head_size(coinbase_tag.size()) +
+        coinbase_extranonce_size() + graffiti_budget;
+    if (open() && (script > system::chain::max_coinbase_size ||
+        add<size_t>(miner_outputs, two) >= varint_two_bytes))
+        return network::error::invalid_configuration;
+
     return network::error::success;
 }
 
 size_t settings::stratum_sl_server::coinbase_extranonce_size() const NOEXCEPT
 {
     return add<size_t>(extranonce_prefix_size, extranonce_size);
+}
+
+bool settings::stratum_sl_server::open() const NOEXCEPT
+{
+    return !is_zero(graffiti_budget) || !is_zero(miner_outputs);
 }
 
 code settings::esplora_server::initialize_context() NOEXCEPT

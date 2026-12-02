@@ -46,6 +46,9 @@ constexpr uint32_t maximum_weight_need = 4'000'000;
 constexpr size_t weight_factor = chain::base_size_contribution +
     chain::total_size_contribution;
 
+// Value below which a spendable miner output is dust.
+constexpr uint64_t minimum_output_value = 546;
+
 // Start.
 // ----------------------------------------------------------------------------
 
@@ -95,8 +98,10 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     channel_->set_client(message->user_agent);
     authorize_timer_->stop();
 
+    // Miner outputs allocate the reward, so the identity need not pay.
     chain::script payout{};
-    if (!to_payout(payout, message->user_identity))
+    const auto managed = open() && !is_zero(options_.miner_outputs);
+    if (!managed && !to_payout(payout, message->user_identity))
     {
         register_failed(register_status::rejected, "invalid-identity");
         return true;
@@ -207,43 +212,6 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
         return true;
     }
 
-    if (!share.miner_graffiti.empty())
-    {
-        share_dropped(share, "graffiti-budget-exceeded",
-            error::invalid_argument);
-        return true;
-    }
-
-    if (is_zero(share.miner_vout_count) && !share.miner_vouts.empty())
-    {
-        share_dropped(share, "unexpected-miner-vouts",
-            error::invalid_argument);
-        return true;
-    }
-
-    if (!is_zero(share.miner_vout_count))
-    {
-        share_dropped(share, "coinbase-weight-exceeded",
-            error::invalid_argument);
-        return true;
-    }
-
-    const auto& extranonce = share.miner_extranonce;
-    if (extranonce.size() != extranonce_size())
-    {
-        share_dropped(share, "invalid-scriptsig-length",
-            error::invalid_argument);
-        return true;
-    }
-
-    const auto& prefix = session->extranonce();
-    if (!std::equal(prefix.begin(), prefix.end(), extranonce.begin()))
-    {
-        share_dropped(share, "invalid-extranonce-prefix",
-            error::invalid_argument);
-        return true;
-    }
-
     // Version bits are rolled only within the general purpose bits (bip320).
     const auto mask = is_signed() ? uint32_t{} : version_rolling_mask;
     const auto bits = bit_xor(share.version, job->version);
@@ -253,42 +221,225 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
         return true;
     }
 
+    const auto& extranonce = share.miner_extranonce;
+    const auto& prefix = session->extranonce();
+    if (extranonce.size() < prefix.size() ||
+        !std::equal(prefix.begin(), prefix.end(), extranonce.begin()))
+    {
+        share_dropped(share, "invalid-extranonce-prefix",
+            error::invalid_argument);
+        return true;
+    }
+
+    if (open())
+        submit_open(*session, *job, share);
+    else
+        submit_closed(*session, *job, share);
+
+    return true;
+}
+
+// The closed coinbase is the job's, with the miner's extranonce of its size.
+void protocol_stratum_sl::submit_closed(session_state& session,
+    const job& job, const submit_share& share) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (!share.miner_graffiti.empty())
+    {
+        share_dropped(share, "graffiti-budget-exceeded",
+            error::invalid_argument);
+        return;
+    }
+
+    if (is_zero(share.miner_vout_count) && !share.miner_vouts.empty())
+    {
+        share_dropped(share, "unexpected-miner-vouts",
+            error::invalid_argument);
+        return;
+    }
+
+    if (!is_zero(share.miner_vout_count))
+    {
+        share_dropped(share, "coinbase-weight-exceeded",
+            error::invalid_argument);
+        return;
+    }
+
+    const auto& extranonce = share.miner_extranonce;
+    if (extranonce.size() != extranonce_size())
+    {
+        share_dropped(share, "invalid-scriptsig-length",
+            error::invalid_argument);
+        return;
+    }
+
     code failed{};
     chain::header header{};
-    const data_chunk rolled{ std::next(extranonce.begin(), prefix.size()),
-        extranonce.end() };
+    const data_chunk rolled{ std::next(extranonce.begin(),
+        session.extranonce().size()), extranonce.end() };
 
-    switch (check_share(*session, *job, share.version, share.ntime,
-        share.nonce, rolled, header, failed))
+    const auto outcome = check_share(session, job, share.version,
+        share.ntime, share.nonce, rolled, header, failed);
+    if (respond(session, job, share, outcome, header, failed))
+        accept_share(session, job, header, rolled);
+}
+
+// The open coinbase adds the miner's extranonce, graffiti and outputs, within
+// the reserved weight and sigops, the outputs allocating the unallocated value.
+void protocol_stratum_sl::submit_open(session_state& session,
+    const job& job, const submit_share& share) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    coinbase_template coinbase{};
+    if (!to_template(coinbase, job))
+    {
+        stop(error::invalid_argument);
+        return;
+    }
+
+    const auto& graffiti = share.miner_graffiti;
+    if (graffiti.size() > options_.graffiti_budget)
+    {
+        share_dropped(share, "graffiti-budget-exceeded",
+            error::invalid_argument);
+        return;
+    }
+
+    if (is_zero(share.miner_vout_count) && !share.miner_vouts.empty())
+    {
+        share_dropped(share, "unexpected-miner-vouts",
+            error::invalid_argument);
+        return;
+    }
+
+    miner_outputs added{};
+    auto reason = to_outputs(added, share.miner_vouts, share.miner_vout_count);
+    if (!reason.empty())
+    {
+        share_dropped(share, reason, error::invalid_argument);
+        return;
+    }
+
+    const auto unallocated = is_zero(options_.miner_outputs) ? zero :
+        job.value;
+    if (added.value > unallocated)
+    {
+        share_dropped(share, "reward-overclaim", error::invalid_argument);
+        return;
+    }
+
+    if (added.value < unallocated)
+    {
+        share_dropped(share, "unallocated-funds-prohibited",
+            error::invalid_argument);
+        return;
+    }
+
+    const auto& extranonce = share.miner_extranonce;
+    const auto script = coinbase.head.size() + extranonce.size() +
+        graffiti.size();
+    if (script < chain::min_coinbase_size ||
+        script > chain::max_coinbase_size)
+    {
+        share_dropped(share, "invalid-scriptsig-length",
+            error::invalid_argument);
+        return;
+    }
+
+    const auto count = coinbase.outputs + share.miner_vout_count;
+    const auto delta = variable_size(count) - variable_size(coinbase.outputs);
+    const auto weight = (extranonce.size() + graffiti.size() +
+        share.miner_vouts.size() + delta) * weight_factor;
+    if (weight > weight_budget(coinbase, job))
+    {
+        share_dropped(share, "coinbase-weight-exceeded",
+            error::invalid_argument);
+        return;
+    }
+
+    miner_outputs base{};
+    to_outputs(base, coinbase.vouts, coinbase.outputs);
+    const auto sigops = node_settings().pool.coinbase_sigops;
+    if (added.sigops > floored_subtract<size_t>(sigops, base.sigops))
+    {
+        share_dropped(share, "coinbase-sigops-exceeded",
+            error::invalid_argument);
+        return;
+    }
+
+    code failed{};
+    chain::header header{};
+    const auto tx = to_coinbase(coinbase, share);
+    const auto outcome = check_coinbase(session, job, share.version,
+        share.ntime, share.nonce, tx, header, failed);
+    if (respond(session, job, share, outcome, header, failed))
+        accept_coinbase(session, job, header, tx);
+}
+
+// A share is valid work, whatever the outcome of a block it mines.
+bool protocol_stratum_sl::respond(session_state&, const job& job,
+    const submit_share& share, share_outcome outcome,
+    const chain::header& header, const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    switch (outcome)
     {
         case share_outcome::invalid:
         {
-            share_dropped(share, "consensus-invalid", failed);
-            return true;
+            share_dropped(share, "consensus-invalid", ec);
+            return false;
         }
         case share_outcome::low_difficulty:
         {
             share_responded(share, share_status::rejected, "low-difficulty");
-            return true;
+            return false;
         }
         case share_outcome::duplicate:
         {
             share_responded(share, share_status::rejected, "duplicate");
-            return true;
+            return false;
         }
         case share_outcome::accepted:
         {
-            // A share is valid work, whatever the outcome of a block it mines.
             const auto found = to_uintx(header.hash()) <=
-                chain::compact::expand(job->bits);
+                chain::compact::expand(job.bits);
 
             share_responded(share, share_status::accepted, {}, found);
-            accept_share(*session, *job, header, rolled);
             return true;
         }
     }
 
-    return true;
+    return false;
+}
+
+// Outputs are the count of serialized outputs, each of a script, spendable
+// outputs not dust, empty if valid, otherwise the reason.
+std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
+    const data_chunk& vouts, size_t count) NOEXCEPT
+{
+    out = {};
+    read::bytes::copy source{ vouts };
+    for (size_t index{}; index < count; ++index)
+    {
+        const auto value = source.read_8_bytes_little_endian();
+        const auto data = source.read_bytes(source.read_size());
+        if (!source)
+            return "malformed-payout-output";
+
+        if (data.empty())
+            return "script0-prohibited";
+
+        const chain::output output{ value, chain::script{ data, false } };
+        if (output.is_dust(minimum_output_value))
+            return "dust-output";
+
+        out.value = ceilinged_add(out.value, value);
+        out.sigops = ceilinged_add(out.sigops,
+            output.signature_operations(true));
+    }
+
+    return source.is_exhausted() ? std::string{} :
+        "payout-output-size-mismatch";
 }
 
 void protocol_stratum_sl::share_responded(const submit_share& share,
@@ -340,6 +491,12 @@ size_t protocol_stratum_sl::extranonce_size() const NOEXCEPT
     return options_.coinbase_extranonce_size();
 }
 
+// A signed coinbase (signet) cannot carry the miner's additions.
+bool protocol_stratum_sl::open() const NOEXCEPT
+{
+    return options_.open() && !is_signed();
+}
+
 // The registration is answered with the first job, then the target if changed.
 void protocol_stratum_sl::send_job(mining_channel& channel,
     const job::cptr& job, bool clean) NOEXCEPT
@@ -370,16 +527,18 @@ void protocol_stratum_sl::send_job(mining_channel& channel,
     SEND(out, handle_send, _1);
 }
 
-// The coinbase is closed: the script length is fixed, the extranonce of the
-// session and the miner following the head (prefix script) and preceding the
-// suffix (sequence, outputs and locktime), with neither tail nor graffiti.
-bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
-    uint32_t id) const NOEXCEPT
+// The job's coinbase is its prefix (version, input and the script through the
+// extranonce push) and suffix (sequence, outputs and locktime). The closed
+// template is the job's. The open template head pushes the remaining script
+// (sigops of the miner's bytes not counted), and with miner outputs only the
+// witness commitment is the server's.
+bool protocol_stratum_sl::to_template(coinbase_template& out,
+    const job& job) const NOEXCEPT
 {
     const auto& prefix = job.prefix;
     const auto& suffix = job.suffix;
     if (prefix.size() <= add1(script_offset) ||
-        suffix.size() < 2u * sizeof(uint32_t))
+        suffix.size() < two * sizeof(uint32_t))
         return false;
 
     read::bytes::copy head{ prefix };
@@ -395,24 +554,107 @@ bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
     if (!head || !tail || start > end || outputs > max_uint16)
         return false;
 
-    const auto lock_time = from_little_endian<uint32_t>(data_chunk
+    out.version = version;
+    out.sequence = sequence;
+    out.lock_time = from_little_endian<uint32_t>(data_chunk
     {
         std::next(suffix.begin(), end), suffix.end()
     });
 
+    out.outputs = possible_narrow_cast<size_t>(outputs);
+    out.vouts = { std::next(suffix.begin(), start),
+        std::next(suffix.begin(), end) };
+
+    if (!open())
+    {
+        out.head = { std::next(prefix.begin(), add1(script_offset)),
+            prefix.end() };
+        out.script_size = script_size;
+        return true;
+    }
+
+    const auto& held = *job.held;
+    out.head = coinbase_head(held.context.height, options_.coinbase_tag);
+    out.script_size = zero;
+    if (is_zero(options_.miner_outputs))
+        return true;
+
+    const auto witnessed = held.context.is_enabled(chain::flags::bip141_rule);
+    out.outputs = witnessed ? one : zero;
+    out.vouts = witnessed ? coinbase_commitment(held.commitment) :
+        data_chunk{};
+
+    return true;
+}
+
+// The reserved coinbase weight less that of the coinbase without additions.
+size_t protocol_stratum_sl::weight_budget(const coinbase_template& coinbase,
+    const job& job) const NOEXCEPT
+{
+    constexpr auto fixed = sizeof(uint32_t) + one +
+        chain::point::serialized_size() + two * sizeof(uint32_t);
+    const auto witnessed = job.held->context.is_enabled(
+        chain::flags::bip141_rule);
+    const auto size = fixed + variable_size(coinbase.head.size()) +
+        coinbase.head.size() + variable_size(coinbase.outputs) +
+        coinbase.vouts.size();
+    const auto weight = size * weight_factor +
+        (witnessed ? coinbase_witness_size : zero);
+
+    return floored_subtract<size_t>(node_settings().pool.coinbase_weight,
+        weight);
+}
+
+// The template graffiti and script tail are empty.
+data_chunk protocol_stratum_sl::to_coinbase(const coinbase_template& coinbase,
+    const submit_share& share) NOEXCEPT
+{
+    const auto& extranonce = share.miner_extranonce;
+    const auto& graffiti = share.miner_graffiti;
+    const auto script = coinbase.head.size() + extranonce.size() +
+        graffiti.size();
+
+    data_chunk out{};
+    write::bytes::data sink{ out };
+    sink.write_4_bytes_little_endian(coinbase.version);
+    sink.write_variable(one);
+    sink.write_bytes(null_hash);
+    sink.write_4_bytes_little_endian(chain::point::null_index);
+    sink.write_variable(script);
+    sink.write_bytes(coinbase.head);
+    sink.write_bytes(extranonce);
+    sink.write_bytes(graffiti);
+    sink.write_4_bytes_little_endian(coinbase.sequence);
+    sink.write_variable(coinbase.outputs + share.miner_vout_count);
+    sink.write_bytes(share.miner_vouts);
+    sink.write_bytes(coinbase.vouts);
+    sink.write_4_bytes_little_endian(coinbase.lock_time);
+    sink.flush();
+    return out;
+}
+
+bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
+    uint32_t id) const NOEXCEPT
+{
+    coinbase_template coinbase{};
+    if (!to_template(coinbase, job))
+        return false;
+
+    const auto opened = open();
     const auto txs = std::min<size_t>(add1(job.held->links.size()),
         max_uint16);
+    const auto budget = opened ? weight_budget(coinbase, job) :
+        extranonce_size() * weight_factor;
+    const auto managed = opened && !is_zero(options_.miner_outputs);
 
     out.job_id = id;
     out.version_rolling_mask = is_signed() ? uint32_t{} : version_rolling_mask;
-    out.coinbase_version = version;
-    out.coinbase_sequence = sequence;
-    out.coinbase_lock_time = lock_time;
-    out.script_sig_head = { std::next(prefix.begin(), add1(script_offset)),
-        prefix.end() };
-    out.template_vout_count = narrow_cast<uint16_t>(outputs);
-    out.template_vouts = { std::next(suffix.begin(), start),
-        std::next(suffix.begin(), end) };
+    out.coinbase_version = coinbase.version;
+    out.coinbase_sequence = coinbase.sequence;
+    out.coinbase_lock_time = coinbase.lock_time;
+    out.script_sig_head = coinbase.head;
+    out.template_vout_count = possible_narrow_cast<uint16_t>(coinbase.outputs);
+    out.template_vouts = coinbase.vouts;
     out.merkle_path = job.held->branch;
     out.version = job.version;
     out.prev_hash = job.previous;
@@ -420,12 +662,12 @@ bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
     out.nbits = job.bits;
     out.height = possible_narrow_cast<uint32_t>(job.held->context.height);
     out.total_sats = job.value;
-    out.unallocated_sats = zero;
+    out.unallocated_sats = managed ? job.value : zero;
     out.tx_count = possible_narrow_cast<uint16_t>(txs);
     out.coinbase_weight_budget = possible_narrow_cast<uint32_t>(
-        extranonce_size() * weight_factor);
-    out.graffiti_budget = zero;
-    out.script_sig_len = script_size;
+        std::min<size_t>(budget, max_uint32));
+    out.graffiti_budget = opened ? options_.graffiti_budget : uint8_t{};
+    out.script_sig_len = coinbase.script_size;
     return true;
 }
 

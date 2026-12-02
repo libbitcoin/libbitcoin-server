@@ -356,21 +356,6 @@ share_outcome CLASS::check_share(mining_channel& channel, const job& job,
     code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    const auto outcome = to_outcome(channel, job, version, timestamp, nonce,
-        rolled, out, ec);
-
-    record_share(channel, job, out, outcome);
-    return outcome;
-}
-
-// The miner sets only header fields, so a valid header is a valid block.
-TEMPLATE
-share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
-    uint32_t version, uint32_t timestamp, uint32_t nonce,
-    const system::data_chunk& rolled, system::chain::header& out,
-    code& ec) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
     using namespace system;
 
     // A signed job is valid only with its own version, time and extranonce.
@@ -378,12 +363,40 @@ share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
         timestamp != job.timestamp || !rolled.empty()))
     {
         ec = system::error::invalid_signet_solution;
+        record_share(channel, job, out, share_outcome::invalid);
         return share_outcome::invalid;
     }
 
-    const auto extranonce = splice(channel.extranonce(), rolled);
-    const auto coinbase = coinbase_unwitnessed(job.prefix, extranonce,
-        job.suffix);
+    return check_coinbase(channel, job, version, timestamp, nonce,
+        coinbase_unwitnessed(job.prefix, splice(channel.extranonce(), rolled),
+            job.suffix), out, ec);
+}
+
+TEMPLATE
+share_outcome CLASS::check_coinbase(mining_channel& channel, const job& job,
+    uint32_t version, uint32_t timestamp, uint32_t nonce,
+    const system::data_chunk& coinbase, system::chain::header& out,
+    code& ec) NOEXCEPT
+{
+    BC_ASSERT(this->stranded());
+    const auto outcome = to_outcome(channel, job, version, timestamp, nonce,
+        coinbase, out, ec);
+
+    record_share(channel, job, out, outcome);
+    return outcome;
+}
+
+// The miner sets header fields and any coinbase additions within the reserved
+// weight and sigops, so a valid header is a valid block.
+TEMPLATE
+share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
+    uint32_t version, uint32_t timestamp, uint32_t nonce,
+    const system::data_chunk& coinbase, system::chain::header& out,
+    code& ec) NOEXCEPT
+{
+    BC_ASSERT(this->stranded());
+    using namespace system;
+
     out = chain::header
     {
         version,
@@ -435,10 +448,20 @@ void CLASS::accept_share(mining_channel& channel, const job& job,
 {
     BC_ASSERT(this->stranded());
     using namespace system;
+    accept_coinbase(channel, job, header, coinbase_unwitnessed(job.prefix,
+        splice(channel.extranonce(), rolled), job.suffix));
+}
+
+TEMPLATE
+void CLASS::accept_coinbase(mining_channel& channel, const job& job,
+    const system::chain::header& header,
+    const system::data_chunk& coinbase) NOEXCEPT
+{
+    BC_ASSERT(this->stranded());
+    using namespace system;
 
     if (to_uintx(header.hash()) <= chain::compact::expand(job.bits))
-        submit_mined(channel, header, job, splice(channel.extranonce(),
-            rolled));
+        submit_mined(channel, header, job, coinbase);
 
     retarget(channel);
 }
@@ -612,15 +635,14 @@ void CLASS::suggest(mining_channel& channel, double difficulty) NOEXCEPT
 TEMPLATE
 void CLASS::submit_mined(const mining_channel& channel,
     const system::chain::header& header, const job& job,
-    const system::data_chunk& extranonce) NOEXCEPT
+    const system::data_chunk& unwitnessed) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     using namespace system;
 
     const auto& query = this->archive();
     const auto& links = job.held->links;
-    const auto coinbase = coinbase_wire(job.held->context, job.prefix,
-        extranonce, job.suffix);
+    const auto coinbase = coinbase_wire(job.held->context, unwitnessed);
 
     const auto hash = header.hash();
     mined_.emplace(hash, std::pair{ job.held->context.height,

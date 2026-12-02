@@ -84,6 +84,47 @@ data_chunk coinbase_prefix(size_t height, const std::string& tag,
     return out;
 }
 
+// A push of the largest one byte size exceeds any remaining coinbase script.
+data_chunk coinbase_head(size_t height, const std::string& tag) NOEXCEPT
+{
+    using namespace machine::number;
+    const operation push{ chunk::from_integer(to_signed(height)), true };
+
+    data_chunk out{};
+    write::bytes::data sink{ out };
+    push.to_data(sink);
+    if (!tag.empty())
+    {
+        sink.write_byte(narrow_cast<uint8_t>(tag.size()));
+        sink.write_bytes(to_chunk(tag));
+    }
+
+    sink.write_byte(static_cast<uint8_t>(opcode::push_one_size));
+    sink.write_byte(max_uint8);
+    sink.flush();
+    return out;
+}
+
+size_t coinbase_head_size(size_t tag) NOEXCEPT
+{
+    const auto tagged = is_zero(tag) ? zero : add1(tag);
+    return height_push + tagged + two;
+}
+
+data_chunk coinbase_commitment(const hash_digest& commitment) NOEXCEPT
+{
+    data_chunk out{};
+    write::bytes::data sink{ out };
+    sink.write_8_bytes_little_endian(zero);
+    sink.write_variable(commitment_script);
+    sink.write_byte(static_cast<uint8_t>(opcode::op_return));
+    sink.write_byte(static_cast<uint8_t>(opcode::push_size_36));
+    sink.write_4_bytes_big_endian(witness_head);
+    sink.write_bytes(commitment);
+    sink.flush();
+    return out;
+}
+
 // The sequence is not final and the locktime is the prior height (bip54).
 data_chunk coinbase_suffix(size_t height, uint64_t value,
     const script& payout) NOEXCEPT
@@ -237,6 +278,21 @@ data_chunk coinbase_wire(const context& ctx, const data_chunk& prefix,
     return ctx.is_enabled(flags::bip141_rule) ?
         coinbase_witnessed(prefix, extranonce, suffix) :
         coinbase_unwitnessed(prefix, extranonce, suffix);
+}
+
+data_chunk coinbase_wire(const context& ctx,
+    const data_chunk& coinbase) NOEXCEPT
+{
+    constexpr auto field = sizeof(uint32_t);
+    BC_ASSERT(coinbase.size() >= two * field);
+    const data_chunk version{ coinbase.begin(), std::next(coinbase.begin(),
+        field) };
+    const data_chunk body{ std::next(coinbase.begin(), field),
+        std::prev(coinbase.end(), field) };
+    const data_chunk locktime{ std::prev(coinbase.end(), field),
+        coinbase.end() };
+
+    return coinbase_wire(ctx, version, body, locktime);
 }
 
 data_chunk coinbase_unwitnessed(const data_chunk& prefix,

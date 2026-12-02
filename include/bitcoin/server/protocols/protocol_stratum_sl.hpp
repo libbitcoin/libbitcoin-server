@@ -98,10 +98,44 @@ private:
         bool registering{ true };
     };
 
+    // The coinbase of a job, less the miner's additions.
+    struct coinbase_template
+    {
+        uint32_t version{};
+        system::data_chunk head{};
+        uint8_t script_size{};
+        uint32_t sequence{};
+        size_t outputs{};
+        system::data_chunk vouts{};
+        uint32_t lock_time{};
+    };
+
+    // The outputs added by the miner, their value and sigops.
+    struct miner_outputs
+    {
+        uint64_t value{};
+        size_t sigops{};
+    };
+
     void register_failed(register_status status,
         const std::string& reason) NOEXCEPT;
     void send_registered() NOEXCEPT;
+    bool open() const NOEXCEPT;
+    bool to_template(coinbase_template& out, const job& job) const NOEXCEPT;
+    size_t weight_budget(const coinbase_template& coinbase,
+        const job& job) const NOEXCEPT;
     bool to_job(mining_job& out, const job& job, uint32_t id) const NOEXCEPT;
+    static system::data_chunk to_coinbase(const coinbase_template& coinbase,
+        const submit_share& share) NOEXCEPT;
+    static std::string to_outputs(miner_outputs& out,
+        const system::data_chunk& vouts, size_t count) NOEXCEPT;
+    void submit_closed(session_state& session, const job& job,
+        const submit_share& share) NOEXCEPT;
+    void submit_open(session_state& session, const job& job,
+        const submit_share& share) NOEXCEPT;
+    bool respond(session_state& session, const job& job,
+        const submit_share& share, share_outcome outcome,
+        const system::chain::header& header, const code& ec) NOEXCEPT;
     void share_responded(const submit_share& share, share_status status,
         const std::string& reason, bool found=false) NOEXCEPT;
     void share_dropped(const submit_share& share, const std::string& reason,

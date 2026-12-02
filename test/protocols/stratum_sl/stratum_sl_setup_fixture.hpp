@@ -115,17 +115,27 @@ struct stratum_sl_setup_fixture
     // Register the address of 0x01, receiving the response, target and job.
     started start();
 
-    // A share of the first job with the nonce, a zero rolled extranonce.
+    // A share of the first job with the nonce, a zero rolled extranonce (of
+    // the closed size, otherwise of four bytes).
     static submit_share to_share(const started& session, uint32_t nonce,
         uint8_t share_id=0);
 
-    // The coinbase (unwitnessed) a miner builds of the job and extranonce.
+    // A serialized output of the value and script.
+    static system::data_chunk to_output(uint64_t value,
+        const system::data_chunk& script);
+
+    // A serialized output of the value to a p2kh of the fill.
+    static system::data_chunk to_payout(uint64_t value, uint8_t fill);
+
+    // The coinbase (unwitnessed) a miner builds of the job and share.
     static system::data_chunk to_coinbase(const mining_job& job,
-        const system::data_chunk& extranonce);
+        const submit_share& share);
 
     // The nonce of the first job that meets the block target, and its hash.
     static std::pair<uint32_t, system::hash_digest> mine(
         const started& session);
+    static std::pair<uint32_t, system::hash_digest> mine(
+        const started& session, const submit_share& share);
 
     // Submit a tx to the pool.
     using rpc_setup_fixture::submit;
@@ -198,6 +208,38 @@ struct stratum_sl_authorize_timeout_setup_fixture
     }
 };
 
+/// As ten block, the miner may add eight bytes of graffiti.
+struct stratum_sl_graffiti_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_graffiti_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.stratum_sl.graffiti_budget = 8;
+        })
+    {
+    }
+};
+
+/// As ten block, the miner allocates the reward to its outputs.
+struct stratum_sl_miner_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_miner_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.stratum_sl.miner_outputs = 4;
+        })
+    {
+    }
+};
+
 /// Store with a pooled transaction, so the template has a branch and fees.
 struct stratum_sl_broadcast_setup_fixture
   : stratum_sl_setup_fixture
@@ -228,6 +270,28 @@ struct stratum_sl_regtest_setup_fixture
             config.server.wallet = { selection::regtest };
             config.server.stratum_sl.payout_address =
                 address(0x42, selection::regtest);
+        })
+    {
+    }
+};
+
+/// Regtest genesis store, the miner adding graffiti and allocating the reward.
+struct stratum_sl_open_regtest_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_open_regtest_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            using namespace system::chain;
+            const system::settings regtest{ selection::regtest };
+            return query.initialize(regtest.genesis_block);
+        }, [](configuration& config)
+        {
+            using namespace system::chain;
+            config.bitcoin = system::settings{ selection::regtest };
+            config.server.wallet = { selection::regtest };
+            config.server.stratum_sl.graffiti_budget = 8;
+            config.server.stratum_sl.miner_outputs = 4;
         })
     {
     }

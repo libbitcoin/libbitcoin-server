@@ -91,8 +91,8 @@ void parser::derive_coinbase() NOEXCEPT
 {
     const auto& v1 = configured.server.stratum_v1;
     const auto& v2 = configured.server.stratum_v2;
-    const auto& local = configured.server.stratum_sl;
-    if (!v1.enabled() && !v2.enabled() && !local.enabled())
+    const auto& sl = configured.server.stratum_sl;
+    if (!v1.enabled() && !v2.enabled() && !sl.enabled())
         return;
 
     size_t weight{};
@@ -128,7 +128,23 @@ void parser::derive_coinbase() NOEXCEPT
 
     reserve(v1);
     reserve(v2);
-    reserve(local);
+
+    // An open coinbase reserves for the miner's graffiti and largest outputs.
+    if (sl.enabled() && sl.open())
+    {
+        constexpr auto output = sizeof(uint64_t) + one;
+        const auto outputs = std::max<size_t>(sl.miner_outputs, one);
+        const auto payout = outputs * (output + max_address_script) - output;
+        const auto script = coinbase_head_size(sl.coinbase_tag.size()) +
+            sl.coinbase_extranonce_size() + sl.graffiti_budget;
+
+        weight = std::max(weight, coinbase_weight(script, payout));
+        sigops = std::max(sigops, outputs * chain::heavy_sigops_factor);
+    }
+    else
+    {
+        reserve(sl);
+    }
 
     // A signet solution is carried by the coinbase commitment.
     const auto signers = configured.server.signet.keys.size();
@@ -2864,6 +2880,16 @@ options_metadata parser::load_settings() THROWS
         "stratum_sl.extranonce_size",
         setting<uint8_t>(&configured.server.stratum_sl.extranonce_size),
         "The bytes of coinbase extranonce rolled by the miner, defaults to {}."
+    )
+    (
+        "stratum_sl.graffiti_budget",
+        setting<uint8_t>(&configured.server.stratum_sl.graffiti_budget),
+        "The bytes of graffiti the miner may add to the coinbase, defaults to {} (none)."
+    )
+    (
+        "stratum_sl.miner_outputs",
+        setting<uint8_t>(&configured.server.stratum_sl.miner_outputs),
+        "The outputs the miner may add to the coinbase, allocating the reward, defaults to {} (server payout)."
     )
     (
         "stratum_sl.minimum_difficulty",

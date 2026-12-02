@@ -153,8 +153,8 @@ stratum_sl_setup_fixture::submit_share stratum_sl_setup_fixture::to_share(
 
     const auto& job = *session.job;
     const auto& prefix = session.session->session_extranonce;
-    const auto rolled = job.script_sig_len - job.script_sig_head.size() -
-        prefix.size();
+    const auto rolled = is_zero(job.script_sig_len) ? 4u :
+        job.script_sig_len - job.script_sig_head.size() - prefix.size();
 
     out.share_id = share_id;
     out.job_id = job.job_id;
@@ -166,21 +166,51 @@ stratum_sl_setup_fixture::submit_share stratum_sl_setup_fixture::to_share(
     return out;
 }
 
-data_chunk stratum_sl_setup_fixture::to_coinbase(const mining_job& job,
-    const data_chunk& extranonce)
+data_chunk stratum_sl_setup_fixture::to_output(uint64_t value,
+    const data_chunk& script)
 {
+    data_chunk out{};
+    write::bytes::data sink{ out };
+    sink.write_8_bytes_little_endian(value);
+    sink.write_variable(script.size());
+    sink.write_bytes(script);
+    sink.flush();
+    return out;
+}
+
+data_chunk stratum_sl_setup_fixture::to_payout(uint64_t value, uint8_t fill)
+{
+    const chain::script script{ chain::script::to_pay_key_hash_pattern(
+        short_hash{ fill }) };
+
+    return to_output(value, script.to_data(false));
+}
+
+// The script length is that of the job if closed, otherwise of its parts.
+data_chunk stratum_sl_setup_fixture::to_coinbase(const mining_job& job,
+    const submit_share& share)
+{
+    const auto& extranonce = share.miner_extranonce;
+    const auto script = is_zero(job.script_sig_len) ?
+        job.script_sig_head.size() + extranonce.size() +
+            job.template_graffiti.size() + share.miner_graffiti.size() +
+            job.script_sig_tail.size() : job.script_sig_len;
+
     data_chunk out{};
     write::bytes::data sink{ out };
     sink.write_4_bytes_little_endian(job.coinbase_version);
     sink.write_variable(one);
     sink.write_bytes(null_hash);
     sink.write_4_bytes_little_endian(max_uint32);
-    sink.write_variable(job.script_sig_len);
+    sink.write_variable(script);
     sink.write_bytes(job.script_sig_head);
     sink.write_bytes(extranonce);
+    sink.write_bytes(job.template_graffiti);
+    sink.write_bytes(share.miner_graffiti);
     sink.write_bytes(job.script_sig_tail);
     sink.write_4_bytes_little_endian(job.coinbase_sequence);
-    sink.write_variable(job.template_vout_count);
+    sink.write_variable(job.template_vout_count + share.miner_vout_count);
+    sink.write_bytes(share.miner_vouts);
     sink.write_bytes(job.template_vouts);
     sink.write_4_bytes_little_endian(job.coinbase_lock_time);
     sink.flush();
@@ -190,12 +220,17 @@ data_chunk stratum_sl_setup_fixture::to_coinbase(const mining_job& job,
 std::pair<uint32_t, hash_digest> stratum_sl_setup_fixture::mine(
     const started& session)
 {
+    return mine(session, to_share(session, 0));
+}
+
+std::pair<uint32_t, hash_digest> stratum_sl_setup_fixture::mine(
+    const started& session, const submit_share& share)
+{
     if (!session.job)
         return {};
 
     const auto& job = *session.job;
-    const auto share = to_share(session, 0);
-    const auto coinbase = to_coinbase(job, share.miner_extranonce);
+    const auto coinbase = to_coinbase(job, share);
     const auto root = server::coinbase_root(bitcoin_hash(coinbase),
         job.merkle_path);
 

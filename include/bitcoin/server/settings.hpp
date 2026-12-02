@@ -350,17 +350,27 @@ public:
         using base = mining_server;
         using base::base;
 
-        /// Validate the extranonce sizes.
+        /// Validate the extranonce sizes and the open coinbase script size.
         code initialize_context() NOEXCEPT override;
 
         /// Bytes of coinbase extranonce, assigned and rolled.
         size_t coinbase_extranonce_size() const NOEXCEPT override;
+
+        /// The miner may add graffiti or outputs to the coinbase.
+        bool open() const NOEXCEPT;
 
         /// Bytes of coinbase extranonce assigned to each session.
         uint8_t extranonce_prefix_size{ 4 };
 
         /// Bytes of coinbase extranonce rolled by the miner.
         uint8_t extranonce_size{ 4 };
+
+        /// Bytes of graffiti the miner may add to the coinbase input script.
+        uint8_t graffiti_budget{ 0 };
+
+        /// Outputs the miner may add to the coinbase, allocating the reward
+        /// (zero is a server managed payout).
+        uint8_t miner_outputs{ 0 };
     };
 
     struct BCS_API esplora_server
