@@ -252,17 +252,17 @@ void protocol_bitcoind_mining::handle_get_mining_info(const code& ec,
 }
 
 void protocol_bitcoind_mining::handle_mining_info(const code& ec,
-    const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
 {
     if (stopped())
         return;
 
-    POST(do_mining_info, ec, links, gate);
+    POST(do_mining_info, ec, links ? links->size() : zero, gate);
 }
 
 // bitcoind omits currentblockweight/currentblocktx until block assembly.
 void protocol_bitcoind_mining::do_mining_info(const code& ec,
-    const database::tx_links& links, const gate_t::ptr&) NOEXCEPT
+    size_t pooled, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using namespace chain;
@@ -324,7 +324,7 @@ void protocol_bitcoind_mining::do_mining_info(const code& ec,
         { "difficulty", top->difficulty() },
         { "target", encode_hash(from_uintx(chain::compact::expand(top->bits()))) },
         { "networkhashps", rate },
-        { "pooledtx", to64(links.size()) },
+        { "pooledtx", to64(pooled) },
         { "blockmintxfee", to_btc(minimum) },
         { "chain", chain_name(bitcoin) },
         { "next", std::move(next_block) },

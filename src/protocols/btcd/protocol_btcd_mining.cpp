@@ -47,7 +47,7 @@ void protocol_btcd_mining::finish_template(object_t& out) const NOEXCEPT
 
 // btcd reports the top block's size, weight and tx count, and no mining.
 void protocol_btcd_mining::do_mining_info(const code& ec,
-    const database::tx_links& links, const gate_t::ptr&) NOEXCEPT
+    size_t pooled, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -93,7 +93,7 @@ void protocol_btcd_mining::do_mining_info(const code& ec,
         { "genproclimit", 0 },
         { "hashespersec", 0.0 },
         { "networkhashps", rate },
-        { "pooledtx", to64(links.size()) },
+        { "pooledtx", to64(pooled) },
         { "testnet", btcd::is_testnet(bitcoin) }
     });
 }

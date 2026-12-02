@@ -266,7 +266,7 @@ private:
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_receipts(const code& ec,
         const database::address_totals& chain, size_t chain_txs,
-        const database::pool_receipts& receipts, size_t mempool_txs,
+        const node::pool_receipts_cptr& receipts, size_t mempool_txs,
         const system::hash_digest& key,
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
@@ -299,18 +299,18 @@ private:
         const database::unspent_outputs& unspent,
         const gate_t::ptr& gate) NOEXCEPT;
 
-    void handle_mempool(const code& ec, const database::fee_rates& rates,
+    void handle_mempool(const code& ec, const node::fee_rates_cptr& rates,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_mempool(const code& ec,
-        const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT;
+        const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT;
     void handle_mempool_txids(const code& ec,
-        const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT;
+        const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_mempool_txids(const code& ec,
-        const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT;
+        const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
     void handle_mempool_recent(const code& ec,
-        const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT;
+        const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_mempool_recent(const code& ec,
-        const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT;
+        const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
     bool send_closed(const code& ec) NOEXCEPT;
 
     using estimates_ptr = std::shared_ptr<system::json::object>;

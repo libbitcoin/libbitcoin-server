@@ -108,20 +108,20 @@ void protocol_esplora::handle_get_fee_estimates(const code& ec,
 // ----------------------------------------------------------------------------
 
 void protocol_esplora::handle_mempool(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_mempool, ec, rates, gate);
 }
 
 void protocol_esplora::complete_get_mempool(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr&) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (stopped() || send_closed(ec))
         return;
 
-    const auto summary = to_fee_summary(rates, histogram_bin);
+    const auto summary = to_fee_summary(*rates, histogram_bin);
     send_json(object
     {
         { "count", summary.count },
@@ -132,13 +132,13 @@ void protocol_esplora::complete_get_mempool(const code& ec,
 }
 
 void protocol_esplora::handle_mempool_txids(const code& ec,
-    const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_mempool_txids, ec, links, gate);
 }
 
 void protocol_esplora::complete_get_mempool_txids(const code& ec,
-    const database::tx_links& links, const gate_t::ptr&) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -148,8 +148,8 @@ void protocol_esplora::complete_get_mempool_txids(const code& ec,
     const auto& query = archive();
 
     array txids{};
-    txids.reserve(links.size());
-    for (const auto& link: links)
+    txids.reserve(links->size());
+    for (const auto& link: *links)
         txids.emplace_back(encode_hash(query.get_tx_key(link)));
 
     send_json(value{ std::move(txids) });
@@ -157,13 +157,13 @@ void protocol_esplora::complete_get_mempool_txids(const code& ec,
 
 // The pool is ordered by entry, so the most recent are at its end.
 void protocol_esplora::handle_mempool_recent(const code& ec,
-    const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_mempool_recent, ec, links, gate);
 }
 
 void protocol_esplora::complete_get_mempool_recent(const code& ec,
-    const database::tx_links& links, const gate_t::ptr&) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -173,9 +173,9 @@ void protocol_esplora::complete_get_mempool_recent(const code& ec,
     const auto& query = archive();
 
     array recent{};
-    const auto count = std::min(recent_count, links.size());
-    const auto end = std::next(links.crbegin(), count);
-    for (auto link = links.crbegin(); link != end; ++link)
+    const auto count = std::min(recent_count, links->size());
+    const auto end = std::next(links->crbegin(), count);
+    for (auto link = links->crbegin(); link != end; ++link)
     {
         size_t vsize{};
         uint64_t fee{}, spend{};

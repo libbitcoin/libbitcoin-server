@@ -624,14 +624,14 @@ void protocol_native::get_txs_unconfirmed(bool details,
 }
 
 void protocol_native::handle_txs_unconfirmed(const code& ec,
-    const database::tx_links& links, bool details, uint8_t media,
+    const node::tx_links_cptr& links, bool details, uint8_t media,
     const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_txs_unconfirmed, ec, links, details, media, gate);
 }
 
 void protocol_native::complete_get_txs_unconfirmed(const code& ec,
-    const database::tx_links& links, bool details, uint8_t media,
+    const node::tx_links_cptr& links, bool details, uint8_t media,
     const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -658,23 +658,23 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
     if (details)
     {
         tx_details out{};
-        if (!to_tx_details(out, links, to_roots(links)))
+        if (!to_tx_details(out, *links, to_roots(*links)))
         {
             send_internal_server_error(database::error::integrity);
             return;
         }
 
         const auto& query = archive();
-        for (size_t index{}; index < links.size(); ++index)
-            query.get_pooled_time(out.at(index).time, links.at(index));
+        for (size_t index{}; index < links->size(); ++index)
+            query.get_pooled_time(out.at(index).time, links->at(index));
 
         send_tx_details(out, media, true);
         return;
     }
 
     const auto& query = archive();
-    hashes txids(links.size());
-    std::ranges::transform(links, txids.begin(),
+    hashes txids(links->size());
+    std::ranges::transform(*links, txids.begin(),
         [&](const auto& link) NOEXCEPT { return query.get_tx_key(link); });
 
     const auto size = txids.size() * hash_size;
@@ -716,13 +716,13 @@ void protocol_native::handle_get_fees(const code& ec, interface::fees,
 }
 
 void protocol_native::handle_fees(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_fees, ec, rates, gate);
 }
 
 void protocol_native::complete_get_fees(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -751,7 +751,7 @@ void protocol_native::complete_get_fees(const code& ec,
     for (const auto& mode: estimate_modes)
         estimates[mode.second] = system::json::object{};
 
-    const auto summary = to_fee_summary(rates, histogram_bin);
+    const auto summary = to_fee_summary(*rates, histogram_bin);
     const auto fees = emplace_shared<system::json::object>(system::json::object
     {
         { "count", summary.count },

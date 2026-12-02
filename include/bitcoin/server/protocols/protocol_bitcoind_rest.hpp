@@ -94,15 +94,15 @@ protected:
     void send_text(std::string&& text) NOEXCEPT;
 
     /// Completion handlers.
-    void handle_mempool(const code& ec, const database::tx_links& links,
+    void handle_mempool(const code& ec, const node::tx_links_cptr& links,
         bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
-    void complete_mempool(const code& ec, const database::tx_links& links,
+    void complete_mempool(const code& ec, const node::tx_links_cptr& links,
         bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
     void handle_mempool_information(const code& ec,
-        const database::fee_rates& rates, uint64_t minimum, uint64_t relay,
+        const node::fee_rates_cptr& rates, uint64_t minimum, uint64_t relay,
         uint64_t increment, const gate_t::ptr& gate) NOEXCEPT;
     void complete_mempool_information(const code& ec,
-        const database::fee_rates& rates, uint64_t minimum, uint64_t relay,
+        const node::fee_rates_cptr& rates, uint64_t minimum, uint64_t relay,
         uint64_t increment, const gate_t::ptr& gate) NOEXCEPT;
 
 private:
