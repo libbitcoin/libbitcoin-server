@@ -104,6 +104,7 @@ struct admin_metrics_setup_fixture
         }, [](server::configuration& config)
         {
             config.server.admin.metrics = true;
+            config.node.stats.enabled = true;
         })
     {
     }

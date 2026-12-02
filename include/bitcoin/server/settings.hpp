@@ -456,7 +456,7 @@ public:
         using base = native_server;
         using base::base;
 
-        /// Accumulate node events as metrics (Prometheus).
+        /// Expose node statistics as metrics (Prometheus), requires stats.
         bool metrics{ false };
     };
 

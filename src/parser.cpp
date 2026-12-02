@@ -1403,7 +1403,7 @@ options_metadata parser::load_settings() THROWS
     (
         "admin.metrics",
         setting<bool>(&configured.server.admin.metrics),
-        "Enable metrics (Prometheus) at /v1/metrics, defaults to {}."
+        "Enable metrics (Prometheus) at /v1/metrics, requires stats, defaults to {}."
     )
     (
         "admin.rate_limit",
@@ -2938,6 +2938,23 @@ options_metadata parser::load_settings() THROWS
         "pool.thread_priority",
         setting<bool>(&configured.node.pool.thread_priority),
         "Set the transaction pool thread to high processing priority, defaults to {}."
+    )
+
+    /* [stats] */
+    (
+        "stats.enabled",
+        setting<bool>(&configured.node.stats.enabled),
+        "Collect node statistics (see admin.metrics), defaults to {}."
+    )
+    (
+        "stats.diagnostics_seconds",
+        setting<uint16_t>(&configured.node.stats.diagnostics_seconds),
+        "Seconds between peer channel diagnostics collections, defaults to {}."
+    )
+    (
+        "stats.totals_seconds",
+        setting<uint16_t>(&configured.node.stats.totals_seconds),
+        "Seconds between network totals collections, defaults to {}."
     )
 
     /* [database] */

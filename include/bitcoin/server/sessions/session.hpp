@@ -76,8 +76,8 @@ public:
     /// The mining channels of the stratum services.
     const miners::ptr& mining() const NOEXCEPT;
 
-    /// The node event metrics of the admin service.
-    const meters::ptr& metrics() const NOEXCEPT;
+    /// The node event metrics (node statistics).
+    const node::meters::ptr& metrics() const NOEXCEPT;
 
 private:
     // These are thread safe.

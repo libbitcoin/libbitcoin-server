@@ -141,8 +141,8 @@ public:
         return session_->mining();
     }
 
-    /// The node event metrics of the admin service.
-    inline const meters::ptr& metrics() const NOEXCEPT
+    /// The node event metrics (node statistics).
+    inline const node::meters::ptr& metrics() const NOEXCEPT
     {
         return session_->metrics();
     }
