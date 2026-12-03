@@ -238,6 +238,13 @@ code settings::initialize() NOEXCEPT
     if (const auto ec = initialize(stratum_v1)) return ec;
     if (const auto ec = initialize(stratum_v2)) return ec;
     if (const auto ec = initialize(stratum_sl)) return ec;
+    if (!stratum_sl.initialize_payout(wallet.p2kh_prefix, wallet.p2sh_prefix,
+        wallet.witness_prefix))
+    {
+        failure = stratum_sl.name;
+        return network::error::invalid_configuration;
+    }
+
     return initialize(zmq);
 }
 
@@ -607,6 +614,17 @@ size_t settings::stratum_sl_server::coinbase_extranonce_size() const NOEXCEPT
 bool settings::stratum_sl_server::open() const NOEXCEPT
 {
     return !is_zero(graffiti_budget) || !is_zero(miner_outputs);
+}
+
+bool settings::stratum_sl_server::initialize_payout(uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness) NOEXCEPT
+{
+    payout = {};
+    if (!enabled() || !is_zero(miner_outputs))
+        return true;
+
+    return !output_script(payout, payout_address, p2kh, p2sh, witness) &&
+        payout.serialized_size(false) <= max_address_script;
 }
 
 code settings::esplora_server::initialize_context() NOEXCEPT

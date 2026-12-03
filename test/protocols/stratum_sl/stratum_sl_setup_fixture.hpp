@@ -160,6 +160,24 @@ struct stratum_sl_ten_block_setup_fixture
     }
 };
 
+/// As ten block, with a one second share interval, so difficulty decays from
+/// a start target below the maximum to the maximum.
+struct stratum_sl_decay_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_decay_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.stratum_sl.share_interval_seconds = 1;
+            config.server.stratum_sl.start_difficulty = 4.0e-10;
+        })
+    {
+    }
+};
+
 /// As ten block, with a configured payout address.
 struct stratum_sl_payout_setup_fixture
   : stratum_sl_setup_fixture

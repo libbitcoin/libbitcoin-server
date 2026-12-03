@@ -940,6 +940,45 @@ BC_AUTO_TEST_CASE(server__settings__initialize__default__no_failure)
     BC_REQUIRE(instance.failure.empty());
 }
 
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_without_payout__stratum_sl_failure)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_sl.connections = 1;
+    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_invalid_payout__stratum_sl_failure)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_sl.connections = 1;
+    instance.stratum_sl.payout_address = "bogus";
+    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_payout__payout_script)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_sl.connections = 1;
+    instance.stratum_sl.payout_address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.stratum_sl.payout.to_data(false), system::base16_chunk("0014751e76e8199196d454941c45d1b3a323f1433bd6"));
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_miner_outputs__no_payout)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_sl.connections = 1;
+    instance.stratum_sl.miner_outputs = 1;
+    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE(instance.stratum_sl.payout.ops().empty());
+}
+
 // [network]
 
 BC_AUTO_TEST_CASE(server__settings__initialize_mainnet__service_ports)

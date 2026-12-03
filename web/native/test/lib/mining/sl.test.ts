@@ -14,6 +14,10 @@ const SUBMIT_SHARE = '000000000a000000000000000100010003000000000000000000000003
 const SHARE_RESPONSE = '000000000500000000000000010001000400000000000000000000000100010054000000650000000000000000000000';
 const SET_TARGET = '000000000800000000000000010001000500000000000000000000000000010001000000020100000000000000000000000000000000000000000000000000000000000000000100';
 
+// The target identifier is not yet in the specification.
+const SUBMIT_SHARE_TARGETED = '000000000a0000000000000001000100030000000000000000000000030003005307000065000000785634120af1536500200020e80100000900000042000000000000000000000000000000000000000102030400000201';
+const SET_TARGET_IDENTIFIED = '0000000009000000000000000100010005000000000000000000000001000100070000000000000001000000020100000000000000000000000000000000000000000000000000000000000000000100';
+
 const job = (): MiningJob => {
   const message = parseFrame(bytes(MINING_JOB));
   expect(message?.type).toBe('job');
@@ -41,7 +45,15 @@ test('parseFrame decodes the share response vector', () => {
 });
 
 test('parseFrame decodes the set target vector', () => {
-  expect(parseFrame(bytes(SET_TARGET))).toEqual({ type: 'target', target: bytes('00'.repeat(30) + '0100') });
+  expect(parseFrame(bytes(SET_TARGET))).toEqual({ type: 'target', target: bytes('00'.repeat(30) + '0100'), id: 0 });
+});
+
+test('parseFrame decodes the identified set target', () => {
+  expect(parseFrame(bytes(SET_TARGET_IDENTIFIED))).toEqual({ type: 'target', target: bytes('00'.repeat(30) + '0100'), id: 7 });
+});
+
+test('submitShare encodes the target identifier', () => {
+  expect(hex(submitShare({ share: 0x53, targetId: 7, job: 0x65, nonce: 0x12345678, ntime: 0x6553f10a, version: 0x20002000, extranonce: bytes('0102030400000201'), weight: 488 }))).toBe(SUBMIT_SHARE_TARGETED);
 });
 
 test('parseFrame rejects a truncated or multiple segment stream', () => {

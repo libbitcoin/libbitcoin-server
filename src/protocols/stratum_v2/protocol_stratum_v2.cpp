@@ -376,8 +376,8 @@ void protocol_stratum_v2::submit_share(const share& share,
 
     code failed{};
     chain::header header{};
-    switch (check_share(*channel, *job, share.version, share.ntime,
-        share.nonce, share.extranonce, header, failed))
+    switch (check_share(*channel, *job, job->difficulty, share.version,
+        share.ntime, share.nonce, share.extranonce, header, failed))
     {
         case share_outcome::invalid:
         {

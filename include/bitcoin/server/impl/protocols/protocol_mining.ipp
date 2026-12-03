@@ -351,7 +351,7 @@ void CLASS::handle_easy(const code& ec) NOEXCEPT
 
 TEMPLATE
 share_outcome CLASS::check_share(mining_channel& channel, const job& job,
-    uint32_t version, uint32_t timestamp, uint32_t nonce,
+    double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
     const system::data_chunk& rolled, system::chain::header& out,
     code& ec) NOEXCEPT
 {
@@ -363,26 +363,26 @@ share_outcome CLASS::check_share(mining_channel& channel, const job& job,
         timestamp != job.timestamp || !rolled.empty()))
     {
         ec = system::error::invalid_signet_solution;
-        record_share(channel, job, out, share_outcome::invalid);
+        record_share(channel, job, difficulty, out, share_outcome::invalid);
         return share_outcome::invalid;
     }
 
-    return check_coinbase(channel, job, version, timestamp, nonce,
+    return check_coinbase(channel, job, difficulty, version, timestamp, nonce,
         coinbase_unwitnessed(job.prefix, splice(channel.extranonce(), rolled),
             job.suffix), out, ec);
 }
 
 TEMPLATE
 share_outcome CLASS::check_coinbase(mining_channel& channel, const job& job,
-    uint32_t version, uint32_t timestamp, uint32_t nonce,
+    double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
     const system::data_chunk& coinbase, system::chain::header& out,
     code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    const auto outcome = to_outcome(channel, job, version, timestamp, nonce,
-        coinbase, out, ec);
+    const auto outcome = to_outcome(channel, job, difficulty, version,
+        timestamp, nonce, coinbase, out, ec);
 
-    record_share(channel, job, out, outcome);
+    record_share(channel, job, difficulty, out, outcome);
     return outcome;
 }
 
@@ -390,7 +390,7 @@ share_outcome CLASS::check_coinbase(mining_channel& channel, const job& job,
 // weight and sigops, so a valid header is a valid block.
 TEMPLATE
 share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
-    uint32_t version, uint32_t timestamp, uint32_t nonce,
+    double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
     const system::data_chunk& coinbase, system::chain::header& out,
     code& ec) NOEXCEPT
 {
@@ -431,7 +431,7 @@ share_outcome CLASS::to_outcome(mining_channel& channel, const job& job,
 
     const auto hash = out.hash();
     const auto value = to_uintx(hash);
-    if (value > to_share_target(job.difficulty) &&
+    if (value > to_share_target(difficulty) &&
         value > chain::compact::expand(job.bits))
         return share_outcome::low_difficulty;
 
@@ -481,7 +481,8 @@ void CLASS::reject_share(const mining_channel& channel,
 
 TEMPLATE
 void CLASS::record_share(const mining_channel& channel, const job& job,
-    const system::chain::header& header, share_outcome outcome) NOEXCEPT
+    double difficulty, const system::chain::header& header,
+    share_outcome outcome) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     using namespace system;
@@ -506,7 +507,7 @@ void CLASS::record_share(const mining_channel& channel, const job& job,
 
     this->mining()->add_share(channel.key(),
     {
-        miners::now(), job.held->context.height, job.difficulty, result
+        miners::now(), job.held->context.height, difficulty, result
     }, outcome == share_outcome::accepted);
 }
 

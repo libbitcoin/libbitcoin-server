@@ -42,6 +42,7 @@ stratum_sl_setup_fixture::stratum_sl_setup_fixture(
             stratum.inactivity_minutes = 1;
             stratum.minimum_difficulty = stratum_sl_minimum_difficulty;
             stratum.share_interval_seconds = 0;
+            stratum.payout_address = address(0x01);
             config.node.currency_window_minutes = 0;
 
             if (configure)
@@ -149,7 +150,7 @@ stratum_sl_setup_fixture::submit_share stratum_sl_setup_fixture::to_share(
     const started& session, uint32_t nonce, uint8_t share_id)
 {
     submit_share out{};
-    if (!session.session || !session.job)
+    if (!session.session || !session.target || !session.job)
         return out;
 
     const auto& job = *session.job;
@@ -158,6 +159,7 @@ stratum_sl_setup_fixture::submit_share stratum_sl_setup_fixture::to_share(
         job.script_sig_len - job.script_sig_head.size() - prefix.size();
 
     out.share_id = share_id;
+    out.target_id = session.target->target_id;
     out.job_id = job.job_id;
     out.nonce = nonce;
     out.ntime = job.ntime;

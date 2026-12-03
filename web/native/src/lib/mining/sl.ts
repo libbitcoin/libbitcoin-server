@@ -59,7 +59,7 @@ export type ServerMessage =
     }
   | ({ type: 'job' } & MiningJob)
   | { type: 'share_response'; share: number; job: number; status: ShareStatus; found: boolean; reason: string }
-  | { type: 'target'; target: Uint8Array }
+  | { type: 'target'; target: Uint8Array; id: number }
   | { type: 'unknown'; message: number };
 
 export interface SubmitShare {
@@ -73,6 +73,7 @@ export interface SubmitShare {
   graffiti?: Uint8Array;
   vouts?: Uint8Array;
   count?: number;
+  targetId?: number;
 }
 
 // The miner's additions to an open coinbase: its graffiti and outputs.
@@ -248,6 +249,7 @@ export function submitShare(share: SubmitShare): Uint8Array {
   const build = new Builder();
   const value = build.member(MESSAGE.submitShare, 3, 3);
   build.u8(value, 0, share.share);
+  build.u8(value, 1, share.targetId ?? 0);
   build.u16(value, 2, share.count ?? 0);
   build.u32(value, 4, share.job);
   build.u32(value, 8, share.nonce);
@@ -327,7 +329,7 @@ export function parseFrame(data: Uint8Array): ServerMessage | undefined {
         };
       case MESSAGE.setTarget: {
         const target = segment.data(value, 0);
-        return target.length === 32 ? { type: 'target', target } : undefined;
+        return target.length === 32 ? { type: 'target', target, id: segment.u8(value, 0) } : undefined;
       }
       default:
         return { type: 'unknown', message };

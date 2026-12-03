@@ -96,20 +96,23 @@ protected:
     /// The difficulty of a new channel, of the hash rate if automatic.
     double start_difficulty(double hash_rate) const NOEXCEPT;
 
+    /// The share difficulty, never harder than the block of the bits.
+    static double job_difficulty(double difficulty, uint32_t bits) NOEXCEPT;
+
     /// Demand templates and issue jobs to new channels (requires strand).
     void start_jobs() NOEXCEPT;
 
-    /// Check the share of the job, with the extranonce rolled by the miner,
-    /// setting its header (requires strand).
+    /// Check the share of the job at the difficulty, with the extranonce
+    /// rolled by the miner, setting its header (requires strand).
     share_outcome check_share(mining_channel& channel, const job& job,
-        uint32_t version, uint32_t timestamp, uint32_t nonce,
+        double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& rolled, system::chain::header& out,
         code& ec) NOEXCEPT;
 
-    /// Check the share of the job, with the coinbase (without witness) of the
-    /// miner, setting its header (requires strand).
+    /// Check the share of the job at the difficulty, with the coinbase
+    /// (without witness) of the miner, setting its header (requires strand).
     share_outcome check_coinbase(mining_channel& channel, const job& job,
-        uint32_t version, uint32_t timestamp, uint32_t nonce,
+        double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
 
@@ -160,7 +163,6 @@ private:
         const node::block_template::cptr& held) NOEXCEPT;
     void do_template(const code& ec,
         const node::block_template::cptr& held) NOEXCEPT;
-    static double job_difficulty(double difficulty, uint32_t bits) NOEXCEPT;
     double floor(const mining_channel& channel) const NOEXCEPT;
     void retarget(mining_channel& channel) NOEXCEPT;
     void start_decay() NOEXCEPT;
@@ -175,11 +177,12 @@ private:
         const system::chain::header& header, const job& job,
         const system::data_chunk& unwitnessed) NOEXCEPT;
     share_outcome to_outcome(mining_channel& channel, const job& job,
-        uint32_t version, uint32_t timestamp, uint32_t nonce,
+        double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
     void record_share(const mining_channel& channel, const job& job,
-        const system::chain::header& header, share_outcome outcome) NOEXCEPT;
+        double difficulty, const system::chain::header& header,
+        share_outcome outcome) NOEXCEPT;
 
     // These are thread safe.
     const settings::mining_server& options_;

@@ -324,6 +324,7 @@ class Miner {
   // The target of the service, and the one mined.
   private serviceTarget = difficultyTarget(1);
   private target = difficultyTarget(1);
+  private targetId = 0;
   private requestId = 10;
   private pending = new Map<number, { key: number; sent: number; block: boolean }>();
   // Mining is wanted (started and not stopped), so a lost connection retries.
@@ -899,6 +900,7 @@ class Miner {
         if (this.state.status === 'connecting') this.update({ status: 'waiting', message: undefined });
         return;
       case 'target':
+        this.targetId = message.id;
         this.setTarget(fromU256(message.target));
         return;
       case 'job': {
@@ -1266,6 +1268,7 @@ class Miner {
         submitShare({
           ...additions,
           share,
+          targetId: this.targetId,
           job: Number.parseInt(unit.job.id, 16),
           nonce,
           ntime: Number.parseInt(unit.job.time, 16),

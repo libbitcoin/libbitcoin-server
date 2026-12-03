@@ -359,6 +359,14 @@ public:
         /// The miner may add graffiti or outputs to the coinbase.
         bool open() const NOEXCEPT;
 
+        /// Set the script of the payout address, false if a server managed
+        /// payout of the enabled service has no valid address.
+        bool initialize_payout(uint8_t p2kh, uint8_t p2sh,
+            const std::string& witness) NOEXCEPT;
+
+        /// The script paid by a server managed payout (initialized).
+        system::chain::script payout{};
+
         /// Bytes of coinbase extranonce assigned to each session.
         uint8_t extranonce_prefix_size{ 4 };
 

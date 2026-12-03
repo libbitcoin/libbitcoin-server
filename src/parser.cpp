@@ -2874,7 +2874,7 @@ options_metadata parser::load_settings() THROWS
     (
         "stratum_sl.payout_address",
         setting<std::string>(&configured.server.stratum_sl.payout_address),
-        "The address paid by the coinbase, defaults to {} (the user identity)."
+        "The address paid by the coinbase, required without miner outputs."
     )
     (
         "stratum_sl.coinbase_tag",
