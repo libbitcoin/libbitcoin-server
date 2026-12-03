@@ -35,12 +35,19 @@ static bool begins(const data_chunk& value, const data_chunk& start) NOEXCEPT
         std::equal(start.begin(), start.end(), value.begin());
 }
 
+extranonces::extranonces(
+    const network::steady_clock::duration& quarantine) NOEXCEPT
+  : quarantine_(quarantine)
+{
+}
+
 extranonces::prefix extranonces::allocate(size_t size) NOEXCEPT
 {
     if (is_zero(size))
         return {};
 
     std::lock_guard lock(mutex_);
+    sweep();
     for (size_t attempt{}; attempt < maximum_attempts; ++attempt)
     {
         data_chunk candidate(size);
@@ -80,10 +87,23 @@ bool extranonces::overlaps(const data_chunk& candidate) const NOEXCEPT
 }
 
 // private
+// A released prefix remains in use until its quarantine expires.
 void extranonces::release(const data_chunk& value) NOEXCEPT
 {
     std::lock_guard lock(mutex_);
-    used_.erase(value);
+    released_.emplace_back(network::steady_clock::now() + quarantine_, value);
+    sweep();
+}
+
+// private
+void extranonces::sweep() NOEXCEPT
+{
+    const auto now = network::steady_clock::now();
+    while (!released_.empty() && released_.front().first <= now)
+    {
+        used_.erase(released_.front().second);
+        released_.pop_front();
+    }
 }
 
 BC_POP_WARNING()
