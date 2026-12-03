@@ -35,8 +35,7 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
-// Bytes of the subscribed agent and of a worker, and workers of a channel.
-constexpr size_t maximum_agent = 128;
+// Bytes of a worker, and workers of a channel.
 constexpr size_t maximum_worker = 128;
 constexpr size_t maximum_workers = 16;
 
@@ -172,11 +171,9 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
     if (stopped(ec))
         return;
 
-    // The agent is truncated to the whole characters within its limit.
-    const auto size = std::min(user_agent.size(), maximum_agent);
-    const auto whole = size - utf8_remainder_size(user_agent.data(), size);
-    channel_->set_client(user_agent.substr(zero, whole));
+    channel_->set_client(user_agent);
     channel_->set_subscribed();
+
     // A signed job (signet) leaves the miner no extranonce.
     const auto id = encode_base16(to_big_endian(channel_->identifier()));
     const auto signer = !server_settings().signet.secrets.empty();

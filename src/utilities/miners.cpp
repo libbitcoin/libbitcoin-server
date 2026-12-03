@@ -103,6 +103,12 @@ std::string miners::to_id(uint64_t connection, uint32_t channel) NOEXCEPT
         std::to_string(channel);
 }
 
+std::string miners::truncate(const std::string& text, size_t size) NOEXCEPT
+{
+    const auto limit = std::min(text.size(), size);
+    return text.substr(zero, limit - utf8_remainder_size(text.data(), limit));
+}
+
 uint64_t miners::now() NOEXCEPT
 {
     using namespace std::chrono;

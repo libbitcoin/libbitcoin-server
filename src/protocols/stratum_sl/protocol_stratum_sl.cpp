@@ -49,9 +49,8 @@ constexpr size_t weight_factor = chain::base_size_contribution +
 // Value below which a spendable miner output is dust.
 constexpr uint64_t minimum_output_value = 546;
 
-// Bytes of the registration identity and agent.
+// Bytes of the registration identity.
 constexpr size_t maximum_identity = 64;
-constexpr size_t maximum_agent = 128;
 
 // Targets retained for share submission, the oldest dropped first.
 constexpr size_t maximum_targets = mining_channel::maximum_jobs;
@@ -100,13 +99,8 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     if (stopped(ec))
         return false;
 
-    // The agent is truncated to the whole characters within its limit.
-    const auto& agent = message->user_agent;
-    const auto size = std::min(agent.size(), maximum_agent);
-    const auto whole = size - utf8_remainder_size(agent.data(), size);
-
     channel_->set_handshaked();
-    channel_->set_client(agent.substr(zero, whole));
+    channel_->set_client(message->user_agent);
     authorize_timer_->stop();
 
     if (message->user_identity.size() > maximum_identity)

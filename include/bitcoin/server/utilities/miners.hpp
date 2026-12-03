@@ -86,8 +86,14 @@ public:
     using channels = std::vector<channel>;
     using blocks = std::deque<block>;
 
+    /// Bytes of the client of a channel.
+    static constexpr size_t maximum_client = 128;
+
     /// The registry key of a mining channel of a connection.
     static std::string to_id(uint64_t connection, uint32_t channel) NOEXCEPT;
+
+    /// The text truncated to its whole utf8 characters within the size.
+    static std::string truncate(const std::string& text, size_t size) NOEXCEPT;
 
     /// The current time, in milliseconds since the epoch.
     static uint64_t now() NOEXCEPT;

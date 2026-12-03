@@ -110,6 +110,15 @@ BC_AUTO_TEST_CASE(miners__add__same_id__replaced)
     BC_REQUIRE_EQUAL(registry.generation(), 2u);
 }
 
+BC_AUTO_TEST_CASE(miners__truncate__various__whole_characters)
+{
+    BC_REQUIRE_EQUAL(miners::truncate("abc", 8u), "abc");
+    BC_REQUIRE_EQUAL(miners::truncate("abc", 2u), "ab");
+    BC_REQUIRE_EQUAL(miners::truncate("ab\xc3\xa9", 4u), "ab\xc3\xa9");
+    BC_REQUIRE_EQUAL(miners::truncate("ab\xc3\xa9", 3u), "ab");
+    BC_REQUIRE_EQUAL(miners::truncate("\xf0\x9f\x98\x80", 3u), "");
+}
+
 BC_AUTO_TEST_CASE(miners__add__valid_utf8__unchanged)
 {
     miners registry{};

@@ -76,7 +76,7 @@ public:
 
     inline void set_client(const std::string& client) NOEXCEPT
     {
-        client_ = client;
+        client_ = miners::truncate(client, miners::maximum_client);
     }
 
     inline const std::string& client() const NOEXCEPT
