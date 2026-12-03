@@ -71,7 +71,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__target__initial_identifier, stratum_s
 {
     const auto session = start();
     BC_REQUIRE(session.target);
-    BC_REQUIRE_EQUAL(session.target->target_id, 0u);
+    BC_REQUIRE_EQUAL(session.target->target_id, 1u);
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_truncated_client, stratum_sl_ten_block_setup_fixture)
@@ -201,7 +201,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target__stale, stratum_sl_ten_bl
 {
     const auto session = start();
     auto share = to_share(session, 0);
-    share.target_id = 1;
+    share.target_id = 9;
     send_message(share);
     const auto response = receive_message<share_response>();
     BC_REQUIRE(response);
@@ -216,7 +216,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__decayed__target_identified, stratum_sl_d
     const auto job = receive_message<mining_job>();
     BC_REQUIRE(session.target);
     BC_REQUIRE(target);
-    BC_REQUIRE_EQUAL(target->target_id, 1u);
+    BC_REQUIRE_EQUAL(target->target_id, 2u);
     BC_REQUIRE(target->target != session.target->target);
     BC_REQUIRE(job);
 }
@@ -230,7 +230,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_target__stale, stratum_sl_dec
     send_message(to_share(decayed, 0));
     const auto current = receive_message<share_response>();
     auto prior = to_share(decayed, 1);
-    prior.target_id = 0;
+    prior.target_id = 1;
     send_message(prior);
     const auto superseded = receive_message<share_response>();
     BC_REQUIRE(current);
@@ -349,6 +349,24 @@ BC_FIXTURE_TEST_CASE(stratum_sl__job__pooled_transaction__branch, stratum_sl_bro
     BC_REQUIRE(session.job);
     BC_REQUIRE_EQUAL(session.job->tx_count, 2u);
     BC_REQUIRE_EQUAL(session.job->merkle_path.size(), 1u);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target_mined_block__found_confirmed, stratum_sl_regtest_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.target_id = 9;
+    const auto mined = mine(session, share);
+    share.nonce = mined.first;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto top = confirmed(1);
+    const auto hash = query_.get_top_confirmed_hash();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::accepted);
+    BC_REQUIRE(response->block_found);
+    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(hash, mined.second);
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl_regtest_setup_fixture)

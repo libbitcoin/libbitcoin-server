@@ -121,6 +121,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     const auto difficulty = start_difficulty(static_cast<double>(
         message->nominal_hash_rate));
     const auto session = emplace_shared<session_state>(prefix, difficulty);
+    session->targets.emplace_back(zero, difficulty);
 
     // Miner outputs allocate the reward, otherwise the configured address.
     const auto managed = open() && !is_zero(options_.miner_outputs);
@@ -207,6 +208,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     }
 
     // Shares are ordered, so a share supersedes the targets preceding its own.
+    // A share of an unknown target is checked only against the block target.
     auto& targets = session->targets;
     const auto target = std::ranges::find_if(targets,
         [&](const auto& entry) NOEXCEPT
@@ -214,15 +216,11 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
             return entry.first == share.target_id;
         });
 
-    if (target == targets.end())
-    {
-        reject_share(*session, "stale");
-        share_responded(share, share_status::stale, "stale-target");
-        return true;
-    }
-
-    const auto difficulty = job_difficulty(target->second, job->bits);
-    targets.erase(targets.begin(), target);
+    const auto known = target != targets.end();
+    const auto block = to_share_difficulty(chain::compact::expand(job->bits));
+    const auto difficulty = known ? std::min(target->second, block) : block;
+    if (known)
+        targets.erase(targets.begin(), target);
 
     // Version bits are rolled only within the general purpose bits (bip320).
     const auto mask = is_signed() ? uint32_t{} : version_rolling_mask;
@@ -244,16 +242,17 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     }
 
     if (open())
-        submit_open(*session, *job, difficulty, share);
+        submit_open(*session, *job, difficulty, known, share);
     else
-        submit_closed(*session, *job, difficulty, share);
+        submit_closed(*session, *job, difficulty, known, share);
 
     return true;
 }
 
 // The closed coinbase is the job's, with the miner's extranonce of its size.
 void protocol_stratum_sl::submit_closed(session_state& session,
-    const job& job, double difficulty, const submit_share& share) NOEXCEPT
+    const job& job, double difficulty, bool known,
+    const submit_share& share) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (!share.miner_graffiti.empty())
@@ -293,14 +292,15 @@ void protocol_stratum_sl::submit_closed(session_state& session,
 
     const auto outcome = check_share(session, job, difficulty, share.version,
         share.ntime, share.nonce, rolled, header, failed);
-    if (respond(session, job, share, outcome, header, failed))
+    if (respond(session, job, share, outcome, known, header, failed))
         accept_share(session, job, header, rolled);
 }
 
 // The open coinbase adds the miner's extranonce, graffiti and outputs, within
 // the reserved weight and sigops, the outputs allocating the unallocated value.
 void protocol_stratum_sl::submit_open(session_state& session,
-    const job& job, double difficulty, const submit_share& share) NOEXCEPT
+    const job& job, double difficulty, bool known,
+    const submit_share& share) NOEXCEPT
 {
     BC_ASSERT(stranded());
     coinbase_template coinbase{};
@@ -385,13 +385,13 @@ void protocol_stratum_sl::submit_open(session_state& session,
     const auto tx = to_coinbase(coinbase, share);
     const auto outcome = check_coinbase(session, job, difficulty,
         share.version, share.ntime, share.nonce, tx, header, failed);
-    if (respond(session, job, share, outcome, header, failed))
+    if (respond(session, job, share, outcome, known, header, failed))
         accept_coinbase(session, job, header, tx);
 }
 
 // A share is valid work, whatever the outcome of a block it mines.
 bool protocol_stratum_sl::respond(session_state&, const job& job,
-    const submit_share& share, share_outcome outcome,
+    const submit_share& share, share_outcome outcome, bool known,
     const chain::header& header, const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -404,7 +404,12 @@ bool protocol_stratum_sl::respond(session_state&, const job& job,
         }
         case share_outcome::low_difficulty:
         {
-            share_responded(share, share_status::rejected, "low-difficulty");
+            if (known)
+                share_responded(share, share_status::rejected,
+                    "low-difficulty");
+            else
+                share_responded(share, share_status::stale, "stale-target");
+
             return false;
         }
         case share_outcome::duplicate:
@@ -528,7 +533,8 @@ void protocol_stratum_sl::send_job(mining_channel& channel,
         if (state.targets.size() == maximum_targets)
             state.targets.pop_front();
 
-        const auto id = state.next_target++;
+        const auto id = state.next_target;
+        state.next_target = id == max_uint8 ? uint8_t{ 1 } : add1(id);
         state.targets.emplace_back(id, job->difficulty);
         state.notified_target = target;
         const set_target notify{ target, id };
