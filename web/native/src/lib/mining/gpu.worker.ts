@@ -19,7 +19,9 @@ const FLIGHT = 2;
 // the GPU stays busy without holding off the display for long.
 const RANGE_MS = 10;
 const RANGE_MIN = 1 << 16;
-const RANGE_MAX = 1 << 24;
+// Leave room for fast GPUs to reach the time budget; range adaptation keeps
+// slower GPUs on smaller batches.
+const RANGE_MAX = 1 << 26;
 
 // Milliseconds the rate is measured before mining.
 const MEASURE_MS = 500;
