@@ -90,6 +90,10 @@ void mining_channel::set_notified(double difficulty) NOEXCEPT
 
 uint32_t mining_channel::issue(const job::cptr& job, bool clean) NOEXCEPT
 {
+    const auto prior = current();
+    if (prior && prior->previous != job->previous)
+        superseded_ = next_;
+
     if (clean)
     {
         jobs_.clear();
@@ -113,6 +117,11 @@ mining_channel::job::cptr mining_channel::find(uint32_t id) const NOEXCEPT
 bool mining_channel::issued(uint32_t id) const NOEXCEPT
 {
     return id < next_;
+}
+
+bool mining_channel::superseded(uint32_t id) const NOEXCEPT
+{
+    return id < superseded_;
 }
 
 mining_channel::job::cptr mining_channel::current() const NOEXCEPT

@@ -401,6 +401,26 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target_mined_block__found_confir
     BC_REQUIRE_EQUAL(hash, mined.second);
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_tip__stale_prevhash, stratum_sl_regtest_setup_fixture)
+{
+    const auto session = start();
+    const auto mined = mine(session);
+    send_message(to_share(session, mined.first, 9));
+    const auto found = receive_message<share_response>();
+    const auto top = confirmed(1);
+    const auto job = receive_message<mining_job>();
+    send_message(to_share(session, add1(mined.first)));
+    const auto stale = receive_message<share_response>();
+    BC_REQUIRE(found);
+    BC_REQUIRE(found->block_found);
+    BC_REQUIRE(top);
+    BC_REQUIRE(job);
+    BC_REQUIRE(job->prev_hash != session.job->prev_hash);
+    BC_REQUIRE(stale);
+    BC_REQUIRE(stale->status == share_status::stale);
+    BC_REQUIRE_EQUAL(stale->reason, "stale-prevhash");
+}
+
 BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl_regtest_setup_fixture)
 {
     const auto session = start();

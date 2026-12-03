@@ -202,8 +202,10 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     const auto job = session->find(share.job_id);
     if (!job)
     {
+        const auto superseded = session->superseded(share.job_id);
         reject_share(*session, "stale");
-        share_responded(share, share_status::stale, "stale-job");
+        share_responded(share, share_status::stale, superseded ?
+            "stale-prevhash" : "stale-job");
         return true;
     }
 
