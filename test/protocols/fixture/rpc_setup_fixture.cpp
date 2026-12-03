@@ -87,6 +87,17 @@ rpc_setup_fixture::rpc_setup_fixture(const initializer& setup,
 
             ec = started.get_future().get();
             BC_REQUIRE_MESSAGE(!ec, ec.message());
+
+            // The transaction chaser's posted startup pass precedes this
+            // request on its strand, so the store is quiet once it completes.
+            std::promise<void> settled{};
+            server_.get_confirmable_txs([&](const code&,
+                const node::tx_links_cptr&) NOEXCEPT
+            {
+                settled.set_value();
+            });
+
+            settled.get_future().get();
         }
 
         std::promise<code> running{};
