@@ -959,6 +959,27 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_extranonce_over_sixte
     BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
 }
 
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_signed_extranonce_over_eight__stratum_sl_failure)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.signet.keys = { "key" };
+    instance.stratum_sl.extranonce_prefix_size = 4;
+    instance.stratum_sl.extranonce_size = 5;
+    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_signed_extranonce_eight__success)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.signet.keys = { "key" };
+    instance.stratum_sl.extranonce_prefix_size = 4;
+    instance.stratum_sl.extranonce_size = 4;
+    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+}
+
 BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_extranonce_at_limits__success)
 {
     const auto undefined = server::settings::embedded_pages{};

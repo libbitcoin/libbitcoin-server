@@ -367,6 +367,9 @@ public:
         /// The wallet prefixes of the payout address.
         system::wallet::context prefixes{};
 
+        /// Jobs carry a signet solution, so the session extranonce is all of it.
+        bool signed_jobs{};
+
         /// The script paid by a server managed payout (initialized).
         system::chain::script payout{};
 
