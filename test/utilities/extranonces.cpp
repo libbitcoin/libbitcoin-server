@@ -62,9 +62,9 @@ BC_AUTO_TEST_CASE(extranonces__allocate__size__expected_size_in_use)
     BC_REQUIRE_EQUAL(pool->size(), 1u);
 }
 
-BC_AUTO_TEST_CASE(extranonces__allocate__dropped__released)
+BC_AUTO_TEST_CASE(extranonces__allocate__dropped_without_quarantine__released)
 {
-    const auto pool = to_shared<server::extranonces>();
+    const auto pool = emplace_shared<server::extranonces>(network::steady_clock::duration{});
     auto prefix = pool->allocate(4);
     prefix.reset();
     BC_REQUIRE_EQUAL(pool->size(), 0u);
@@ -88,9 +88,17 @@ BC_AUTO_TEST_CASE(extranonces__allocate__mixed_sizes__disjoint)
     BC_REQUIRE(disjoint(set));
 }
 
-BC_AUTO_TEST_CASE(extranonces__allocate__exhausted_then_released__allocated)
+BC_AUTO_TEST_CASE(extranonces__allocate__dropped_in_quarantine__retained)
 {
     const auto pool = to_shared<server::extranonces>();
+    auto prefix = pool->allocate(4);
+    prefix.reset();
+    BC_REQUIRE_EQUAL(pool->size(), 1u);
+}
+
+BC_AUTO_TEST_CASE(extranonces__allocate__exhausted_then_released__allocated)
+{
+    const auto pool = emplace_shared<server::extranonces>(network::steady_clock::duration{});
     auto set = exhaust(*pool, 1);
     set.clear();
     BC_REQUIRE_EQUAL(pool->size(), 0u);

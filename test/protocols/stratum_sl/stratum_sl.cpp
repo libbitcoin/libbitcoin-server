@@ -71,7 +71,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__target__initial_identifier, stratum_s
 {
     const auto session = start();
     BC_REQUIRE(session.target);
-    BC_REQUIRE_EQUAL(session.target->target_id, 0u);
+    BC_REQUIRE_EQUAL(session.target->target_id, 1u);
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_truncated_client, stratum_sl_ten_block_setup_fixture)
@@ -197,11 +197,43 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__stale, stratum_sl_ten_block
     BC_REQUIRE_EQUAL(response->reason, "stale-job");
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__share__before_job_time__time_too_old_retained, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto early = to_share(session, 0);
+    early.ntime -= 1;
+    send_message(early);
+    const auto rejected = receive_message<share_response>();
+    send_message(to_share(session, 1));
+    const auto accepted = receive_message<share_response>();
+    BC_REQUIRE(rejected);
+    BC_REQUIRE(rejected->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(rejected->reason, "time-too-old");
+    BC_REQUIRE(accepted);
+    BC_REQUIRE(accepted->status == share_status::accepted);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__beyond_time_limit__time_too_new_retained, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto late = to_share(session, 0);
+    late.ntime += 86400;
+    send_message(late);
+    const auto rejected = receive_message<share_response>();
+    send_message(to_share(session, 1));
+    const auto accepted = receive_message<share_response>();
+    BC_REQUIRE(rejected);
+    BC_REQUIRE(rejected->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(rejected->reason, "time-too-new");
+    BC_REQUIRE(accepted);
+    BC_REQUIRE(accepted->status == share_status::accepted);
+}
+
 BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target__stale, stratum_sl_ten_block_setup_fixture)
 {
     const auto session = start();
     auto share = to_share(session, 0);
-    share.target_id = 1;
+    share.target_id = 9;
     send_message(share);
     const auto response = receive_message<share_response>();
     BC_REQUIRE(response);
@@ -216,7 +248,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__decayed__target_identified, stratum_sl_d
     const auto job = receive_message<mining_job>();
     BC_REQUIRE(session.target);
     BC_REQUIRE(target);
-    BC_REQUIRE_EQUAL(target->target_id, 1u);
+    BC_REQUIRE_EQUAL(target->target_id, 2u);
     BC_REQUIRE(target->target != session.target->target);
     BC_REQUIRE(job);
 }
@@ -230,7 +262,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_target__stale, stratum_sl_dec
     send_message(to_share(decayed, 0));
     const auto current = receive_message<share_response>();
     auto prior = to_share(decayed, 1);
-    prior.target_id = 0;
+    prior.target_id = 1;
     send_message(prior);
     const auto superseded = receive_message<share_response>();
     BC_REQUIRE(current);
@@ -351,6 +383,44 @@ BC_FIXTURE_TEST_CASE(stratum_sl__job__pooled_transaction__branch, stratum_sl_bro
     BC_REQUIRE_EQUAL(session.job->merkle_path.size(), 1u);
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target_mined_block__found_confirmed, stratum_sl_regtest_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.target_id = 9;
+    const auto mined = mine(session, share);
+    share.nonce = mined.first;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto top = confirmed(1);
+    const auto hash = query_.get_top_confirmed_hash();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::accepted);
+    BC_REQUIRE(response->block_found);
+    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(hash, mined.second);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_tip__stale_prevhash, stratum_sl_regtest_setup_fixture)
+{
+    const auto session = start();
+    const auto mined = mine(session);
+    send_message(to_share(session, mined.first, 9));
+    const auto found = receive_message<share_response>();
+    const auto top = confirmed(1);
+    const auto job = receive_message<mining_job>();
+    send_message(to_share(session, add1(mined.first)));
+    const auto stale = receive_message<share_response>();
+    BC_REQUIRE(found);
+    BC_REQUIRE(found->block_found);
+    BC_REQUIRE(top);
+    BC_REQUIRE(job);
+    BC_REQUIRE(job->prev_hash != session.job->prev_hash);
+    BC_REQUIRE(stale);
+    BC_REQUIRE(stale->status == share_status::stale);
+    BC_REQUIRE_EQUAL(stale->reason, "stale-prevhash");
+}
+
 BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl_regtest_setup_fixture)
 {
     const auto session = start();
@@ -367,6 +437,19 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl
 }
 
 // open (graffiti)
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__extranonce_over_sixteen__rejected_dropped, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_extranonce = splice(session.session->session_extranonce, data_chunk(13, 0x00));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "invalid-extranonce-prefix");
+    BC_REQUIRE(dropped.empty());
+}
 
 BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__job__open_shielded_head, stratum_sl_graffiti_setup_fixture)
 {
@@ -426,6 +509,54 @@ BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__null_data_output__accepted, stratum_s
     const auto response = receive_message<share_response>();
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == share_status::accepted);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__push_only_null_data_output__accepted, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = to_output(0, base16_chunk("6a0161"));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::accepted);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__non_push_null_data_output__malformed_script, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = to_output(0, base16_chunk("6aac"));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "malformed-payout-script");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__truncated_push_output__malformed_script, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = to_output(0, base16_chunk("4c0501"));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "malformed-payout-script");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__non_minimal_script_size__malformed_script, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = base16_chunk("0000000000000000fd01006a");
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "malformed-payout-script");
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__valued_output__reward_overclaim, stratum_sl_graffiti_setup_fixture)

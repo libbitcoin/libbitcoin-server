@@ -96,9 +96,6 @@ protected:
     /// The difficulty of a new channel, of the hash rate if automatic.
     double start_difficulty(double hash_rate) const NOEXCEPT;
 
-    /// The share difficulty, never harder than the block of the bits.
-    static double job_difficulty(double difficulty, uint32_t bits) NOEXCEPT;
-
     /// Demand templates and issue jobs to new channels (requires strand).
     void start_jobs() NOEXCEPT;
 
@@ -163,6 +160,7 @@ private:
         const node::block_template::cptr& held) NOEXCEPT;
     void do_template(const code& ec,
         const node::block_template::cptr& held) NOEXCEPT;
+    static double job_difficulty(double difficulty, uint32_t bits) NOEXCEPT;
     double floor(const mining_channel& channel) const NOEXCEPT;
     void retarget(mining_channel& channel) NOEXCEPT;
     void start_decay() NOEXCEPT;

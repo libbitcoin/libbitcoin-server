@@ -197,7 +197,7 @@ public:
         uint32_t ping_size{ 0 };
 
         /// Minimum protocol version.
-        system::config::version protocol_minimum{ 1, 0, 0, 0 };
+        system::config::version protocol_minimum{ 1, 4, 0, 0 };
 
         /// Maximum protocol version.
         system::config::version protocol_maximum{ 1, 7, 0, 0 };
@@ -350,6 +350,10 @@ public:
         using base = mining_server;
         using base::base;
 
+        /// Bytes of a session extranonce, and of a share extranonce.
+        static constexpr size_t maximum_session_extranonce = 8;
+        static constexpr size_t maximum_share_extranonce = 16;
+
         /// Validate the extranonce sizes, the open coinbase script size and
         /// the payout address of a server managed payout.
         code initialize_context() NOEXCEPT override;
@@ -362,6 +366,9 @@ public:
 
         /// The wallet prefixes of the payout address.
         system::wallet::context prefixes{};
+
+        /// Jobs are signed, assigning all of the extranonce to the session.
+        bool signed_jobs{};
 
         /// The script paid by a server managed payout (initialized).
         system::chain::script payout{};

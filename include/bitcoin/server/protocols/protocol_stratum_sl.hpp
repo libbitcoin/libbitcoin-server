@@ -93,7 +93,7 @@ private:
 
         std::deque<std::pair<uint8_t, double>> targets{};
         system::hash_digest notified_target{};
-        uint8_t next_target{};
+        uint8_t next_target{ 1 };
         bool registering{ true };
     };
 
@@ -129,11 +129,11 @@ private:
     static std::string to_outputs(miner_outputs& out,
         const system::data_chunk& vouts, size_t count) NOEXCEPT;
     void submit_closed(session_state& session, const job& job,
-        double difficulty, const submit_share& share) NOEXCEPT;
+        double difficulty, bool known, const submit_share& share) NOEXCEPT;
     void submit_open(session_state& session, const job& job,
-        double difficulty, const submit_share& share) NOEXCEPT;
+        double difficulty, bool known, const submit_share& share) NOEXCEPT;
     bool respond(session_state& session, const job& job,
-        const submit_share& share, share_outcome outcome,
+        const submit_share& share, share_outcome outcome, bool known,
         const system::chain::header& header, const code& ec) NOEXCEPT;
     void share_responded(const submit_share& share, share_status status,
         const std::string& reason, bool found=false) NOEXCEPT;

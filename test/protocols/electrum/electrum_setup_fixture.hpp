@@ -215,6 +215,22 @@ struct electrum_restricted_version_setup_fixture
     }
 };
 
+struct electrum_default_version_setup_fixture
+  : electrum_setup_fixture
+{
+    inline electrum_default_version_setup_fixture()
+      : electrum_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, true, [](configuration& config)
+        {
+            config.server.electrum.protocol_minimum =
+                server::settings::electrum_server{ "electrum" }.protocol_minimum;
+        })
+    {
+    }
+};
+
 struct electrum_legacy_version_setup_fixture
   : electrum_setup_fixture
 {

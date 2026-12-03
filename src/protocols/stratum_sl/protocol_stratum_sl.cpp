@@ -121,6 +121,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     const auto difficulty = start_difficulty(static_cast<double>(
         message->nominal_hash_rate));
     const auto session = emplace_shared<session_state>(prefix, difficulty);
+    session->targets.emplace_back(zero, difficulty);
 
     // Miner outputs allocate the reward, otherwise the configured address.
     const auto managed = open() && !is_zero(options_.miner_outputs);
@@ -201,12 +202,31 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     const auto job = session->find(share.job_id);
     if (!job)
     {
+        const auto superseded = session->superseded(share.job_id);
         reject_share(*session, "stale");
-        share_responded(share, share_status::stale, "stale-job");
+        share_responded(share, share_status::stale, superseded ?
+            "stale-prevhash" : "stale-job");
+        return true;
+    }
+
+    if (share.ntime < job->timestamp)
+    {
+        reject_share(*session, "time-too-old");
+        share_responded(share, share_status::rejected, "time-too-old");
+        return true;
+    }
+
+    const auto limit = add<uint64_t>(network::unix_time(),
+        system_settings().timestamp_limit_seconds);
+    if (share.ntime > limit)
+    {
+        reject_share(*session, "time-too-new");
+        share_responded(share, share_status::rejected, "time-too-new");
         return true;
     }
 
     // Shares are ordered, so a share supersedes the targets preceding its own.
+    // A share of an unknown target is checked only against the block target.
     auto& targets = session->targets;
     const auto target = std::ranges::find_if(targets,
         [&](const auto& entry) NOEXCEPT
@@ -214,15 +234,11 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
             return entry.first == share.target_id;
         });
 
-    if (target == targets.end())
-    {
-        reject_share(*session, "stale");
-        share_responded(share, share_status::stale, "stale-target");
-        return true;
-    }
-
-    const auto difficulty = job_difficulty(target->second, job->bits);
-    targets.erase(targets.begin(), target);
+    const auto known = target != targets.end();
+    const auto block = to_share_difficulty(chain::compact::expand(job->bits));
+    const auto difficulty = known ? std::min(target->second, block) : block;
+    if (known)
+        targets.erase(targets.begin(), target);
 
     // Version bits are rolled only within the general purpose bits (bip320).
     const auto mask = is_signed() ? uint32_t{} : version_rolling_mask;
@@ -236,7 +252,8 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     const auto& extranonce = share.miner_extranonce;
     const auto& prefix = session->extranonce();
     if (extranonce.size() < prefix.size() ||
-        !std::equal(prefix.begin(), prefix.end(), extranonce.begin()))
+        extranonce.size() > options_t::maximum_share_extranonce ||
+        !std::equal(prefix.cbegin(), prefix.cend(), extranonce.cbegin()))
     {
         share_dropped(share, "invalid-extranonce-prefix",
             error::invalid_argument);
@@ -244,16 +261,17 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     }
 
     if (open())
-        submit_open(*session, *job, difficulty, share);
+        submit_open(*session, *job, difficulty, known, share);
     else
-        submit_closed(*session, *job, difficulty, share);
+        submit_closed(*session, *job, difficulty, known, share);
 
     return true;
 }
 
 // The closed coinbase is the job's, with the miner's extranonce of its size.
 void protocol_stratum_sl::submit_closed(session_state& session,
-    const job& job, double difficulty, const submit_share& share) NOEXCEPT
+    const job& job, double difficulty, bool known,
+    const submit_share& share) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (!share.miner_graffiti.empty())
@@ -287,20 +305,21 @@ void protocol_stratum_sl::submit_closed(session_state& session,
 
     code failed{};
     chain::header header{};
-    const auto start = std::next(extranonce.begin(),
-        session.extranonce().size());
-    const data_chunk rolled{ start, extranonce.end() };
+    const auto offset = session.extranonce().size();
+    const auto start = std::next(extranonce.cbegin(), offset);
+    const data_chunk rolled{ start, extranonce.cend() };
 
     const auto outcome = check_share(session, job, difficulty, share.version,
         share.ntime, share.nonce, rolled, header, failed);
-    if (respond(session, job, share, outcome, header, failed))
+    if (respond(session, job, share, outcome, known, header, failed))
         accept_share(session, job, header, rolled);
 }
 
 // The open coinbase adds the miner's extranonce, graffiti and outputs, within
 // the reserved weight and sigops, the outputs allocating the unallocated value.
 void protocol_stratum_sl::submit_open(session_state& session,
-    const job& job, double difficulty, const submit_share& share) NOEXCEPT
+    const job& job, double difficulty, bool known,
+    const submit_share& share) NOEXCEPT
 {
     BC_ASSERT(stranded());
     coinbase_template coinbase{};
@@ -385,13 +404,13 @@ void protocol_stratum_sl::submit_open(session_state& session,
     const auto tx = to_coinbase(coinbase, share);
     const auto outcome = check_coinbase(session, job, difficulty,
         share.version, share.ntime, share.nonce, tx, header, failed);
-    if (respond(session, job, share, outcome, header, failed))
+    if (respond(session, job, share, outcome, known, header, failed))
         accept_coinbase(session, job, header, tx);
 }
 
 // A share is valid work, whatever the outcome of a block it mines.
 bool protocol_stratum_sl::respond(session_state&, const job& job,
-    const submit_share& share, share_outcome outcome,
+    const submit_share& share, share_outcome outcome, bool known,
     const chain::header& header, const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -404,6 +423,12 @@ bool protocol_stratum_sl::respond(session_state&, const job& job,
         }
         case share_outcome::low_difficulty:
         {
+            if (!known)
+            {
+                share_responded(share, share_status::stale, "stale-target");
+                return false;
+            }
+
             share_responded(share, share_status::rejected, "low-difficulty");
             return false;
         }
@@ -435,14 +460,30 @@ std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
     for (size_t index{}; index < count; ++index)
     {
         const auto value = source.read_8_bytes_little_endian();
-        const auto data = source.read_bytes(source.read_size());
+        if (!source)
+            return "malformed-payout-output";
+
+        const auto size = source.read_size();
+        if (!source)
+            return "malformed-payout-script";
+
+        const auto data = source.read_bytes(size);
         if (!source)
             return "malformed-payout-output";
 
         if (data.empty())
             return "script0-prohibited";
 
-        const chain::output output{ value, chain::script{ data, false } };
+        // An op_return payload is push only.
+        const chain::script script{ data, false };
+        const auto& ops = script.ops();
+        if (script.is_underflow() ||
+            (chain::script::is_pay_op_return_pattern(ops) &&
+            !chain::script::is_push_only_pattern({ std::next(ops.cbegin()),
+                ops.cend() })))
+            return "malformed-payout-script";
+
+        const chain::output output{ value, script };
         if (output.is_dust(minimum_output_value))
             return "dust-output";
 
@@ -528,7 +569,8 @@ void protocol_stratum_sl::send_job(mining_channel& channel,
         if (state.targets.size() == maximum_targets)
             state.targets.pop_front();
 
-        const auto id = state.next_target++;
+        const auto id = state.next_target;
+        state.next_target = id == max_uint8 ? uint8_t{ 1 } : add1(id);
         state.targets.emplace_back(id, job->difficulty);
         state.notified_target = target;
         const set_target notify{ target, id };
@@ -572,15 +614,15 @@ bool protocol_stratum_sl::to_template(coinbase_template& out,
     if (!head || !tail || start > end || outputs > max_uint16)
         return false;
 
-    const auto first = std::next(suffix.begin(), start);
-    const auto last = std::next(suffix.begin(), end);
-    const auto script = std::next(prefix.begin(), add1(script_offset));
+    const auto first = std::next(suffix.cbegin(), start);
+    const auto last = std::next(suffix.cbegin(), end);
+    const auto script = std::next(prefix.cbegin(), add1(script_offset));
 
     out.version = version;
     out.sequence = sequence;
     out.lock_time = from_little_endian<uint32_t>(data_chunk
     {
-        last, suffix.end()
+        last, suffix.cend()
     });
 
     out.outputs = possible_narrow_cast<size_t>(outputs);
@@ -588,7 +630,7 @@ bool protocol_stratum_sl::to_template(coinbase_template& out,
 
     if (!open())
     {
-        out.head = { script, prefix.end() };
+        out.head = { script, prefix.cend() };
         out.script_size = script_size;
         return true;
     }

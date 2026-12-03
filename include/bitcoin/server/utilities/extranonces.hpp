@@ -38,18 +38,32 @@ public:
     /// Attempts to draw a prefix not overlapping one in use.
     static constexpr size_t maximum_attempts = 256;
 
+    /// Seconds a released prefix remains in use (for late shares).
+    static constexpr size_t quarantine_seconds = 120;
+
+    explicit extranonces(const network::steady_clock::duration& quarantine=
+        network::seconds(quarantine_seconds)) NOEXCEPT;
+
     /// A prefix of the size, empty if zero size or none was drawn.
     prefix allocate(size_t size) NOEXCEPT;
 
-    /// The number of prefixes in use.
+    /// The number of prefixes in use, including those in quarantine.
     size_t size() const NOEXCEPT;
 
 private:
+    using released = std::pair<network::steady_clock::time_point,
+        system::data_chunk>;
+
     bool overlaps(const system::data_chunk& candidate) const NOEXCEPT;
     void release(const system::data_chunk& value) NOEXCEPT;
+    void sweep() NOEXCEPT;
+
+    // This is thread safe.
+    const network::steady_clock::duration quarantine_;
 
     // These are protected by mutex.
     std::set<system::data_chunk> used_{};
+    std::deque<released> released_{};
     mutable std::mutex mutex_{};
 };
 

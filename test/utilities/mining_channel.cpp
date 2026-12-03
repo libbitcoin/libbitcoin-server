@@ -31,6 +31,13 @@ static job::cptr make_job(uint32_t version) NOEXCEPT
     return to_shared(job{ .version = version });
 }
 
+// A job of the previous block hash.
+static job::cptr make_job(uint32_t version,
+    const hash_digest& previous) NOEXCEPT
+{
+    return to_shared(job{ .previous = previous, .version = version });
+}
+
 // Issue jobs of versions [first, first + count), unclean.
 static void issue_jobs(server::mining_channel& channel, uint32_t first,
     size_t count) NOEXCEPT
@@ -186,6 +193,26 @@ BC_AUTO_TEST_CASE(mining_channel__issued__dropped_by_clean__true)
     BC_REQUIRE(channel.issued(0));
     BC_REQUIRE(channel.issued(1));
     BC_REQUIRE(!channel.issued(2));
+}
+
+BC_AUTO_TEST_CASE(mining_channel__superseded__later_previous__prior_true)
+{
+    server::mining_channel channel{ prefix, 1.0 };
+    channel.issue(make_job(10, hash_of(1)), false);
+    channel.issue(make_job(11, hash_of(1)), false);
+    channel.issue(make_job(12, hash_of(2)), true);
+    BC_REQUIRE(channel.superseded(0));
+    BC_REQUIRE(channel.superseded(1));
+    BC_REQUIRE(!channel.superseded(2));
+}
+
+BC_AUTO_TEST_CASE(mining_channel__superseded__same_previous__false)
+{
+    server::mining_channel channel{ prefix, 1.0 };
+    channel.issue(make_job(10, hash_of(1)), false);
+    channel.issue(make_job(11, hash_of(1)), true);
+    BC_REQUIRE(!channel.superseded(0));
+    BC_REQUIRE(!channel.superseded(1));
 }
 
 BC_AUTO_TEST_SUITE_END()

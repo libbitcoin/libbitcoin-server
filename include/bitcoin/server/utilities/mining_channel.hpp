@@ -91,6 +91,9 @@ public:
     /// The identifier was issued, whether or not retained.
     bool issued(uint32_t id) const NOEXCEPT;
 
+    /// The identifier was issued before a job of a later previous block.
+    bool superseded(uint32_t id) const NOEXCEPT;
+
     /// The most recently issued job, empty if none.
     job::cptr current() const NOEXCEPT;
 
@@ -122,6 +125,7 @@ private:
     uint64_t accepted_{};
     size_t shares_{};
     uint32_t next_{};
+    uint32_t superseded_{};
 };
 
 } // namespace server

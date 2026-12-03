@@ -219,8 +219,10 @@ code settings::initialize() NOEXCEPT
     stratum_v2.default_buffers();
     stratum_sl.default_buffers();
 
-    // Stratum local parses its payout address with the wallet prefixes.
+    // Stratum local parses its payout address with the wallet prefixes, and
+    // assigns all of the extranonce to a session when jobs are signed.
     stratum_sl.prefixes = wallet.to_context();
+    stratum_sl.signed_jobs = !signet.keys.empty();
 
     const auto initialize = [this](auto& service) NOEXCEPT
     {
@@ -588,7 +590,11 @@ code settings::stratum_sl_server::initialize_context() NOEXCEPT
     if (const auto ec = base::initialize_context())
         return ec;
 
-    if (extranonce_prefix_size < sizeof(uint32_t) || is_zero(extranonce_size))
+    const auto extranonce = coinbase_extranonce_size();
+    const auto session = signed_jobs ? extranonce : extranonce_prefix_size;
+    if (extranonce_prefix_size < sizeof(uint32_t) || is_zero(extranonce_size) ||
+        session > maximum_session_extranonce ||
+        extranonce > maximum_share_extranonce)
         return network::error::invalid_configuration;
 
     // The open coinbase script fits its consensus limit and the output count

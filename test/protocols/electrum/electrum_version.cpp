@@ -508,6 +508,36 @@ BC_AUTO_TEST_CASE(electrum__server_features__restricted__configured_bounds)
 
 BC_AUTO_TEST_SUITE_END()
 
+// Default protocol_minimum (1.4).
+
+BC_FIXTURE_TEST_SUITE(electrum_default_version_tests, electrum_default_version_setup_fixture)
+
+BC_AUTO_TEST_CASE(electrum__server_version__default_minimum_no_version__v1_4)
+{
+    const auto response = get(R"({"id":1,"method":"server.version","params":["foobar"]})" "\n");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_array());
+    BC_REQUIRE_EQUAL(response.at("result").as_array().at(1).as_string(), "1.4");
+}
+
+BC_AUTO_TEST_CASE(electrum__server_version__default_minimum_non_version_opener__v1_4_header)
+{
+    const auto response = get(R"({"id":1,"method":"blockchain.headers.subscribe","params":[]})" "\n");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    const auto& result = response.at("result").as_object();
+    BC_REQUIRE_EQUAL(result.at("height").as_int64(), 9);
+    BC_REQUIRE_EQUAL(result.at("hex").as_string(), system::encode_base16(test::header9_data));
+}
+
+BC_AUTO_TEST_CASE(electrum__server_version__default_minimum_v1_0__invalid_argument)
+{
+    const auto response = get(R"({"id":1,"method":"server.version","params":["foobar","1.0"]})" "\n");
+    REQUIRE_NO_THROW_TRUE(response.at("error").as_object().at("code").is_int64());
+    BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), invalid_argument.value());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // Configured protocol_minimum (0.6), a non-version opener is served at 0.6.
 
 BC_FIXTURE_TEST_SUITE(electrum_legacy_version_tests, electrum_legacy_version_setup_fixture)
