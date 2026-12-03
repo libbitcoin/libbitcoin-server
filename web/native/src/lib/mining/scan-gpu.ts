@@ -192,7 +192,7 @@ export function gpuProgram(): GpuProgram {
   const code = `
 struct Params { start: u32, top: u32, count: u32, width: u32 }
 @group(0) @binding(0) var<uniform> params: Params;
-@group(0) @binding(1) var<storage, read> jb: array<u32>;
+@group(0) @binding(1) var<storage, read> jb: array<u32, ${String(jobs)}>;
 @group(0) @binding(2) var<storage, read_write> found: array<atomic<u32>>;
 
 fn swap(x: u32) -> u32 {
@@ -375,10 +375,14 @@ export async function gpuScanner(device: GpuDevice): Promise<GpuScanner> {
       encoder.copyBufferToBuffer(found, 0, out, 0, size);
       device.queue.submit([encoder.finish()]);
       await out.mapAsync(READ);
-      const words = new Uint32Array(out.getMappedRange().slice(0));
-      out.unmap();
+      const words = new Uint32Array(out.getMappedRange());
       const total = words[0];
-      return { total, nonces: words.subarray(1, 1 + Math.min(total, CAPACITY)) };
+      // Copy only the candidates, before unmapping detaches the readback.
+      // Most mining batches have none; retaining all CAPACITY slots would
+      // allocate and copy 16 KiB on every batch regardless.
+      const nonces = words.slice(1, 1 + Math.min(total, CAPACITY));
+      out.unmap();
+      return { total, nonces };
     },
   };
 }
