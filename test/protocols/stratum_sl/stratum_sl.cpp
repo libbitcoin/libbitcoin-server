@@ -84,7 +84,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__configured_payout__accepted, stratum_
     BC_REQUIRE(response->status == register_status::accepted);
 }
 
-BC_FIXTURE_TEST_CASE(stratum_sl__register__tcp__length_prefixed_response, stratum_sl_ten_block_setup_fixture)
+BC_FIXTURE_TEST_CASE(stratum_sl__register__tcp__accepted_response, stratum_sl_ten_block_setup_fixture)
 {
     register_request request{};
     request.user_identity = address(0x01);

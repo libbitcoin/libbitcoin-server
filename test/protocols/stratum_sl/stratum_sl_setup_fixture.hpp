@@ -66,11 +66,11 @@ struct stratum_sl_setup_fixture
     void send(const system::data_chunk& stream);
     system::data_chunk receive();
 
-    // Length prefixed messages over tcp (read empty if dropped).
+    // Messages over tcp (read empty if dropped).
     void send_tcp(const system::data_chunk& stream);
     system::data_chunk receive_tcp();
 
-    // The capnp stream (unprefixed) of a message.
+    // The capnp stream of a message.
     template <class Message>
     static system::data_chunk to_stream(const Message& message)
     {

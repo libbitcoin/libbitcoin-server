@@ -89,25 +89,26 @@ data_chunk stratum_sl_setup_fixture::receive()
 
 void stratum_sl_setup_fixture::send_tcp(const data_chunk& stream)
 {
-    const auto size = possible_narrow_cast<uint32_t>(stream.size());
-    const auto framed = splice(to_big_endian(size), stream);
     network::code ec{};
-    network::io::write(client_.stream(), network::io::buffer(framed.data(),
-        framed.size()), ec);
+    network::io::write(client_.stream(), network::io::buffer(stream.data(),
+        stream.size()), ec);
 }
 
 data_chunk stratum_sl_setup_fixture::receive_tcp()
 {
     network::code ec{};
-    data_array<body::prefix> prefix{};
-    network::io::read(client_.stream(), network::io::buffer(prefix.data(),
-        prefix.size()), ec);
-    if (ec)
+    data_chunk stream(two * sizeof(uint32_t));
+    const auto table = stream.size();
+    network::io::read(client_.stream(), network::io::buffer(stream.data(),
+        table), ec);
+
+    size_t size{};
+    if (ec || !capnp::message::stream_size(size, stream) || size < table)
         return {};
 
-    data_chunk stream(from_big_endian<uint32_t>(prefix));
-    network::io::read(client_.stream(), network::io::buffer(stream.data(),
-        stream.size()), ec);
+    stream.resize(size);
+    network::io::read(client_.stream(), network::io::buffer(
+        std::next(stream.data(), table), size - table), ec);
     return ec ? data_chunk{} : stream;
 }
 
