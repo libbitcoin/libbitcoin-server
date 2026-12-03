@@ -32,7 +32,7 @@ BC_PUSH_WARNING(NO_NEW_OR_DELETE)
 static bool begins(const data_chunk& value, const data_chunk& start) NOEXCEPT
 {
     return value.size() >= start.size() &&
-        std::equal(start.begin(), start.end(), value.begin());
+        std::equal(start.cbegin(), start.cend(), value.cbegin());
 }
 
 extranonces::extranonces(

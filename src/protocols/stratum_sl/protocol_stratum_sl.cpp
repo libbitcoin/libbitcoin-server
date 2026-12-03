@@ -253,7 +253,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     const auto& prefix = session->extranonce();
     if (extranonce.size() < prefix.size() ||
         extranonce.size() > options_t::maximum_share_extranonce ||
-        !std::equal(prefix.begin(), prefix.end(), extranonce.begin()))
+        !std::equal(prefix.cbegin(), prefix.cend(), extranonce.cbegin()))
     {
         share_dropped(share, "invalid-extranonce-prefix",
             error::invalid_argument);
@@ -305,9 +305,9 @@ void protocol_stratum_sl::submit_closed(session_state& session,
 
     code failed{};
     chain::header header{};
-    const auto start = std::next(extranonce.begin(),
-        session.extranonce().size());
-    const data_chunk rolled{ start, extranonce.end() };
+    const auto offset = session.extranonce().size();
+    const auto start = std::next(extranonce.cbegin(), offset);
+    const data_chunk rolled{ start, extranonce.cend() };
 
     const auto outcome = check_share(session, job, difficulty, share.version,
         share.ntime, share.nonce, rolled, header, failed);
@@ -423,12 +423,13 @@ bool protocol_stratum_sl::respond(session_state&, const job& job,
         }
         case share_outcome::low_difficulty:
         {
-            if (known)
-                share_responded(share, share_status::rejected,
-                    "low-difficulty");
-            else
+            if (!known)
+            {
                 share_responded(share, share_status::stale, "stale-target");
+                return false;
+            }
 
+            share_responded(share, share_status::rejected, "low-difficulty");
             return false;
         }
         case share_outcome::duplicate:
@@ -478,8 +479,8 @@ std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
         const auto& ops = script.ops();
         if (script.is_underflow() ||
             (chain::script::is_pay_op_return_pattern(ops) &&
-            !chain::script::is_push_only_pattern({ std::next(ops.begin()),
-                ops.end() })))
+            !chain::script::is_push_only_pattern({ std::next(ops.cbegin()),
+                ops.cend() })))
             return "malformed-payout-script";
 
         const chain::output output{ value, script };
@@ -613,15 +614,15 @@ bool protocol_stratum_sl::to_template(coinbase_template& out,
     if (!head || !tail || start > end || outputs > max_uint16)
         return false;
 
-    const auto first = std::next(suffix.begin(), start);
-    const auto last = std::next(suffix.begin(), end);
-    const auto script = std::next(prefix.begin(), add1(script_offset));
+    const auto first = std::next(suffix.cbegin(), start);
+    const auto last = std::next(suffix.cbegin(), end);
+    const auto script = std::next(prefix.cbegin(), add1(script_offset));
 
     out.version = version;
     out.sequence = sequence;
     out.lock_time = from_little_endian<uint32_t>(data_chunk
     {
-        last, suffix.end()
+        last, suffix.cend()
     });
 
     out.outputs = possible_narrow_cast<size_t>(outputs);
@@ -629,7 +630,7 @@ bool protocol_stratum_sl::to_template(coinbase_template& out,
 
     if (!open())
     {
-        out.head = { script, prefix.end() };
+        out.head = { script, prefix.cend() };
         out.script_size = script_size;
         return true;
     }
