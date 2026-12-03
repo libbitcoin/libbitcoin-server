@@ -252,16 +252,16 @@ export interface TemplateTile {
 }
 
 // Tiles in mining order, scaled so a full template covers width × height.
+// Rounded virtual sizes can sum past the capacity, such a template still fits.
 export function templateTiles(
   pool: PoolTemplates,
   template: number,
   width: number,
   height: number
 ): TemplateTile[] {
-  const order = (pool.templates.at(template)?.chunks ?? []).flatMap(
-    (index) => pool.chunks[index].transactions
-  );
-  const scale = (width * height) / pool.capacity;
+  const block = pool.templates.at(template);
+  const order = (block?.chunks ?? []).flatMap((index) => pool.chunks[index].transactions);
+  const scale = (width * height) / Math.max(pool.capacity, block?.size ?? 0);
   const rects = squarify(
     order.map((index) => pool.transactions[index].size * scale),
     width,
