@@ -207,6 +207,22 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
         return true;
     }
 
+    if (share.ntime < job->timestamp)
+    {
+        reject_share(*session, "time-too-old");
+        share_responded(share, share_status::rejected, "time-too-old");
+        return true;
+    }
+
+    const auto limit = add<uint64_t>(network::unix_time(),
+        system_settings().timestamp_limit_seconds);
+    if (share.ntime > limit)
+    {
+        reject_share(*session, "time-too-new");
+        share_responded(share, share_status::rejected, "time-too-new");
+        return true;
+    }
+
     // Shares are ordered, so a share supersedes the targets preceding its own.
     // A share of an unknown target is checked only against the block target.
     auto& targets = session->targets;

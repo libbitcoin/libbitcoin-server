@@ -197,6 +197,38 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__stale, stratum_sl_ten_block
     BC_REQUIRE_EQUAL(response->reason, "stale-job");
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__share__before_job_time__time_too_old_retained, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto early = to_share(session, 0);
+    early.ntime -= 1;
+    send_message(early);
+    const auto rejected = receive_message<share_response>();
+    send_message(to_share(session, 1));
+    const auto accepted = receive_message<share_response>();
+    BC_REQUIRE(rejected);
+    BC_REQUIRE(rejected->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(rejected->reason, "time-too-old");
+    BC_REQUIRE(accepted);
+    BC_REQUIRE(accepted->status == share_status::accepted);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__beyond_time_limit__time_too_new_retained, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto late = to_share(session, 0);
+    late.ntime += 86400;
+    send_message(late);
+    const auto rejected = receive_message<share_response>();
+    send_message(to_share(session, 1));
+    const auto accepted = receive_message<share_response>();
+    BC_REQUIRE(rejected);
+    BC_REQUIRE(rejected->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(rejected->reason, "time-too-new");
+    BC_REQUIRE(accepted);
+    BC_REQUIRE(accepted->status == share_status::accepted);
+}
+
 BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target__stale, stratum_sl_ten_block_setup_fixture)
 {
     const auto session = start();
