@@ -519,6 +519,8 @@ void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
     render_services(out);
     render_mining(out);
     render_identity(out);
+    render_process(out);
+    render_system(out);
     send_text(std::move(out));
 }
 
@@ -586,6 +588,20 @@ void protocol_admin::render_peers(std::string& out) const NOEXCEPT
         peers.average_ping);
     out += std::format("bs_peer_ping_seconds{{stat=\"maximum\"}} {}\n",
         peers.maximum_ping);
+
+    out += "# TYPE bs_peers_inbound_limit gauge\n";
+    out += std::format("bs_peers_inbound_limit {}\n",
+        server_config().network.inbound.connections);
+
+    if (!is_zero(peers.oldest_created))
+    {
+        const auto now = network::unix_time();
+        out += "# TYPE bs_peer_age_seconds gauge\n";
+        out += std::format("bs_peer_age_seconds{{stat=\"oldest\"}} {}\n",
+            floored_subtract(now, peers.oldest_created));
+        out += std::format("bs_peer_age_seconds{{stat=\"newest\"}} {}\n",
+            floored_subtract(now, peers.newest_created));
+    }
 
     const auto sent = ceilinged_add(closed.sent, peers.bytes_sent);
     const auto received = ceilinged_add(closed.received,
@@ -657,6 +673,13 @@ void protocol_admin::render_chain(std::string& out) const NOEXCEPT
     out += std::format("bs_confirmed_height {}\n", query.get_top_confirmed());
     out += "# TYPE bs_current gauge\n";
     out += std::format("bs_current {}\n", to_int(is_current_chain(true)));
+
+    const auto top = query.to_confirmed(query.get_top_confirmed());
+    if (const auto header = query.get_header(top))
+    {
+        out += "# TYPE bs_difficulty gauge\n";
+        out += std::format("bs_difficulty {}\n", header->difficulty());
+    }
 }
 
 void protocol_admin::render_store(std::string& out) const NOEXCEPT
@@ -672,6 +695,26 @@ void protocol_admin::render_store(std::string& out) const NOEXCEPT
         query.archive_head_size());
     out += std::format("bs_archive_bytes{{part=\"body\"}} {}\n",
         query.archive_body_size());
+
+    const auto indexes = ceilinged_add(query.spends_size(), query.wtxid_size());
+    out += "# TYPE bs_pool_bytes gauge\n";
+    out += std::format("bs_pool_bytes {}\n",
+        ceilinged_add(query.pool_size(), indexes));
+
+    uint64_t space{};
+    if (database::file::space(space, database_settings().path))
+    {
+        out += "# TYPE bs_store_disk_free_bytes gauge\n";
+        out += std::format("bs_store_disk_free_bytes {}\n", space);
+    }
+
+    out += "# TYPE bs_store_fault gauge\n";
+    out += std::format("bs_store_fault {}\n", to_int(query.is_fault()));
+    out += "# TYPE bs_store_full gauge\n";
+    out += std::format("bs_store_full {}\n", to_int(query.is_full()));
+    out += "# TYPE bs_store_space_required_bytes gauge\n";
+    out += std::format("bs_store_space_required_bytes {}\n",
+        query.get_space());
 }
 
 // Aggregates of the open mining channels.
@@ -710,8 +753,77 @@ void protocol_admin::render_identity(std::string& out) const NOEXCEPT
     out += "# TYPE bs_build_info gauge\n";
     out += std::format("bs_build_info{{version=\"{}\"}} 1\n",
         LIBBITCOIN_SERVER_VERSION);
-    out += "# TYPE bs_start_time_seconds gauge\n";
-    out += std::format("bs_start_time_seconds {}\n", start_time());
+}
+
+// Standard process metrics, absent where the platform provides no source.
+void protocol_admin::render_process(std::string& out) const NOEXCEPT
+{
+    const auto processor = database::process_processor();
+    if (processor > 0.0)
+    {
+        out += "# TYPE process_cpu_seconds_total counter\n";
+        out += std::format("process_cpu_seconds_total {}\n", processor);
+    }
+
+    const auto resident = database::process_resident();
+    if (!is_zero(resident))
+    {
+        out += "# TYPE process_resident_memory_bytes gauge\n";
+        out += std::format("process_resident_memory_bytes {}\n", resident);
+    }
+
+    const auto memory = database::process_virtual();
+    if (!is_zero(memory))
+    {
+        out += "# TYPE process_virtual_memory_bytes gauge\n";
+        out += std::format("process_virtual_memory_bytes {}\n", memory);
+    }
+
+    const auto handles = database::process_handles();
+    if (!is_zero(handles))
+    {
+        out += "# TYPE process_open_fds gauge\n";
+        out += std::format("process_open_fds {}\n", handles);
+    }
+
+    const auto limit = database::process_handle_limit();
+    if (!is_zero(limit))
+    {
+        out += "# TYPE process_max_fds gauge\n";
+        out += std::format("process_max_fds {}\n", limit);
+    }
+
+    out += "# TYPE process_start_time_seconds gauge\n";
+    out += std::format("process_start_time_seconds {}\n", start_time());
+}
+
+// Host memory and processors, absent where the platform provides no source.
+void protocol_admin::render_system(std::string& out) const NOEXCEPT
+{
+    out += "# TYPE bs_system_memory_bytes gauge\n";
+    out += std::format("bs_system_memory_bytes{{state=\"physical\"}} {}\n",
+        database::physical_memory());
+    out += std::format("bs_system_memory_bytes{{state=\"available\"}} {}\n",
+        database::system_available());
+    out += std::format("bs_system_memory_bytes{{state=\"free\"}} {}\n",
+        database::system_free());
+
+    const auto pressure = database::system_pressure();
+    if (!is_zero(pressure))
+    {
+        out += "# TYPE bs_system_memory_pressure gauge\n";
+        out += std::format("bs_system_memory_pressure {}\n", pressure);
+    }
+
+    const auto compressed = database::system_compressed();
+    if (!is_zero(compressed))
+    {
+        out += "# TYPE bs_system_compressed_bytes gauge\n";
+        out += std::format("bs_system_compressed_bytes {}\n", compressed);
+    }
+
+    out += "# TYPE bs_system_cores gauge\n";
+    out += std::format("bs_system_cores {}\n", database::cores());
 }
 
 // zulu time in milliseconds since epoch (native js time format).
