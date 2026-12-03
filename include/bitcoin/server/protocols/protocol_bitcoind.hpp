@@ -246,11 +246,11 @@ private:
         const network::diagnostics::rows_ptr& captured,
         const totals_handler& handler) NOEXCEPT;
     void handle_fetch_totals(const code& ec,
-        const network::net::totals& totals,
+        const network::net::totals::cptr& totals,
         const network::diagnostics::rows_ptr& captured,
         const totals_handler& handler) NOEXCEPT;
     void do_invoke_totals(const code& ec,
-        const network::net::totals& totals,
+        const network::net::totals::cptr& totals,
         const network::diagnostics::rows_ptr& captured,
         const totals_handler& handler) NOEXCEPT;
 

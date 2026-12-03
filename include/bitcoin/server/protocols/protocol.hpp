@@ -80,7 +80,7 @@ public:
 
     /// Get the closed channel byte totals with the active identifiers.
     inline void fetch_totals(
-        network::net::totals_handler&& handler) const NOEXCEPT
+        network::net::totals::handler&& handler) const NOEXCEPT
     {
         session_->fetch_totals(std::move(handler));
     }

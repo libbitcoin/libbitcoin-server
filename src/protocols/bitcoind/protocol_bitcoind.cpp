@@ -518,7 +518,7 @@ void protocol_bitcoind::handle_captured_totals(const code&,
 }
 
 void protocol_bitcoind::handle_fetch_totals(const code& ec,
-    const net::totals& totals, const diagnostics::rows_ptr& captured,
+    const net::totals::cptr& totals, const diagnostics::rows_ptr& captured,
     const totals_handler& handler) NOEXCEPT
 {
     if (stopped())
@@ -530,7 +530,7 @@ void protocol_bitcoind::handle_fetch_totals(const code& ec,
 // Active channel is counted by its captured row, closed channel by accumulated
 // totals, which are read with active identifiers.
 void protocol_bitcoind::do_invoke_totals(const code& ec,
-    const net::totals& totals, const diagnostics::rows_ptr& captured,
+    const net::totals::cptr& totals, const diagnostics::rows_ptr& captured,
     const totals_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -541,12 +541,12 @@ void protocol_bitcoind::do_invoke_totals(const code& ec,
         return;
     }
 
-    auto sent = totals.sent;
-    auto received = totals.received;
+    auto sent = totals->sent;
+    auto received = totals->received;
 
     for (const auto& row: *captured)
     {
-        if (contains(totals.actives, row.identifier))
+        if (contains(totals->actives, row.identifier))
         {
             sent = ceilinged_add(sent, row.bytes_sent);
             received = ceilinged_add(received, row.bytes_received);
