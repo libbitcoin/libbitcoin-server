@@ -26,10 +26,10 @@ import time
 import pytest
 
 from robustness import (REACT, REST_PROBE, WAIT, CLOSED, REPLY, SENT, SILENT,
-                        STALLED, Outcome, assert_reacts, close, connect,
-                        exchange, http_done, http_request, http_responses,
-                        http_split, read, reset, run_parallel, send, stream,
-                        survived)
+                        STALLED, Outcome, answering, assert_reacts, close,
+                        connect, exchange, http_done, http_request,
+                        http_responses, http_split, read, reset, run_parallel,
+                        send, stream, survived)
 
 SERVICES = ["native", "esplora", "admin", "electrum", "sparrow", "bitcoind",
             "btcd"]
@@ -73,6 +73,37 @@ def probe_with(svc, headers=(), body=None, method=None, target=None,
 def test_connect_and_close_without_bytes(svc):
     for _ in range(50):
         close(connect(svc.host, svc.port))
+
+
+# Memory closed connections may leave behind, in kB: the allocator reuses
+# freed request buffers (about 8 MB each), so RssAnon moves in their steps.
+RETAINED_KB = 64 * 1024
+
+
+def test_connect_and_close_releases_memory(svc, robust_env):
+    """
+    Connections closed before a first request (before the handshake of their
+    protocol) are released, their memory with them. Requires --bs-pid.
+    """
+    process = robust_env.process
+    if process is None:
+        pytest.skip("server memory not observable (--bs-pid)")
+
+    def cycle(count: int):
+        for _ in range(count):
+            close(connect(svc.host, svc.port))
+
+    cycle(100)
+    problem = answering(svc)
+    assert problem is None, problem
+    before = process.anonymous_kb()
+    count = 300
+    cycle(count)
+    problem = answering(svc)
+    assert problem is None, problem
+    growth = process.anonymous_kb() - before
+    assert growth < RETAINED_KB, \
+        f"{svc.name}: {growth} kB retained by {count} closed connections"
 
 
 def test_connect_and_reset_without_bytes(svc):
