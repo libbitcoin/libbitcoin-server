@@ -6,6 +6,7 @@ import {
   ratePosition,
   squarify,
   templateRates,
+  templateTiles,
   type PoolTemplates,
 } from '@/lib/utils/pool-template';
 
@@ -97,6 +98,21 @@ test('pool_template__squarify__partial__leaves_space', () => {
 
 test('pool_template__squarify__empty__empty', () => {
   expect(squarify([], 1, 1)).toEqual([]);
+});
+
+test('pool_template__template_tiles__full__covers_area', () => {
+  const tiles = templateTiles(pool, 0, 2, 1);
+  const covered = tiles.reduce((total, tile) => total + tile.rect.width * tile.rect.height, 0);
+  expect(covered).toBeCloseTo(2, 9);
+});
+
+test('pool_template__template_tiles__over_capacity__within_bounds', () => {
+  const over = { ...pool, capacity: 900 };
+  const tiles = templateTiles(over, 0, 2, 1);
+  const right = Math.max(...tiles.map((tile) => tile.rect.x + tile.rect.width));
+  const bottom = Math.max(...tiles.map((tile) => tile.rect.y + tile.rect.height));
+  expect(right).toBeLessThanOrEqual(2 + 1e-9);
+  expect(bottom).toBeLessThanOrEqual(1 + 1e-9);
 });
 
 test('pool_template__rate_blend__ends__surface_to_text', () => {
