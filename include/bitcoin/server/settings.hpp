@@ -350,7 +350,8 @@ public:
         using base = mining_server;
         using base::base;
 
-        /// Validate the extranonce sizes and the open coinbase script size.
+        /// Validate the extranonce sizes, the open coinbase script size and
+        /// the payout address of a server managed payout.
         code initialize_context() NOEXCEPT override;
 
         /// Bytes of coinbase extranonce, assigned and rolled.
@@ -359,10 +360,8 @@ public:
         /// The miner may add graffiti or outputs to the coinbase.
         bool open() const NOEXCEPT;
 
-        /// Set the script of the payout address, false if a server managed
-        /// payout of the enabled service has no valid address.
-        bool initialize_payout(uint8_t p2kh, uint8_t p2sh,
-            const std::string& witness) NOEXCEPT;
+        /// The wallet prefixes of the payout address.
+        system::wallet::context prefixes{};
 
         /// The script paid by a server managed payout (initialized).
         system::chain::script payout{};
