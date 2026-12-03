@@ -72,6 +72,9 @@ struct stratum_v1_setup_fixture
     system::json::value authorize(const std::string& worker,
         const std::string& password="x");
 
+    // Authorize count workers of the address of 0x01, true if each is.
+    bool authorize_workers(size_t count);
+
     // Subscribe and authorize, returning the first job (after difficulty).
     system::json::value start_job();
 

@@ -99,6 +99,11 @@ public:
         return workers_.contains(worker);
     }
 
+    inline size_t worker_count() const NOEXCEPT
+    {
+        return workers_.size();
+    }
+
     inline system::string_list workers() const NOEXCEPT
     {
         system::string_list out{ workers_.begin(), workers_.end() };
