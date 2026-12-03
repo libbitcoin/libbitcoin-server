@@ -491,6 +491,54 @@ BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__null_data_output__accepted, stratum_s
     BC_REQUIRE(response->status == share_status::accepted);
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__push_only_null_data_output__accepted, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = to_output(0, base16_chunk("6a0161"));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::accepted);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__non_push_null_data_output__malformed_script, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = to_output(0, base16_chunk("6aac"));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "malformed-payout-script");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__truncated_push_output__malformed_script, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = to_output(0, base16_chunk("4c0501"));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "malformed-payout-script");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__non_minimal_script_size__malformed_script, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_vout_count = 1;
+    share.miner_vouts = base16_chunk("0000000000000000fd01006a");
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "malformed-payout-script");
+}
+
 BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__valued_output__reward_overclaim, stratum_sl_graffiti_setup_fixture)
 {
     const auto session = start();

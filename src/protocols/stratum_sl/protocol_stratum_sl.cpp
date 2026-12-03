@@ -447,6 +447,19 @@ bool protocol_stratum_sl::respond(session_state&, const job& job,
     return false;
 }
 
+// A script size that fails to read within the buffer is truncated, otherwise
+// it is not a minimal encoding.
+static bool is_truncated_size(const data_chunk& vouts, size_t start) NOEXCEPT
+{
+    if (start >= vouts.size())
+        return true;
+
+    const auto lead = vouts.at(start);
+    const auto width = lead == varint_eight_bytes ? 9u :
+        lead == varint_four_bytes ? 5u : lead == varint_two_bytes ? 3u : 1u;
+    return start + width > vouts.size();
+}
+
 // Outputs are the count of serialized outputs, each of a script, spendable
 // outputs not dust, empty if valid, otherwise the reason.
 std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
@@ -457,14 +470,32 @@ std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
     for (size_t index{}; index < count; ++index)
     {
         const auto value = source.read_8_bytes_little_endian();
-        const auto data = source.read_bytes(source.read_size());
+        if (!source)
+            return "malformed-payout-output";
+
+        const auto start = source.get_read_position();
+        const auto size = source.read_size();
+        if (!source)
+            return is_truncated_size(vouts, start) ?
+                "malformed-payout-output" : "malformed-payout-script";
+
+        const auto data = source.read_bytes(size);
         if (!source)
             return "malformed-payout-output";
 
         if (data.empty())
             return "script0-prohibited";
 
-        const chain::output output{ value, chain::script{ data, false } };
+        // An op_return payload is push only.
+        const chain::script script{ data, false };
+        const auto& ops = script.ops();
+        if (script.is_underflow() ||
+            (chain::script::is_pay_op_return_pattern(ops) &&
+            !chain::script::is_push_only_pattern({ std::next(ops.begin()),
+                ops.end() })))
+            return "malformed-payout-script";
+
+        const chain::output output{ value, script };
         if (output.is_dust(minimum_output_value))
             return "dust-output";
 
