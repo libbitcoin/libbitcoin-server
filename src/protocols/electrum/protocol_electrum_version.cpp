@@ -186,9 +186,7 @@ std::string_view protocol_electrum_version::client_name() const NOEXCEPT
 
 bool protocol_electrum_version::set_client(const std::string& name) NOEXCEPT
 {
-    // Do not put to log without escaping.
-    channel_->set_client(electrum::escape_client(
-        name.substr(zero, electrum::maximum_client_name)));
+    channel_->set_client(name);
     return true;
 }
 

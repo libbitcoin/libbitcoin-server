@@ -108,9 +108,6 @@ inline constexpr version restricted_maximum = version::v1_4_2;
 /// Client names are informational and truncated to this length.
 inline constexpr size_t maximum_client_name = 1024;
 
-/// Escape a client name for logging (ascii, no whitespace).
-std::string escape_client(const std::string& in) NOEXCEPT;
-
 /// The server.version result for the negotiated version.
 network::rpc::value_t version_result(version negotiated,
     const std::string& server_name) NOEXCEPT;
