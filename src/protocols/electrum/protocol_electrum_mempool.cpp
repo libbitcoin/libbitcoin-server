@@ -92,13 +92,13 @@ void protocol_electrum::handle_mempool_get_info(const code& ec,
 // ----------------------------------------------------------------------------
 
 void protocol_electrum::handle_fee_histogram(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_fee_histogram, ec, rates, gate);
 }
 
 void protocol_electrum::complete_fee_histogram(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr&) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -112,7 +112,7 @@ void protocol_electrum::complete_fee_histogram(const code& ec,
         return;
     }
 
-    const auto bins = to_compact_fee_histogram(rates, histogram_bin);
+    const auto bins = to_compact_fee_histogram(*rates, histogram_bin);
     array_t histogram{};
     histogram.reserve(bins.size());
     for (const auto& [rate, size]: bins)
@@ -123,13 +123,13 @@ void protocol_electrum::complete_fee_histogram(const code& ec,
 
 // The pool is ordered by entry, so the most recent are at its end.
 void protocol_electrum::handle_recent(const code& ec,
-    const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_recent, ec, links, gate);
 }
 
 void protocol_electrum::complete_recent(const code& ec,
-    const database::tx_links& links, const gate_t::ptr&) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using namespace error::electrum;
@@ -146,9 +146,9 @@ void protocol_electrum::complete_recent(const code& ec,
     const auto& query = archive();
 
     array_t recent{};
-    const auto count = std::min(recent_count, links.size());
-    const auto end = std::next(links.crbegin(), count);
-    for (auto link = links.crbegin(); link != end; ++link)
+    const auto count = std::min(recent_count, links->size());
+    const auto end = std::next(links->crbegin(), count);
+    for (auto link = links->crbegin(); link != end; ++link)
     {
         size_t vsize{};
         uint64_t fee{};

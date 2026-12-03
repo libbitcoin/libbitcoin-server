@@ -35,6 +35,10 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
+// Bytes of a worker, and workers of a channel.
+constexpr size_t maximum_worker = 128;
+constexpr size_t maximum_workers = 16;
+
 // Start/finished (handshake).
 // ----------------------------------------------------------------------------
 
@@ -169,6 +173,7 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
 
     channel_->set_client(user_agent);
     channel_->set_subscribed();
+
     // A signed job (signet) leaves the miner no extranonce.
     const auto id = encode_base16(to_big_endian(channel_->identifier()));
     const auto signer = !server_settings().signet.secrets.empty();
@@ -197,6 +202,14 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
     using namespace network::config;
     if (stopped(ec))
         return;
+
+    if (username.size() > maximum_worker ||
+        (channel_->worker_count() >= maximum_workers &&
+            !channel_->authorized_worker(username)))
+    {
+        send_code(unauthorized_worker);
+        return;
+    }
 
     const auto account = username.substr(zero, username.find('.'));
     if (!authorized())

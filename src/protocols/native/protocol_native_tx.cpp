@@ -232,6 +232,76 @@ void protocol_native::do_transaction(node::transaction_t link,
     }
 }
 
+void protocol_native::handle_post_tx_broadcast(const code& ec,
+    interface::tx_broadcast, uint8_t, uint8_t media,
+    const chain::transaction::cptr& tx) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    submit_tx(tx, false, media);
+}
+
+void protocol_native::handle_post_tx_test(const code& ec,
+    interface::tx_test, uint8_t, uint8_t media,
+    const chain::transaction::cptr& tx) NOEXCEPT
+{
+    if (stopped(ec))
+        return;
+
+    submit_tx(tx, true, media);
+}
+
+// private
+void protocol_native::submit_tx(const chain::transaction::cptr& tx,
+    bool test, uint8_t media) NOEXCEPT
+{
+    // A single tx is the minimal package.
+    submit(to_shared(chain::transaction_cptrs{ tx }), test,
+        BIND(handle_submit_tx, _1, _2, tx, media, gate()));
+}
+
+// private
+void protocol_native::handle_submit_tx(const code& ec, size_t,
+    const chain::transaction::cptr& tx, uint8_t media,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_submit_tx, ec, tx, media, gate);
+}
+
+// private
+void protocol_native::complete_submit_tx(const code& ec,
+    const chain::transaction::cptr& tx, uint8_t media,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec && ec != node::error::duplicate_transaction)
+    {
+        send_rejected(ec);
+        return;
+    }
+
+    const auto hash = tx->hash(false);
+    switch (media)
+    {
+        case data:
+            send_chunk(to_chunk(hash));
+            return;
+        case text:
+            send_text(encode_base16(hash));
+            return;
+        case json:
+            send_json(value_from(encode_hash(hash)));
+            return;
+    }
+
+    send_not_found();
+}
+
 void protocol_native::handle_get_template_subscribe(const code& ec,
     interface::template_subscribe, uint8_t, uint8_t media, bool stop) NOEXCEPT
 {
@@ -314,7 +384,8 @@ void protocol_native::get_template_view(uint32_t height, template_view view,
         return;
     }
 
-    get_template(BIND(handle_template, _1, _2, height, view, media, gate()));
+    get_template(false,
+        BIND(handle_template, _1, _2, height, view, media, gate()));
 }
 
 void protocol_native::handle_template(const code& ec,
@@ -353,8 +424,8 @@ void protocol_native::complete_get_template(const code& ec,
     if (held->context.height != height)
     {
         if (add1(archive().get_top_confirmed()) == height)
-            get_template(BIND(handle_template, _1, _2, height, view, media,
-                gate));
+            get_template(false,
+                BIND(handle_template, _1, _2, height, view, media, gate));
         else
             send_not_found();
 
@@ -394,7 +465,7 @@ void protocol_native::send_template_summary(
         maximal = ceilinged_add(maximal, heavy);
     }
 
-    auto roots = to_roots(held.txs);
+    auto roots = to_roots(held.links);
     std::vector<bool> labeled(roots.size(), false);
     size_t clusters{};
     for (size_t index{}; index < roots.size(); ++index)
@@ -424,11 +495,7 @@ void protocol_native::send_template_txs(const node::block_template& held,
     BC_ASSERT(stranded());
 
     // Position zero is the coinbase, which is not of the template.
-    hashes txids{ null_hash };
-    txids.reserve(add1(held.txs.size()));
-    for (const auto& tx: held.txs)
-        txids.push_back(tx.txid);
-
+    const auto txids = archive().get_merkle_leaves(held.links);
     const auto size = txids.size() * hash_size;
     const auto bytes = pointer_cast<const uint8_t>(txids.data());
     switch (media)
@@ -457,7 +524,7 @@ void protocol_native::send_template_txs_details(
 {
     BC_ASSERT(stranded());
     tx_details txs{};
-    if (!to_tx_details(txs, held.links, to_roots(held.txs)))
+    if (!to_tx_details(txs, held.links, to_roots(held.links)))
     {
         send_internal_server_error(database::error::integrity);
         return;
@@ -557,14 +624,14 @@ void protocol_native::get_txs_unconfirmed(bool details,
 }
 
 void protocol_native::handle_txs_unconfirmed(const code& ec,
-    const database::tx_links& links, bool details, uint8_t media,
+    const node::tx_links_cptr& links, bool details, uint8_t media,
     const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_txs_unconfirmed, ec, links, details, media, gate);
 }
 
 void protocol_native::complete_get_txs_unconfirmed(const code& ec,
-    const database::tx_links& links, bool details, uint8_t media,
+    const node::tx_links_cptr& links, bool details, uint8_t media,
     const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -591,23 +658,23 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
     if (details)
     {
         tx_details out{};
-        if (!to_tx_details(out, links, to_roots(links)))
+        if (!to_tx_details(out, *links, to_roots(*links)))
         {
             send_internal_server_error(database::error::integrity);
             return;
         }
 
         const auto& query = archive();
-        for (size_t index{}; index < links.size(); ++index)
-            query.get_pooled_time(out.at(index).time, links.at(index));
+        for (size_t index{}; index < links->size(); ++index)
+            query.get_pooled_time(out.at(index).time, links->at(index));
 
         send_tx_details(out, media, true);
         return;
     }
 
     const auto& query = archive();
-    hashes txids(links.size());
-    std::ranges::transform(links, txids.begin(),
+    hashes txids(links->size());
+    std::ranges::transform(*links, txids.begin(),
         [&](const auto& link) NOEXCEPT { return query.get_tx_key(link); });
 
     const auto size = txids.size() * hash_size;
@@ -649,13 +716,13 @@ void protocol_native::handle_get_fees(const code& ec, interface::fees,
 }
 
 void protocol_native::handle_fees(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_fees, ec, rates, gate);
 }
 
 void protocol_native::complete_get_fees(const code& ec,
-    const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT
+    const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -684,7 +751,7 @@ void protocol_native::complete_get_fees(const code& ec,
     for (const auto& mode: estimate_modes)
         estimates[mode.second] = system::json::object{};
 
-    const auto summary = to_fee_summary(rates, histogram_bin);
+    const auto summary = to_fee_summary(*rates, histogram_bin);
     const auto fees = emplace_shared<system::json::object>(system::json::object
     {
         { "count", summary.count },

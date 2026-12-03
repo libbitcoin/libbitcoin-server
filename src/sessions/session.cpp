@@ -36,7 +36,7 @@ void session::dump_addresses(
 }
 
 void session::fetch_totals(
-    network::net::totals_handler&& handler) const NOEXCEPT
+    network::net::totals::handler&& handler) const NOEXCEPT
 {
     node_.fetch_totals(std::move(handler));
 }

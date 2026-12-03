@@ -350,7 +350,8 @@ public:
         using base = mining_server;
         using base::base;
 
-        /// Validate the extranonce sizes and the open coinbase script size.
+        /// Validate the extranonce sizes, the open coinbase script size and
+        /// the payout address of a server managed payout.
         code initialize_context() NOEXCEPT override;
 
         /// Bytes of coinbase extranonce, assigned and rolled.
@@ -358,6 +359,12 @@ public:
 
         /// The miner may add graffiti or outputs to the coinbase.
         bool open() const NOEXCEPT;
+
+        /// The wallet prefixes of the payout address.
+        system::wallet::context prefixes{};
+
+        /// The script paid by a server managed payout (initialized).
+        system::chain::script payout{};
 
         /// Bytes of coinbase extranonce assigned to each session.
         uint8_t extranonce_prefix_size{ 4 };
@@ -478,6 +485,9 @@ public:
 
         /// Maximum number of address history entries upon one index walk.
         uint32_t maximum_history{ 1'000'000 };
+
+        /// Maximum cumulative number of address subscriptions per channel.
+        uint32_t maximum_subscriptions{ 1'000'000 };
     };
 
     struct BCS_API bitcoind_server

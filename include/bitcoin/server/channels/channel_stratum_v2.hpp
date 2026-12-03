@@ -22,6 +22,7 @@
 #include <bitcoin/server/channels/channel.hpp>
 #include <bitcoin/server/configuration.hpp>
 #include <bitcoin/server/define.hpp>
+#include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {
 namespace server {
@@ -45,10 +46,10 @@ public:
     {
     }
 
-    /// The vendor and firmware of the miner (requires strand).
+    /// The vendor and firmware of the miner, truncated (requires strand).
     inline void set_client(const std::string& client) NOEXCEPT
     {
-        client_ = client;
+        client_ = miners::truncate(client, miners::maximum_client);
     }
 
     inline const std::string& client() const NOEXCEPT

@@ -161,18 +161,6 @@ version negotiate(const value_t& value, const config::version& minimum,
     return version_to_number(floor) < lower ? version::v0_0 : floor;
 }
 
-std::string escape_client(const std::string& in) NOEXCEPT
-{
-    using namespace system;
-    std::string out(in.size(), '*');
-    std::transform(in.begin(), in.end(), out.begin(), [](char c) NOEXCEPT
-    {
-        return is_ascii_character(c) && !is_ascii_whitespace(c) ? c : '*';
-    });
-
-    return out;
-}
-
 // The 1.0 result is the server software string alone.
 value_t version_result(version negotiated,
     const std::string& server_name) NOEXCEPT

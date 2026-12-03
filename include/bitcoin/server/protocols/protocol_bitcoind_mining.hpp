@@ -111,10 +111,9 @@ private:
     };
 
     // Pool completions (bounced to the channel strand).
-    void handle_mining_info(const code& ec, const database::tx_links& links,
+    void handle_mining_info(const code& ec, const node::tx_links_cptr& links,
         const gate_t::ptr& gate) NOEXCEPT;
-    virtual void do_mining_info(const code& ec,
-        const database::tx_links& links,
+    virtual void do_mining_info(const code& ec, size_t pooled,
         const gate_t::ptr& gate) NOEXCEPT;
 
     // Organize completions (bounced to the channel strand).

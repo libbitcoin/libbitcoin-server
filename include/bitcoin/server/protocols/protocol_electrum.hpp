@@ -273,7 +273,7 @@ protected:
         const gate_t::ptr& gate) NOEXCEPT;
 
     void complete_get_receipts(const code& ec, uint64_t confirmed,
-        const database::pool_receipts& receipts,
+        const node::pool_receipts_cptr& receipts,
         const gate_t::ptr& gate) NOEXCEPT;
     void handle_get_totals(const code& ec,
         const database::address_totals& worst,
@@ -295,12 +295,12 @@ protected:
         const gate_t::ptr& gate) NOEXCEPT;
 
     void handle_fee_histogram(const code& ec,
-        const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT;
+        const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT;
     void complete_fee_histogram(const code& ec,
-        const database::fee_rates& rates, const gate_t::ptr& gate) NOEXCEPT;
-    void handle_recent(const code& ec, const database::tx_links& links,
+        const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT;
+    void handle_recent(const code& ec, const node::tx_links_cptr& links,
         const gate_t::ptr& gate) NOEXCEPT;
-    void complete_recent(const code& ec, const database::tx_links& links,
+    void complete_recent(const code& ec, const node::tx_links_cptr& links,
         const gate_t::ptr& gate) NOEXCEPT;
 
     /// Notification event handlers.

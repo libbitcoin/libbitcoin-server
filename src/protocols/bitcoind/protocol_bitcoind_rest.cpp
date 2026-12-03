@@ -928,14 +928,14 @@ void protocol_bitcoind_rest::handle_get_mempool(const code& ec,
 }
 
 void protocol_bitcoind_rest::handle_mempool(const code& ec,
-    const database::tx_links& links, bool verbose, bool sequence,
+    const node::tx_links_cptr& links, bool verbose, bool sequence,
     const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_mempool, ec, links, verbose, sequence, gate);
 }
 
 void protocol_bitcoind_rest::complete_mempool(const code& ec,
-    const database::tx_links& links, bool verbose, bool sequence,
+    const node::tx_links_cptr& links, bool verbose, bool sequence,
     const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -950,7 +950,7 @@ void protocol_bitcoind_rest::complete_mempool(const code& ec,
     }
 
     system::json::value out{};
-    if (ec || !raw_mempool(out, archive(), links, verbose, sequence))
+    if (ec || !raw_mempool(out, archive(), *links, verbose, sequence))
     {
         send_internal_server_error(database::error::integrity);
         return;
@@ -972,7 +972,7 @@ void protocol_bitcoind_rest::handle_get_mempool_information(const code& ec,
 }
 
 void protocol_bitcoind_rest::handle_mempool_information(const code& ec,
-    const database::fee_rates& rates, uint64_t minimum, uint64_t relay,
+    const node::fee_rates_cptr& rates, uint64_t minimum, uint64_t relay,
     uint64_t increment, const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_mempool_information, ec, rates, minimum, relay, increment,
@@ -980,7 +980,7 @@ void protocol_bitcoind_rest::handle_mempool_information(const code& ec,
 }
 
 void protocol_bitcoind_rest::complete_mempool_information(const code& ec,
-    const database::fee_rates& rates, uint64_t minimum, uint64_t relay,
+    const node::fee_rates_cptr& rates, uint64_t minimum, uint64_t relay,
     uint64_t increment, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -995,7 +995,7 @@ void protocol_bitcoind_rest::complete_mempool_information(const code& ec,
     }
 
     object out{};
-    if (ec || !mempool_info(out, archive(), rates, database_settings().path,
+    if (ec || !mempool_info(out, archive(), *rates, database_settings().path,
         minimum, relay, increment))
     {
         send_internal_server_error(database::error::integrity);

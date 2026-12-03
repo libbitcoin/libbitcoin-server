@@ -102,11 +102,12 @@ void protocol_esplora::do_get_address(const hash_digest& key,
     const auto& query = archive();
     const auto limit = options().maximum_history;
     address_totals chain{};
-    pool_receipts receipts{};
+    const auto receipts = to_shared<pool_receipts>();
     histories confirmed{}, unconfirmed{};
     height_link cursor{};
 
-    auto ec = query.get_address_totals(stopping_, chain, receipts, key, limit);
+    auto ec = query.get_address_totals(stopping_, chain, *receipts, key,
+        limit);
     if (!ec)
         ec = query.get_confirmed_history(stopping_, cursor, confirmed, key,
             limit, true);
@@ -115,19 +116,19 @@ void protocol_esplora::do_get_address(const hash_digest& key,
             limit, true);
 
     POST(complete_get_receipts, ec, chain, confirmed.size(),
-        std::move(receipts), unconfirmed.size(), key, address, gate);
+        receipts, unconfirmed.size(), key, address, gate);
 }
 
 // Mempool totals are of the conflict outcome of least value.
 void protocol_esplora::complete_get_receipts(const code& ec,
     const address_totals& chain, size_t chain_txs,
-    const pool_receipts& receipts, size_t mempool_txs,
+    const node::pool_receipts_cptr& receipts, size_t mempool_txs,
     const hash_digest& key, const std::optional<std::string>& address,
     const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (ec || receipts.empty())
+    if (ec || receipts->empty())
     {
         complete_get_address(ec, chain, chain_txs, {}, mempool_txs, key,
             address, gate);

@@ -252,17 +252,17 @@ void protocol_bitcoind_mining::handle_get_mining_info(const code& ec,
 }
 
 void protocol_bitcoind_mining::handle_mining_info(const code& ec,
-    const database::tx_links& links, const gate_t::ptr& gate) NOEXCEPT
+    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
 {
     if (stopped())
         return;
 
-    POST(do_mining_info, ec, links, gate);
+    POST(do_mining_info, ec, links ? links->size() : zero, gate);
 }
 
 // bitcoind omits currentblockweight/currentblocktx until block assembly.
 void protocol_bitcoind_mining::do_mining_info(const code& ec,
-    const database::tx_links& links, const gate_t::ptr&) NOEXCEPT
+    size_t pooled, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using namespace chain;
@@ -324,7 +324,7 @@ void protocol_bitcoind_mining::do_mining_info(const code& ec,
         { "difficulty", top->difficulty() },
         { "target", encode_hash(from_uintx(chain::compact::expand(top->bits()))) },
         { "networkhashps", rate },
-        { "pooledtx", to64(links.size()) },
+        { "pooledtx", to64(pooled) },
         { "blockmintxfee", to_btc(minimum) },
         { "chain", chain_name(bitcoin) },
         { "next", std::move(next_block) },
@@ -501,7 +501,7 @@ void protocol_bitcoind_mining::handle_get_block_template(const code& ec,
         return;
     }
 
-    get_template(BIND(handle_template, _1, _2, declared, gate()));
+    get_template(true, BIND(handle_template, _1, _2, declared, gate()));
 }
 
 void protocol_bitcoind_mining::handle_template(const code& ec,
@@ -540,7 +540,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
     const auto& query = archive();
     if (held->previous != query.get_top_confirmed_hash())
     {
-        get_template(BIND(handle_template, _1, _2, declared, gate));
+        get_template(true, BIND(handle_template, _1, _2, declared, gate));
         return;
     }
 
@@ -552,6 +552,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
     // Tx depends on template txs it spends, by position from one (coinbase 0).
     array_t transactions{};
     transactions.reserve(held->txs.size());
+    const auto txids = query.get_tx_keys(held->links);
     for (size_t index{}; index < held->txs.size(); ++index)
     {
         size_t light{};
@@ -577,7 +578,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         transactions.emplace_back(object_t
         {
             { "data", encode_base16(data) },
-            { "txid", encode_hash(tx.txid) },
+            { "txid", encode_hash(txids.at(index)) },
             { "hash", encode_hash(tx.wtxid) },
             { "depends", std::move(depends) },
             { "fee", tx.fee },
@@ -825,7 +826,8 @@ void protocol_bitcoind_mining::do_longpoll_complete(const code& ec,
     if (ec || stopped())
         return;
 
-    get_template(BIND(handle_template, _1, _2, poll->declared, poll->gate));
+    get_template(true,
+        BIND(handle_template, _1, _2, poll->declared, poll->gate));
 }
 
 bool protocol_bitcoind_mining::longpoll_done(

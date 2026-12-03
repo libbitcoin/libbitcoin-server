@@ -152,6 +152,21 @@ system::json::value stratum_v1_setup_fixture::authorize(
     return get(std::format(request, worker, password));
 }
 
+bool stratum_v1_setup_fixture::authorize_workers(size_t count)
+{
+    for (size_t worker{}; worker < count; ++worker)
+    {
+        const auto response = authorize(address(0x01) + "." +
+            std::to_string(worker));
+
+        if (!response.at("result").is_bool() ||
+            !response.at("result").as_bool())
+            return false;
+    }
+
+    return true;
+}
+
 system::json::value stratum_v1_setup_fixture::start_job()
 {
     subscribe();

@@ -42,6 +42,7 @@ stratum_sl_setup_fixture::stratum_sl_setup_fixture(
             stratum.inactivity_minutes = 1;
             stratum.minimum_difficulty = stratum_sl_minimum_difficulty;
             stratum.share_interval_seconds = 0;
+            stratum.payout_address = address(0x01);
             config.node.currency_window_minutes = 0;
 
             if (configure)
@@ -89,25 +90,26 @@ data_chunk stratum_sl_setup_fixture::receive()
 
 void stratum_sl_setup_fixture::send_tcp(const data_chunk& stream)
 {
-    const auto size = possible_narrow_cast<uint32_t>(stream.size());
-    const auto framed = splice(to_big_endian(size), stream);
     network::code ec{};
-    network::io::write(client_.stream(), network::io::buffer(framed.data(),
-        framed.size()), ec);
+    network::io::write(client_.stream(), network::io::buffer(stream.data(),
+        stream.size()), ec);
 }
 
 data_chunk stratum_sl_setup_fixture::receive_tcp()
 {
     network::code ec{};
-    data_array<body::prefix> prefix{};
-    network::io::read(client_.stream(), network::io::buffer(prefix.data(),
-        prefix.size()), ec);
-    if (ec)
+    data_chunk stream(two * sizeof(uint32_t));
+    const auto table = stream.size();
+    network::io::read(client_.stream(), network::io::buffer(stream.data(),
+        table), ec);
+
+    size_t size{};
+    if (ec || !capnp::message::stream_size(size, stream) || size < table)
         return {};
 
-    data_chunk stream(from_big_endian<uint32_t>(prefix));
-    network::io::read(client_.stream(), network::io::buffer(stream.data(),
-        stream.size()), ec);
+    stream.resize(size);
+    network::io::read(client_.stream(), network::io::buffer(
+        std::next(stream.data(), table), size - table), ec);
     return ec ? data_chunk{} : stream;
 }
 
@@ -148,7 +150,7 @@ stratum_sl_setup_fixture::submit_share stratum_sl_setup_fixture::to_share(
     const started& session, uint32_t nonce, uint8_t share_id)
 {
     submit_share out{};
-    if (!session.session || !session.job)
+    if (!session.session || !session.target || !session.job)
         return out;
 
     const auto& job = *session.job;
@@ -157,6 +159,7 @@ stratum_sl_setup_fixture::submit_share stratum_sl_setup_fixture::to_share(
         job.script_sig_len - job.script_sig_head.size() - prefix.size();
 
     out.share_id = share_id;
+    out.target_id = session.target->target_id;
     out.job_id = job.job_id;
     out.nonce = nonce;
     out.ntime = job.ntime;

@@ -1494,6 +1494,11 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.admin.maximum_history),
         "The maximum number of address history entries, defaults to {}."
     )
+    (
+        "admin.maximum_subscriptions",
+        setting<uint32_t>(&configured.server.admin.maximum_subscriptions),
+        "The maximum address subscriptions per connection, defaults to {}."
+    )
 
     /* [native] */
     (
@@ -1620,6 +1625,11 @@ options_metadata parser::load_settings() THROWS
         "native.maximum_history",
         setting<uint32_t>(&configured.server.native.maximum_history),
         "The maximum number of address history entries, defaults to {}."
+    )
+    (
+        "native.maximum_subscriptions",
+        setting<uint32_t>(&configured.server.native.maximum_subscriptions),
+        "The maximum address subscriptions per connection, defaults to {}."
     )
 
     /* [bitcoind] */
@@ -2864,7 +2874,7 @@ options_metadata parser::load_settings() THROWS
     (
         "stratum_sl.payout_address",
         setting<std::string>(&configured.server.stratum_sl.payout_address),
-        "The address paid by the coinbase, defaults to {} (the user identity)."
+        "The address paid by the coinbase, required without miner outputs."
     )
     (
         "stratum_sl.coinbase_tag",
@@ -3137,11 +3147,6 @@ options_metadata parser::load_settings() THROWS
         "database.turbo",
         setting<bool>(&configured.database.turbo),
         "Allow individual non-validation queries to use all CPUs, defaults to {}."
-    )
-    (
-        "database.cold_reads",
-        setting<uint16_t>(&configured.database.cold_reads),
-        "Limit of concurrent prefetched block reads from disk, defaults to {} (0 unlimited)."
     )
     (
         "database.memory_reserve",

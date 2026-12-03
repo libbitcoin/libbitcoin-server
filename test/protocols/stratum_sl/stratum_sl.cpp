@@ -67,9 +67,50 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__job__closed_server_managed, stratum_s
     BC_REQUIRE_EQUAL(job.graffiti_budget, 0u);
 }
 
-BC_FIXTURE_TEST_CASE(stratum_sl__register__invalid_identity__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+BC_FIXTURE_TEST_CASE(stratum_sl__register__target__initial_identifier, stratum_sl_ten_block_setup_fixture)
 {
-    const auto response = register_identity("bogus");
+    const auto session = start();
+    BC_REQUIRE(session.target);
+    BC_REQUIRE_EQUAL(session.target->target_id, 0u);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_truncated_client, stratum_sl_ten_block_setup_fixture)
+{
+    register_request request{};
+    request.user_identity = std::string(64, 'a');
+    request.user_agent = std::string(200, 'b');
+    const auto upgraded = upgrade();
+    send_message(request);
+    const auto response = receive_message<register_response>();
+    const auto channels = mining_channels();
+    BC_REQUIRE(!upgraded);
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == register_status::accepted);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, std::string(128, 'b'));
+    BC_REQUIRE_EQUAL(channels.front().workers.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().workers.front(), std::string(64, 'a'));
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__agent_split_character__whole_characters, stratum_sl_ten_block_setup_fixture)
+{
+    register_request request{};
+    request.user_identity = "worker";
+    request.user_agent = std::string(127, 'b') + "\xc3\xa9";
+    const auto upgraded = upgrade();
+    send_message(request);
+    const auto response = receive_message<register_response>();
+    const auto channels = mining_channels();
+    BC_REQUIRE(!upgraded);
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == register_status::accepted);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, std::string(127, 'b'));
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__overlength_identity__rejected_dropped, stratum_sl_ten_block_setup_fixture)
+{
+    const auto response = register_identity(std::string(65, 'a'));
     const auto dropped = receive();
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == register_status::rejected);
@@ -84,7 +125,15 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__configured_payout__accepted, stratum_
     BC_REQUIRE(response->status == register_status::accepted);
 }
 
-BC_FIXTURE_TEST_CASE(stratum_sl__register__tcp__length_prefixed_response, stratum_sl_ten_block_setup_fixture)
+BC_FIXTURE_TEST_CASE(stratum_sl__register__address_identity__configured_payout, stratum_sl_payout_setup_fixture)
+{
+    const auto session = start();
+    BC_REQUIRE(session.job);
+    BC_REQUIRE_EQUAL(session.job->template_vout_count, 1u);
+    BC_REQUIRE_EQUAL(session.job->template_vouts, to_payout(session.job->total_sats, 0x42));
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__register__tcp__accepted_response, stratum_sl_ten_block_setup_fixture)
 {
     register_request request{};
     request.user_identity = address(0x01);
@@ -146,6 +195,49 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__stale, stratum_sl_ten_block
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == share_status::stale);
     BC_REQUIRE_EQUAL(response->reason, "stale-job");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target__stale, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.target_id = 1;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::stale);
+    BC_REQUIRE_EQUAL(response->reason, "stale-target");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__decayed__target_identified, stratum_sl_decay_setup_fixture)
+{
+    const auto session = start();
+    const auto target = receive_message<set_target>();
+    const auto job = receive_message<mining_job>();
+    BC_REQUIRE(session.target);
+    BC_REQUIRE(target);
+    BC_REQUIRE_EQUAL(target->target_id, 1u);
+    BC_REQUIRE(target->target != session.target->target);
+    BC_REQUIRE(job);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_target__stale, stratum_sl_decay_setup_fixture)
+{
+    const auto session = start();
+    const auto target = receive_message<set_target>();
+    const auto job = receive_message<mining_job>();
+    const started decayed{ session.session, target, job };
+    send_message(to_share(decayed, 0));
+    const auto current = receive_message<share_response>();
+    auto prior = to_share(decayed, 1);
+    prior.target_id = 0;
+    send_message(prior);
+    const auto superseded = receive_message<share_response>();
+    BC_REQUIRE(current);
+    BC_REQUIRE(current->status == share_status::accepted);
+    BC_REQUIRE(superseded);
+    BC_REQUIRE(superseded->status == share_status::stale);
+    BC_REQUIRE_EQUAL(superseded->reason, "stale-target");
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__share__low_difficulty__rejected, stratum_sl_difficult_setup_fixture)

@@ -66,11 +66,11 @@ struct stratum_sl_setup_fixture
     void send(const system::data_chunk& stream);
     system::data_chunk receive();
 
-    // Length prefixed messages over tcp (read empty if dropped).
+    // Messages over tcp (read empty if dropped).
     void send_tcp(const system::data_chunk& stream);
     system::data_chunk receive_tcp();
 
-    // The capnp stream (unprefixed) of a message.
+    // The capnp stream of a message.
     template <class Message>
     static system::data_chunk to_stream(const Message& message)
     {
@@ -155,6 +155,24 @@ struct stratum_sl_ten_block_setup_fixture
       : stratum_sl_setup_fixture([](test::query_t& query)
         {
             return test::setup_ten_block_store(query);
+        })
+    {
+    }
+};
+
+/// As ten block, with a one second share interval, so difficulty decays from
+/// a start target below the maximum to the maximum.
+struct stratum_sl_decay_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_decay_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.stratum_sl.share_interval_seconds = 1;
+            config.server.stratum_sl.start_difficulty = 4.0e-10;
         })
     {
     }

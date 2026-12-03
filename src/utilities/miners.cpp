@@ -33,10 +33,80 @@ constexpr uint64_t minute = 60'000;
 // The hashes expected of a share of difficulty one.
 constexpr double hashes_per_difficulty = 4'294'967'296.0;
 
+// Each maximal invalid subpart (rfc3629) is replaced by U+FFFD.
+static std::string to_valid_utf8(const std::string& text) NOEXCEPT
+{
+    constexpr std::string_view replacement{ "\xef\xbf\xbd" };
+    std::string out{};
+    out.reserve(text.size());
+    size_t index{};
+    while (index < text.size())
+    {
+        const auto lead = to_unsigned(text[index]);
+        size_t needed{};
+        uint8_t lower{ 0x80 };
+        uint8_t upper{ 0xbf };
+        if (lead <= 0x7f)
+        {
+            out.push_back(text[index++]);
+            continue;
+        }
+
+        if (lead >= 0xc2 && lead <= 0xdf)
+        {
+            needed = 1;
+        }
+        else if (lead >= 0xe0 && lead <= 0xef)
+        {
+            needed = 2;
+            if (lead == 0xe0) lower = 0xa0;
+            if (lead == 0xed) upper = 0x9f;
+        }
+        else if (lead >= 0xf0 && lead <= 0xf4)
+        {
+            needed = 3;
+            if (lead == 0xf0) lower = 0x90;
+            if (lead == 0xf4) upper = 0x8f;
+        }
+        else
+        {
+            out.append(replacement);
+            ++index;
+            continue;
+        }
+
+        auto end = add1(index);
+        for (; !is_zero(needed) && end < text.size(); ++end, --needed)
+        {
+            const auto byte = to_unsigned(text[end]);
+            if (byte < lower || byte > upper)
+                break;
+
+            lower = 0x80;
+            upper = 0xbf;
+        }
+
+        if (is_zero(needed))
+            out.append(text, index, end - index);
+        else
+            out.append(replacement);
+
+        index = end;
+    }
+
+    return out;
+}
+
 std::string miners::to_id(uint64_t connection, uint32_t channel) NOEXCEPT
 {
     return encode_base16(to_big_endian(connection)) + ":" +
         std::to_string(channel);
+}
+
+std::string miners::truncate(const std::string& text, size_t size) NOEXCEPT
+{
+    const auto limit = std::min(text.size(), size);
+    return text.substr(zero, limit - utf8_remainder_size(text.data(), limit));
 }
 
 uint64_t miners::now() NOEXCEPT
@@ -91,6 +161,10 @@ void miners::advance(entry& item, uint64_t time) NOEXCEPT
 void miners::add(channel&& value) NOEXCEPT
 {
     std::unique_lock lock{ mutex_ };
+    value.client = to_valid_utf8(value.client);
+    for (auto& worker: value.workers)
+        worker = to_valid_utf8(worker);
+
     const auto id = value.id;
     const auto minute = to_minute(value.connected);
     channels_[id] = entry{ std::move(value), minute, 0.0 };

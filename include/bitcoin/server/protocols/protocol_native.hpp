@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <optional>
+#include <unordered_set>
 #include <bitcoin/server/channels/channels.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
@@ -67,6 +68,14 @@ protected:
         dispatcher_.subscribe(BIND_SHARED(method, args));
     }
 
+    /// The http verbs allowed for the target of the request.
+    std::string allowed(
+        const network::http::request& request) const NOEXCEPT override;
+
+    /// Message handlers by http method.
+    void handle_receive_post(const code& ec,
+        const network::http::method::post::cptr& post) NOEXCEPT override;
+
     /// Dispatch.
     bool try_dispatch_object(
         const network::http::request& request) NOEXCEPT override;
@@ -81,6 +90,7 @@ protected:
     using protocol_html::send_not_found;
     void send_not_found(
         const network::http::request& request) NOEXCEPT override;
+    virtual void send_rejected(const code& reason) NOEXCEPT;
 
 
     /// Event handlers.
@@ -163,6 +173,12 @@ protected:
         const system::hash_cptr& hash) NOEXCEPT;
     void handle_get_tx_subscribe(const code& ec, interface::tx_subscribe,
         uint8_t version, uint8_t media, bool stop) NOEXCEPT;
+    void handle_post_tx_broadcast(const code& ec, interface::tx_broadcast,
+        uint8_t version, uint8_t media,
+        const system::chain::transaction::cptr& tx) NOEXCEPT;
+    void handle_post_tx_test(const code& ec, interface::tx_test,
+        uint8_t version, uint8_t media,
+        const system::chain::transaction::cptr& tx) NOEXCEPT;
 
     void handle_get_inputs(const code& ec, interface::inputs,
         uint8_t version, uint8_t media, const system::hash_cptr& hash,
@@ -260,6 +276,8 @@ protected:
     void do_block(node::header_t link, media_type media) NOEXCEPT;
     void do_transaction(node::transaction_t link, media_type media) NOEXCEPT;
     void do_template(node::height_t height, media_type media) NOEXCEPT;
+    void do_address(const database::tx_links& txs) NOEXCEPT;
+    void do_address_block(node::header_t link) NOEXCEPT;
 
 private:
     static constexpr uint8_t text = to_value(media_type::text_plain);
@@ -327,6 +345,7 @@ private:
 
     void do_get_address_balance(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
+    void notify_address(const database::address_touches& touches) NOEXCEPT;
     void complete_get_address_balance(const code& ec, uint8_t media,
         const uint64_t balance, const gate_t::ptr& gate) NOEXCEPT;
 
@@ -345,9 +364,9 @@ private:
         uint8_t media) NOEXCEPT;
 
     using fees_ptr = std::shared_ptr<system::json::object>;
-    void handle_fees(const code& ec, const database::fee_rates& rates,
+    void handle_fees(const code& ec, const node::fee_rates_cptr& rates,
         const gate_t::ptr& gate) NOEXCEPT;
-    void complete_get_fees(const code& ec, const database::fee_rates& rates,
+    void complete_get_fees(const code& ec, const node::fee_rates_cptr& rates,
         const gate_t::ptr& gate) NOEXCEPT;
     void estimate_fees(size_t index, const fees_ptr& fees,
         const gate_t::ptr& gate) NOEXCEPT;
@@ -358,20 +377,28 @@ private:
 
     void get_txs_unconfirmed(bool details, uint8_t media) NOEXCEPT;
     void handle_txs_unconfirmed(const code& ec,
-        const database::tx_links& links, bool details, uint8_t media,
+        const node::tx_links_cptr& links, bool details, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_txs_unconfirmed(const code& ec,
-        const database::tx_links& links, bool details, uint8_t media,
+        const node::tx_links_cptr& links, bool details, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+
+    void submit_tx(const system::chain::transaction::cptr& tx, bool test,
+        uint8_t media) NOEXCEPT;
+    void handle_submit_tx(const code& ec, size_t link,
+        const system::chain::transaction::cptr& tx, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_submit_tx(const code& ec,
+        const system::chain::transaction::cptr& tx, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
 
     // Utilities.
     // ------------------------------------------------------------------------
 
     static media_type to_media(bool stop, uint8_t media) NOEXCEPT;
+    static bool takes_body(const std::string& method) NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;
     static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
-    static std::vector<size_t> to_roots(
-        const database::template_txs& txs) NOEXCEPT;
 
     void inject(system::json::value& out, std::optional<uint32_t> height,
         const database::header_link& link) const NOEXCEPT;
@@ -421,10 +448,10 @@ private:
     // TODO: map of outpoints (notify on spenders).
     std::atomic_bool output_subscribe_{};
 
-    // TODO: map of scripthashes (notify on instances).
-    std::atomic_bool address_subscribe_{};
+    std::atomic<media_type> address_subscribe_{ media_type::unknown };
 
-    // This is protected by strand.
+    // These are protected by strand.
+    std::unordered_set<system::hash_digest> address_subscriptions_{};
     dispatcher dispatcher_{};
 };
 

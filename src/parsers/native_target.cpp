@@ -234,13 +234,18 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
     else if (target == "tx")
     {
         if (segment == segments.size())
-            return error::missing_hash;
-
-        const auto next = segments[segment];
-        if (next == "subscribe")
+        {
+            method = "tx_broadcast";
+        }
+        else if (segments[segment] == "subscribe")
         {
             segment++;
             method = "tx_subscribe";
+        }
+        else if (segments[segment] == "test")
+        {
+            segment++;
+            method = "tx_test";
         }
         else
         {

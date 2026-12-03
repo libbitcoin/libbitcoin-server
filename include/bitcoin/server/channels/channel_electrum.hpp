@@ -53,7 +53,8 @@ public:
 
     inline void set_client(const std::string& name) NOEXCEPT
     {
-        name_ = name;
+        name_ = network::config::escape_agent(
+            name.substr(zero, server::electrum::maximum_client_name));
     }
 
     inline const std::string& client() const NOEXCEPT

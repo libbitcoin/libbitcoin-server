@@ -76,7 +76,7 @@ public:
 
     inline void set_client(const std::string& client) NOEXCEPT
     {
-        client_ = client;
+        client_ = miners::truncate(client, miners::maximum_client);
     }
 
     inline const std::string& client() const NOEXCEPT
@@ -97,6 +97,11 @@ public:
     inline bool authorized_worker(const std::string& worker) const NOEXCEPT
     {
         return workers_.contains(worker);
+    }
+
+    inline size_t worker_count() const NOEXCEPT
+    {
+        return workers_.size();
     }
 
     inline system::string_list workers() const NOEXCEPT

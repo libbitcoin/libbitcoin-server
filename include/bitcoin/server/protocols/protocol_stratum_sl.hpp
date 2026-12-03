@@ -27,9 +27,9 @@
 namespace libbitcoin {
 namespace server {
 
-/// Stratum local solo mining, the registered session a channel paying its
-/// identity, a job per held template, shares checked against the session
-/// target and blocks submitted. Payouts are managed by the server.
+/// Stratum local solo mining, the registered session a channel paying the
+/// configured address, a job per held template, shares checked against
+/// their target and blocks submitted. Payouts are managed by the server.
 class BCS_API protocol_stratum_sl
   : public protocol_mining<protocol_sl>,
     protected network::tracker<protocol_stratum_sl>
@@ -50,9 +50,6 @@ public:
         options_(options),
         magic_(session->network_settings().identifier),
         agent_(session->network_settings().user_agent),
-        p2kh_(session->server_settings().wallet.p2kh_prefix),
-        p2sh_(session->server_settings().wallet.p2sh_prefix),
-        witness_(session->server_settings().wallet.witness_prefix),
         channel_(std::dynamic_pointer_cast<channel_t>(channel)),
         authorize_timer_(system::emplace_shared<network::deadline>(
             session->log, channel->strand(),
@@ -94,7 +91,9 @@ private:
         typedef std::shared_ptr<session_state> ptr;
         using mining_channel::mining_channel;
 
+        std::deque<std::pair<uint8_t, double>> targets{};
         system::hash_digest notified_target{};
+        uint8_t next_target{};
         bool registering{ true };
     };
 
@@ -130,9 +129,9 @@ private:
     static std::string to_outputs(miner_outputs& out,
         const system::data_chunk& vouts, size_t count) NOEXCEPT;
     void submit_closed(session_state& session, const job& job,
-        const submit_share& share) NOEXCEPT;
+        double difficulty, const submit_share& share) NOEXCEPT;
     void submit_open(session_state& session, const job& job,
-        const submit_share& share) NOEXCEPT;
+        double difficulty, const submit_share& share) NOEXCEPT;
     bool respond(session_state& session, const job& job,
         const submit_share& share, share_outcome outcome,
         const system::chain::header& header, const code& ec) NOEXCEPT;
@@ -141,8 +140,6 @@ private:
     void share_dropped(const submit_share& share, const std::string& reason,
         const code& ec) NOEXCEPT;
     void handle_dropped(const code& ec, const code& reason) NOEXCEPT;
-    bool to_payout(system::chain::script& out,
-        const std::string& identity) const NOEXCEPT;
     session_state::ptr find() const NOEXCEPT;
     void handle_timeout(const code& ec) NOEXCEPT;
 
@@ -150,9 +147,6 @@ private:
     const options_t& options_;
     const uint32_t magic_;
     const std::string agent_;
-    const uint8_t p2kh_;
-    const uint8_t p2sh_;
-    const std::string witness_;
     const channel_t::ptr channel_;
     const network::deadline::ptr authorize_timer_;
 };

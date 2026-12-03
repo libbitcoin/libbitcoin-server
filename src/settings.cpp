@@ -219,6 +219,9 @@ code settings::initialize() NOEXCEPT
     stratum_v2.default_buffers();
     stratum_sl.default_buffers();
 
+    // Stratum local parses its payout address with the wallet prefixes.
+    stratum_sl.prefixes = wallet.to_context();
+
     const auto initialize = [this](auto& service) NOEXCEPT
     {
         const auto ec = service.initialize_context();
@@ -596,7 +599,15 @@ code settings::stratum_sl_server::initialize_context() NOEXCEPT
         add<size_t>(miner_outputs, two) >= varint_two_bytes))
         return network::error::invalid_configuration;
 
-    return network::error::success;
+    // A server managed payout pays the payout address.
+    payout = {};
+    if (!enabled() || !is_zero(miner_outputs))
+        return network::error::success;
+
+    const auto ec = output_script(payout, payout_address, prefixes.p2kh,
+        prefixes.p2sh, prefixes.p2w);
+    return ec || payout.serialized_size(false) > max_address_script ?
+        network::error::invalid_configuration : network::error::success;
 }
 
 size_t settings::stratum_sl_server::coinbase_extranonce_size() const NOEXCEPT
@@ -608,6 +619,7 @@ bool settings::stratum_sl_server::open() const NOEXCEPT
 {
     return !is_zero(graffiti_budget) || !is_zero(miner_outputs);
 }
+
 
 code settings::esplora_server::initialize_context() NOEXCEPT
 {

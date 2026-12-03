@@ -145,6 +145,43 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_authorize__second_worker_same_payout__true)
     BC_REQUIRE(second.at("result").as_bool());
 }
 
+BC_AUTO_TEST_CASE(stratum_v1__mining_authorize__maximum_worker_name__true)
+{
+    const auto prefix = address(0x01) + ".";
+    const auto response = authorize(prefix + std::string(128u - prefix.size(), 'a'));
+    BC_REQUIRE(response.at("result").as_bool());
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_authorize__overlength_worker_name__unauthorized_worker)
+{
+    const auto prefix = address(0x01) + ".";
+    const auto response = authorize(prefix + std::string(129u - prefix.size(), 'a'));
+    BC_REQUIRE_EQUAL(response.at("error").as_array().at(0).as_int64(), unauthorized_worker.value());
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_authorize__maximum_workers__unauthorized_worker)
+{
+    const auto authorized = authorize_workers(16);
+    const auto again = authorize(address(0x01) + ".0");
+    const auto over = authorize(address(0x01) + ".16");
+    BC_REQUIRE(authorized);
+    BC_REQUIRE(again.at("result").as_bool());
+    BC_REQUIRE_EQUAL(over.at("error").as_array().at(0).as_int64(), unauthorized_worker.value());
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_subscribe__long_agent__truncated_client)
+{
+    const auto subscribed = get(std::format(R"({{"id":1,"method":"mining.subscribe","params":["{}"]}})", std::string(200, 'b')));
+    authorize(address(0x01));
+    receive();
+    const auto job = receive();
+    const auto channels = mining_channels();
+    BC_REQUIRE(subscribed.at("error").is_null());
+    BC_REQUIRE(job.at("method").as_string() == "mining.notify");
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, std::string(128, 'b'));
+}
+
 // mining.configure
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_configure__version_rolling__mask_intersected)

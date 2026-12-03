@@ -128,6 +128,11 @@ void rpc_setup_fixture::notify(node::event_value value)
     server_.notify(system::error::success, value);
 }
 
+server::miners::channels rpc_setup_fixture::mining_channels()
+{
+    return server_.mining()->get_channels(server::miners::now());
+}
+
 code rpc_setup_fixture::submit(const system::chain::transaction& tx)
 {
     using namespace system;

@@ -81,25 +81,25 @@ void protocol_electrum::do_get_balance(const hash_digest& hash,
     const auto& query = archive();
     const auto limit = options().maximum_history;
     database::address_totals chain{};
-    database::pool_receipts receipts{};
-    const auto ec = query.get_address_totals(stopping_, chain, receipts, hash,
-        limit);
+    const auto receipts = to_shared<database::pool_receipts>();
+    const auto ec = query.get_address_totals(stopping_, chain, *receipts,
+        hash, limit);
 
     const auto confirmed = floored_subtract(chain.funded_value,
         chain.spent_value);
 
-    POST(complete_get_receipts, ec, confirmed, std::move(receipts), gate);
+    POST(complete_get_receipts, ec, confirmed, receipts, gate);
 }
 
 // Unconfirmed is the pool's change to confirmed, in the conflict outcome of
 // least value.
 void protocol_electrum::complete_get_receipts(const code& ec,
-    uint64_t confirmed, const database::pool_receipts& receipts,
+    uint64_t confirmed, const node::pool_receipts_cptr& receipts,
     const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    if (ec || receipts.empty())
+    if (ec || receipts->empty())
     {
         complete_get_balance(ec, confirmed, {}, gate);
         return;

@@ -137,8 +137,8 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     // A miner that invalidates the header is dropped.
     code failed{};
     chain::header header{};
-    switch (check_share(*mining_, *job, version, timestamp, solution, roll,
-        header, failed))
+    switch (check_share(*mining_, *job, job->difficulty, version, timestamp,
+        solution, roll, header, failed))
     {
         case share_outcome::invalid:
         {
