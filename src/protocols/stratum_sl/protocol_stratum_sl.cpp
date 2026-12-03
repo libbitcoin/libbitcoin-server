@@ -449,19 +449,6 @@ bool protocol_stratum_sl::respond(session_state&, const job& job,
     return false;
 }
 
-// A script size that fails to read within the buffer is truncated, otherwise
-// it is not a minimal encoding.
-static bool is_truncated_size(const data_chunk& vouts, size_t start) NOEXCEPT
-{
-    if (start >= vouts.size())
-        return true;
-
-    const auto lead = vouts.at(start);
-    const auto width = lead == varint_eight_bytes ? 9u :
-        lead == varint_four_bytes ? 5u : lead == varint_two_bytes ? 3u : 1u;
-    return start + width > vouts.size();
-}
-
 // Outputs are the count of serialized outputs, each of a script, spendable
 // outputs not dust, empty if valid, otherwise the reason.
 std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
@@ -475,11 +462,9 @@ std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
         if (!source)
             return "malformed-payout-output";
 
-        const auto start = source.get_read_position();
         const auto size = source.read_size();
         if (!source)
-            return is_truncated_size(vouts, start) ?
-                "malformed-payout-output" : "malformed-payout-script";
+            return "malformed-payout-script";
 
         const auto data = source.read_bytes(size);
         if (!source)
