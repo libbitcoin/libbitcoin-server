@@ -47,6 +47,7 @@ electrum_setup_fixture::electrum_setup_fixture(const initializer& setup,
             electrum.maximum_headers = 5;
             electrum.connections = 1;
             electrum.inactivity_minutes = 1;
+            electrum.protocol_minimum = { 1, 0 };
             config.node.currency_window_minutes = 0;
 
             if (configure)

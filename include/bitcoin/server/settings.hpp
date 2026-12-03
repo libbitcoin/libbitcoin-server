@@ -197,7 +197,7 @@ public:
         uint32_t ping_size{ 0 };
 
         /// Minimum protocol version.
-        system::config::version protocol_minimum{ 1, 0, 0, 0 };
+        system::config::version protocol_minimum{ 1, 4, 0, 0 };
 
         /// Maximum protocol version.
         system::config::version protocol_maximum{ 1, 7, 0, 0 };
