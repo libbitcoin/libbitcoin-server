@@ -92,6 +92,22 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_t
     BC_REQUIRE_EQUAL(channels.front().workers.front(), std::string(64, 'a'));
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__register__agent_split_character__whole_characters, stratum_sl_ten_block_setup_fixture)
+{
+    register_request request{};
+    request.user_identity = "worker";
+    request.user_agent = std::string(127, 'b') + "\xc3\xa9";
+    const auto upgraded = upgrade();
+    send_message(request);
+    const auto response = receive_message<register_response>();
+    const auto channels = mining_channels();
+    BC_REQUIRE(!upgraded);
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == register_status::accepted);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, std::string(127, 'b'));
+}
+
 BC_FIXTURE_TEST_CASE(stratum_sl__register__overlength_identity__rejected_dropped, stratum_sl_ten_block_setup_fixture)
 {
     const auto response = register_identity(std::string(65, 'a'));

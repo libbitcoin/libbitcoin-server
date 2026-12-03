@@ -100,8 +100,13 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     if (stopped(ec))
         return false;
 
+    // The agent is truncated to the whole characters within its limit.
+    const auto& agent = message->user_agent;
+    const auto size = std::min(agent.size(), maximum_agent);
+    const auto whole = size - utf8_remainder_size(agent.data(), size);
+
     channel_->set_handshaked();
-    channel_->set_client(message->user_agent.substr(zero, maximum_agent));
+    channel_->set_client(agent.substr(zero, whole));
     authorize_timer_->stop();
 
     if (message->user_identity.size() > maximum_identity)
