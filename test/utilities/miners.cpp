@@ -110,6 +110,56 @@ BC_AUTO_TEST_CASE(miners__add__same_id__replaced)
     BC_REQUIRE_EQUAL(registry.generation(), 2u);
 }
 
+BC_AUTO_TEST_CASE(miners__add__valid_utf8__unchanged)
+{
+    miners registry{};
+    auto channel = make_channel("a");
+    channel.client = "caf\xc3\xa9 \xf0\x9f\x98\x80";
+    channel.workers = { "\xe2\x82\xac" };
+    registry.add(std::move(channel));
+    const auto channels = registry.get_channels(start);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, "caf\xc3\xa9 \xf0\x9f\x98\x80");
+    BC_REQUIRE_EQUAL(channels.front().workers.front(), "\xe2\x82\xac");
+}
+
+BC_AUTO_TEST_CASE(miners__add__invalid_bytes__replaced)
+{
+    miners registry{};
+    auto channel = make_channel("a");
+    channel.client = "a\xff" "b";
+    channel.workers = { "\x80" };
+    registry.add(std::move(channel));
+    const auto channels = registry.get_channels(start);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, "a\xef\xbf\xbd" "b");
+    BC_REQUIRE_EQUAL(channels.front().workers.front(), "\xef\xbf\xbd");
+}
+
+BC_AUTO_TEST_CASE(miners__add__truncated_character__one_replacement)
+{
+    miners registry{};
+    auto channel = make_channel("a");
+    channel.client = "ab\xe2\x82";
+    registry.add(std::move(channel));
+    const auto channels = registry.get_channels(start);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, "ab\xef\xbf\xbd");
+}
+
+BC_AUTO_TEST_CASE(miners__add__overlong_and_surrogate__replaced_per_byte)
+{
+    miners registry{};
+    auto channel = make_channel("a");
+    channel.client = "\xc0\xaf";
+    channel.workers = { "\xed\xa0\x80" };
+    registry.add(std::move(channel));
+    const auto channels = registry.get_channels(start);
+    BC_REQUIRE_EQUAL(channels.size(), 1u);
+    BC_REQUIRE_EQUAL(channels.front().client, "\xef\xbf\xbd\xef\xbf\xbd");
+    BC_REQUIRE_EQUAL(channels.front().workers.front(), "\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd");
+}
+
 BC_AUTO_TEST_CASE(miners__remove__registered__removed)
 {
     miners registry{};

@@ -96,7 +96,8 @@ public:
     static std::string to_transport(bool noised, bool websocket,
         bool secure) NOEXCEPT;
 
-    /// Add a channel (replacing one of its key), or remove one.
+    /// Add a channel (replacing one of its key, invalid utf8 of its client
+    /// and workers replaced), or remove one.
     void add(channel&& value) NOEXCEPT;
     void remove(const std::string& id) NOEXCEPT;
 
