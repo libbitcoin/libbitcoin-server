@@ -418,6 +418,19 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl
 
 // open (graffiti)
 
+BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__extranonce_over_sixteen__rejected_dropped, stratum_sl_graffiti_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.miner_extranonce = splice(session.session->session_extranonce, data_chunk(13, 0x00));
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(response->reason, "invalid-extranonce-prefix");
+    BC_REQUIRE(dropped.empty());
+}
+
 BC_FIXTURE_TEST_CASE(stratum_sl__graffiti__job__open_shielded_head, stratum_sl_graffiti_setup_fixture)
 {
     const auto session = start();

@@ -250,6 +250,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     const auto& extranonce = share.miner_extranonce;
     const auto& prefix = session->extranonce();
     if (extranonce.size() < prefix.size() ||
+        extranonce.size() > options_t::maximum_share_extranonce ||
         !std::equal(prefix.begin(), prefix.end(), extranonce.begin()))
     {
         share_dropped(share, "invalid-extranonce-prefix",

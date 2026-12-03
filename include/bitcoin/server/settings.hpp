@@ -350,6 +350,10 @@ public:
         using base = mining_server;
         using base::base;
 
+        /// Bytes of a session extranonce, and of a share extranonce.
+        static constexpr size_t maximum_session_extranonce = 8;
+        static constexpr size_t maximum_share_extranonce = 16;
+
         /// Validate the extranonce sizes, the open coinbase script size and
         /// the payout address of a server managed payout.
         code initialize_context() NOEXCEPT override;

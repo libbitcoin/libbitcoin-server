@@ -588,7 +588,9 @@ code settings::stratum_sl_server::initialize_context() NOEXCEPT
     if (const auto ec = base::initialize_context())
         return ec;
 
-    if (extranonce_prefix_size < sizeof(uint32_t) || is_zero(extranonce_size))
+    if (extranonce_prefix_size < sizeof(uint32_t) || is_zero(extranonce_size) ||
+        extranonce_prefix_size > maximum_session_extranonce ||
+        coinbase_extranonce_size() > maximum_share_extranonce)
         return network::error::invalid_configuration;
 
     // The open coinbase script fits its consensus limit and the output count
