@@ -92,7 +92,7 @@ function selectSeriesValues(
   definition: ChartSeriesDefinition
 ): Array<number | null> {
   const signal = getSignalDefinition(definition.signalId);
-  const signalId = miningSignalKey(definition.signalId, definition.channel);
+  const signalId = miningSignalKey(definition.signalId, definition.rig);
   let cumulative =
     definition.measure === 'cumulative-occurrences'
       ? totalBeforeRange(snapshot, signalId, rangeStart, 'count')
@@ -199,16 +199,16 @@ export function selectChartData(
 
 export function chartSeriesLabel(
   item: ChartSeriesDefinition,
-  snapshot: Pick<MetricsSnapshot, 'miningChannels'>
+  snapshot: Pick<MetricsSnapshot, 'miningRigs'>
 ): string {
   if (item.label) return item.label;
   const signal = getSignalDefinition(item.signalId);
   if (signal.source !== 'mining') return signal.label;
-  const channel =
-    item.channel === undefined
+  const rig =
+    item.rig === undefined
       ? 'Fleet'
-      : (snapshot.miningChannels.find((entry) => entry.id === item.channel)?.label ?? item.channel);
-  return `${channel} · ${signal.label}`;
+      : (snapshot.miningRigs.find((entry) => entry.id === item.rig)?.label ?? item.rig);
+  return `${rig} · ${signal.label}`;
 }
 
 /** The configured limit of each series of a chart, where known. */
@@ -226,7 +226,7 @@ export function chartSeriesLimits(
 export function limitedChart(
   chart: ChartDefinition,
   limits: readonly (number | undefined)[],
-  snapshot: Pick<MetricsSnapshot, 'miningChannels'>
+  snapshot: Pick<MetricsSnapshot, 'miningRigs'>
 ): ChartDefinition {
   const series = chart.series.flatMap((item, index) => {
     const limit = limits[index];

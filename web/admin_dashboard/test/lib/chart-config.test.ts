@@ -21,7 +21,7 @@ function version1Chart(id: string, signalIds: readonly string[], measure = 'occu
 test('chart_data__limited_chart__limits__labeled_and_zero_excluded', () => {
   const chart = createChartFromTemplate('service-connections');
   const snapshot = {
-    miningChannels: [],
+    miningRigs: [],
     signalLatest: {
       'metrics:connections-limit-admin': { value: 10, time: 0 },
       'metrics:connections-limit-native': { value: 0, time: 0 },

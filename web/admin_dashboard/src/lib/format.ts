@@ -132,6 +132,9 @@ export function formatEventValue(event: number, value: number): string {
     case 'reason': {
       return CLOSURE_REASONS[value] ?? String(value);
     }
+    case 'link': {
+      return `link ${formatInteger(value)}`;
+    }
     default: {
       return String(value);
     }

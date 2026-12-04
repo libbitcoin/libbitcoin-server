@@ -41,6 +41,59 @@ using namespace std::placeholders;
 static_assert(node::events::unknown < 53u);
 static_assert(network::levels::verbose < 53u);
 
+// The events of the mining pool.
+constexpr uint64_t mining_events =
+    bit_right<uint64_t>(node::events::rig_registered) |
+    bit_right<uint64_t>(node::events::rig_deregistered) |
+    bit_right<uint64_t>(node::events::share_accepted) |
+    bit_right<uint64_t>(node::events::share_rejected) |
+    bit_right<uint64_t>(node::events::block_found);
+
+// The fields of a rig row and the names of its workers.
+static system::json::object to_identity(const mining_view::rig& rig) NOEXCEPT
+{
+    system::json::array workers{};
+    for (const auto& worker: rig.workers)
+        workers.emplace_back(worker);
+
+    return
+    {
+        { "id", std::to_string(rig.link) },
+        { "service", rig.service },
+        { "transport", rig.transport },
+        { "address", rig.address },
+        { "client", rig.client },
+        { "workers", std::move(workers) },
+        { "connected", rig.connected },
+        { "rejected", rig.rejected }
+    };
+}
+
+static system::json::object to_share(const mining_view::share& share) NOEXCEPT
+{
+    return
+    {
+        { "time", share.time },
+        { "height", share.height },
+        { "difficulty", share.difficulty },
+        { "result", share.block ? "submitted" : "accepted" }
+    };
+}
+
+// The share of the link, with the hash of its block if it is of one.
+static system::json::object to_credit(database::share_link::integer link,
+    const mining_view::credit& credit) NOEXCEPT
+{
+    auto out = to_share(credit.share);
+    out["share"] = link;
+    out["rig"] = std::to_string(credit.rig);
+    out["worker"] = credit.worker;
+    if (credit.share.block)
+        out["hash"] = encode_hash(credit.hash);
+
+    return out;
+}
+
 // Start.
 // ----------------------------------------------------------------------------
 
@@ -65,7 +118,7 @@ void protocol_admin::stopping(const code& ec) NOEXCEPT
     BC_ASSERT(stranded());
     log_interest_->set(zero);
     event_interest_->set(zero);
-    mining_timer_->stop();
+    mining_interest_->set(zero);
     admin_dispatcher_.stop(ec);
     protocol_native::stopping(ec);
 }
@@ -255,7 +308,7 @@ void protocol_admin::handle_get_mining(const code& ec,
     send_json(mining_snapshot());
 }
 
-// The snapshot is pushed as channels open or close, and periodically.
+// The snapshot is followed by the rows of the pool's events.
 void protocol_admin::handle_get_mining_subscribe(const code& ec,
     admin_interface::mining_subscribe, uint8_t /*version*/) NOEXCEPT
 {
@@ -270,15 +323,16 @@ void protocol_admin::handle_get_mining_subscribe(const code& ec,
         return;
     }
 
-    mining_rigs_ = mining_rigs();
-    mining_checks_ = zero;
-    send_json(mining_snapshot());
-
+    // log outlives node, so cannot hold shared_ptr to the protocol.
     if (!mining_subscribed_)
     {
+        auto handler = BIND_WEAK(handle_mining, _1, _2, _3, _4);
+        mining_interest_->set(mining_events);
+        log.subscribe_events(mining_interest_, std::move(handler));
         mining_subscribed_ = true;
-        start_mining();
     }
+
+    send_json(mining_snapshot());
 }
 
 void protocol_admin::handle_get_metrics(const code& ec,
@@ -336,6 +390,20 @@ bool protocol_admin::handle_event(const code& ec, uint8_t event_,
     return true;
 }
 
+bool protocol_admin::handle_mining(const code& ec, uint8_t event_,
+    uint64_t value, const logger::time&) NOEXCEPT
+{
+    if (stopped(ec))
+        return false;
+
+    if (websocket())
+    {
+        POST(do_mining, event_, value);
+    }
+
+    return true;
+}
+
 // Notification event handlers.
 // ----------------------------------------------------------------------------
 // Posted to the protocol strand.
@@ -372,43 +440,61 @@ void protocol_admin::do_event(uint8_t event_, uint64_t zulu,
     });
 }
 
-void protocol_admin::start_mining() NOEXCEPT
+// The value is the link of the event's row, written before the event.
+void protocol_admin::do_mining(uint8_t event_, uint64_t value) NOEXCEPT
 {
-    BC_ASSERT(stranded());
+    BC_ASSERT(stranded() && websocket());
+    using namespace database;
 
     if (stopped())
         return;
 
-    mining_timer_->start(BIND(do_mining, _1),
-        seconds{ mining_check_seconds });
-}
+    const auto& query = archive();
+    const auto rig = possible_narrow_cast<rig_link::integer>(value);
+    const auto share = possible_narrow_cast<share_link::integer>(value);
 
-void protocol_admin::do_mining(const code& ec) NOEXCEPT
-{
-    BC_ASSERT(stranded() && websocket());
-
-    if (canceled(ec))
-        return;
-
-    auto rigs = mining_rigs();
-    if (rigs != mining_rigs_ || ++mining_checks_ >= mining_snapshot_checks)
+    switch (event_)
     {
-        mining_rigs_ = std::move(rigs);
-        mining_checks_ = zero;
-        notify_json("mining", mining_snapshot());
+        case node::events::rig_registered:
+        {
+            notify_json("mining", { { "registered", to_identity(
+                mining_view::read_rig(query, rig)) } });
+            return;
+        }
+        case node::events::rig_deregistered:
+        {
+            notify_json("mining", { { "deregistered", std::to_string(rig) } });
+            return;
+        }
+        case node::events::share_accepted:
+        {
+            notify_json("mining", { { "accepted", to_credit(share,
+                mining_view::read_share(query, share)) } });
+            return;
+        }
+        case node::events::share_rejected:
+        {
+            notify_json("mining", { { "rejected", system::json::object
+            {
+                { "rig", std::to_string(rig) },
+                { "count", query.rig.get_rejected(rig) }
+            } } });
+            return;
+        }
+        case node::events::block_found:
+        {
+            notify_json("mining", { { "found", to_credit(share,
+                mining_view::read_share(query, share)) } });
+            return;
+        }
+        default:
+            return;
     }
-
-    start_mining();
 }
 
 // Utils.
 // ----------------------------------------------------------------------------
 // static/private
-
-database::rig_links protocol_admin::mining_rigs() const NOEXCEPT
-{
-    return archive().rig.to_active_rigs(rig_frontier());
-}
 
 // Rigs are not active across a restart, so the shares of those active are
 // since the start.
@@ -422,22 +508,12 @@ mining_view protocol_admin::mining() const NOEXCEPT
 system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
 {
     const auto view = mining();
-    system::json::array channels{};
+    system::json::array rigs{};
     for (const auto& rig: view.rigs)
     {
-        system::json::array workers{};
-        for (const auto& worker: rig.workers)
-            workers.emplace_back(worker);
-
         system::json::array shares{};
         for (const auto& share: rig.shares)
-            shares.push_back(system::json::object
-            {
-                { "time", share.time },
-                { "height", share.height },
-                { "difficulty", share.difficulty },
-                { "result", share.block ? "submitted" : "accepted" }
-            });
+            shares.push_back(to_share(share));
 
         system::json::array history{};
         for (const auto& sample: rig.history)
@@ -447,25 +523,15 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
         if (rig.last_share.has_value())
             last = rig.last_share.value();
 
-        channels.push_back(system::json::object
-        {
-            { "id", std::to_string(rig.link) },
-            { "service", rig.service },
-            { "transport", rig.transport },
-            { "address", rig.address },
-            { "client", rig.client },
-            { "workers", std::move(workers) },
-            { "connected", rig.connected },
-            { "difficulty", rig.difficulty },
-            { "hashrate", rig.hashrate },
-            { "accepted", rig.accepted },
-            { "rejected", rig.rejected },
-            { "blocks", rig.blocks },
-            { "rejections", system::json::object{} },
-            { "last_share", std::move(last) },
-            { "shares", std::move(shares) },
-            { "history", std::move(history) }
-        });
+        auto item = to_identity(rig);
+        item["difficulty"] = rig.difficulty;
+        item["hashrate"] = rig.hashrate;
+        item["accepted"] = rig.accepted;
+        item["blocks"] = rig.blocks;
+        item["last_share"] = std::move(last);
+        item["shares"] = std::move(shares);
+        item["history"] = std::move(history);
+        rigs.push_back(std::move(item));
     }
 
     system::json::array blocks{};
@@ -475,13 +541,14 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
             { "hash", encode_hash(block.hash) },
             { "height", block.height },
             { "time", block.time },
-            { "channel", std::to_string(block.rig) }
+            { "rig", std::to_string(block.rig) }
         });
 
     return system::json::object
     {
-        { "channels", std::move(channels) },
-        { "blocks", std::move(blocks) }
+        { "rigs", std::move(rigs) },
+        { "blocks", std::move(blocks) },
+        { "next", view.next }
     };
 }
 

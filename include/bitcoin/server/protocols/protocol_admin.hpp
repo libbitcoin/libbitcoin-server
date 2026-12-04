@@ -48,7 +48,8 @@ public:
         log_interest_(system::emplace_shared<interest_t>(session->log)),
         event_interest_(system::emplace_shared<interest_t>(session->log,
             zero, network::logger::topic::events)),
-        mining_timer_(make_timer())
+        mining_interest_(system::emplace_shared<interest_t>(session->log,
+            zero, network::logger::topic::events))
     {
     }
 
@@ -78,6 +79,8 @@ protected:
         const std::string& message) NOEXCEPT;
     bool handle_event(const code& ec, uint8_t event_, uint64_t value,
         const network::logger::time& point) NOEXCEPT;
+    bool handle_mining(const code& ec, uint8_t event_, uint64_t value,
+        const network::logger::time& point) NOEXCEPT;
 
     /// Interface handlers.
     /// -----------------------------------------------------------------------
@@ -101,7 +104,7 @@ protected:
     void do_event(uint8_t event_, uint64_t zulu, uint64_t value) NOEXCEPT;
     void do_log(uint8_t level, uint64_t zulu,
         const std::string& message) NOEXCEPT;
-    void do_mining(const code& ec) NOEXCEPT;
+    void do_mining(uint8_t event_, uint64_t value) NOEXCEPT;
 
 private:
     using interest_t = network::logger::interest;
@@ -111,15 +114,8 @@ private:
     // Confirmation targets of the fee estimates, in blocks.
     static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
 
-    // Seconds between checks for registered or deregistered rigs.
-    static constexpr size_t mining_check_seconds = 1;
-
-    // Checks between mining snapshots without a change of the active rigs.
-    static constexpr size_t mining_snapshot_checks = 5;
-
     // Utils.
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
-    database::rig_links mining_rigs() const NOEXCEPT;
     mining_view mining() const NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
     void render_peers(std::string& out) const NOEXCEPT;
@@ -137,20 +133,17 @@ private:
     void do_estimate(const code& ec, uint64_t rate, size_t index,
         const estimates_ptr& rates) NOEXCEPT;
     void send_metrics(const estimates& rates) NOEXCEPT;
-    void start_mining() NOEXCEPT;
 
     // These are thread safe.
     const interest_t::ptr log_interest_;
     const interest_t::ptr event_interest_;
-    const network::deadline::ptr mining_timer_;
+    const interest_t::ptr mining_interest_;
 
     // These are protected by strand.
     admin_dispatcher admin_dispatcher_{};
     bool log_subscribed_{};
     bool event_subscribed_{};
     bool mining_subscribed_{};
-    database::rig_links mining_rigs_{};
-    size_t mining_checks_{};
 };
 
 } // namespace server

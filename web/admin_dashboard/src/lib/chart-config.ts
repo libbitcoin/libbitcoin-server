@@ -50,7 +50,7 @@ const chartSeriesDefinitionSchema = z
     measure: signalMeasureSchema,
     color: z.string().regex(/^#[\da-f]{6}$/iu),
     label: z.string().max(80).optional(),
-    channel: z.string().min(1).max(256).optional(),
+    rig: z.string().min(1).max(256).optional(),
   })
   .strict();
 
@@ -469,7 +469,7 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
     id: 'mining-hashrate',
     category: 'Mining',
     label: 'Fleet hash rate',
-    description: 'Combined hash rate, or compare individual channels.',
+    description: 'Combined hash rate, or compare individual rigs.',
     chart: fleetHashrate,
   },
   {
@@ -655,7 +655,7 @@ export function defaultChartDefinitions(): DashboardChartDefinition[] {
 /** The signals a chart captures, as a key independent of series order. */
 export function chartSignals(chart: DashboardChartDefinition): string {
   if (!isTimeSeriesChart(chart)) return chart.visualization;
-  const keys = chart.series.map((item) => `${item.signalId}@${item.channel ?? ''}`);
+  const keys = chart.series.map((item) => `${item.signalId}@${item.rig ?? ''}`);
   return [...new Set(keys)].sort().join(',');
 }
 
@@ -705,8 +705,8 @@ export function chartValidationError(chart: DashboardChartDefinition): string | 
 
   for (const item of chart.series) {
     const signal = getSignalDefinition(item.signalId);
-    if (item.channel !== undefined && signal.source !== 'mining') {
-      return 'Channel selection is only available for mining signals.';
+    if (item.rig !== undefined && signal.source !== 'mining') {
+      return 'Rig selection is only available for mining signals.';
     }
     if (!isMeasureAllowed(signal, item.measure)) {
       return `${MEASURE_DEFINITIONS[item.measure].label} is not valid for ${signal.label}.`;

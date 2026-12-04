@@ -265,7 +265,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
           key={`${editor.mode}-${editor.chart.id}`}
           chart={editor.chart}
           mode={editor.mode}
-          miningChannels={metrics.miningChannels}
+          miningRigs={metrics.miningRigs}
           charts={charts}
           onCancel={() => {
             setEditor(null);
@@ -320,10 +320,10 @@ function TelemetryChartCard({
         ? limitedChart(
             chart,
             (JSON.parse(limits) as (number | null)[]).map((limit) => limit ?? undefined),
-            { miningChannels: sourceSnapshot.miningChannels }
+            { miningRigs: sourceSnapshot.miningRigs }
           )
         : chart,
-    [chart, limits, sourceSnapshot.miningChannels]
+    [chart, limits, sourceSnapshot.miningRigs]
   );
   const selected = useMemo(
     () =>
@@ -338,11 +338,11 @@ function TelemetryChartCard({
     () =>
       isTimeSeriesChart(shown)
         ? shown.series.map((item) => ({
-            label: chartSeriesLabel(item, { miningChannels: sourceSnapshot.miningChannels }),
+            label: chartSeriesLabel(item, { miningRigs: sourceSnapshot.miningRigs }),
             color: item.color,
           }))
         : [],
-    [shown, sourceSnapshot.miningChannels]
+    [shown, sourceSnapshot.miningRigs]
   );
   const valueFormatter = formatterForUnit(selected?.unit ?? 'vbytes');
   const total = isTimeSeriesChart(chart) ? hostTotal(chart.series.map((item) => item.signalId), host) : undefined;

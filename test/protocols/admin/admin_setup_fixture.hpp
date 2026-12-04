@@ -59,6 +59,12 @@ struct admin_setup_fixture
     void write(uint8_t level, const std::string& message);
     void fire(uint8_t event_, uint64_t value=zero);
 
+    // Write rig pool rows (admin mining sources).
+    database::rig_link add_rig();
+    database::worker_link add_worker(const database::rig_link& rig);
+    database::share_link add_share(const database::worker_link& worker,
+        uint8_t outcome=0, uint32_t time=43);
+
 protected:
     server::configuration config_;
     test::store_t store_;

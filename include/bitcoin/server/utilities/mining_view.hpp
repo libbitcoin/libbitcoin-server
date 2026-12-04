@@ -80,6 +80,15 @@ struct BCS_API mining_view
         database::rig_link::integer rig{};
     };
 
+    /// A share (or block) row, with the rig and name of its worker.
+    struct credit
+    {
+        database::rig_link::integer rig{};
+        std::string worker{};
+        system::hash_digest hash{};
+        mining_view::share share{};
+    };
+
     /// The current time, in milliseconds since the epoch.
     static uint64_t now() NOEXCEPT;
 
@@ -89,8 +98,19 @@ struct BCS_API mining_view
         const database::rig_link& frontier, uint64_t since,
         uint64_t time) NOEXCEPT;
 
+    /// The rig of the link, with its workers and rejected shares.
+    static rig read_rig(const node::query& query,
+        const database::rig_link& link) NOEXCEPT;
+
+    /// The share of the link, with the hash of its block if it is of one.
+    static credit read_share(const node::query& query,
+        const database::share_link& link) NOEXCEPT;
+
     std::vector<rig> rigs{};
     std::vector<block> blocks{};
+
+    /// The link of the next share, those below it having been read.
+    database::share_link::integer next{};
 };
 
 } // namespace server

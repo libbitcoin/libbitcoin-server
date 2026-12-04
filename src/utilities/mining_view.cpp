@@ -149,10 +149,12 @@ static std::string to_transport(
     return {};
 }
 
+// The rig with the names of its workers, whose links are appended.
 static mining_view::rig to_rig(const node::query& query,
-    const database::rig_link& link) NOEXCEPT
+    const database::rig_link& link, database::worker_links& workers) NOEXCEPT
 {
-    database::table::rig::record row{};
+    using namespace database;
+    table::rig::record row{};
     query.rig.get_rig(row, link);
 
     mining_view::rig out{};
@@ -164,7 +166,36 @@ static mining_view::rig to_rig(const node::query& query,
     out.client = to_text(row.client);
     out.connected = row.connected * second;
     out.rejected = query.rig.get_rejected(link);
+
+    for (const auto worker: query.rig.to_workers(link))
+    {
+        table::worker::record owner{};
+        query.rig.get_worker(owner, worker_link{ worker });
+        workers.push_back(worker);
+        if (auto name = to_text(owner.name); !name.empty())
+            out.workers.push_back(std::move(name));
+    }
+
     return out;
+}
+
+// A share is of the block after that its job builds on, a block of its own.
+static mining_view::share to_share(const node::query& query,
+    const database::table::share::record& row) NOEXCEPT
+{
+    using namespace database;
+    size_t height{};
+    const auto found = to_bool(bit_and<uint8_t>(row.outcome_,
+        table::share::outcome::block));
+    query.get_height(height, header_link{ row.header_fk });
+
+    return
+    {
+        row.time * second,
+        found ? height : add1(height),
+        to_share_difficulty(chain::compact::expand(row.target)),
+        found
+    };
 }
 
 // Each closed minute since the rig connected, as the rate (hashes per second)
@@ -202,31 +233,29 @@ mining_view mining_view::read(const node::query& query,
     uint64_t time) NOEXCEPT
 {
     using namespace database;
-    using outcome = table::share::outcome;
 
     mining_view out{};
     std::vector<works> work{};
     std::unordered_map<worker_link::integer, size_t> owners{};
+
+    // Counted before the rigs are read, so a share not read is at or above.
+    out.next = possible_narrow_cast<share_link::integer>(
+        query.share_records());
+
     for (const auto rig: query.rig.to_active_rigs(frontier))
     {
-        auto item = to_rig(query, rig_link{ rig });
-        for (const auto worker: query.rig.to_workers(rig_link{ rig }))
-        {
-            table::worker::record row{};
-            query.rig.get_worker(row, worker_link{ worker });
+        worker_links workers{};
+        auto item = to_rig(query, rig_link{ rig }, workers);
+        for (const auto worker: workers)
             owners.emplace(worker, out.rigs.size());
-            if (auto name = to_text(row.name); !name.empty())
-                item.workers.push_back(std::move(name));
-        }
 
         out.rigs.push_back(std::move(item));
         work.emplace_back();
     }
 
+    auto link = out.next;
     const auto current = to_minute(time);
     const auto oldest = floored_subtract(current, history_minutes * minute);
-    auto link = possible_narrow_cast<share_link::integer>(
-        query.share_records());
 
     while (!is_zero(link--))
     {
@@ -235,36 +264,30 @@ mining_view mining_view::read(const node::query& query,
         if (row.time < since)
             break;
 
-        size_t height{};
-        const auto found = to_bool(bit_and<uint8_t>(row.outcome_,
-            outcome::block));
-        const auto received = row.time * second;
+        const auto share = to_share(query, row);
+        const auto found = share.block;
+        const auto received = share.time;
+        const auto difficulty = share.difficulty;
         const auto owner = owners.find(row.worker_fk);
-        query.get_height(height, header_link{ row.header_fk });
 
         if (found && out.blocks.size() < maximum_blocks)
         {
             table::worker::record worker{};
             query.rig.get_worker(worker, worker_link{ row.worker_fk });
             out.blocks.push_back({ query.get_header_key(
-                header_link{ row.header_fk }), height, received,
+                header_link{ row.header_fk }), share.height, received,
                 worker.rig_fk });
         }
 
         if (owner == owners.end())
             continue;
 
-        // A share is of the block after that its job builds on.
         auto& rig = out.rigs[owner->second];
-        const auto difficulty = to_share_difficulty(
-            chain::compact::expand(row.target));
-
         if (!rig.last_share.has_value())
             rig.last_share = received;
 
         if (rig.shares.size() < maximum_shares)
-            rig.shares.push_back({ received, found ? height : add1(height),
-                difficulty, found });
+            rig.shares.push_back(share);
 
         if (found)
         {
@@ -284,6 +307,32 @@ mining_view mining_view::read(const node::query& query,
 
     for (size_t index{}; index < out.rigs.size(); ++index)
         set_history(out.rigs[index], work[index], current);
+
+    return out;
+}
+
+mining_view::rig mining_view::read_rig(const node::query& query,
+    const database::rig_link& link) NOEXCEPT
+{
+    database::worker_links workers{};
+    return to_rig(query, link, workers);
+}
+
+mining_view::credit mining_view::read_share(const node::query& query,
+    const database::share_link& link) NOEXCEPT
+{
+    using namespace database;
+    table::share::record row{};
+    table::worker::record worker{};
+    query.rig.get_share(row, link);
+    query.rig.get_worker(worker, worker_link{ row.worker_fk });
+
+    credit out{};
+    out.rig = worker.rig_fk;
+    out.worker = to_text(worker.name);
+    out.share = to_share(query, row);
+    if (out.share.block)
+        out.hash = query.get_header_key(header_link{ row.header_fk });
 
     return out;
 }
