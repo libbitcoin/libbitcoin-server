@@ -2772,6 +2772,11 @@ options_metadata parser::load_settings() THROWS
         "IP address to bind, multiple allowed, defaults to {} (disabled)."
     )
     (
+        "stratum_sl.ipc",
+        setting<std::vector<std::string>>(&configured.server.stratum_sl.ipcs),
+        "Unix domain socket path (or @abstract name) to bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
         "stratum_sl.safe",
         setting<network::config::authorities>(&configured.server.stratum_sl.safes),
         "IP address to secure bind (tls and/or Noise, detected), multiple allowed, defaults to {} (disabled)."
