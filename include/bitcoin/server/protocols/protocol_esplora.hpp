@@ -254,7 +254,14 @@ private:
     bool to_tx(system::json::object& out,
         const database::tx_link& link) NOEXCEPT;
     bool to_outspend(system::json::object& out,
-        const system::hash_digest& hash, uint32_t index) NOEXCEPT;
+        const system::hash_digest& hash, uint32_t index,
+        const database::pool_states& states) NOEXCEPT;
+    void complete_get_tx_outspend(const code& ec,
+        const node::pool_states_cptr& states, const system::hash_cptr& hash,
+        uint32_t index, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_tx_outspends(const code& ec,
+        const node::pool_states_cptr& states, const system::hash_cptr& hash,
+        uint32_t count, const gate_t::ptr& gate) NOEXCEPT;
     bool to_block(system::json::object& out,
         const database::header_link& link) NOEXCEPT;
 

@@ -151,12 +151,9 @@ void protocol_bitcoind_blockchain::finish_block(
 {
 }
 
-bool protocol_bitcoind_blockchain::is_spent(const database::output_link& link,
-    bool include_mempool) const NOEXCEPT
+bool protocol_bitcoind_blockchain::mempool_spends() const NOEXCEPT
 {
-    const auto& query = archive();
-    return query.is_confirmed_spent(link) ||
-        (include_mempool && query.is_confirmable_spent(link));
+    return true;
 }
 
 bool protocol_bitcoind_blockchain::verbose_mempool(system::json::value& out,
@@ -636,13 +633,52 @@ void protocol_bitcoind_blockchain::handle_get_tx_out(const code& ec,
     // Return only unspent output.
     const auto& query = archive();
     const auto output_link = query.to_output(hash, index);
-    if (output_link.is_terminal() || is_spent(output_link, include_mempool))
+    if (output_link.is_terminal() || query.is_confirmed_spent(output_link))
+    {
+        send_result(null_t{});
+        return;
+    }
+
+    const auto links = std::make_shared<database::tx_links>();
+    if (include_mempool)
+    {
+        const auto tx_link = query.to_output_tx(output_link);
+        if (!tx_link.is_terminal() && !query.is_confirmed_tx(tx_link))
+            links->push_back(tx_link.value);
+
+        if (mempool_spends())
+            get_spender_txs(*links, output_link);
+    }
+
+    get_stranded_states(links, BIND(complete_get_tx_out, _1, _2, output_link,
+        include_mempool, gate()));
+}
+
+void protocol_bitcoind_blockchain::complete_get_tx_out(const code& ec,
+    const node::pool_states_cptr& states,
+    const database::output_link& output_link, bool include_mempool,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_error(error::bitcoind::internal_error);
+        return;
+    }
+
+    if (include_mempool && mempool_spends() &&
+        !find_confirmable_spender(output_link, *states).is_terminal())
     {
         send_result(null_t{});
         return;
     }
 
     size_t top{};
+    const auto& query = archive();
     const auto header_link = query.to_top_confirmed();
     const auto output = query.get_output(output_link);
     const auto tx_link = query.to_output_tx(output_link);
@@ -658,8 +694,7 @@ void protocol_bitcoind_blockchain::handle_get_tx_out(const code& ec,
     {
         depth = add1(floored_subtract(top, height));
     }
-    else if (!include_mempool || !query.is_pooled(tx_link) ||
-        !query.is_confirmable_tx(tx_link))
+    else if (!include_mempool || !is_confirmable(*states, tx_link))
     {
         send_result(null_t{});
         return;
@@ -2074,11 +2109,35 @@ void protocol_bitcoind_blockchain::handle_get_tx_spending_prevout(
         prevouts.emplace_back(hash, index);
     }
 
+    const auto links = std::make_shared<database::tx_links>();
+    for (const auto& prevout: prevouts)
+        get_spender_txs(*links, prevout);
+
+    get_stranded_states(links, BIND(complete_get_tx_spending_prevout, _1, _2,
+        to_shared(std::move(prevouts)), mempool_only, return_tx, gate()));
+}
+
+void protocol_bitcoind_blockchain::complete_get_tx_spending_prevout(
+    const code& ec, const node::pool_states_cptr& states,
+    const std::shared_ptr<const chain::points>& prevouts, bool mempool_only,
+    bool return_tx, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_error(error::bitcoind::internal_error);
+        return;
+    }
+
     // The mempool spender has precedence, as with bitcoind.
     const auto& query = archive();
     array_t results{};
-    results.reserve(prevouts.size());
-    for (const auto& prevout: prevouts)
+    results.reserve(prevouts->size());
+    for (const auto& prevout: *prevouts)
     {
         object_t result
         {
@@ -2087,7 +2146,7 @@ void protocol_bitcoind_blockchain::handle_get_tx_spending_prevout(
         };
 
         auto confirmed = false;
-        auto spender = query.find_confirmable_spender(prevout);
+        auto spender = find_confirmable_spender(prevout, *states);
         if (spender.is_terminal() && !mempool_only)
         {
             spender = query.find_confirmed_spender(prevout);

@@ -60,10 +60,9 @@ void protocol_btcd_blockchain::finish_block(json::object& out) const NOEXCEPT
 }
 
 // btcd answers an output spent only by a pooled tx.
-bool protocol_btcd_blockchain::is_spent(const database::output_link& link,
-    bool) const NOEXCEPT
+bool protocol_btcd_blockchain::mempool_spends() const NOEXCEPT
 {
-    return archive().is_confirmed_spent(link);
+    return false;
 }
 
 bool protocol_btcd_blockchain::verbose_mempool(json::value& out,

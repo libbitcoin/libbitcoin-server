@@ -377,8 +377,29 @@ void protocol_esplora::handle_get_tx_outspend(const code& ec,
         return;
     }
 
+    const auto links = std::make_shared<database::tx_links>();
+    get_spender_txs(*links, chain::point{ *hash, index });
+    get_stranded_states(links, BIND(complete_get_tx_outspend, _1, _2, hash,
+        index, gate()));
+}
+
+void protocol_esplora::complete_get_tx_outspend(const code& ec,
+    const node::pool_states_cptr& states, const hash_cptr& hash,
+    uint32_t index, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
     object out{};
-    if (!to_outspend(out, *hash, index))
+    if (!to_outspend(out, *hash, index, *states))
     {
         send_not_found();
         return;
@@ -408,12 +429,37 @@ void protocol_esplora::handle_get_tx_outspends(const code& ec,
         return;
     }
 
-    const auto count = tx->outputs_ptr()->size();
+    const auto links = std::make_shared<database::tx_links>();
+    const auto count = possible_narrow_cast<uint32_t>(
+        tx->outputs_ptr()->size());
+
+    for (uint32_t index{}; index < count; ++index)
+        get_spender_txs(*links, chain::point{ *hash, index });
+
+    get_stranded_states(links, BIND(complete_get_tx_outspends, _1, _2, hash,
+        count, gate()));
+}
+
+void protocol_esplora::complete_get_tx_outspends(const code& ec,
+    const node::pool_states_cptr& states, const hash_cptr& hash,
+    uint32_t count, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
     array out{};
     for (uint32_t index{}; index < count; ++index)
     {
         object spend{};
-        if (!to_outspend(spend, *hash, index))
+        if (!to_outspend(spend, *hash, index, *states))
         {
             send_internal_server_error(database::error::integrity);
             return;
@@ -549,14 +595,14 @@ void protocol_esplora::complete_submit_package(const code& ec, size_t index,
 }
 
 // The spending status of one output, false if the output does not exist.
-bool protocol_esplora::to_outspend(object& out,
-    const hash_digest& hash, uint32_t index) NOEXCEPT
+bool protocol_esplora::to_outspend(object& out, const hash_digest& hash,
+    uint32_t index, const database::pool_states& states) NOEXCEPT
 {
     const auto& query = archive();
     const chain::point prevout{ hash, index };
     auto spender = query.find_confirmed_spender(prevout);
     if (spender.is_terminal())
-        spender = query.find_confirmable_spender(prevout);
+        spender = find_confirmable_spender(prevout, states);
 
     if (spender.is_terminal())
     {

@@ -788,19 +788,15 @@ void protocol_bitcoind_rest::handle_get_utxos(const code& ec,
     // bitcoind's bip64 outpoint limit.
     constexpr size_t maximum_outpoints = 15;
 
-    // bitcoind's height of a pooled output.
-    constexpr size_t mempool_height = 0x7fffffff;
-
     if (outpoints.empty() || outpoints.size() > maximum_outpoints)
     {
         send_bad_request();
         return;
     }
 
-    struct utxo { uint32_t height; chain::output::cptr out; };
     const auto& query = archive();
-    std::vector<bool> hits{};
-    std::vector<utxo> utxos{};
+    const auto links = std::make_shared<database::tx_links>();
+    const auto outputs = std::make_shared<database::output_links>();
     for (const auto& item: outpoints)
     {
         const auto& fields = std::get<object_t>(item.value());
@@ -809,13 +805,54 @@ void protocol_bitcoind_rest::handle_get_utxos(const code& ec,
         const auto index = std::get<uint32_t>(fields.at("index").value());
 
         const auto output_link = query.to_output(*hash, index);
+        outputs->push_back(output_link.value);
+        if (!mempool || output_link.is_terminal())
+            continue;
+
+        const auto tx = query.to_output_tx(output_link);
+        if (!tx.is_terminal() && !query.is_confirmed_tx(tx))
+            links->push_back(tx.value);
+
+        get_spender_txs(*links, output_link);
+    }
+
+    get_stranded_states(links, BIND(complete_get_utxos, _1, _2, media, outputs,
+        mempool, gate()));
+}
+
+void protocol_bitcoind_rest::complete_get_utxos(const code& ec,
+    const node::pool_states_cptr& states, uint8_t media,
+    const std::shared_ptr<database::output_links>& outputs, bool mempool,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
+    // bitcoind's height of a pooled output.
+    constexpr size_t mempool_height = 0x7fffffff;
+
+    struct utxo { uint32_t height; chain::output::cptr out; };
+    const auto& query = archive();
+    std::vector<bool> hits{};
+    std::vector<utxo> utxos{};
+    for (const database::output_link output_link: *outputs)
+    {
         const auto tx = query.to_output_tx(output_link);
         const auto confirmed = !output_link.is_terminal() &&
             query.is_confirmed_output(output_link);
         const auto pooled = mempool && !confirmed && !tx.is_terminal() &&
-            query.is_pooled(tx) && query.is_confirmable_tx(tx);
+            is_confirmable(*states, tx);
         const auto spent = query.is_confirmed_spent(output_link) ||
-            (mempool && query.is_confirmable_spent(output_link));
+            (mempool && !output_link.is_terminal() &&
+            !find_confirmable_spender(output_link, *states).is_terminal());
         const auto hit = (confirmed || pooled) && !spent;
         hits.push_back(hit);
         if (!hit)

@@ -67,9 +67,8 @@ protected:
     /// Complete the model of a block with embedded txs.
     virtual void finish_block(system::json::object& out) const NOEXCEPT;
 
-    /// The output is spent (confirmed, or by a pooled tx when included).
-    virtual bool is_spent(const database::output_link& link,
-        bool include_mempool) const NOEXCEPT;
+    /// An output spent by a pooled tx is spent when the mempool is included.
+    virtual bool mempool_spends() const NOEXCEPT;
 
     /// The verbose getrawmempool result of the pool entries.
     virtual bool verbose_mempool(system::json::value& out,
@@ -232,6 +231,14 @@ private:
         uint64_t increment, const gate_t::ptr& gate) NOEXCEPT;
     database::tx_link to_mempool_tx(
         const system::hash_digest& hash) const NOEXCEPT;
+    void complete_get_tx_out(const code& ec,
+        const node::pool_states_cptr& states,
+        const database::output_link& output_link, bool include_mempool,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_tx_spending_prevout(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<const system::chain::points>& prevouts,
+        bool mempool_only, bool return_tx, const gate_t::ptr& gate) NOEXCEPT;
     void get_mempool_relatives(const std::string& txid, bool verbose,
         bool ancestors) NOEXCEPT;
     void handle_raw_mempool(const code& ec, const node::tx_links_cptr& links,
