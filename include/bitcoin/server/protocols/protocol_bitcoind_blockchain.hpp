@@ -261,11 +261,11 @@ private:
         const node::pool_entries_cptr& entries,
         const gate_t::ptr& gate) NOEXCEPT;
 
-    void handle_save_mempool_entries(const code& ec,
-        const node::pool_entries_cptr& entries,
+    void handle_save_mempool_times(const code& ec,
+        const node::pool_times_cptr& times,
         const gate_t::ptr& gate) NOEXCEPT;
     void do_save_mempool(const code& ec,
-        const node::pool_entries_cptr& entries,
+        const node::pool_times_cptr& times,
         const gate_t::ptr& gate) NOEXCEPT;
     void do_import_mempool(const std::string& filepath,
         const gate_t::ptr& gate) NOEXCEPT;

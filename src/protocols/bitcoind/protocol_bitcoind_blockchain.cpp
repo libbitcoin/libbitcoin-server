@@ -892,7 +892,7 @@ void protocol_bitcoind_blockchain::handle_save_mempool(const code& ec,
     rpc_interface::save_mempool) NOEXCEPT
 {
     if (stopped(ec)) return;
-    get_confirmable_entries(BIND(handle_save_mempool_entries, _1, _2, gate()));
+    get_confirmable_times(BIND(handle_save_mempool_times, _1, _2, gate()));
 }
 
 // Response defers to completion of utxo scan (see dispatch). Expansion may
@@ -2396,14 +2396,14 @@ void protocol_bitcoind_blockchain::complete_value(value_t& result,
 
 constexpr auto mempool_file = "mempool.dat";
 
-void protocol_bitcoind_blockchain::handle_save_mempool_entries(const code& ec,
-    const node::pool_entries_cptr& entries, const gate_t::ptr& gate) NOEXCEPT
+void protocol_bitcoind_blockchain::handle_save_mempool_times(const code& ec,
+    const node::pool_times_cptr& times, const gate_t::ptr& gate) NOEXCEPT
 {
-    PARALLEL(do_save_mempool, ec, entries, gate);
+    PARALLEL(do_save_mempool, ec, times, gate);
 }
 
 void protocol_bitcoind_blockchain::do_save_mempool(const code& ec,
-    const node::pool_entries_cptr& entries, const gate_t::ptr& gate) NOEXCEPT
+    const node::pool_times_cptr& times, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
@@ -2414,7 +2414,7 @@ void protocol_bitcoind_blockchain::do_save_mempool(const code& ec,
     }
 
     data_chunk data{};
-    if (ec || !serialize_mempool(data, archive(), *entries))
+    if (ec || !serialize_mempool(data, archive(), *times))
     {
         POST(fail, error::bitcoind::misc_error, gate);
         return;

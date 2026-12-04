@@ -644,7 +644,7 @@ void protocol_native::get_txs_unconfirmed(bool details,
     uint8_t media) NOEXCEPT
 {
     if (details)
-        get_confirmable_entries(BIND(handle_txs_unconfirmed_entries, _1, _2,
+        get_confirmable_times(BIND(handle_txs_unconfirmed_times, _1, _2,
             media, gate()));
     else
         get_confirmable_txs(BIND(handle_txs_unconfirmed, _1, _2, media,
@@ -656,21 +656,21 @@ void protocol_native::handle_txs_unconfirmed(const code& ec,
     const gate_t::ptr& gate) NOEXCEPT
 {
     constexpr auto details = false;
-    POST(complete_get_txs_unconfirmed, ec, links, node::pool_entries_cptr{},
+    POST(complete_get_txs_unconfirmed, ec, links, node::pool_times_cptr{},
         details, media, gate);
 }
 
-void protocol_native::handle_txs_unconfirmed_entries(const code& ec,
-    const node::pool_entries_cptr& entries, uint8_t media,
+void protocol_native::handle_txs_unconfirmed_times(const code& ec,
+    const node::pool_times_cptr& times, uint8_t media,
     const gate_t::ptr& gate) NOEXCEPT
 {
     constexpr auto details = true;
-    POST(complete_get_txs_unconfirmed, ec, node::tx_links_cptr{}, entries,
+    POST(complete_get_txs_unconfirmed, ec, node::tx_links_cptr{}, times,
         details, media, gate);
 }
 
 void protocol_native::complete_get_txs_unconfirmed(const code& ec,
-    const node::tx_links_cptr& links, const node::pool_entries_cptr& entries,
+    const node::tx_links_cptr& links, const node::pool_times_cptr& times,
     bool details, uint8_t media, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -696,9 +696,9 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
 
     if (details)
     {
-        database::tx_links txs(entries->size());
-        std::ranges::transform(*entries, txs.begin(),
-            [](const auto& entry) NOEXCEPT { return entry.tx; });
+        database::tx_links txs(times->size());
+        std::ranges::transform(*times, txs.begin(),
+            [](const auto& pooled) NOEXCEPT { return pooled.tx; });
 
         tx_details out{};
         if (!to_tx_details(out, txs, to_roots(txs)))
@@ -708,7 +708,7 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
         }
 
         for (size_t index{}; index < txs.size(); ++index)
-            out.at(index).time = entries->at(index).time;
+            out.at(index).time = times->at(index).time;
 
         send_tx_details(out, media, true);
         return;
