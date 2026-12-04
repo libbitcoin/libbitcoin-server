@@ -103,8 +103,6 @@ void protocol_esplora::do_get_address(const hash_digest& key,
     const auto limit = options().maximum_history;
     address_totals chain{};
     const auto receipts = to_shared<pool_receipts>();
-    const auto unconfirmed = to_shared<histories>();
-    const auto links = to_shared<tx_links>();
     histories confirmed{};
     height_link cursor{};
 
@@ -113,64 +111,35 @@ void protocol_esplora::do_get_address(const hash_digest& key,
     if (!ec)
         ec = query.get_confirmed_history(stopping_, cursor, confirmed, key,
             limit, true);
-    if (!ec)
-        ec = query.get_unconfirmed_history(stopping_, *unconfirmed, *links,
-            key, limit, true);
 
-    if (ec)
-    {
-        POST(complete_get_receipts, ec, chain, confirmed.size(), receipts,
-            zero, key, address, gate);
-        return;
-    }
-
-    get_states(links, BIND(finish_get_address, _1, _2, chain,
-        confirmed.size(), receipts, unconfirmed, links, key, address, gate));
-}
-
-void protocol_esplora::finish_get_address(const code& ec,
-    const node::pool_states_cptr& states, const address_totals& chain,
-    size_t chain_txs, const node::pool_receipts_cptr& receipts,
-    const std::shared_ptr<histories>& unconfirmed,
-    const node::tx_links_cptr& links, const hash_digest& key,
-    const std::optional<std::string>& address,
-    const gate_t::ptr& gate) NOEXCEPT
-{
-    BC_ASSERT(!stranded());
-
-    auto result = ec;
-    if (!result && !history::filter_sort_and_dedup(*unconfirmed, *links,
-        *states))
-        result = database::error::integrity;
-
-    POST(complete_get_receipts, result, chain, chain_txs, receipts,
-        unconfirmed->size(), key, address, gate);
+    POST(complete_get_receipts, ec, chain, confirmed.size(), receipts, key,
+        address, gate);
 }
 
 // Mempool totals are of the conflict outcome of least value.
 void protocol_esplora::complete_get_receipts(const code& ec,
     const address_totals& chain, size_t chain_txs,
-    const node::pool_receipts_cptr& receipts, size_t mempool_txs,
-    const hash_digest& key, const std::optional<std::string>& address,
+    const node::pool_receipts_cptr& receipts, const hash_digest& key,
+    const std::optional<std::string>& address,
     const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (ec || receipts->empty())
     {
-        complete_get_address(ec, chain, chain_txs, {}, mempool_txs, key,
-            address, gate);
+        complete_get_address(ec, chain, chain_txs, {}, zero, key, address,
+            gate);
         return;
     }
 
-    get_unconfirmed_totals(receipts, BIND(handle_get_totals, _1, _2, _3,
-        chain, chain_txs, mempool_txs, key, address, gate));
+    get_unconfirmed_totals(receipts, BIND(handle_get_totals, _1, _2, _3, _4,
+        chain, chain_txs, key, address, gate));
 }
 
 void protocol_esplora::handle_get_totals(const code& ec,
-    const address_totals& worst, const address_totals&,
-    const address_totals& chain, size_t chain_txs, size_t mempool_txs,
-    const hash_digest& key, const std::optional<std::string>& address,
+    const address_totals& worst, const address_totals&, size_t mempool_txs,
+    const address_totals& chain, size_t chain_txs, const hash_digest& key,
+    const std::optional<std::string>& address,
     const gate_t::ptr& gate) NOEXCEPT
 {
     POST(complete_get_address, ec, chain, chain_txs, worst, mempool_txs, key,

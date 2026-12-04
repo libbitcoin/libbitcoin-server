@@ -106,12 +106,12 @@ void protocol_electrum::complete_get_receipts(const code& ec,
     }
 
     get_unconfirmed_totals(receipts,
-        BIND(handle_get_totals, _1, _2, _3, confirmed, gate));
+        BIND(handle_get_totals, _1, _2, _3, _4, confirmed, gate));
 }
 
 void protocol_electrum::handle_get_totals(const code& ec,
     const database::address_totals& worst, const database::address_totals&,
-    uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT
+    size_t, uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT
 {
     const auto unconfirmed = to_signed(worst.funded_value) -
         to_signed(worst.spent_value);

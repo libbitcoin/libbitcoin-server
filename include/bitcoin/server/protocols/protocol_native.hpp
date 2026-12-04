@@ -387,15 +387,14 @@ private:
 
     void get_txs_unconfirmed(bool details, uint8_t media) NOEXCEPT;
     void handle_txs_unconfirmed(const code& ec,
-        const node::tx_links_cptr& links, bool details, uint8_t media,
-        const gate_t::ptr& gate) NOEXCEPT;
-    void handle_txs_unconfirmed_states(const code& ec,
-        const node::pool_states_cptr& states,
         const node::tx_links_cptr& links, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_txs_unconfirmed_entries(const code& ec,
+        const node::pool_entries_cptr& entries, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_txs_unconfirmed(const code& ec,
         const node::tx_links_cptr& links,
-        const node::pool_states_cptr& states, bool details, uint8_t media,
+        const node::pool_entries_cptr& entries, bool details, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
 
     void submit_tx(const system::chain::transaction::cptr& tx, bool test,

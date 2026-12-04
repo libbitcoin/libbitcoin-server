@@ -275,25 +275,17 @@ private:
     void do_get_address(const system::hash_digest& key,
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
-    void finish_get_address(const code& ec,
-        const node::pool_states_cptr& states,
-        const database::address_totals& chain, size_t chain_txs,
-        const node::pool_receipts_cptr& receipts,
-        const std::shared_ptr<database::histories>& unconfirmed,
-        const node::tx_links_cptr& links, const system::hash_digest& key,
-        const std::optional<std::string>& address,
-        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_receipts(const code& ec,
         const database::address_totals& chain, size_t chain_txs,
-        const node::pool_receipts_cptr& receipts, size_t mempool_txs,
+        const node::pool_receipts_cptr& receipts,
         const system::hash_digest& key,
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
     void handle_get_totals(const code& ec,
         const database::address_totals& worst,
-        const database::address_totals& best,
+        const database::address_totals& best, size_t mempool_txs,
         const database::address_totals& chain, size_t chain_txs,
-        size_t mempool_txs, const system::hash_digest& key,
+        const system::hash_digest& key,
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec,

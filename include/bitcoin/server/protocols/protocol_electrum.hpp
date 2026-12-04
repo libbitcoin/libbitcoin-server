@@ -309,8 +309,8 @@ protected:
         const gate_t::ptr& gate) NOEXCEPT;
     void handle_get_totals(const code& ec,
         const database::address_totals& worst,
-        const database::address_totals& best, uint64_t confirmed,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const database::address_totals& best, size_t txs,
+        uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_balance(const code& ec, uint64_t confirmed,
         int64_t unconfirmed, const gate_t::ptr& gate) NOEXCEPT;
     void finish_get_history(const code& ec,

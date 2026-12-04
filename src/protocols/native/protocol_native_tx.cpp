@@ -643,33 +643,34 @@ void protocol_native::handle_get_txs_unconfirmed_details(const code& ec,
 void protocol_native::get_txs_unconfirmed(bool details,
     uint8_t media) NOEXCEPT
 {
-    get_confirmable_txs(BIND(handle_txs_unconfirmed, _1, _2, details, media,
-        gate()));
+    if (details)
+        get_confirmable_entries(BIND(handle_txs_unconfirmed_entries, _1, _2,
+            media, gate()));
+    else
+        get_confirmable_txs(BIND(handle_txs_unconfirmed, _1, _2, media,
+            gate()));
 }
 
 void protocol_native::handle_txs_unconfirmed(const code& ec,
-    const node::tx_links_cptr& links, bool details, uint8_t media,
+    const node::tx_links_cptr& links, uint8_t media,
     const gate_t::ptr& gate) NOEXCEPT
 {
-    if (details && !ec)
-        get_pool_states(links, BIND(handle_txs_unconfirmed_states, _1, _2,
-            links, media, gate));
-    else
-        POST(complete_get_txs_unconfirmed, ec, links,
-            node::pool_states_cptr{}, details, media, gate);
+    constexpr auto details = false;
+    POST(complete_get_txs_unconfirmed, ec, links, node::pool_entries_cptr{},
+        details, media, gate);
 }
 
-void protocol_native::handle_txs_unconfirmed_states(const code& ec,
-    const node::pool_states_cptr& states, const node::tx_links_cptr& links,
-    uint8_t media, const gate_t::ptr& gate) NOEXCEPT
+void protocol_native::handle_txs_unconfirmed_entries(const code& ec,
+    const node::pool_entries_cptr& entries, uint8_t media,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     constexpr auto details = true;
-    POST(complete_get_txs_unconfirmed, ec, links, states, details, media,
-        gate);
+    POST(complete_get_txs_unconfirmed, ec, node::tx_links_cptr{}, entries,
+        details, media, gate);
 }
 
 void protocol_native::complete_get_txs_unconfirmed(const code& ec,
-    const node::tx_links_cptr& links, const node::pool_states_cptr& states,
+    const node::tx_links_cptr& links, const node::pool_entries_cptr& entries,
     bool details, uint8_t media, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -695,19 +696,19 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
 
     if (details)
     {
+        database::tx_links txs(entries->size());
+        std::ranges::transform(*entries, txs.begin(),
+            [](const auto& entry) NOEXCEPT { return entry.tx; });
+
         tx_details out{};
-        if (!to_tx_details(out, *links, to_roots(*links)))
+        if (!to_tx_details(out, txs, to_roots(txs)))
         {
             send_internal_server_error(database::error::integrity);
             return;
         }
 
-        for (size_t index{}; index < links->size(); ++index)
-        {
-            const auto pooled = states->find(links->at(index));
-            if (pooled != states->cend())
-                out.at(index).time = pooled->second.time;
-        }
+        for (size_t index{}; index < txs.size(); ++index)
+            out.at(index).time = entries->at(index).time;
 
         send_tx_details(out, media, true);
         return;
