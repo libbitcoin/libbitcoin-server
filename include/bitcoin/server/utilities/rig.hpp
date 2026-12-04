@@ -16,8 +16,8 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#ifndef LIBBITCOIN_SERVER_UTILITIES_MINING_CHANNEL_HPP
-#define LIBBITCOIN_SERVER_UTILITIES_MINING_CHANNEL_HPP
+#ifndef LIBBITCOIN_SERVER_UTILITIES_RIG_HPP
+#define LIBBITCOIN_SERVER_UTILITIES_RIG_HPP
 
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/utilities/extranonces.hpp>
@@ -25,17 +25,17 @@
 namespace libbitcoin {
 namespace server {
 
-/// A mining channel, its extranonce prefix, payout, difficulty, the jobs
+/// A mining rig of a channel, its extranonce prefix, payout, difficulty, the jobs
 /// issued to it and the shares it has submitted. Not thread safe.
-class BCS_API mining_channel
+class BCS_API rig
 {
 public:
-    typedef std::shared_ptr<mining_channel> ptr;
+    typedef std::shared_ptr<rig> ptr;
 
     /// Jobs retained for share submission, the oldest dropped first.
     static constexpr size_t maximum_jobs = 16;
 
-    /// A job issued to the channel, of a held template.
+    /// A job issued to the rig, of a held template.
     struct job
     {
         typedef std::shared_ptr<const job> cptr;
@@ -51,25 +51,25 @@ public:
         uint64_t value{};
     };
 
-    mining_channel(const extranonces::prefix& prefix,
+    rig(const extranonces::prefix& prefix,
         double difficulty) NOEXCEPT;
 
-    /// The coinbase extranonce prefix of the channel.
+    /// The coinbase extranonce prefix of the rig.
     const system::data_chunk& extranonce() const NOEXCEPT;
 
-    /// The miners registry key of the channel.
+    /// The miners registry key of the rig.
     const std::string& key() const NOEXCEPT;
     void set_key(const std::string& key) NOEXCEPT;
 
-    /// The script paid by the coinbase of the channel's jobs.
+    /// The script paid by the coinbase of the rig's jobs.
     const system::chain::script& payout() const NOEXCEPT;
     void set_payout(const system::chain::script& payout) NOEXCEPT;
 
-    /// The share difficulty of jobs issued to the channel.
+    /// The share difficulty of jobs issued to the rig.
     double difficulty() const NOEXCEPT;
     void set_difficulty(double difficulty) NOEXCEPT;
 
-    /// The difficulty floor of the channel, requested by the miner.
+    /// The difficulty floor of the rig, requested by the miner.
     double floor() const NOEXCEPT;
     void set_floor(double difficulty) NOEXCEPT;
 
@@ -100,7 +100,7 @@ public:
     /// Accept a share by its header hash, false if accepted before.
     bool accept(const system::hash_digest& hash) NOEXCEPT;
 
-    /// Shares accepted by the channel.
+    /// Shares accepted by the rig.
     uint64_t accepted() const NOEXCEPT;
 
     /// Shares accepted within the retarget window.

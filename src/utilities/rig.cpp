@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include <bitcoin/server/utilities/mining_channel.hpp>
+#include <bitcoin/server/utilities/rig.hpp>
 
 #include <bitcoin/server/define.hpp>
 
@@ -25,7 +25,7 @@ namespace server {
 
 using namespace system;
 
-mining_channel::mining_channel(const extranonces::prefix& prefix,
+rig::rig(const extranonces::prefix& prefix,
     double difficulty) NOEXCEPT
   : prefix_(prefix), window_(network::steady_clock::now()),
     difficulty_(difficulty)
@@ -33,62 +33,62 @@ mining_channel::mining_channel(const extranonces::prefix& prefix,
     BC_ASSERT(prefix_);
 }
 
-const std::string& mining_channel::key() const NOEXCEPT
+const std::string& rig::key() const NOEXCEPT
 {
     return key_;
 }
 
-void mining_channel::set_key(const std::string& key) NOEXCEPT
+void rig::set_key(const std::string& key) NOEXCEPT
 {
     key_ = key;
 }
 
-const data_chunk& mining_channel::extranonce() const NOEXCEPT
+const data_chunk& rig::extranonce() const NOEXCEPT
 {
     return *prefix_;
 }
 
-const chain::script& mining_channel::payout() const NOEXCEPT
+const chain::script& rig::payout() const NOEXCEPT
 {
     return payout_;
 }
 
-void mining_channel::set_payout(const chain::script& payout) NOEXCEPT
+void rig::set_payout(const chain::script& payout) NOEXCEPT
 {
     payout_ = payout;
 }
 
-double mining_channel::difficulty() const NOEXCEPT
+double rig::difficulty() const NOEXCEPT
 {
     return difficulty_;
 }
 
-void mining_channel::set_difficulty(double difficulty) NOEXCEPT
+void rig::set_difficulty(double difficulty) NOEXCEPT
 {
     difficulty_ = difficulty;
 }
 
-double mining_channel::floor() const NOEXCEPT
+double rig::floor() const NOEXCEPT
 {
     return floor_;
 }
 
-void mining_channel::set_floor(double difficulty) NOEXCEPT
+void rig::set_floor(double difficulty) NOEXCEPT
 {
     floor_ = difficulty;
 }
 
-double mining_channel::notified() const NOEXCEPT
+double rig::notified() const NOEXCEPT
 {
     return notified_;
 }
 
-void mining_channel::set_notified(double difficulty) NOEXCEPT
+void rig::set_notified(double difficulty) NOEXCEPT
 {
     notified_ = difficulty;
 }
 
-uint32_t mining_channel::issue(const job::cptr& job, bool clean) NOEXCEPT
+uint32_t rig::issue(const job::cptr& job, bool clean) NOEXCEPT
 {
     const auto prior = current();
     if (prior && prior->previous != job->previous)
@@ -108,28 +108,28 @@ uint32_t mining_channel::issue(const job::cptr& job, bool clean) NOEXCEPT
     return id;
 }
 
-mining_channel::job::cptr mining_channel::find(uint32_t id) const NOEXCEPT
+rig::job::cptr rig::find(uint32_t id) const NOEXCEPT
 {
     const auto it = std::ranges::find(jobs_, id, &entry::first);
     return it == jobs_.end() ? job::cptr{} : it->second;
 }
 
-bool mining_channel::issued(uint32_t id) const NOEXCEPT
+bool rig::issued(uint32_t id) const NOEXCEPT
 {
     return id < next_;
 }
 
-bool mining_channel::superseded(uint32_t id) const NOEXCEPT
+bool rig::superseded(uint32_t id) const NOEXCEPT
 {
     return id < superseded_;
 }
 
-mining_channel::job::cptr mining_channel::current() const NOEXCEPT
+rig::job::cptr rig::current() const NOEXCEPT
 {
     return jobs_.empty() ? job::cptr{} : jobs_.back().second;
 }
 
-bool mining_channel::accept(const hash_digest& hash) NOEXCEPT
+bool rig::accept(const hash_digest& hash) NOEXCEPT
 {
     if (!hashes_.insert(hash).second)
         return false;
@@ -139,29 +139,29 @@ bool mining_channel::accept(const hash_digest& hash) NOEXCEPT
     return true;
 }
 
-uint64_t mining_channel::accepted() const NOEXCEPT
+uint64_t rig::accepted() const NOEXCEPT
 {
     return accepted_;
 }
 
-size_t mining_channel::shares() const NOEXCEPT
+size_t rig::shares() const NOEXCEPT
 {
     return shares_;
 }
 
-double mining_channel::elapsed() const NOEXCEPT
+double rig::elapsed() const NOEXCEPT
 {
     using seconds = std::chrono::duration<double>;
     return seconds{ network::steady_clock::now() - window_ }.count();
 }
 
-void mining_channel::reset_window() NOEXCEPT
+void rig::reset_window() NOEXCEPT
 {
     shares_ = zero;
     window_ = network::steady_clock::now();
 }
 
-bool mining_channel::suggest(double difficulty, double minimum) NOEXCEPT
+bool rig::suggest(double difficulty, double minimum) NOEXCEPT
 {
     const auto floored = std::max({ minimum, floor_, difficulty });
     if (floored == difficulty_)

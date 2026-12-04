@@ -27,8 +27,8 @@
 namespace libbitcoin {
 namespace server {
 
-/// Stratum v2 solo mining, a job per held template paying the channel's
-/// user, shares checked against the channel target and blocks submitted.
+/// Stratum v2 solo mining, a job per held template paying the rig's
+/// user, shares checked against the rig target and blocks submitted.
 class BCS_API protocol_stratum_v2
   : public protocol_mining<protocol_sv2>,
     protected network::tracker<protocol_stratum_v2>
@@ -72,11 +72,11 @@ protected:
     DECLARE_SEND()
     DECLARE_SUBSCRIBE_CHANNEL()
 
-    /// Extranonce of the channel and the miner.
+    /// Extranonce of the rig and the miner.
     size_t extranonce_size() const NOEXCEPT override;
 
     /// Send the job, and its target if changed.
-    void send_job(mining_channel& channel, const job::cptr& job,
+    void send_job(rig& rig, const job::cptr& job,
         bool clean) NOEXCEPT override;
 
     /// Handlers.
@@ -94,14 +94,14 @@ protected:
         const submit_shares_extended::cptr& message) NOEXCEPT;
 
 private:
-    struct channel_state
-      : public mining_channel
+    struct v2_rig
+      : public rig
     {
-        typedef std::shared_ptr<channel_state> ptr;
+        typedef std::shared_ptr<v2_rig> ptr;
 
-        inline channel_state(const extranonces::prefix& prefix,
+        inline v2_rig(const extranonces::prefix& prefix,
             double difficulty, uint32_t id, bool standard) NOEXCEPT
-          : mining_channel(prefix, difficulty), id(id), standard(standard)
+          : rig(prefix, difficulty), id(id), standard(standard)
         {
         }
 
@@ -119,7 +119,7 @@ private:
         uint8_t rolled{};
     };
 
-    // A share of a channel, the extranonce empty for a standard channel.
+    // A share of a rig, the extranonce empty for a standard rig.
     struct share
     {
         uint32_t channel_id;
@@ -135,7 +135,7 @@ private:
         float hash_rate, const system::hash_digest& max_target,
         bool standard) NOEXCEPT;
     void open_failed(uint32_t request_id, const std::string& reason) NOEXCEPT;
-    void send_opened(channel_state& channel,
+    void send_opened(v2_rig& rig,
         const system::hash_digest& target) NOEXCEPT;
     void submit_share(const share& share, bool standard) NOEXCEPT;
     void share_failed(const share& share, const std::string& reason) NOEXCEPT;
@@ -144,7 +144,7 @@ private:
     void handle_dropped(const code& ec, const code& reason) NOEXCEPT;
     bool to_payout(system::chain::script& out,
         const std::string& identity) const NOEXCEPT;
-    channel_state::ptr find(uint32_t id) const NOEXCEPT;
+    v2_rig::ptr find(uint32_t id) const NOEXCEPT;
     void handle_timeout(const code& ec) NOEXCEPT;
 
     // These are thread safe.

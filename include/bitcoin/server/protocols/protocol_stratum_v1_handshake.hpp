@@ -50,7 +50,7 @@ public:
         p2sh_(session->server_settings().wallet.p2sh_prefix),
         witness_(session->server_settings().wallet.witness_prefix),
         channel_(std::dynamic_pointer_cast<channel_t>(channel)),
-        mining_(to_mining(session->allocate_prefix(options.extranonce1_size),
+        rig_(to_mining(session->allocate_prefix(options.extranonce1_size),
             options.initial_difficulty(0.0))),
         authorize_timer_(system::emplace_shared<network::deadline>(
             session->log, channel->strand(),
@@ -96,7 +96,7 @@ protected:
         rpc_interface::mining_extranonce_subscribe) NOEXCEPT;
 
 private:
-    static mining_channel::ptr to_mining(const extranonces::prefix& prefix,
+    static rig::ptr to_mining(const extranonces::prefix& prefix,
         double difficulty) NOEXCEPT;
 
     void callback(const code& ec) NOEXCEPT;
@@ -109,7 +109,7 @@ private:
     const uint8_t p2sh_;
     const std::string witness_;
     const channel_t::ptr channel_;
-    const mining_channel::ptr mining_;
+    const rig::ptr rig_;
     const network::deadline::ptr authorize_timer_;
 
     // This is protected by strand.

@@ -44,7 +44,7 @@ enum class share_outcome
 };
 
 /// Mining, common shape of protocols that issue jobs of held templates to
-/// mining channels, check their shares and submit the blocks they mine.
+/// mining rigs, check their shares and submit the blocks they mine.
 template <typename Base>
 class protocol_mining
   : public protocol_submit<Base>
@@ -55,7 +55,7 @@ public:
 protected:
     using base = protocol_submit<Base>;
     using base::log;
-    using job = mining_channel::job;
+    using job = rig::job;
 
     inline protocol_mining(const auto& session,
         const network::channel::ptr& channel,
@@ -71,75 +71,75 @@ protected:
     {
     }
 
-    /// Bytes of coinbase extranonce, of the channel and of the miner.
+    /// Bytes of coinbase extranonce, of the rig and of the miner.
     virtual size_t extranonce_size() const NOEXCEPT = 0;
 
     /// True if jobs carry a signet solution, so only the nonce is rolled.
     bool is_signed() const NOEXCEPT;
 
-    /// Issue the job to the channel, notifying the miner.
-    virtual void send_job(mining_channel& channel, const job::cptr& job,
+    /// Issue the job to the rig, notifying the miner.
+    virtual void send_job(rig& rig, const job::cptr& job,
         bool clean) NOEXCEPT = 0;
 
-    /// Add or remove a mining channel of the connection, registering its
+    /// Add or remove a mining rig of the connection, registering its
     /// entry (service, transport, client and workers) (requires strand).
-    void add_channel(uint32_t id, const mining_channel::ptr& channel,
+    void add_rig(uint32_t id, const rig::ptr& rig,
         miners::channel&& entry) NOEXCEPT;
-    void remove_channel(uint32_t id) NOEXCEPT;
+    void remove_rig(uint32_t id) NOEXCEPT;
 
-    /// The mining channel of the identifier, empty if none (requires strand).
-    mining_channel::ptr find_channel(uint32_t id) const NOEXCEPT;
+    /// The mining rig of the identifier, empty if none (requires strand).
+    rig::ptr find_rig(uint32_t id) const NOEXCEPT;
 
-    /// The mining channels of the connection (requires strand).
-    size_t mining_channel_count() const NOEXCEPT;
+    /// The mining rigs of the connection (requires strand).
+    size_t rig_count() const NOEXCEPT;
 
-    /// The difficulty of a new channel, of the hash rate if automatic.
+    /// The difficulty of a new rig, of the hash rate if automatic.
     double start_difficulty(double hash_rate) const NOEXCEPT;
 
-    /// Demand templates and issue jobs to new channels (requires strand).
+    /// Demand templates and issue jobs to new rigs (requires strand).
     void start_jobs() NOEXCEPT;
 
     /// Check the share of the job at the difficulty, with the extranonce
     /// rolled by the miner, setting its header (requires strand).
-    share_outcome check_share(mining_channel& channel, const job& job,
+    share_outcome check_share(rig& rig, const job& job,
         double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& rolled, system::chain::header& out,
         code& ec) NOEXCEPT;
 
     /// Check the share of the job at the difficulty, with the coinbase
     /// (without witness) of the miner, setting its header (requires strand).
-    share_outcome check_coinbase(mining_channel& channel, const job& job,
+    share_outcome check_coinbase(rig& rig, const job& job,
         double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
 
     /// Record a share refused before it is checked (requires strand).
-    void reject_share(const mining_channel& channel,
+    void reject_share(const rig& rig,
         const std::string& result) NOEXCEPT;
 
     /// Submit the block of an accepted share if it mines one, and retarget
-    /// the channel (requires strand).
-    void accept_share(mining_channel& channel, const job& job,
+    /// the rig (requires strand).
+    void accept_share(rig& rig, const job& job,
         const system::chain::header& header,
         const system::data_chunk& rolled) NOEXCEPT;
 
     /// Submit the block of an accepted share of the miner's coinbase (without
-    /// witness) if it mines one, and retarget the channel (requires strand).
-    void accept_coinbase(mining_channel& channel, const job& job,
+    /// witness) if it mines one, and retarget the rig (requires strand).
+    void accept_coinbase(rig& rig, const job& job,
         const system::chain::header& header,
         const system::data_chunk& coinbase) NOEXCEPT;
 
-    /// Set the difficulty of the channel, at or above its floor.
-    void suggest(mining_channel& channel, double difficulty) NOEXCEPT;
+    /// Set the difficulty of the rig, at or above its floor.
+    void suggest(rig& rig, double difficulty) NOEXCEPT;
 
-    /// Issue the current job again at channel difficulty and a later time.
-    void refresh(mining_channel& channel) NOEXCEPT;
+    /// Issue the current job again at rig difficulty and a later time.
+    void refresh(rig& rig) NOEXCEPT;
 
     /// Chase events (template replacement and submitted block completion).
     bool handle_chase(const code& ec,
         node::event_value value) NOEXCEPT override;
 
-    /// The outcome of a block mined by a channel.
+    /// The outcome of a block mined by a rig.
     void handle_submitted(const system::hash_digest& hash,
         submission outcome, const code& ec) NOEXCEPT override;
 
@@ -161,8 +161,8 @@ private:
     void do_template(const code& ec,
         const node::block_template::cptr& held) NOEXCEPT;
     static double job_difficulty(double difficulty, uint32_t bits) NOEXCEPT;
-    double floor(const mining_channel& channel) const NOEXCEPT;
-    void retarget(mining_channel& channel) NOEXCEPT;
+    double floor(const rig& rig) const NOEXCEPT;
+    void retarget(rig& rig) NOEXCEPT;
     void start_decay() NOEXCEPT;
     void handle_decay(const code& ec) NOEXCEPT;
     void start_easy(const system::chain::context& ctx,
@@ -170,15 +170,15 @@ private:
     void handle_easy(const code& ec) NOEXCEPT;
     void start_signing() NOEXCEPT;
     void handle_signing(const code& ec) NOEXCEPT;
-    bool set_suffix(const mining_channel& channel, job& job) const NOEXCEPT;
-    void submit_mined(const mining_channel& channel,
+    bool set_suffix(const rig& rig, job& job) const NOEXCEPT;
+    void submit_mined(const rig& rig,
         const system::chain::header& header, const job& job,
         const system::data_chunk& unwitnessed) NOEXCEPT;
-    share_outcome to_outcome(mining_channel& channel, const job& job,
+    share_outcome to_outcome(rig& rig, const job& job,
         double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
-    void record_share(const mining_channel& channel, const job& job,
+    void record_share(const rig& rig, const job& job,
         double difficulty, const system::chain::header& header,
         share_outcome outcome) NOEXCEPT;
 
@@ -190,7 +190,7 @@ private:
     std::atomic_bool active_{};
 
     // These are protected by strand.
-    std::unordered_map<uint32_t, mining_channel::ptr> channels_{};
+    std::unordered_map<uint32_t, rig::ptr> rigs_{};
     std::unordered_map<system::hash_digest,
         std::pair<size_t, std::string>> mined_{};
 };

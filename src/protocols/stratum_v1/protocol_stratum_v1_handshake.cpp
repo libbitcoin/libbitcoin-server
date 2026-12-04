@@ -35,7 +35,7 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
-// Bytes of a worker, and workers of a channel.
+// Bytes of a worker, and workers of a rig.
 constexpr size_t maximum_worker = 128;
 constexpr size_t maximum_workers = 16;
 
@@ -54,14 +54,14 @@ void protocol_stratum_v1_handshake::shake(
         return;
     }
 
-    if (!mining_)
+    if (!rig_)
     {
         handler(network::error::oversubscribed);
         return;
     }
 
     handler_ = move_shared<network::result_handler>(std::move(handler));
-    channel_->set_mining(mining_);
+    channel_->set_rig(rig_);
 
     SUBSCRIBE_RPC(handle_mining_subscribe, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_RPC(handle_mining_authorize, _1, _2, _3, _4);
@@ -184,7 +184,7 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
             array_t{ string_t{ "mining.set_difficulty" }, id },
             array_t{ string_t{ "mining.notify" }, id }
         },
-        string_t{ encode_base16(mining_->extranonce()) },
+        string_t{ encode_base16(rig_->extranonce()) },
         signer ? uint8_t{} : options_.extranonce2_size
     });
 
@@ -228,15 +228,15 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
 
     if (output_script(payout, name, p2kh_, p2sh_, witness_) ||
         payout.serialized_size(false) > max_address_script ||
-        (channel_->has_payout() && payout != mining_->payout()))
+        (channel_->has_payout() && payout != rig_->payout()))
     {
         send_code(unauthorized_worker);
         return;
     }
 
-    // The payout of the channel is set by its first authorized worker.
+    // The payout of the rig is set by its first authorized worker.
     if (!channel_->has_payout())
-        mining_->set_payout(payout);
+        rig_->set_payout(payout);
 
     channel_->authorize(username);
     send_result(true);
@@ -292,7 +292,7 @@ void protocol_stratum_v1_handshake::handle_mining_suggest_difficulty(
         return;
 
     send_result(true);
-    mining_->suggest(difficulty, options_.minimum_difficulty);
+    rig_->suggest(difficulty, options_.minimum_difficulty);
 }
 
 void protocol_stratum_v1_handshake::handle_mining_suggest_target(
@@ -311,11 +311,11 @@ void protocol_stratum_v1_handshake::handle_mining_suggest_target(
     }
 
     send_result(true);
-    mining_->suggest(to_share_difficulty(to_uintx(hash)),
+    rig_->suggest(to_share_difficulty(to_uintx(hash)),
         options_.minimum_difficulty);
 }
 
-// The extranonce of a channel does not change.
+// The extranonce of a rig does not change.
 void protocol_stratum_v1_handshake::handle_mining_extranonce_subscribe(
     const code& ec, rpc_interface::mining_extranonce_subscribe) NOEXCEPT
 {
@@ -329,11 +329,11 @@ void protocol_stratum_v1_handshake::handle_mining_extranonce_subscribe(
 // ----------------------------------------------------------------------------
 
 // private
-mining_channel::ptr protocol_stratum_v1_handshake::to_mining(
+rig::ptr protocol_stratum_v1_handshake::to_mining(
     const extranonces::prefix& prefix, double difficulty) NOEXCEPT
 {
-    return prefix ? emplace_shared<mining_channel>(prefix, difficulty) :
-        mining_channel::ptr{};
+    return prefix ? emplace_shared<rig>(prefix, difficulty) :
+        rig::ptr{};
 }
 
 // private

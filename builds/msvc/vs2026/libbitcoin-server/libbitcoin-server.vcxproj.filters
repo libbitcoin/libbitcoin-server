@@ -384,7 +384,7 @@
     <ClCompile Include="..\..\..\..\src\utilities\miners.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\src\utilities\mining_channel.cpp">
+    <ClCompile Include="..\..\..\..\src\utilities\rig.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\stratum_v1.cpp">
@@ -764,7 +764,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\miners.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\mining_channel.hpp">
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\rig.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\stratum_v1.hpp">

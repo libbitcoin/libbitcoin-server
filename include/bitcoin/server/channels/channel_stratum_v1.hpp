@@ -54,14 +54,14 @@ public:
         return options_;
     }
 
-    inline void set_mining(const mining_channel::ptr& mining) NOEXCEPT
+    inline void set_rig(const server::rig::ptr& rig) NOEXCEPT
     {
-        mining_ = mining;
+        rig_ = rig;
     }
 
-    inline const mining_channel::ptr& mining() const NOEXCEPT
+    inline const server::rig::ptr& rig() const NOEXCEPT
     {
-        return mining_;
+        return rig_;
     }
 
     inline void set_subscribed() NOEXCEPT
@@ -133,7 +133,7 @@ private:
     const options_t& options_;
 
     // These are protected by strand.
-    mining_channel::ptr mining_{};
+    server::rig::ptr rig_{};
     std::unordered_set<std::string> workers_{};
     std::string client_{};
     uint32_t mask_{};

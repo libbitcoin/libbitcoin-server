@@ -53,7 +53,7 @@ constexpr uint64_t minimum_output_value = 546;
 constexpr size_t maximum_identity = 64;
 
 // Targets retained for share submission, the oldest dropped first.
-constexpr size_t maximum_targets = mining_channel::maximum_jobs;
+constexpr size_t maximum_targets = rig::maximum_jobs;
 
 // Start.
 // ----------------------------------------------------------------------------
@@ -120,13 +120,13 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
 
     const auto difficulty = start_difficulty(static_cast<double>(
         message->nominal_hash_rate));
-    const auto session = emplace_shared<session_state>(prefix, difficulty);
+    const auto session = emplace_shared<sl_rig>(prefix, difficulty);
     session->targets.emplace_back(uint8_t{}, difficulty);
 
     // Miner outputs allocate the reward, otherwise the configured address.
     const auto managed = open() && !is_zero(options_.miner_outputs);
     session->set_payout(managed ? chain::script{} : options_.payout);
-    add_channel(session_id, session,
+    add_rig(rig_id, session,
     {
         .service = "stratum_sl",
         .transport = miners::to_transport(false, channel_->websocket(),
@@ -168,9 +168,9 @@ void protocol_stratum_sl::send_registered() NOEXCEPT
     SEND(response, handle_send, _1);
 }
 
-protocol_stratum_sl::session_state::ptr protocol_stratum_sl::find() const NOEXCEPT
+protocol_stratum_sl::sl_rig::ptr protocol_stratum_sl::find() const NOEXCEPT
 {
-    return std::static_pointer_cast<session_state>(find_channel(session_id));
+    return std::static_pointer_cast<sl_rig>(find_rig(rig_id));
 }
 
 // Shares.
@@ -269,7 +269,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
 }
 
 // The closed coinbase is the job's, with the miner's extranonce of its size.
-void protocol_stratum_sl::submit_closed(session_state& session,
+void protocol_stratum_sl::submit_closed(sl_rig& session,
     const job& job, double difficulty, bool known,
     const submit_share& share) NOEXCEPT
 {
@@ -317,7 +317,7 @@ void protocol_stratum_sl::submit_closed(session_state& session,
 
 // The open coinbase adds the miner's extranonce, graffiti and outputs, within
 // the reserved weight and sigops, the outputs allocating the unallocated value.
-void protocol_stratum_sl::submit_open(session_state& session,
+void protocol_stratum_sl::submit_open(sl_rig& session,
     const job& job, double difficulty, bool known,
     const submit_share& share) NOEXCEPT
 {
@@ -409,7 +409,7 @@ void protocol_stratum_sl::submit_open(session_state& session,
 }
 
 // A share is valid work, whatever the outcome of a block it mines.
-bool protocol_stratum_sl::respond(session_state&, const job& job,
+bool protocol_stratum_sl::respond(sl_rig&, const job& job,
     const submit_share& share, share_outcome outcome, bool known,
     const chain::header& header, const code& ec) NOEXCEPT
 {
@@ -552,11 +552,11 @@ bool protocol_stratum_sl::open() const NOEXCEPT
 }
 
 // The registration is answered with the first job, then the target if changed.
-void protocol_stratum_sl::send_job(mining_channel& channel,
+void protocol_stratum_sl::send_job(rig& rig,
     const job::cptr& job, bool clean) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    auto& state = static_cast<session_state&>(channel);
+    auto& state = static_cast<sl_rig&>(rig);
     if (state.registering)
     {
         state.registering = false;
@@ -578,7 +578,7 @@ void protocol_stratum_sl::send_job(mining_channel& channel,
     }
 
     mining_job out{};
-    if (!to_job(out, *job, channel.issue(job, clean)))
+    if (!to_job(out, *job, rig.issue(job, clean)))
     {
         stop(error::invalid_argument);
         return;
