@@ -49,7 +49,8 @@ public:
         const network::channel::ptr& channel,
         const options_t& options) NOEXCEPT
       : submit_t(session, channel, options),
-        network::tracker<protocol_bitcoind_mining>(session->log)
+        network::tracker<protocol_bitcoind_mining>(session->log),
+        channel_(std::dynamic_pointer_cast<channel_bitcoind>(channel))
     {
     }
 
@@ -151,10 +152,8 @@ private:
     void record_submitted(const system::hash_digest& hash,
         submission outcome, const std::string& result) NOEXCEPT;
 
-    // These are protected by strand.
-    std::string miner_{};
-    size_t height_{};
-    double difficulty_{};
+    // This is mostly thread safe, and used in a thread safe manner.
+    const channel_bitcoind::ptr channel_;
 };
 
 } // namespace server

@@ -55,7 +55,7 @@ void CLASS::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     this->unsubscribe_chase();
-    submitted_.clear();
+    submit_->clear_submitted();
     base::stopping(ec);
 }
 
@@ -186,8 +186,7 @@ void CLASS::accept_block(const block_cptr& block,
 
     // A block of an archived header off the candidate chain is not awaited.
     const auto candidate = query.is_candidate_header(link);
-    if (candidate &&
-        !submitted_.emplace(link.value, pending{ hash, gate }).second)
+    if (candidate && !submit_->set_submitted(link, hash, gate))
     {
         handle_submitted(hash, submission::duplicate_inconclusive, {});
         return;
@@ -305,7 +304,7 @@ void CLASS::do_submitted(const code& ec, node::event_value value) NOEXCEPT
     BC_ASSERT(this->stranded());
     using namespace node;
 
-    if (this->stopped() || submitted_.empty())
+    if (this->stopped() || !submit_->has_submitted())
         return;
 
     switch (to_chase(value))
@@ -330,13 +329,9 @@ void CLASS::do_submitted(const code& ec, node::event_value value) NOEXCEPT
         }
         default:
         {
-            std::vector<database::header_link> left{};
-            for (const auto& entry: submitted_)
-                if (!this->archive().is_candidate_header(entry.first))
-                    left.emplace_back(entry.first);
-
-            for (const auto& link: left)
-                complete(link, submission::inconclusive, {});
+            for (const auto& link: submit_->get_submitted())
+                if (!this->archive().is_candidate_header(link))
+                    complete(link, submission::inconclusive, {});
 
             break;
         }
@@ -348,13 +343,11 @@ void CLASS::complete(const database::header_link& link, submission outcome,
     const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    const auto it = submitted_.find(link.value);
-    if (it == submitted_.end())
+    const auto entry = submit_->take_submitted(link);
+    if (!entry)
         return;
 
-    const auto entry = it->second;
-    submitted_.erase(it);
-    handle_submitted(entry.hash, outcome, ec);
+    handle_submitted(entry->hash, outcome, ec);
 }
 
 BC_POP_WARNING()

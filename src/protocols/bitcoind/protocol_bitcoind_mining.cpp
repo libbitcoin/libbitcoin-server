@@ -136,8 +136,8 @@ void protocol_bitcoind_mining::start() NOEXCEPT
 void protocol_bitcoind_mining::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (!miner_.empty())
-        mining()->remove(miner_);
+    if (!channel_->miner().empty())
+        mining()->remove(channel_->miner());
 
     submit_t::stopping(ec);
 }
@@ -681,8 +681,8 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         result.emplace("signet_challenge",
             encode_base16(bitcoin.signet_challenge.to_data(false)));
 
-    height_ = height;
-    difficulty_ = header{ 0, {}, {}, 0, bits, 0 }.difficulty();
+    channel_->set_template(height,
+        header{ 0, {}, {}, 0, bits, 0 }.difficulty());
     register_miner();
 
     finish_template(result);
@@ -844,16 +844,17 @@ bool protocol_bitcoind_mining::longpoll_done(
 void protocol_bitcoind_mining::register_miner() NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (!miner_.empty())
+    const auto difficulty = channel_->template_difficulty();
+    if (!channel_->miner().empty())
     {
-        mining()->set_difficulty(miner_, difficulty_);
+        mining()->set_difficulty(channel_->miner(), difficulty);
         return;
     }
 
-    miner_ = miners::to_id(identifier(), {});
+    channel_->set_miner(miners::to_id(identifier(), {}));
     mining()->add(
     {
-        .id = miner_,
+        .id = channel_->miner(),
         .service = service(),
         .transport = websocket() ? miners::to_transport(false, true,
             secure()) : (secure() ? "https" : "http"),
@@ -862,7 +863,7 @@ void protocol_bitcoind_mining::register_miner() NOEXCEPT
         .workers = username().empty() ? string_list{} :
             string_list{ username() },
         .connected = miners::now(),
-        .difficulty = difficulty_
+        .difficulty = difficulty
     });
 }
 
@@ -873,14 +874,16 @@ void protocol_bitcoind_mining::record_submitted(const hash_digest& hash,
     BC_ASSERT(stranded());
     register_miner();
 
+    const auto& miner = channel_->miner();
+    const auto height = channel_->template_height();
     const auto accepted = outcome == submission::accepted;
-    mining()->add_share(miner_,
+    mining()->add_share(miner,
     {
-        miners::now(), height_, difficulty_, result
+        miners::now(), height, channel_->template_difficulty(), result
     }, accepted);
 
     if (accepted || outcome == submission::duplicate)
-        mining()->add_block({ hash, height_, miners::now(), miner_ });
+        mining()->add_block({ hash, height, miners::now(), miner });
 }
 
 BC_POP_WARNING()

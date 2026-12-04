@@ -206,6 +206,7 @@ include_bitcoin_server_channels_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_sl.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v1.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v2.hpp \
+    ${srcdir}/../../include/bitcoin/server/channels/channel_submit.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_zmq.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channels.hpp
 

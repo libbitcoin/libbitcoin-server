@@ -30,6 +30,7 @@
 #include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
+#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/channels/channel_zmq.hpp>
 
 #endif

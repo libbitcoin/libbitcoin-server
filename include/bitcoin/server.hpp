@@ -34,6 +34,7 @@
 #include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
+#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/channels/channel_zmq.hpp>
 #include <bitcoin/server/channels/channels.hpp>
 #include <bitcoin/server/error/bitcoind_error_t.hpp>

@@ -20,6 +20,7 @@
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_BITCOIND_HPP
 
 #include <bitcoin/server/channels/channel_rpc.hpp>
+#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/error/error.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
@@ -31,6 +32,7 @@ namespace server {
 /// Channel for the bitcoind service (universal json-rpc).
 class BCS_API channel_bitcoind
   : public channel_rpc,
+    public channel_submit,
     protected network::tracker<channel_bitcoind>
 {
 public:
@@ -86,6 +88,41 @@ public:
     {
         BC_ASSERT(stranded());
         username_ = username;
+    }
+
+    /// The miners registry key of the channel, empty until it mines
+    /// (requires strand).
+    inline const std::string& miner() const NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        return miner_;
+    }
+
+    inline void set_miner(const std::string& miner) NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        miner_ = miner;
+    }
+
+    /// The height and difficulty of the template last issued to the channel
+    /// (requires strand).
+    inline size_t template_height() const NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        return template_height_;
+    }
+
+    inline double template_difficulty() const NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        return template_difficulty_;
+    }
+
+    inline void set_template(size_t height, double difficulty) NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        template_height_ = height;
+        template_difficulty_ = difficulty;
     }
 
     /// Retain request in dispatch as non-handshake opener, dispatched again
@@ -190,6 +227,9 @@ private:
     server::bitcoind::version version_{};
     std::string client_{};
     std::string username_{};
+    std::string miner_{};
+    size_t template_height_{};
+    double template_difficulty_{};
     network::http::request_ptr current_{};
     network::http::request_ptr opener_{};
 };

@@ -19,6 +19,7 @@
 #ifndef LIBBITCOIN_SERVER_CHANNELS_CHANNEL_MINING_HPP
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_MINING_HPP
 
+#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/settings.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
@@ -31,6 +32,7 @@ class session;
 /// Mining state of a channel: its rigs, the jobs of held templates issued to
 /// them and their difficulty. Requires the channel strand unless noted.
 class BCS_API channel_mining
+  : public channel_submit
 {
 public:
     using job = rig::job;
