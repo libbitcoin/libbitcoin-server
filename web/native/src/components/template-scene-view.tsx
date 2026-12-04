@@ -24,7 +24,7 @@ interface TemplateSceneViewProps {
   departing?: number;
 }
 
-function readPalette(): ScenePalette {
+export function readPalette(): ScenePalette {
   const styles = getComputedStyle(document.documentElement);
   const color = (name: string, fallback: readonly [number, number, number]) =>
     parseHexColor(styles.getPropertyValue(name), fallback);

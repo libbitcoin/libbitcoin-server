@@ -421,7 +421,7 @@ function EmptyPanel({
   );
 }
 
-function StepButton({
+export function StepButton<Target>({
   label,
   Icon,
   target,
@@ -429,8 +429,8 @@ function StepButton({
 }: {
   label: string;
   Icon: typeof ChevronLeftIcon;
-  target: Selection | undefined;
-  onSelect: (transaction: Selection) => void;
+  target: Target | undefined;
+  onSelect: (transaction: Target) => void;
 }) {
   return (
     <button
@@ -485,9 +485,9 @@ function PanelHeader({
 }
 
 // A label and value, the value flagged where it is not as expected.
-type PanelRow = [string, string] | [string, string, boolean];
+export type PanelRow = [string, string] | [string, string, boolean];
 
-function PanelRows({ rows }: { rows: PanelRow[] }) {
+export function PanelRows({ rows }: { rows: PanelRow[] }) {
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm tabular-nums">
       {rows.map(([label, value, flagged]) => (

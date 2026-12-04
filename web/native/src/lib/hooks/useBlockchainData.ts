@@ -4,6 +4,8 @@ import {
   type QueryClient,
   type QueryFunctionContext,
   type UseQueryOptions,
+  type UseQueryResult,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -232,21 +234,45 @@ export function useBranches(options?: { enabled?: boolean }) {
   });
 }
 
-// The pool is large, so it is read again with each block, not each change.
-export function useUnconfirmedTransactionHashes() {
-  return useBlockchainQuery<string[]>({
-    queryKey: ['txs', 'unconfirmed'],
-    queryFn: (client) => client.getUnconfirmedTransactionHashes(),
-    blockRefresh: 'always',
-    retry: false,
-  });
+// The pool is large, so it is read with each block and every half minute.
+const POOL_REFRESH = 30_000;
+const POOL_READS = 3;
+
+export interface UnconfirmedPool {
+  txs: TemplateTransaction[];
+  // In the order of the txs, missing where the pool changed while it was read.
+  hashes?: string[];
 }
 
-export function useUnconfirmedTransactionDetails() {
-  return useBlockchainQuery<TemplateTransaction[]>({
-    queryKey: ['txs', 'unconfirmed', 'details'],
-    queryFn: (client) => client.getUnconfirmedTransactionDetails(),
+const startsWith = (hashes: readonly string[], prefix: readonly string[]) =>
+  prefix.length <= hashes.length && prefix.every((hash, index) => hash === hashes[index]);
+
+// The hashes and details are read apart, so the pool may change between
+// them. Where the hashes read after the details start with those read
+// before, no tx left or moved among these in between, so the details start
+// with the same txs, and any after them are left to the next read; else
+// they are read again.
+async function readPool(client: BlockchainClient): Promise<UnconfirmedPool> {
+  const readHashes = () => client.getUnconfirmedTransactionHashes().catch(() => undefined);
+  let before = await readHashes();
+  let txs: TemplateTransaction[] = [];
+  for (let read = 0; read < POOL_READS; read += 1) {
+    txs = await client.getUnconfirmedTransactionDetails();
+    if (!before) return { txs };
+    const after = await readHashes();
+    if (after && before.length <= txs.length && startsWith(after, before))
+      return { txs: txs.slice(0, before.length), hashes: before };
+    before = after;
+  }
+  return { txs };
+}
+
+export function useUnconfirmedPool() {
+  return useBlockchainQuery<UnconfirmedPool>({
+    queryKey: ['txs', 'unconfirmed', 'pool'],
+    queryFn: (client) => readPool(client),
     blockRefresh: 'always',
+    refetchInterval: POOL_REFRESH,
     retry: false,
   });
 }
@@ -287,19 +313,39 @@ export function useBlockTransactionDetails(hash: string, options?: { enabled?: b
   });
 }
 
+const blockTransactionHashes = (hash: string) => ({
+  queryKey: ['block', hash, 'txs'],
+  queryFn: (client: BlockchainClient) => client.getBlockTransactionHashes({ chain: 'hash', id: hash }),
+  staleTime: Infinity,
+});
+
 export function useBlockTransactionHashes(hash: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<string[]>({
-    queryKey: ['block', hash, 'txs'],
-    queryFn: (client) => client.getBlockTransactionHashes({ chain: 'hash', id: hash }),
-    enabled: options?.enabled,
-    staleTime: Infinity,
+  return useBlockchainQuery<string[]>({ ...blockTransactionHashes(hash), enabled: options?.enabled });
+}
+
+const queryData = (results: UseQueryResult<string[]>[]) => results.map((result) => result.data);
+
+// The tx hashes of each block, in the order of the block hashes, where read.
+export function useBlocksTransactionHashes(hashes: readonly string[]) {
+  const client = useBlockchainClient();
+  return useQueries({
+    queries: hashes.map((hash) => {
+      const { queryKey, queryFn, staleTime } = blockTransactionHashes(hash);
+      return {
+        queryKey: [getBlockchainQueryScope(client), ...queryKey],
+        queryFn: () => queryFn(client),
+        staleTime,
+      };
+    }),
+    combine: queryData,
   });
 }
 
-export function useTemplateTransactionHashes(height: number) {
+export function useTemplateTransactionHashes(height: number, options?: { enabled?: boolean }) {
   return useBlockchainQuery<string[]>({
     queryKey: ['template', { height }, 'txs'],
     queryFn: (client) => client.getTemplateTransactionHashes(height),
+    enabled: options?.enabled,
     staleTime: Infinity,
     retry: false,
   });
