@@ -923,19 +923,52 @@ void protocol_bitcoind_rest::handle_get_mempool(const code& ec,
         return;
     }
 
-    get_confirmable_txs(BIND(handle_mempool, _1, _2, verbose, mempool_sequence,
-        gate()));
+    if (verbose)
+        get_confirmable_entries(BIND(handle_mempool_entries, _1, _2, gate()));
+    else
+        get_confirmable_txs(BIND(handle_mempool, _1, _2, mempool_sequence,
+            gate()));
+}
+
+void protocol_bitcoind_rest::handle_mempool_entries(const code& ec,
+    const node::pool_entries_cptr& entries, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_mempool_entries, ec, entries, gate);
+}
+
+void protocol_bitcoind_rest::complete_mempool_entries(const code& ec,
+    const node::pool_entries_cptr& entries, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec == node::error::pooling_disabled)
+    {
+        send_not_found();
+        return;
+    }
+
+    system::json::value out{};
+    if (ec || !mempool_txs(out, archive(), *entries))
+    {
+        send_internal_server_error(database::error::integrity);
+        return;
+    }
+
+    send_json(std::move(out));
 }
 
 void protocol_bitcoind_rest::handle_mempool(const code& ec,
-    const node::tx_links_cptr& links, bool verbose, bool sequence,
+    const node::tx_links_cptr& links, bool sequence,
     const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_mempool, ec, links, verbose, sequence, gate);
+    POST(complete_mempool, ec, links, sequence, gate);
 }
 
 void protocol_bitcoind_rest::complete_mempool(const code& ec,
-    const node::tx_links_cptr& links, bool verbose, bool sequence,
+    const node::tx_links_cptr& links, bool sequence,
     const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -950,7 +983,7 @@ void protocol_bitcoind_rest::complete_mempool(const code& ec,
     }
 
     system::json::value out{};
-    if (ec || !raw_mempool(out, archive(), *links, verbose, sequence))
+    if (ec || !raw_mempool(out, archive(), *links, sequence))
     {
         send_internal_server_error(database::error::integrity);
         return;

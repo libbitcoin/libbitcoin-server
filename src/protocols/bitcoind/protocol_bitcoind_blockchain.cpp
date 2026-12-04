@@ -160,11 +160,9 @@ bool protocol_bitcoind_blockchain::is_spent(const database::output_link& link,
 }
 
 bool protocol_bitcoind_blockchain::verbose_mempool(system::json::value& out,
-    const database::tx_links& links) const NOEXCEPT
+    const database::pool_entries& entries) const NOEXCEPT
 {
-    constexpr auto verbose = true;
-    constexpr auto sequence = false;
-    return raw_mempool(out, archive(), links, verbose, sequence);
+    return mempool_txs(out, archive(), entries);
 }
 
 bool protocol_bitcoind_blockchain::mempool_information(
@@ -1780,12 +1778,37 @@ void protocol_bitcoind_blockchain::get_mempool_relatives(
         return;
     }
 
-    const auto& query = archive();
-    const auto links = ancestors ? query.to_confirmable_ancestors(link) :
-        query.to_confirmable_descendants(link);
+    constexpr auto sequence = false;
+    if (verbose)
+        get_relative_entries(link, ancestors,
+            BIND(handle_relative_entries, _1, _2, gate()));
+    else
+        get_confirmable_relatives(link, ancestors,
+            BIND(handle_raw_mempool, _1, _2, verbose, sequence, gate()));
+}
+
+void protocol_bitcoind_blockchain::handle_relative_entries(const code& ec,
+    const node::pool_entries_cptr& entries, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_relative_entries, ec, entries, gate);
+}
+
+void protocol_bitcoind_blockchain::complete_relative_entries(const code& ec,
+    const node::pool_entries_cptr& entries, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec == node::error::pooling_disabled)
+    {
+        send_error(error::bitcoind::client_mempool_disabled);
+        return;
+    }
 
     system::json::value result{};
-    if (!mempool_txs(result, query, links, verbose))
+    if (ec || !mempool_txs(result, archive(), *entries))
     {
         send_error(error::bitcoind::internal_error);
         return;
@@ -1806,15 +1829,44 @@ void protocol_bitcoind_blockchain::handle_get_mempool_entry(const code& ec,
         return;
     }
 
-    const auto link = to_mempool_tx(hash);
-    if (link.is_terminal())
+    get_pool_entries(to_shared(archive().to_duplicates(hash)),
+        BIND(handle_mempool_entry, _1, _2, gate()));
+}
+
+void protocol_bitcoind_blockchain::handle_mempool_entry(const code& ec,
+    const node::pool_entries_cptr& entries, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_mempool_entry, ec, entries, gate);
+}
+
+void protocol_bitcoind_blockchain::complete_mempool_entry(const code& ec,
+    const node::pool_entries_cptr& entries, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec == node::error::pooling_disabled)
+    {
+        send_error(error::bitcoind::client_mempool_disabled);
+        return;
+    }
+
+    if (ec)
+    {
+        send_error(error::bitcoind::internal_error);
+        return;
+    }
+
+    if (entries->empty())
     {
         send_error(error::bitcoind::invalid_address_or_key);
         return;
     }
 
     system::json::object entry{};
-    if (!mempool_entry(entry, archive(), link))
+    if (!mempool_entry(entry, archive(), entries->front()))
     {
         send_error(error::bitcoind::internal_error);
         return;
@@ -1877,19 +1929,29 @@ void protocol_bitcoind_blockchain::handle_get_raw_mempool(const code& ec,
         return;
     }
 
-    get_confirmable_txs(BIND(handle_raw_mempool, _1, _2, verbose,
-        mempool_sequence, gate()));
+    if (verbose)
+        get_confirmable_entries(BIND(handle_raw_entries, _1, _2, gate()));
+    else
+        get_confirmable_txs(BIND(handle_raw_mempool, _1, _2, verbose,
+            mempool_sequence, gate()));
+}
+
+// An entry is serialized for each tx.
+void protocol_bitcoind_blockchain::handle_raw_entries(const code& ec,
+    const node::pool_entries_cptr& entries, const gate_t::ptr& gate) NOEXCEPT
+{
+    constexpr auto sequence = false;
+    if (ec)
+        POST(complete_raw_mempool, ec, node::tx_links_cptr{}, sequence, gate);
+    else
+        PARALLEL(do_get_raw_mempool, entries, gate);
 }
 
 void protocol_bitcoind_blockchain::handle_raw_mempool(const code& ec,
-    const node::tx_links_cptr& links, bool verbose, bool sequence,
+    const node::tx_links_cptr& links, bool, bool sequence,
     const gate_t::ptr& gate) NOEXCEPT
 {
-    // An entry is serialized for each tx when verbose.
-    if (verbose && !ec)
-        PARALLEL(do_get_raw_mempool, links, gate);
-    else
-        POST(complete_raw_mempool, ec, links, sequence, gate);
+    POST(complete_raw_mempool, ec, links, sequence, gate);
 }
 
 void protocol_bitcoind_blockchain::complete_raw_mempool(const code& ec,
@@ -1907,9 +1969,8 @@ void protocol_bitcoind_blockchain::complete_raw_mempool(const code& ec,
         return;
     }
 
-    constexpr auto verbose = false;
     system::json::value result{};
-    if (ec || !raw_mempool(result, archive(), *links, verbose, sequence))
+    if (ec || !raw_mempool(result, archive(), *links, sequence))
     {
         send_error(error::bitcoind::internal_error);
         return;
@@ -1919,12 +1980,12 @@ void protocol_bitcoind_blockchain::complete_raw_mempool(const code& ec,
 }
 
 void protocol_bitcoind_blockchain::do_get_raw_mempool(
-    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
+    const node::pool_entries_cptr& entries, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
     system::json::value result{};
-    if (!verbose_mempool(result, *links))
+    if (!verbose_mempool(result, *entries))
     {
         POST(fail, error::bitcoind::internal_error, gate);
         return;

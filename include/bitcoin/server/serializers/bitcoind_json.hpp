@@ -88,17 +88,21 @@ BCS_API bool package_result(system::json::object& out,
     const node::query& query, const code& ec, size_t index,
     const system::chain::transaction_cptrs& txs) NOEXCEPT;
 
-/// The getmempoolentry result of a pooled and confirmable tx.
+/// The getmempoolentry result of a pool entry.
 BCS_API bool mempool_entry(system::json::object& out,
-    const node::query& query, const database::tx_link& link) NOEXCEPT;
+    const node::query& query, const database::pool_entry& entry) NOEXCEPT;
 
-/// The txids of the txs, or their entries keyed by txid (verbose).
+/// The txids of the txs.
 BCS_API bool mempool_txs(system::json::value& out, const node::query& query,
-    const database::tx_links& links, bool verbose) NOEXCEPT;
+    const database::tx_links& links) NOEXCEPT;
+
+/// The entries keyed by txid.
+BCS_API bool mempool_txs(system::json::value& out, const node::query& query,
+    const database::pool_entries& entries) NOEXCEPT;
 
 /// The getrawmempool result of the txs, with a constant mempool sequence.
 BCS_API bool raw_mempool(system::json::value& out, const node::query& query,
-    const database::tx_links& links, bool verbose, bool sequence) NOEXCEPT;
+    const database::tx_links& links, bool sequence) NOEXCEPT;
 
 /// getmempoolinfo result of fee rates, with usage and maximum as store sizes.
 BCS_API bool mempool_info(system::json::object& out,

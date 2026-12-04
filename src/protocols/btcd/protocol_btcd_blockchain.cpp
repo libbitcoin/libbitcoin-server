@@ -67,20 +67,20 @@ bool protocol_btcd_blockchain::is_spent(const database::output_link& link,
 }
 
 bool protocol_btcd_blockchain::verbose_mempool(json::value& out,
-    const database::tx_links& links) const NOEXCEPT
+    const database::pool_entries& entries) const NOEXCEPT
 {
     const auto& query = archive();
-    json::object entries{};
-    for (const auto& link: links)
+    json::object keyed{};
+    for (const auto& entry: entries)
     {
-        json::object entry{};
-        if (!btcd::mempool_entry(entry, query, link))
+        json::object model{};
+        if (!btcd::mempool_entry(model, query, entry))
             return false;
 
-        entries[encode_hash(query.get_tx_key(link))] = std::move(entry);
+        keyed[encode_hash(query.get_tx_key(entry.tx))] = std::move(model);
     }
 
-    out = std::move(entries);
+    out = std::move(keyed);
     return true;
 }
 

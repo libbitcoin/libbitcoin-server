@@ -95,9 +95,15 @@ protected:
 
     /// Completion handlers.
     void handle_mempool(const code& ec, const node::tx_links_cptr& links,
-        bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
+        bool sequence, const gate_t::ptr& gate) NOEXCEPT;
     void complete_mempool(const code& ec, const node::tx_links_cptr& links,
-        bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
+        bool sequence, const gate_t::ptr& gate) NOEXCEPT;
+    void handle_mempool_entries(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_mempool_entries(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
     void handle_mempool_information(const code& ec,
         const node::fee_rates_cptr& rates, uint64_t minimum, uint64_t relay,
         uint64_t increment, const gate_t::ptr& gate) NOEXCEPT;

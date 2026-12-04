@@ -71,9 +71,9 @@ protected:
     virtual bool is_spent(const database::output_link& link,
         bool include_mempool) const NOEXCEPT;
 
-    /// The verbose getrawmempool result of the txs.
+    /// The verbose getrawmempool result of the pool entries.
     virtual bool verbose_mempool(system::json::value& out,
-        const database::tx_links& links) const NOEXCEPT;
+        const database::pool_entries& entries) const NOEXCEPT;
 
     /// The getmempoolinfo result of the pool fee rates.
     virtual bool mempool_information(system::json::object& out,
@@ -238,7 +238,22 @@ private:
         bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
     void complete_raw_mempool(const code& ec, const node::tx_links_cptr& links,
         bool sequence, const gate_t::ptr& gate) NOEXCEPT;
-    void do_get_raw_mempool(const node::tx_links_cptr& links,
+    void handle_raw_entries(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void do_get_raw_mempool(const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_relative_entries(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_relative_entries(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_mempool_entry(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_mempool_entry(const code& ec,
+        const node::pool_entries_cptr& entries,
         const gate_t::ptr& gate) NOEXCEPT;
 
     void handle_save_mempool_txs(const code& ec,
