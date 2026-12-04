@@ -316,6 +316,8 @@ protected:
 
     code match_addresses(matches& out, address_watch& sub,
         const hash_digest& key, const sizes& heights) NOEXCEPT;
+    database::histories get_confirmed_spenders(
+        const system::chain::point& prevout) const NOEXCEPT;
     void match_outpoints(matches& out, outpoint_watch& sub,
         const point& prevout, const sizes& heights) NOEXCEPT;
     bool serialize_matches(network::rpc::array_t& out,

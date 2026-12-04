@@ -1440,56 +1440,97 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
             p2kh_, p2sh_, witness_, flags_);
     }
 
-    if (include_mempool)
+    if (!include_mempool)
     {
-        database::tx_links links{};
-        std::unordered_set<database::tx_link::integer> seen{};
-        for (const auto& script: derived)
+        POST(complete_object, object_t{ { "activity", std::move(activity) } },
+            gate);
+        return;
+    }
+
+    const auto links = to_shared<database::tx_links>();
+    const auto pending = to_shared<pending_histories>();
+    for (const auto& script: derived)
+    {
+        auto& [history, unconfirmed] = pending->emplace_back();
+        const auto key = sha256_hash(script.to_data(false));
+        if (const auto ec = query.get_unconfirmed_history(stopping_, history,
+            unconfirmed, key, options().maximum_history,
+            database_settings().turbo))
         {
-            database::histories history{};
-            const auto key = sha256_hash(script.to_data(false));
-            if (const auto ec = query.get_unconfirmed_history(stopping_,
-                history, key, options().maximum_history,
-                database_settings().turbo))
+            if (ec == database::error::depth_limited)
             {
-                if (ec == database::error::depth_limited)
-                {
-                    POST(fail, error::bitcoind::limit_exceeded, gate);
-                    return;
-                }
-
-                if (ec != database::error::query_canceled)
-                {
-                    LOGF("Bitcoind getdescriptoractivity, " << ec.message());
-                }
-
-                POST(fail, error::bitcoind::internal_error, gate);
+                POST(fail, error::bitcoind::limit_exceeded, gate);
                 return;
             }
 
-            for (const auto& item: history)
+            if (ec != database::error::query_canceled)
             {
-                const auto link = query.to_tx(item.tx.hash());
-                if (seen.insert(link.value).second)
-                    links.push_back(link.value);
+                LOGF("Bitcoind getdescriptoractivity, " << ec.message());
             }
+
+            POST(fail, error::bitcoind::internal_error, gate);
+            return;
         }
 
-        for (const auto& link: links)
-        {
-            const auto tx = query.get_transaction(link, true);
-            if (!tx || !query.populate_without_metadata(*tx))
-            {
-                POST(fail, error::bitcoind::internal_error, gate);
-                return;
-            }
+        links->insert(links->end(), unconfirmed.cbegin(), unconfirmed.cend());
+    }
 
-            inject_activity(activity, *tx, {}, watch, p2kh_, p2sh_, witness_,
-                flags_);
+    using watch_t = std::unordered_set<std::string>;
+    get_states(links, BIND(finish_get_descriptor_activity, _1, _2, pending,
+        std::make_shared<array_t>(std::move(activity)),
+        std::make_shared<watch_t>(std::move(watch)), gate));
+}
+
+void protocol_bitcoind_blockchain::finish_get_descriptor_activity(
+    const code& ec, const node::pool_states_cptr& states,
+    const std::shared_ptr<pending_histories>& pending,
+    const std::shared_ptr<array_t>& activity,
+    const std::shared_ptr<std::unordered_set<std::string>>& watch,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    if (ec)
+    {
+        POST(fail, error::bitcoind::internal_error, gate);
+        return;
+    }
+
+    const auto& query = archive();
+    database::tx_links links{};
+    std::unordered_set<database::tx_link::integer> seen{};
+    for (auto& [history, unconfirmed]: *pending)
+    {
+        if (!database::history::filter_sort_and_dedup(history, unconfirmed,
+            *states))
+        {
+            POST(fail, error::bitcoind::internal_error, gate);
+            return;
+        }
+
+        for (const auto& item: history)
+        {
+            const auto link = query.to_tx(item.tx.hash());
+            if (seen.insert(link.value).second)
+                links.push_back(link.value);
         }
     }
 
-    POST(complete_object, object_t{ { "activity", std::move(activity) } }, gate);
+    for (const auto& link: links)
+    {
+        const auto tx = query.get_transaction(link, true);
+        if (!tx || !query.populate_without_metadata(*tx))
+        {
+            POST(fail, error::bitcoind::internal_error, gate);
+            return;
+        }
+
+        inject_activity(*activity, *tx, {}, *watch, p2kh_, p2sh_, witness_,
+            flags_);
+    }
+
+    POST(complete_object, object_t{ { "activity", std::move(*activity) } },
+        gate);
 }
 
 void protocol_bitcoind_blockchain::handle_get_difficulty(const code& ec,

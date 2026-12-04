@@ -215,6 +215,14 @@ private:
         const std::shared_ptr<network::rpc::array_t>& blockhashes,
         const std::shared_ptr<network::rpc::array_t>& scanobjects,
         bool include_mempool, const gate_t::ptr& gate) NOEXCEPT;
+    using pending_histories = std::vector<std::pair<database::histories,
+        database::tx_links>>;
+    void finish_get_descriptor_activity(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<pending_histories>& pending,
+        const std::shared_ptr<network::rpc::array_t>& activity,
+        const std::shared_ptr<std::unordered_set<std::string>>& watch,
+        const gate_t::ptr& gate) NOEXCEPT;
 
     void handle_mempool_info(const code& ec, const node::fee_rates_cptr& rates,
         uint64_t minimum, uint64_t relay, uint64_t increment,
