@@ -310,7 +310,11 @@ protected:
         const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT;
     void handle_recent(const code& ec, const node::tx_links_cptr& links,
         const gate_t::ptr& gate) NOEXCEPT;
+    void handle_recent_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
     void complete_recent(const code& ec, const node::tx_links_cptr& links,
+        const node::pool_states_cptr& states,
         const gate_t::ptr& gate) NOEXCEPT;
 
     /// Notification event handlers.

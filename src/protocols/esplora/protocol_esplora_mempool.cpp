@@ -159,11 +159,31 @@ void protocol_esplora::complete_get_mempool_txids(const code& ec,
 void protocol_esplora::handle_mempool_recent(const code& ec,
     const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_get_mempool_recent, ec, links, gate);
+    if (ec)
+    {
+        POST(complete_get_mempool_recent, ec, links, node::pool_states_cptr{},
+            gate);
+        return;
+    }
+
+    const auto count = std::min(recent_count, links->size());
+    const auto recent = std::make_shared<database::tx_links>(
+        std::prev(links->cend(), count), links->cend());
+
+    get_pool_states(recent, BIND(handle_mempool_recent_states, _1, _2, recent,
+        gate));
+}
+
+void protocol_esplora::handle_mempool_recent_states(const code& ec,
+    const node::pool_states_cptr& states, const node::tx_links_cptr& links,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_get_mempool_recent, ec, links, states, gate);
 }
 
 void protocol_esplora::complete_get_mempool_recent(const code& ec,
-    const node::tx_links_cptr& links, const gate_t::ptr&) NOEXCEPT
+    const node::tx_links_cptr& links, const node::pool_states_cptr& states,
+    const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -173,14 +193,16 @@ void protocol_esplora::complete_get_mempool_recent(const code& ec,
     const auto& query = archive();
 
     array recent{};
-    const auto count = std::min(recent_count, links->size());
-    const auto end = std::next(links->crbegin(), count);
-    for (auto link = links->crbegin(); link != end; ++link)
+    for (auto link = links->crbegin(); link != links->crend(); ++link)
     {
+        const auto pooled = states->find(*link);
+        if (pooled == states->cend() ||
+            pooled->second.state != database::tx_state::confirmable)
+            continue;
+
         size_t vsize{};
-        uint64_t fee{}, spend{};
-        if (!query.get_tx_fee(fee, *link) ||
-            !query.get_tx_virtual_size(vsize, *link) ||
+        uint64_t spend{};
+        if (!query.get_tx_virtual_size(vsize, *link) ||
             !query.get_tx_spend(spend, *link))
         {
             send_internal_server_error(database::error::integrity);
@@ -190,7 +212,7 @@ void protocol_esplora::complete_get_mempool_recent(const code& ec,
         recent.push_back(object
         {
             { "txid", encode_hash(query.get_tx_key(*link)) },
-            { "fee", fee },
+            { "fee", pooled->second.fee },
             { "vsize", vsize },
             { "value", spend }
         });
