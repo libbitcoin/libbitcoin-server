@@ -1,4 +1,5 @@
 import {
+  AMBER,
   chunkRate,
   formatTemplateRate,
   ratePosition,
@@ -9,6 +10,7 @@ import {
   transactionRate,
   type PoolTemplates,
   type RateBlend,
+  type ThemeColor,
 } from './pool-template';
 import { formatInteger } from './format';
 import { TemplateSlide } from './template-slide';
@@ -63,6 +65,8 @@ interface Box {
   z1: number;
   heights: Record<HeightMode, number>;
   blend: RateBlend;
+  // In a cluster of more than one tx, drawn in amber.
+  related: boolean;
   top: string;
   sideX: string;
   sideZ: string;
@@ -216,6 +220,7 @@ export class TemplateScene {
             fee: scale(Math.max(0, Math.log(entry.fee / 100) / Math.log(largest / 100))),
           },
           blend: rateBlend(transactionRate(entry)),
+          related: pool.clusters[entry.cluster].transactions.length > 1,
           top: '',
           sideX: '',
           sideZ: '',
@@ -289,7 +294,8 @@ export class TemplateScene {
 
   private paint(): void {
     for (const box of this.boxes) {
-      const [tint, base, share] = [this.palette[box.blend.tint], this.palette[box.blend.base], box.blend.share];
+      const color = (name: ThemeColor): Rgb => (box.related && name === 'accent' ? AMBER : this.palette[name]);
+      const [tint, base, share] = [color(box.blend.tint), color(box.blend.base), box.blend.share];
       box.top = mixColor(tint, base, share);
       box.sideX = mixColor(tint, base, share, 0.62);
       box.sideZ = mixColor(tint, base, share, 0.8);

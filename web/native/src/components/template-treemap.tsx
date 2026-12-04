@@ -224,6 +224,7 @@ const Tiles = memo(function Tiles({
   return tiles.map((tile) => {
     const transaction = pool.transactions[tile.transaction];
     const rate = transactionRate(transaction);
+    const related = pool.clusters[transaction.cluster].transactions.length > 1;
     return (
       <button
         key={tile.transaction}
@@ -235,7 +236,7 @@ const Tiles = memo(function Tiles({
           onSelect(tile.transaction);
         }}
         className="absolute border-0 p-0 shadow-[inset_0_0_0_0.5px_var(--theme-surface)] hover:brightness-125"
-        style={{ ...placement(tile), background: rateMix(rate) }}
+        style={{ ...placement(tile), background: rateMix(rate, related) }}
       />
     );
   });

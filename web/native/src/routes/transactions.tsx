@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import { PoolStrand } from '@/components/pool-strand';
+import { RelativeTime } from '@/components/relative-time';
 import { Spinner } from '@/components/spinner';
 import { TransactionTable } from '@/components/transaction-table';
 import { errorStatus } from '@/lib/api/errors';
-import { useUnconfirmedPool } from '@/lib/hooks/useBlockchainData';
+import { useLatestBlocks, useUnconfirmedPool } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
-import { formatInteger, formatSats } from '@/lib/utils/format';
+import { formatInteger, formatSats, formatTimestamp } from '@/lib/utils/format';
+import { STRAND_BLOCKS } from '@/lib/utils/pool-strand-scene';
 
 function unavailable(error: unknown): string {
   const status = errorStatus(error);
@@ -18,6 +20,7 @@ function unavailable(error: unknown): string {
 export function TransactionsPage() {
   usePageTitle('Transaction Pool');
   const { data: pool, isLoading, isError, error } = useUnconfirmedPool();
+  const top = useLatestBlocks(STRAND_BLOCKS).data?.at(0);
   const txs = pool?.txs;
   const hashes = pool?.hashes;
   const clusters = new Set(txs?.map((tx) => tx.cluster)).size;
@@ -39,10 +42,19 @@ export function TransactionsPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
-          Transaction Pool
+        <p className="text-accentSecondary text-sm tracking-wide uppercase">Transaction Pool</p>
+        <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+          {top ? formatInteger(top.height + 1) : '—'}
         </h1>
-        <p className="text-textMuted text-sm">The unconfirmed transactions of the pool.</p>
+        <p className="text-textMuted mt-2 text-sm">
+          {top ? (
+            <>
+              <RelativeTime timestamp={top.timestamp} /> · {formatTimestamp(top.timestamp)}
+            </>
+          ) : (
+            '—'
+          )}
+        </p>
       </header>
 
       {isError && (

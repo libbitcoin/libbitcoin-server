@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { TemplateTransaction } from '@/lib/api/client';
 import {
   useBlocksTransactionHashes,
@@ -11,9 +11,16 @@ import {
 } from '@/lib/hooks/useBlockchainData';
 import { formatHash, formatInteger, formatSats, formatShortRelativeTime } from '@/lib/utils/format';
 import { clusterRate, strandLayout } from '@/lib/utils/pool-strand';
-import { STRAND_BLOCKS, type StrandColor, type StrandFocus } from '@/lib/utils/pool-strand-scene';
+import {
+  STRAND_BLOCKS,
+  strandGradient,
+  strandLegend,
+  type StrandColor,
+  type StrandFocus,
+} from '@/lib/utils/pool-strand-scene';
 import { formatTemplateRate } from '@/lib/utils/pool-template';
 import { transactionInputPath, transactionOutputPath, transactionPath } from '@/lib/utils/routes';
+import { loadSectionExpanded, saveSectionExpanded } from '@/lib/utils/template-settings';
 import { PanelRows, StepButton, type PanelRow } from './block-viewer';
 import { Toggle } from './toggle';
 import { PoolStrandView } from './pool-strand-view';
@@ -27,8 +34,8 @@ const displays: Array<{ id: StrandDisplay; label: string }> = [
 
 const colors: Array<{ id: StrandColor; label: string }> = [
   { id: 'age', label: 'Age' },
-  { id: 'own', label: 'Own rate' },
-  { id: 'cluster', label: 'Cluster size' },
+  { id: 'rate', label: 'Rate' },
+  { id: 'cluster', label: 'Size' },
 ];
 
 interface PoolStrandProps {
@@ -39,12 +46,16 @@ interface PoolStrandProps {
 
 // The pool's clusters in 3D beside the selected tx.
 export function PoolStrand({ txs, hashes }: PoolStrandProps) {
+  const [expanded, setExpanded] = useState(() => loadSectionExpanded('pool'));
+  const regionId = useId();
+  const headingId = useId();
   const matched = hashes?.length === txs.length ? hashes : undefined;
   const layout = useMemo(() => strandLayout(txs, Math.floor(Date.now() / 1000), matched), [txs, matched]);
   const pooled = useMemo(() => new Set(matched), [matched]);
   const [picked, setPicked] = useState<string | null>(null);
   const [display, setDisplay] = useState<StrandDisplay>('3d');
   const [color, setColor] = useState<StrandColor>('age');
+  const [only, setOnly] = useState(false);
   const { data: tops } = useLatestBlocks(STRAND_BLOCKS);
   const mined = useBlocksTransactionHashes(useMemo(() => (tops ?? []).map((top) => top.hash), [tops]));
   // The latest blocks whose txs are read.
@@ -93,21 +104,59 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
   ];
 
   return (
-    <section className="border-accent/30 bg-surface/80 flex flex-wrap items-start gap-6 rounded-xl border p-6">
+    <section className="border-accent/30 bg-surface/80 rounded-xl border" aria-labelledby={headingId}>
+      <h2 id={headingId}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={regionId}
+          onClick={() => {
+            saveSectionExpanded('pool', !expanded);
+            setExpanded(!expanded);
+          }}
+          className="text-accent flex w-full items-center justify-between gap-4 rounded-xl px-6 py-4 text-left font-semibold"
+        >
+          Pool clusters
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={`h-5 w-5 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </h2>
+      <div id={regionId} hidden={!expanded}>
+        {expanded && (
+          <div className="border-accent/20 space-y-4 border-t p-6">
+      <header className="flex flex-wrap items-end justify-end gap-4">
+        <div className="flex flex-wrap gap-2 text-sm">
+          <button
+          type="button"
+          aria-pressed={only}
+          onClick={() => {
+            setOnly(!only);
+          }}
+          className={`rounded-md border px-3 py-2 font-medium ${
+            only
+              ? 'border-accent/40 bg-accentSecondary/20 text-accent'
+              : 'border-accent/30 text-textMuted hover:text-accent hover:bg-accentSecondary/10'
+          }`}
+        >
+          Template
+        </button>
+        <Toggle label="Color" options={colors} value={color} onChange={setColor} />
+          <Toggle label="Display" options={displays} value={display} onChange={setDisplay} />
+        </div>
+      </header>
+
+      <div className="flex flex-wrap items-start gap-6">
       <div className="min-w-0 flex-[999_1_560px] space-y-3">
-        <header className="flex flex-wrap items-end justify-end gap-4">
-          <div className="flex flex-wrap gap-2 text-sm">
-            <Toggle label="Color" options={colors} value={color} onChange={setColor} />
-            <Toggle label="Display" options={displays} value={display} onChange={setDisplay} />
-          </div>
-        </header>
+        <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} template={template} rotate={display === '4d'} only={only} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
+        <Legend color={color} oldest={layout.oldest} marked={!only && (template?.length ?? 0) > 0} />
         <p className="text-textMuted text-sm">
-          Each cluster is a dodecahedron, a lone tx a bead. Height is the time its
-          oldest tx has been in the pool, newest at the top; the higher the fee rate, the nearer the
-          axis. A selected cluster opens into its txs in pool order. Those in the next
-          block's template glow green. New txs drop in, mined ones rise into their block.
+          Each cluster is a dodecahedron, a lone tx a bead. Height is the time its oldest tx has
+          been in the pool, newest at the top, and the higher the fee rate, the nearer the axis. A
+          selected cluster opens into its txs in pool order. Those in the next block's template
+          glow green. New txs drop in, mined ones rise into their block.
         </p>
-        <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} template={template} rotate={display === '4d'} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
       </div>
 
       <aside className="border-accent/30 bg-surface/80 min-w-0 flex-[1_1_300px] space-y-4 rounded-2xl border p-5">
@@ -213,6 +262,26 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
           </>
         )}
       </aside>
+      </div>
+          </div>
+        )}
+      </div>
     </section>
+  );
+}
+
+function Legend({ color, oldest, marked }: { color: StrandColor; oldest: number; marked: boolean }) {
+  const [title, darkest, brightest] = strandLegend(color, oldest);
+  return (
+    <div className="flex max-w-sm flex-col gap-1">
+      <div className="h-2.5 rounded" style={{ background: strandGradient() }} />
+      <div className="text-textMuted flex h-4 justify-between text-[11px] tabular-nums">
+        <span>{darkest}</span>
+        <span>{brightest}</span>
+      </div>
+      <span className="text-textMuted text-[11px]">
+        Color: {title}, amber in a cluster{marked ? ' · Green glow: in block template' : ''}
+      </span>
+    </div>
   );
 }
