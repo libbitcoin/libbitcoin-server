@@ -38,6 +38,15 @@ public:
     using job = rig::job;
     using service_t = node::mining_pool::service_t;
     using transport_t = node::mining_pool::transport_t;
+    using work = node::mining_pool::work;
+
+    /// A block mined by a worker, held to its outcome.
+    struct mined
+    {
+        size_t height{};
+        database::worker_link worker{};
+        work block{};
+    };
 
     /// Notifications of the channel, implemented by its mining protocol.
     struct BCS_API notifier
@@ -81,10 +90,17 @@ public:
     void authorize_worker(const rig::ptr& rig, const std::string& name,
         rig::worker&& worker, network::result_handler&& handler) NOEXCEPT;
 
-    /// Add or remove a mining rig of the connection, registering its
-    /// entry (service, transport, client and workers).
-    void add_rig(uint32_t id, const rig::ptr& rig,
-        miners::channel&& entry) NOEXCEPT;
+    /// Credit an accepted share to the worker, or count one rejected
+    /// against its rig.
+    void credit_share(const database::worker_link& worker, bool accepted,
+        const work& share) NOEXCEPT;
+
+    /// Record a block found by the worker, once the block is archived.
+    void found_block(const database::worker_link& worker,
+        const work& block) NOEXCEPT;
+
+    /// Add or remove a mining rig of the connection.
+    void add_rig(uint32_t id, const rig::ptr& rig) NOEXCEPT;
     void remove_rig(uint32_t id) NOEXCEPT;
 
     /// The mining rig of the identifier, empty if none.
@@ -108,11 +124,11 @@ public:
     /// Move the difficulty of the rig toward the share interval.
     void retarget(rig& rig) NOEXCEPT;
 
-    /// The height and rig key of a mined block, held to its outcome.
-    void set_mined(const system::hash_digest& hash, size_t height,
-        const std::string& key) NOEXCEPT;
-    std::pair<size_t, std::string> take_mined(
-        const system::hash_digest& hash) NOEXCEPT;
+    /// Hold a mined block to its outcome, and release it (default if it is
+    /// not held).
+    void set_mined(const system::hash_digest& hash,
+        const mined& block) NOEXCEPT;
+    mined take_mined(const system::hash_digest& hash) NOEXCEPT;
 
     /// The timer of the miner's authorization (thread safe).
     const network::deadline::ptr& authorize_timer() const NOEXCEPT;
@@ -195,8 +211,7 @@ private:
     size_t registering_{};
     bool watching_{};
     std::unordered_map<uint32_t, rig::ptr> rigs_{};
-    std::unordered_map<system::hash_digest,
-        std::pair<size_t, std::string>> mined_{};
+    std::unordered_map<system::hash_digest, mined> mined_{};
 };
 
 } // namespace server

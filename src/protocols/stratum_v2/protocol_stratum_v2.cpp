@@ -232,12 +232,12 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     channel_->register_rig(rig, channel_t::service_t::stratum_v2,
         channel_t::to_transport(channel_->noised(), channel_->websocket(),
             channel_->secure()), channel_->client(), size,
-        BIND(handle_registered, _1, rig, identity));
+        BIND(handle_registered, _1, rig));
 }
 
 // The rig is opened with the extranonce the pool assigned.
 void protocol_stratum_v2::handle_registered(const code& ec,
-    const v2_rig::ptr& rig, const std::string& identity) NOEXCEPT
+    const v2_rig::ptr& rig) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (stopped())
@@ -249,14 +249,7 @@ void protocol_stratum_v2::handle_registered(const code& ec,
         return;
     }
 
-    channel_->add_rig(rig->id, rig,
-    {
-        .service = "stratum_v2",
-        .transport = miners::to_transport(channel_->noised(),
-            channel_->websocket(), channel_->secure()),
-        .client = channel_->client(),
-        .workers = { identity }
-    });
+    channel_->add_rig(rig->id, rig);
     channel_->authorize_timer()->stop();
     channel_->start_jobs();
 }
@@ -375,7 +368,7 @@ void protocol_stratum_v2::submit_share(const share& share,
     if (!job)
     {
         const auto stale = rig->issued(share.job_id);
-        reject_share(*rig, stale ? "stale" : "job_not_found");
+        reject_share(rig->first_worker());
         share_failed(share, stale ? "stale-share" : "invalid-job-id");
         return;
     }
@@ -399,8 +392,9 @@ void protocol_stratum_v2::submit_share(const share& share,
 
     code failed{};
     chain::header header{};
-    switch (check_share(*rig, *job, job->difficulty, share.version,
-        share.ntime, share.nonce, share.extranonce, header, failed))
+    switch (check_share(*rig, rig->first_worker(), *job, job->difficulty,
+        share.version, share.ntime, share.nonce, share.extranonce, header,
+        failed))
     {
         case share_outcome::invalid:
         {
@@ -427,7 +421,8 @@ void protocol_stratum_v2::submit_share(const share& share,
             };
 
             SEND(success, handle_send, _1);
-            accept_share(*rig, *job, header, share.extranonce);
+            accept_share(*rig, rig->first_worker(), *job, header,
+                share.extranonce);
             return;
         }
     }

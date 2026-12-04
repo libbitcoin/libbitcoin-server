@@ -175,11 +175,12 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_subscribe__long_agent__truncated_client)
     authorize(address(0x01));
     receive();
     const auto job = receive();
-    const auto channels = mining_channels();
+    const auto rigs = mining_rigs();
     BC_REQUIRE(subscribed.at("error").is_null());
     BC_REQUIRE(job.at("method").as_string() == "mining.notify");
-    BC_REQUIRE_EQUAL(channels.size(), 1u);
-    BC_REQUIRE_EQUAL(channels.front().client, std::string(128, 'b'));
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().service, "stratum_v1");
+    BC_REQUIRE_EQUAL(rigs.front().client, std::string(31, 'b'));
 }
 
 // mining.configure
@@ -393,6 +394,32 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_submit__valid_share__true)
     const auto response = submit(job, "00000000", "00000000");
     BC_REQUIRE(response.at("result").as_bool());
     BC_REQUIRE(response.at("error").is_null());
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_submit__valid_share__credited_to_worker)
+{
+    const auto job = start_job();
+    const auto response = submit(job, "00000000", "00000000");
+    const auto rigs = mining_rigs(1);
+    BC_REQUIRE(response.at("result").as_bool());
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().workers.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
+    BC_REQUIRE_EQUAL(rigs.front().rejected, 0u);
+    BC_REQUIRE_EQUAL(rigs.front().shares.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().shares.front().height, 10u);
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_submit__duplicate_share__rejection_counted)
+{
+    const auto job = start_job();
+    const auto first = submit(job, "00000000", "00000000");
+    const auto second = submit(job, "00000000", "00000000");
+    const auto rigs = mining_rigs(2);
+    BC_REQUIRE(first.at("result").as_bool());
+    BC_REQUIRE(!second.at("error").is_null());
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
+    BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
 }
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_submit__duplicate_share__duplicate_share)

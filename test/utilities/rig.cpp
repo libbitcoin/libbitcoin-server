@@ -297,6 +297,29 @@ BC_AUTO_TEST_CASE(rig__to_worker__no_address__none_and_whole_name)
     BC_REQUIRE_EQUAL(worker.label, "account.label");
 }
 
+BC_AUTO_TEST_CASE(rig__truncate__various__whole_characters)
+{
+    BC_REQUIRE_EQUAL(server::rig::truncate("abc", 8u), "abc");
+    BC_REQUIRE_EQUAL(server::rig::truncate("abc", 2u), "ab");
+    BC_REQUIRE_EQUAL(server::rig::truncate("ab\xc3\xa9", 4u), "ab\xc3\xa9");
+    BC_REQUIRE_EQUAL(server::rig::truncate("ab\xc3\xa9", 3u), "ab");
+    BC_REQUIRE_EQUAL(server::rig::truncate("\xf0\x9f\x98\x80", 3u), "");
+}
+
+BC_AUTO_TEST_CASE(rig__first_worker__no_workers__terminal)
+{
+    const server::rig rig{ 1.0 };
+    BC_REQUIRE(rig.first_worker().is_terminal());
+}
+
+BC_AUTO_TEST_CASE(rig__first_worker__authorized__link)
+{
+    server::rig rig{ 1.0 };
+    rig.add_worker("name", {});
+    rig.set_worker("name", 42);
+    BC_REQUIRE_EQUAL(rig.first_worker().value, 42u);
+}
+
 BC_AUTO_TEST_CASE(rig__to_worker__long_name__truncated)
 {
     const auto worker = server::rig::to_worker(std::string(100, 'x'), {});

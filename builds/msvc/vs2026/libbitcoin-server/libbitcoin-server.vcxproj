@@ -113,6 +113,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\..\..\src\channels\channel_bitcoind.cpp" />
     <ClCompile Include="..\..\..\..\src\channels\channel_mining.cpp" />
     <ClCompile Include="..\..\..\..\src\configuration.cpp" />
     <ClCompile Include="..\..\..\..\src\define.cpp" />
@@ -209,7 +210,7 @@
     <ClCompile Include="..\..\..\..\src\utilities\coinbase.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\electrum_version.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\merkle.cpp" />
-    <ClCompile Include="..\..\..\..\src\utilities\miners.cpp" />
+    <ClCompile Include="..\..\..\..\src\utilities\mining_view.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\native_watcher.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\rig.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\stratum_v1.cpp" />
@@ -340,7 +341,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\coinbase.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\electrum_version.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\merkle.hpp" />
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\miners.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\mining_view.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\native_watcher.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\rig.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\stratum_v1.hpp" />

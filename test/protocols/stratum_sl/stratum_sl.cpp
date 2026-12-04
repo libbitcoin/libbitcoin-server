@@ -82,30 +82,31 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_t
     const auto upgraded = upgrade();
     send_message(request);
     const auto response = receive_message<register_response>();
-    const auto channels = mining_channels();
+    const auto rigs = mining_rigs();
     BC_REQUIRE(!upgraded);
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == register_status::accepted);
-    BC_REQUIRE_EQUAL(channels.size(), 1u);
-    BC_REQUIRE_EQUAL(channels.front().client, std::string(128, 'b'));
-    BC_REQUIRE_EQUAL(channels.front().workers.size(), 1u);
-    BC_REQUIRE_EQUAL(channels.front().workers.front(), std::string(64, 'a'));
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().service, "stratum_sl");
+    BC_REQUIRE_EQUAL(rigs.front().client, std::string(31, 'b'));
+    BC_REQUIRE_EQUAL(rigs.front().workers.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().workers.front(), std::string(63, 'a'));
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__register__agent_split_character__whole_characters, stratum_sl_ten_block_setup_fixture)
 {
     register_request request{};
     request.user_identity = "worker";
-    request.user_agent = std::string(127, 'b') + "\xc3\xa9";
+    request.user_agent = std::string(30, 'b') + "\xc3\xa9";
     const auto upgraded = upgrade();
     send_message(request);
     const auto response = receive_message<register_response>();
-    const auto channels = mining_channels();
+    const auto rigs = mining_rigs();
     BC_REQUIRE(!upgraded);
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == register_status::accepted);
-    BC_REQUIRE_EQUAL(channels.size(), 1u);
-    BC_REQUIRE_EQUAL(channels.front().client, std::string(127, 'b'));
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().client, std::string(30, 'b'));
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__register__overlength_identity__rejected_dropped, stratum_sl_ten_block_setup_fixture)
@@ -183,6 +184,31 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__repeated__duplicate, stratum_sl_ten_bloc
     BC_REQUIRE(second);
     BC_REQUIRE(second->status == share_status::rejected);
     BC_REQUIRE_EQUAL(second->reason, "duplicate");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__valid__credited_to_worker, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    send_message(to_share(session, 0, 7));
+    const auto response = receive_message<share_response>();
+    const auto rigs = mining_rigs(1);
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
+    BC_REQUIRE_EQUAL(rigs.front().rejected, 0u);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__rejection_counted, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.job_id += 1;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto rigs = mining_rigs(1);
+    BC_REQUIRE(response);
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 0u);
+    BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__stale, stratum_sl_ten_block_setup_fixture)

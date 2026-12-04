@@ -111,8 +111,8 @@ private:
         size_t sigops{};
     };
 
-    void handle_registered(const code& ec, const sl_rig::ptr& session,
-        const std::string& identity) NOEXCEPT;
+    void handle_registered(const code& ec,
+        const sl_rig::ptr& session) NOEXCEPT;
     void register_failed(register_status status,
         const std::string& reason) NOEXCEPT;
     void send_registered() NOEXCEPT;

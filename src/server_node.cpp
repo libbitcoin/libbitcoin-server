@@ -37,8 +37,7 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 server_node::server_node(query& query, const configuration& configuration,
     const logger& log) NOEXCEPT
   : full_node(query, configuration, log),
-    config_(configuration),
-    miners_(emplace_shared<miners>())
+    config_(configuration)
 {
 }
 
@@ -48,11 +47,6 @@ server_node::~server_node() NOEXCEPT
 
 // Properties.
 // ----------------------------------------------------------------------------
-
-const miners::ptr& server_node::mining() const NOEXCEPT
-{
-    return miners_;
-}
 
 void server_node::set_connections(uint8_t service, size_t count) NOEXCEPT
 {

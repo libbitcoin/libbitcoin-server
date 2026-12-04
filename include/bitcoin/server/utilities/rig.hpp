@@ -66,6 +66,12 @@ public:
         database::worker_link link{};
     };
 
+    /// Bytes of the client of a rig's channel.
+    static constexpr size_t maximum_client = 128;
+
+    /// The text truncated to its whole utf8 characters within the size.
+    static std::string truncate(const std::string& text, size_t size) NOEXCEPT;
+
     /// The worker of a name, its label that after any dot if the script is
     /// of its address, otherwise the name.
     static worker to_worker(const std::string& name,
@@ -95,9 +101,9 @@ public:
     /// The workers of the rig, by name.
     const std::map<std::string, worker>& workers() const NOEXCEPT;
 
-    /// The miners registry key of the rig.
-    const std::string& key() const NOEXCEPT;
-    void set_key(const std::string& key) NOEXCEPT;
+    /// The link of the first worker by name, terminal if none or not yet
+    /// authorized by the pool.
+    database::worker_link first_worker() const NOEXCEPT;
 
     /// The script and party paid by the coinbase of the rig's jobs.
     const system::chain::script& payout() const NOEXCEPT;
@@ -155,7 +161,6 @@ private:
     database::rig_link link_{};
     system::data_chunk extranonce_{};
     std::map<std::string, worker> workers_{};
-    std::string key_{};
     system::chain::script payout_{};
     party payee_{};
     std::deque<entry> jobs_{};

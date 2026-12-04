@@ -51,11 +51,6 @@ void session::demand_wire_block(bool demand) const NOEXCEPT
     node_.demand_wire_block(demand);
 }
 
-const miners::ptr& session::mining() const NOEXCEPT
-{
-    return node_.mining();
-}
-
 const node::chaser_metrics& session::metrics() const NOEXCEPT
 {
     return node_.metrics();

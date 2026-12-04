@@ -51,14 +51,7 @@ void protocol_stratum_v1::start() NOEXCEPT
     SUBSCRIBE_RPC(handle_mining_multi_version, _1, _2, _3);
 
     mining_t::start();
-    channel_->add_rig(zero, channel_->rig(),
-    {
-        .service = "stratum_v1",
-        .transport = miners::to_transport(false, channel_->websocket(),
-            channel_->secure()),
-        .client = channel_->client(),
-        .workers = channel_->workers()
-    });
+    channel_->add_rig(zero, channel_->rig());
     channel_->start_jobs();
 }
 
@@ -86,7 +79,10 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     if (stopped(ec))
         return;
 
-    if (!channel_->authorized_worker(worker_name))
+    // A worker is authorized once the pool has authorized it.
+    auto& rig = *channel_->rig();
+    const auto worker = rig.to_worker(worker_name);
+    if (worker.is_terminal())
     {
         send_code(unauthorized_worker);
         return;
@@ -99,11 +95,10 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
         return;
     }
 
-    auto& rig = *channel_->rig();
     const auto job = rig.find(id);
     if (!job)
     {
-        reject_share(rig, "job_not_found");
+        reject_share(worker);
         send_code(job_not_found);
         return;
     }
@@ -138,8 +133,8 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     // A miner that invalidates the header is dropped.
     code failed{};
     chain::header header{};
-    switch (check_share(rig, *job, job->difficulty, version, timestamp,
-        solution, roll, header, failed))
+    switch (check_share(rig, worker, *job, job->difficulty, version,
+        timestamp, solution, roll, header, failed))
     {
         case share_outcome::invalid:
         {
@@ -160,7 +155,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
         {
             // A share is valid work, whatever the outcome of a block it mines.
             send_result(true);
-            accept_share(rig, *job, header, roll);
+            accept_share(rig, worker, *job, header, roll);
             return;
         }
     }

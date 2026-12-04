@@ -270,7 +270,7 @@ void protocol_admin::handle_get_mining_subscribe(const code& ec,
         return;
     }
 
-    mining_generation_ = mining()->generation();
+    mining_rigs_ = mining_rigs();
     mining_checks_ = zero;
     send_json(mining_snapshot());
 
@@ -390,11 +390,10 @@ void protocol_admin::do_mining(const code& ec) NOEXCEPT
     if (canceled(ec))
         return;
 
-    const auto generation = mining()->generation();
-    if (generation != mining_generation_ ||
-        ++mining_checks_ >= mining_snapshot_checks)
+    auto rigs = mining_rigs();
+    if (rigs != mining_rigs_ || ++mining_checks_ >= mining_snapshot_checks)
     {
-        mining_generation_ = generation;
+        mining_rigs_ = std::move(rigs);
         mining_checks_ = zero;
         notify_json("mining", mining_snapshot());
     }
@@ -406,53 +405,63 @@ void protocol_admin::do_mining(const code& ec) NOEXCEPT
 // ----------------------------------------------------------------------------
 // static/private
 
+database::rig_links protocol_admin::mining_rigs() const NOEXCEPT
+{
+    return archive().rig.to_active_rigs(rig_frontier());
+}
+
+// Rigs are not active across a restart, so the shares of those active are
+// since the start.
+mining_view protocol_admin::mining() const NOEXCEPT
+{
+    return mining_view::read(archive(), rig_frontier(),
+        possible_narrow_and_sign_cast<uint64_t>(start_time()),
+        mining_view::now());
+}
+
 system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
 {
-    auto& registry = *mining();
+    const auto view = mining();
     system::json::array channels{};
-    for (const auto& channel: registry.get_channels(miners::now()))
+    for (const auto& rig: view.rigs)
     {
         system::json::array workers{};
-        for (const auto& worker: channel.workers)
+        for (const auto& worker: rig.workers)
             workers.emplace_back(worker);
 
-        system::json::object rejections{};
-        for (const auto& [result, count]: channel.rejections)
-            rejections[result] = count;
-
         system::json::array shares{};
-        for (const auto& share: channel.shares)
+        for (const auto& share: rig.shares)
             shares.push_back(system::json::object
             {
                 { "time", share.time },
                 { "height", share.height },
                 { "difficulty", share.difficulty },
-                { "result", share.result }
+                { "result", share.block ? "submitted" : "accepted" }
             });
 
         system::json::array history{};
-        for (const auto& sample: channel.history)
+        for (const auto& sample: rig.history)
             history.push_back(system::json::array{ sample.time, sample.rate });
 
         system::json::value last{};
-        if (channel.last_share.has_value())
-            last = channel.last_share.value();
+        if (rig.last_share.has_value())
+            last = rig.last_share.value();
 
         channels.push_back(system::json::object
         {
-            { "id", channel.id },
-            { "service", channel.service },
-            { "transport", channel.transport },
-            { "address", channel.address },
-            { "client", channel.client },
+            { "id", std::to_string(rig.link) },
+            { "service", rig.service },
+            { "transport", rig.transport },
+            { "address", rig.address },
+            { "client", rig.client },
             { "workers", std::move(workers) },
-            { "connected", channel.connected },
-            { "difficulty", channel.difficulty },
-            { "hashrate", channel.hashrate },
-            { "accepted", channel.accepted },
-            { "rejected", channel.rejected },
-            { "blocks", channel.blocks },
-            { "rejections", std::move(rejections) },
+            { "connected", rig.connected },
+            { "difficulty", rig.difficulty },
+            { "hashrate", rig.hashrate },
+            { "accepted", rig.accepted },
+            { "rejected", rig.rejected },
+            { "blocks", rig.blocks },
+            { "rejections", system::json::object{} },
             { "last_share", std::move(last) },
             { "shares", std::move(shares) },
             { "history", std::move(history) }
@@ -460,13 +469,13 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
     }
 
     system::json::array blocks{};
-    for (const auto& block: registry.get_blocks())
+    for (const auto& block: view.blocks)
         blocks.push_back(system::json::object
         {
             { "hash", encode_hash(block.hash) },
             { "height", block.height },
             { "time", block.time },
-            { "channel", block.channel }
+            { "channel", std::to_string(block.rig) }
         });
 
     return system::json::object
@@ -733,26 +742,25 @@ void protocol_admin::render_store(std::string& out) const NOEXCEPT
         query.get_space());
 }
 
-// Aggregates of the open mining channels.
+// Aggregates of the active rigs.
 void protocol_admin::render_mining(std::string& out) const NOEXCEPT
 {
-    auto& registry = *mining();
-    const auto channels = registry.get_channels(miners::now());
+    const auto view = mining();
 
     double hashrate{};
     uint64_t accepted{};
     uint64_t rejected{};
     uint64_t blocks{};
-    for (const auto& channel: channels)
+    for (const auto& rig: view.rigs)
     {
-        hashrate += channel.hashrate;
-        accepted = ceilinged_add(accepted, channel.accepted);
-        rejected = ceilinged_add(rejected, channel.rejected);
-        blocks = ceilinged_add(blocks, channel.blocks);
+        hashrate += rig.hashrate;
+        accepted = ceilinged_add(accepted, rig.accepted);
+        rejected = ceilinged_add(rejected, rig.rejected);
+        blocks = ceilinged_add(blocks, rig.blocks);
     }
 
     out += "# TYPE bs_mining_channels gauge\n";
-    out += std::format("bs_mining_channels {}\n", channels.size());
+    out += std::format("bs_mining_channels {}\n", view.rigs.size());
     out += "# TYPE bs_mining_hashrate gauge\n";
     out += std::format("bs_mining_hashrate {}\n", hashrate);
     out += "# TYPE bs_mining_shares gauge\n";

@@ -66,9 +66,6 @@ void channel_mining::stop_mining() NOEXCEPT
     if (active_.exchange(false))
         session_->demand_template(false);
 
-    for (const auto& entry: rigs_)
-        session_->mining()->remove(entry.second->key());
-
     rigs_.clear();
     decay_timer_->stop();
     easy_timer_->stop();
@@ -156,7 +153,7 @@ void channel_mining::register_rig(const rig::ptr& rig, service_t service,
     registering_ = ceilinged_add(registering_, one);
     session_->register_rig(
         { service, transport, channel_.address(),
-            miners::truncate(client, width) }, extranonce,
+            rig::truncate(client, width) }, extranonce,
         std::bind(&channel_mining::handle_registered, self(), _1, _2, _3,
             rig, std::move(handler), channel_.gate()));
 }
@@ -275,19 +272,26 @@ void channel_mining::do_authorized(const code& ec,
     authorize_workers(rig, handler, gate);
 }
 
+void channel_mining::credit_share(const database::worker_link& worker,
+    bool accepted, const work& share) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    session_->credit_share(worker, accepted, share);
+}
+
+void channel_mining::found_block(const database::worker_link& worker,
+    const work& block) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    session_->found_block(worker, block);
+}
+
 // Rigs.
 // ----------------------------------------------------------------------------
 
-void channel_mining::add_rig(uint32_t id, const rig::ptr& rig,
-    miners::channel&& entry) NOEXCEPT
+void channel_mining::add_rig(uint32_t id, const rig::ptr& rig) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    entry.id = miners::to_id(channel_.identifier(), id);
-    entry.address = channel_.endpoint().to_string();
-    entry.connected = miners::now();
-    entry.difficulty = rig->difficulty();
-    rig->set_key(entry.id);
-    session_->mining()->add(std::move(entry));
     rigs_.emplace(id, rig);
 }
 
@@ -301,7 +305,6 @@ void channel_mining::remove_rig(uint32_t id) NOEXCEPT
     const auto link = it->second->link().value;
     session_->deregister_rigs({ link });
     std::erase(registered_, link);
-    session_->mining()->remove(it->second->key());
     rigs_.erase(it);
 }
 
@@ -452,7 +455,6 @@ void channel_mining::do_template(const code& ec,
 void channel_mining::refresh(rig& rig) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    session_->mining()->set_difficulty(rig.key(), rig.difficulty());
     const auto current = rig.current();
     if (!current)
         return;
@@ -688,14 +690,14 @@ void channel_mining::suggest(rig& rig, double difficulty) NOEXCEPT
 // Blocks.
 // ----------------------------------------------------------------------------
 
-void channel_mining::set_mined(const hash_digest& hash, size_t height,
-    const std::string& key) NOEXCEPT
+void channel_mining::set_mined(const hash_digest& hash,
+    const mined& block) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    mined_.emplace(hash, std::pair{ height, key });
+    mined_.emplace(hash, block);
 }
 
-std::pair<size_t, std::string> channel_mining::take_mined(
+channel_mining::mined channel_mining::take_mined(
     const hash_digest& hash) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());

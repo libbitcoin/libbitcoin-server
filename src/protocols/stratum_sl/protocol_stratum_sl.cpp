@@ -127,14 +127,14 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     channel_->register_rig(session, channel_t::service_t::stratum_sl,
         channel_t::to_transport(false, channel_->websocket(),
             channel_->secure()), channel_->client(), size,
-        BIND(handle_registered, _1, session, identity));
+        BIND(handle_registered, _1, session));
 
     return true;
 }
 
 // The session is registered with the extranonce the pool assigned.
 void protocol_stratum_sl::handle_registered(const code& ec,
-    const sl_rig::ptr& session, const std::string& identity) NOEXCEPT
+    const sl_rig::ptr& session) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (stopped())
@@ -152,15 +152,7 @@ void protocol_stratum_sl::handle_registered(const code& ec,
         return;
     }
 
-    channel_->add_rig(rig_id, session,
-    {
-        .service = "stratum_sl",
-        .transport = miners::to_transport(false, channel_->websocket(),
-            channel_->secure()),
-        .client = channel_->client(),
-        .workers = { identity }
-    });
-
+    channel_->add_rig(rig_id, session);
     channel_->start_jobs();
 }
 
@@ -228,7 +220,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     if (!job)
     {
         const auto superseded = session->superseded(share.job_id);
-        reject_share(*session, "stale");
+        reject_share(session->first_worker());
         share_responded(share, share_status::stale, superseded ?
             "stale-prevhash" : "stale-job");
         return true;
@@ -236,7 +228,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
 
     if (share.ntime < job->timestamp)
     {
-        reject_share(*session, "time-too-old");
+        reject_share(session->first_worker());
         share_responded(share, share_status::rejected, "time-too-old");
         return true;
     }
@@ -245,7 +237,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
         system_settings().timestamp_limit_seconds);
     if (share.ntime > limit)
     {
-        reject_share(*session, "time-too-new");
+        reject_share(session->first_worker());
         share_responded(share, share_status::rejected, "time-too-new");
         return true;
     }
@@ -336,10 +328,11 @@ void protocol_stratum_sl::submit_closed(sl_rig& session,
     const auto start = std::next(extranonce.cbegin(), offset);
     const data_chunk rolled{ start, extranonce.cend() };
 
-    const auto outcome = check_share(session, job, difficulty, share.version,
-        share.ntime, share.nonce, rolled, header, failed);
+    const auto worker = session.first_worker();
+    const auto outcome = check_share(session, worker, job, difficulty,
+        share.version, share.ntime, share.nonce, rolled, header, failed);
     if (respond(session, share, outcome, known, header, failed))
-        accept_share(session, job, header, rolled);
+        accept_share(session, worker, job, header, rolled);
 }
 
 // The open coinbase adds the miner's extranonce, graffiti and outputs, within
@@ -429,10 +422,11 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
     code failed{};
     chain::header header{};
     const auto tx = to_coinbase(coinbase, share);
-    const auto outcome = check_coinbase(session, job, difficulty,
+    const auto worker = session.first_worker();
+    const auto outcome = check_coinbase(session, worker, job, difficulty,
         share.version, share.ntime, share.nonce, tx, header, failed);
     if (respond(session, share, outcome, known, header, failed))
-        accept_coinbase(session, job, header, tx);
+        accept_coinbase(session, worker, job, header, tx);
 }
 
 // A share is valid work, whatever the outcome of a block it mines.

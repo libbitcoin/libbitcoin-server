@@ -19,12 +19,17 @@
 #include <bitcoin/server/utilities/rig.hpp>
 
 #include <bitcoin/server/define.hpp>
-#include <bitcoin/server/utilities/miners.hpp>
 
 namespace libbitcoin {
 namespace server {
 
 using namespace system;
+
+std::string rig::truncate(const std::string& text, size_t size) NOEXCEPT
+{
+    const auto limit = std::min(text.size(), size);
+    return text.substr(zero, limit - utf8_remainder_size(text.data(), limit));
+}
 
 rig::worker rig::to_worker(const std::string& name,
     const chain::script& address) NOEXCEPT
@@ -36,7 +41,7 @@ rig::worker rig::to_worker(const std::string& name,
     const auto label = dot == std::string::npos ? std::string{} :
         name.substr(add1(dot));
 
-    worker out{ miners::truncate(label, width) };
+    worker out{ truncate(label, width) };
     if (chain::script::is_pay_key_hash_pattern(ops))
     {
         out.kind = kind::p2pkh;
@@ -64,7 +69,7 @@ rig::worker rig::to_worker(const std::string& name,
     }
     else
     {
-        out.label = miners::truncate(name, width);
+        out.label = truncate(name, width);
     }
 
     return out;
@@ -116,14 +121,10 @@ const std::map<std::string, rig::worker>& rig::workers() const NOEXCEPT
     return workers_;
 }
 
-const std::string& rig::key() const NOEXCEPT
+database::worker_link rig::first_worker() const NOEXCEPT
 {
-    return key_;
-}
-
-void rig::set_key(const std::string& key) NOEXCEPT
-{
-    key_ = key;
+    return workers_.empty() ? database::worker_link{} :
+        workers_.begin()->second.link;
 }
 
 const data_chunk& rig::extranonce() const NOEXCEPT

@@ -111,14 +111,16 @@ private:
     // Confirmation targets of the fee estimates, in blocks.
     static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
 
-    // Seconds between checks for opened or closed mining channels.
+    // Seconds between checks for registered or deregistered rigs.
     static constexpr size_t mining_check_seconds = 1;
 
-    // Checks between mining snapshots without an opened or closed channel.
+    // Checks between mining snapshots without a change of the active rigs.
     static constexpr size_t mining_snapshot_checks = 5;
 
     // Utils.
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
+    database::rig_links mining_rigs() const NOEXCEPT;
+    mining_view mining() const NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
     void render_peers(std::string& out) const NOEXCEPT;
     void render_chain(std::string& out) const NOEXCEPT;
@@ -147,7 +149,7 @@ private:
     bool log_subscribed_{};
     bool event_subscribed_{};
     bool mining_subscribed_{};
-    uint64_t mining_generation_{};
+    database::rig_links mining_rigs_{};
     size_t mining_checks_{};
 };
 

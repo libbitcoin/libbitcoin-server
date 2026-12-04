@@ -86,9 +86,6 @@ public:
     void demand_wire_tx(bool demand) const NOEXCEPT;
     void demand_wire_block(bool demand) const NOEXCEPT;
 
-    /// The mining channels of the stratum services.
-    const miners::ptr& mining() const NOEXCEPT;
-
     /// The node metrics collector.
     const node::chaser_metrics& metrics() const NOEXCEPT;
 

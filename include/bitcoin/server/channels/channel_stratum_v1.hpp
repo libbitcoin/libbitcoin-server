@@ -87,7 +87,7 @@ public:
 
     inline void set_client(const std::string& client) NOEXCEPT
     {
-        client_ = miners::truncate(client, miners::maximum_client);
+        client_ = server::rig::truncate(client, server::rig::maximum_client);
     }
 
     inline const std::string& client() const NOEXCEPT
@@ -108,15 +108,6 @@ public:
     inline size_t worker_count() const NOEXCEPT
     {
         return rig_->workers().size();
-    }
-
-    inline system::string_list workers() const NOEXCEPT
-    {
-        system::string_list out{};
-        for (const auto& worker: rig_->workers())
-            out.push_back(worker.first);
-
-        return out;
     }
 
     inline void set_mask(uint32_t mask) NOEXCEPT

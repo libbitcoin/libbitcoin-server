@@ -129,10 +129,10 @@ public:
         session_->unsubscribe_chase(key);
     }
 
-    /// The mining channels of the stratum services.
-    inline const miners::ptr& mining() const NOEXCEPT
+    /// Lowest active rig of the mining pool, the count of rigs if none.
+    inline database::rig_link rig_frontier() const NOEXCEPT
     {
-        return session_->mining();
+        return session_->rig_frontier();
     }
 
     /// The node metrics collector.
