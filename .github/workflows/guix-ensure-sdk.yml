@@ -52,6 +52,12 @@ jobs:
 
     steps:
 
+      - name: Configure git
+        if: ${{ runner.os == 'Windows' }}
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+
       - name: Checkout build definition
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
