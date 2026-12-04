@@ -330,18 +330,48 @@ void protocol_sparrow::scan_silent(silent_subscription& subscription,
 {
     BC_ASSERT(notifying());
 
-    database::silent_matches matches{};
+    const auto matches = to_shared<database::silent_matches>();
+    const auto unconfirmed = to_shared<database::tx_links>();
     const auto& cut = subscription.cut;
-    if (!archive().get_silent_matches(matches, stopping_,
+    if (!archive().get_silent_matches(*matches, *unconfirmed, stopping_,
         subscription.scanner.keys(), subscription.cursor, last, cut.start,
         cut.stop, cut.time))
         return;
 
     subscription.cursor = last;
-    if (!initial && matches.empty())
+    get_pool_states(unconfirmed, BIND(handle_silent_states, _1, _2, matches,
+        unconfirmed, std::make_shared<const object_t>(subscription.subscription),
+        initial));
+}
+
+void protocol_sparrow::handle_silent_states(const code& ec,
+    const node::pool_states_cptr& states,
+    const std::shared_ptr<database::silent_matches>& matches,
+    const node::tx_links_cptr& unconfirmed,
+    const std::shared_ptr<const object_t>& subscription,
+    bool initial) NOEXCEPT
+{
+    POST_NOTIFY(finish_silent, ec, states, matches, unconfirmed, subscription,
+        initial);
+}
+
+void protocol_sparrow::finish_silent(const code& ec,
+    const node::pool_states_cptr& states,
+    const std::shared_ptr<database::silent_matches>& matches,
+    const node::tx_links_cptr& unconfirmed,
+    const std::shared_ptr<const object_t>& subscription,
+    bool initial) NOEXCEPT
+{
+    BC_ASSERT(notifying());
+
+    if (ec || !node::query::filter_silent_matches(*matches, *unconfirmed,
+        *states))
         return;
 
-    const auto count = matches.size();
+    if (!initial && matches->empty())
+        return;
+
+    const auto count = matches->size();
     const auto pages = std::max(one, ceilinged_divide(count, page_size));
     for (size_t page{}; page < pages; ++page)
     {
@@ -354,7 +384,7 @@ void protocol_sparrow::scan_silent(silent_subscription& subscription,
         part.reserve(end - first);
         for (auto match = first; match < end; ++match)
         {
-            const auto& [height, hash, tweak] = matches.at(match);
+            const auto& [height, hash, tweak] = matches->at(match);
             part.emplace_back(object_t
             {
                 { "height", to64(height) },
@@ -363,8 +393,7 @@ void protocol_sparrow::scan_silent(silent_subscription& subscription,
             });
         }
 
-        POST(silent_notify, subscription.subscription, progress,
-            std::move(part));
+        POST(silent_notify, *subscription, progress, std::move(part));
     }
 }
 
