@@ -37,11 +37,12 @@ public:
     typedef std::shared_ptr<channel_bitcoind> ptr;
     using options_t = settings::bitcoind_server;
 
-    inline channel_bitcoind(const network::logger& log,
+    inline channel_bitcoind(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options,
         bool in_band=false) NOEXCEPT
-      : channel_rpc(log, socket, identifier, config, options, in_band),
+      : channel_rpc(session, log, socket, identifier, config, options, in_band),
         network::tracker<channel_bitcoind>(log),
         error_status_(options.error_status)
     {

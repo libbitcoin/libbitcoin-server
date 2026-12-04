@@ -54,14 +54,13 @@ void protocol_stratum_v1_handshake::shake(
         return;
     }
 
-    if (!rig_)
+    if (!channel_->rig())
     {
         handler(network::error::oversubscribed);
         return;
     }
 
     handler_ = move_shared<network::result_handler>(std::move(handler));
-    channel_->set_rig(rig_);
 
     SUBSCRIBE_RPC(handle_mining_subscribe, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_RPC(handle_mining_authorize, _1, _2, _3, _4);
@@ -71,7 +70,7 @@ void protocol_stratum_v1_handshake::shake(
     SUBSCRIBE_RPC(handle_mining_extranonce_subscribe, _1, _2);
 
     if (!is_zero(options_.authorize_timeout_seconds))
-        authorize_timer_->start(BIND(handle_timeout, _1));
+        channel_->authorize_timer()->start(BIND(handle_timeout, _1));
 
     protocol_rpc<rpc_interface>::start();
 }
@@ -91,7 +90,7 @@ void protocol_stratum_v1_handshake::finished(const code& ec,
 void protocol_stratum_v1_handshake::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
     callback(ec);
     protocol_rpc<rpc_interface>::stopping(ec);
 }
@@ -184,7 +183,7 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
             array_t{ string_t{ "mining.set_difficulty" }, id },
             array_t{ string_t{ "mining.notify" }, id }
         },
-        string_t{ encode_base16(rig_->extranonce()) },
+        string_t{ encode_base16(channel_->rig()->extranonce()) },
         signer ? uint8_t{} : options_.extranonce2_size
     });
 
@@ -228,7 +227,7 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
 
     if (output_script(payout, name, p2kh_, p2sh_, witness_) ||
         payout.serialized_size(false) > max_address_script ||
-        (channel_->has_payout() && payout != rig_->payout()))
+        (channel_->has_payout() && payout != channel_->rig()->payout()))
     {
         send_code(unauthorized_worker);
         return;
@@ -236,7 +235,7 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
 
     // The payout of the rig is set by its first authorized worker.
     if (!channel_->has_payout())
-        rig_->set_payout(payout);
+        channel_->rig()->set_payout(payout);
 
     channel_->authorize(username);
     send_result(true);
@@ -292,7 +291,7 @@ void protocol_stratum_v1_handshake::handle_mining_suggest_difficulty(
         return;
 
     send_result(true);
-    rig_->suggest(difficulty, options_.minimum_difficulty);
+    channel_->rig()->suggest(difficulty, options_.minimum_difficulty);
 }
 
 void protocol_stratum_v1_handshake::handle_mining_suggest_target(
@@ -311,7 +310,7 @@ void protocol_stratum_v1_handshake::handle_mining_suggest_target(
     }
 
     send_result(true);
-    rig_->suggest(to_share_difficulty(to_uintx(hash)),
+    channel_->rig()->suggest(to_share_difficulty(to_uintx(hash)),
         options_.minimum_difficulty);
 }
 
@@ -344,7 +343,7 @@ void protocol_stratum_v1_handshake::complete() NOEXCEPT
     if (!handler_ || !channel_->subscribed() || !channel_->has_payout())
         return;
 
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
     pause();
     finished(network::error::success, network::error::success);
 }

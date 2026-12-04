@@ -29,6 +29,7 @@
 #include <bitcoin/server/channels/channel_electrum.hpp>
 #include <bitcoin/server/channels/channel_html.hpp>
 #include <bitcoin/server/channels/channel_http.hpp>
+#include <bitcoin/server/channels/channel_mining.hpp>
 #include <bitcoin/server/channels/channel_rpc.hpp>
 #include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>

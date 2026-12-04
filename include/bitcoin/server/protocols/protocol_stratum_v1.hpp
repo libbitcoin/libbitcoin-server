@@ -48,8 +48,7 @@ public:
       : mining_t(session, channel, options),
         network::tracker<protocol_stratum_v1>(session->log),
         options_(options),
-        channel_(std::dynamic_pointer_cast<channel_t>(channel)),
-        rig_(channel_->rig())
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
 
@@ -59,9 +58,6 @@ protected:
     /// Terminal responder (attached last) for unclaimed methods.
     void handle_unclaimed(
         const network::rpc::request_t& request) NOEXCEPT override;
-
-    /// Extranonce of the rig and the miner.
-    size_t extranonce_size() const NOEXCEPT override;
 
     /// Notify the job, and its difficulty if changed.
     void send_job(rig& rig, const job::cptr& job,
@@ -95,7 +91,6 @@ private:
     // These are thread safe.
     const options_t& options_;
     const channel_t::ptr channel_;
-    const rig::ptr rig_;
 };
 
 } // namespace server

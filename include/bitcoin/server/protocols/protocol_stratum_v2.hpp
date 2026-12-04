@@ -58,10 +58,7 @@ public:
         p2kh_(session->server_settings().wallet.p2kh_prefix),
         p2sh_(session->server_settings().wallet.p2sh_prefix),
         witness_(session->server_settings().wallet.witness_prefix),
-        channel_(std::dynamic_pointer_cast<channel_t>(channel)),
-        authorize_timer_(system::emplace_shared<network::deadline>(
-            session->log, channel->strand(),
-            network::seconds(options.authorize_timeout_seconds)))
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
 
@@ -71,9 +68,6 @@ public:
 protected:
     DECLARE_SEND()
     DECLARE_SUBSCRIBE_CHANNEL()
-
-    /// Extranonce of the rig and the miner.
-    size_t extranonce_size() const NOEXCEPT override;
 
     /// Send the job, and its target if changed.
     void send_job(rig& rig, const job::cptr& job,
@@ -153,10 +147,6 @@ private:
     const uint8_t p2sh_;
     const std::string witness_;
     const channel_t::ptr channel_;
-    const network::deadline::ptr authorize_timer_;
-
-    // This is protected by strand.
-    uint32_t next_{};
 };
 
 } // namespace server

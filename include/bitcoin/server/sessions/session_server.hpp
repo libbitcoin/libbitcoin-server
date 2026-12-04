@@ -95,7 +95,8 @@ protected:
     inline channel_ptr create_channel(
         const socket_ptr& socket) NOEXCEPT override
     {
-        const auto channel = std::make_shared<channel_t>(log, socket,
+        const auto channel = std::make_shared<channel_t>(
+            this->template shared_from_base<session_server>(), log, socket,
             this->create_key(), this->node_config(), this->options_);
 
         return std::static_pointer_cast<network::channel>(channel);

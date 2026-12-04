@@ -68,7 +68,7 @@ void protocol_stratum_sl::start() NOEXCEPT
     SUBSCRIBE_CHANNEL(submit_share, handle_receive_submit_share, _1, _2);
 
     if (!is_zero(options_.authorize_timeout_seconds))
-        authorize_timer_->start(BIND(handle_timeout, _1));
+        channel_->authorize_timer()->start(BIND(handle_timeout, _1));
 
     mining_t::start();
 }
@@ -76,7 +76,7 @@ void protocol_stratum_sl::start() NOEXCEPT
 void protocol_stratum_sl::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
     mining_t::stopping(ec);
 }
 
@@ -101,7 +101,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
 
     channel_->set_handshaked();
     channel_->set_client(message->user_agent);
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
 
     if (message->user_identity.size() > maximum_identity)
     {
@@ -110,7 +110,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     }
 
     // A signed job (signet) leaves the miner no extranonce.
-    const auto prefix = allocate_prefix(is_signed() ?
+    const auto prefix = allocate_prefix(channel_->is_signed() ?
         options_.coinbase_extranonce_size() : options_.extranonce_prefix_size);
     if (!prefix)
     {
@@ -118,7 +118,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
         return true;
     }
 
-    const auto difficulty = start_difficulty(static_cast<double>(
+    const auto difficulty = channel_->start_difficulty(static_cast<double>(
         message->nominal_hash_rate));
     const auto session = emplace_shared<sl_rig>(prefix, difficulty);
     session->targets.emplace_back(uint8_t{}, difficulty);
@@ -126,7 +126,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     // Miner outputs allocate the reward, otherwise the configured address.
     const auto managed = open() && !is_zero(options_.miner_outputs);
     session->set_payout(managed ? chain::script{} : options_.payout);
-    add_rig(rig_id, session,
+    channel_->add_rig(rig_id, session,
     {
         .service = "stratum_sl",
         .transport = miners::to_transport(false, channel_->websocket(),
@@ -135,7 +135,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
         .workers = { message->user_identity }
     });
 
-    start_jobs();
+    channel_->start_jobs();
     return true;
 }
 
@@ -170,7 +170,7 @@ void protocol_stratum_sl::send_registered() NOEXCEPT
 
 protocol_stratum_sl::sl_rig::ptr protocol_stratum_sl::find() const NOEXCEPT
 {
-    return std::static_pointer_cast<sl_rig>(find_rig(rig_id));
+    return std::static_pointer_cast<sl_rig>(channel_->find_rig(rig_id));
 }
 
 // Shares.
@@ -241,7 +241,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
         targets.erase(targets.begin(), target);
 
     // Version bits are rolled only within the general purpose bits (bip320).
-    const auto mask = is_signed() ? uint32_t{} : version_rolling_mask;
+    const auto mask = channel_->is_signed() ? uint32_t{} : version_rolling_mask;
     const auto bits = bit_xor(share.version, job->version);
     if (!is_zero(bit_and(bits, bit_not(mask))))
     {
@@ -296,7 +296,7 @@ void protocol_stratum_sl::submit_closed(sl_rig& session,
     }
 
     const auto& extranonce = share.miner_extranonce;
-    if (extranonce.size() != extranonce_size())
+    if (extranonce.size() != channel_->extranonce_size())
     {
         share_dropped(share, "invalid-scriptsig-length",
             error::invalid_argument);
@@ -540,15 +540,10 @@ void protocol_stratum_sl::handle_dropped(const code& ec,
 // Jobs.
 // ----------------------------------------------------------------------------
 
-size_t protocol_stratum_sl::extranonce_size() const NOEXCEPT
-{
-    return options_.coinbase_extranonce_size();
-}
-
 // A signed coinbase (signet) cannot carry the miner's additions.
 bool protocol_stratum_sl::open() const NOEXCEPT
 {
-    return options_.open() && !is_signed();
+    return options_.open() && !channel_->is_signed();
 }
 
 // The registration is answered with the first job, then the target if changed.
@@ -706,11 +701,12 @@ bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
     const auto txs = std::min<size_t>(add1(job.held->links.size()),
         max_uint16);
     const auto budget = opened ? weight_budget(coinbase, job) :
-        extranonce_size() * weight_factor;
+        channel_->extranonce_size() * weight_factor;
     const auto managed = opened && !is_zero(options_.miner_outputs);
+    const auto rolling = !channel_->is_signed();
 
     out.job_id = id;
-    out.version_rolling_mask = is_signed() ? uint32_t{} : version_rolling_mask;
+    out.version_rolling_mask = rolling ? version_rolling_mask : uint32_t{};
     out.coinbase_version = coinbase.version;
     out.coinbase_sequence = coinbase.sequence;
     out.coinbase_lock_time = coinbase.lock_time;

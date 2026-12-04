@@ -36,11 +36,12 @@ class BCS_API channel_http
 public:
     typedef std::shared_ptr<channel_http> ptr;
 
-    inline channel_http(const network::logger& log,
+    inline channel_http(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options,
         bool in_band=false) NOEXCEPT
-      : server::channel(log, socket, identifier, config),
+      : server::channel(session, log, socket, identifier, config),
         network::channel_http(log, socket, identifier, config.network, options,
             in_band)
     {

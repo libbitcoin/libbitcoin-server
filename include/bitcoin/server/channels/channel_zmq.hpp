@@ -41,10 +41,11 @@ public:
     /// The socket reads subscriptions and writes topic notifications.
     static constexpr auto role{ network::zmtp::role::publisher };
 
-    inline channel_zmq(const network::logger& log,
+    inline channel_zmq(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options) NOEXCEPT
-      : server::channel(log, socket, identifier, config),
+      : server::channel(session, log, socket, identifier, config),
         network::channel_rpc<interface::zmq>(log, socket, identifier,
             config.network, options),
         network::tracker<channel_zmq>(log),

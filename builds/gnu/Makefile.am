@@ -59,6 +59,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/parser.cpp \
     ${srcdir}/../../src/server_node.cpp \
     ${srcdir}/../../src/settings.cpp \
+    ${srcdir}/../../src/channels/channel_mining.cpp \
     ${srcdir}/../../src/error/bitcoind_error_t.cpp \
     ${srcdir}/../../src/error/btcd_error_t.cpp \
     ${srcdir}/../../src/error/electrum_error_t.cpp \
@@ -200,6 +201,7 @@ include_bitcoin_server_channels_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/channels/channel_electrum.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_html.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_http.hpp \
+    ${srcdir}/../../include/bitcoin/server/channels/channel_mining.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_rpc.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_sl.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v1.hpp \

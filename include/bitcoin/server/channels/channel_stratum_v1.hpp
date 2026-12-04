@@ -19,6 +19,7 @@
 #ifndef LIBBITCOIN_SERVER_CHANNELS_CHANNEL_STRATUM_V1_HPP
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_STRATUM_V1_HPP
 
+#include <bitcoin/server/channels/channel_mining.hpp>
 #include <bitcoin/server/channels/channel_rpc.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/settings.hpp>
@@ -31,16 +32,19 @@ namespace server {
 /// its miner's subscription and authorization, authorized in band.
 class BCS_API channel_stratum_v1
   : public channel_rpc,
+    public channel_mining,
     protected network::tracker<channel_stratum_v1>
 {
 public:
     typedef std::shared_ptr<channel_stratum_v1> ptr;
     using options_t = settings::stratum_v1_server;
 
-    inline channel_stratum_v1(const network::logger& log,
+    inline channel_stratum_v1(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options) NOEXCEPT
-      : channel_rpc(log, socket, identifier, config, options, true),
+      : channel_rpc(session, log, socket, identifier, config, options, true),
+        channel_mining(session, log, *this, options),
         network::tracker<channel_stratum_v1>(log),
         options_(options)
     {
@@ -52,6 +56,13 @@ public:
     inline const options_t& options() const NOEXCEPT
     {
         return options_;
+    }
+
+    /// A signed job leaves the miner no extranonce.
+    inline size_t extranonce_size() const NOEXCEPT override
+    {
+        const auto rolled = is_signed() ? zero : options_.extranonce2_size;
+        return system::add<size_t>(options_.extranonce1_size, rolled);
     }
 
     inline void set_rig(const server::rig::ptr& rig) NOEXCEPT

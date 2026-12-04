@@ -31,317 +31,26 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
-// Stop.
+// Start/stop.
 // ----------------------------------------------------------------------------
+
+TEMPLATE
+void CLASS::start() NOEXCEPT
+{
+    BC_ASSERT(this->stranded());
+    if (this->started())
+        return;
+
+    mining_->start_mining(*this);
+    base::start();
+}
 
 TEMPLATE
 void CLASS::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    if (active_.exchange(false))
-        this->demand_template(false);
-
-    for (const auto& entry: rigs_)
-        this->mining()->remove(entry.second->key());
-
-    rigs_.clear();
-    decay_timer_->stop();
-    easy_timer_->stop();
-    sign_timer_->stop();
+    mining_->stop_mining();
     base::stopping(ec);
-}
-
-// Rigs.
-// ----------------------------------------------------------------------------
-
-TEMPLATE
-void CLASS::add_rig(uint32_t id, const rig::ptr& rig,
-    miners::channel&& entry) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    entry.id = miners::to_id(this->identifier(), id);
-    entry.address = this->opposite().to_string();
-    entry.connected = miners::now();
-    entry.difficulty = rig->difficulty();
-    rig->set_key(entry.id);
-    this->mining()->add(std::move(entry));
-    rigs_.emplace(id, rig);
-}
-
-TEMPLATE
-void CLASS::remove_rig(uint32_t id) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    const auto it = rigs_.find(id);
-    if (it == rigs_.end())
-        return;
-
-    this->mining()->remove(it->second->key());
-    rigs_.erase(it);
-}
-
-TEMPLATE
-rig::ptr CLASS::find_rig(uint32_t id) const NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    const auto it = rigs_.find(id);
-    return it == rigs_.end() ? rig::ptr{} : it->second;
-}
-
-TEMPLATE
-size_t CLASS::rig_count() const NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    return rigs_.size();
-}
-
-// Events.
-// ----------------------------------------------------------------------------
-
-TEMPLATE
-bool CLASS::handle_chase(const code& ec, node::event_value value) NOEXCEPT
-{
-    using namespace std::placeholders;
-
-    // Do not pass ec to stopped, it is not a call status.
-    if (this->stopped())
-        return false;
-
-    if (node::to_chase(value) == node::chase::template_ &&
-        active_.load(std::memory_order_relaxed))
-        this->get_template(false,
-            this->template bind<CLASS>(&CLASS::handle_template, _1, _2));
-
-    return base::handle_chase(ec, value);
-}
-
-// Jobs.
-// ----------------------------------------------------------------------------
-
-TEMPLATE
-void CLASS::start_jobs() NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace std::placeholders;
-
-    if (!active_.exchange(true))
-    {
-        this->demand_template(true);
-        start_decay();
-        start_signing();
-    }
-
-    this->get_template(false,
-        this->template bind<CLASS>(&CLASS::handle_template, _1, _2));
-}
-
-TEMPLATE
-void CLASS::handle_template(const code& ec,
-    const node::block_template::cptr& held) NOEXCEPT
-{
-    if (this->stopped())
-        return;
-
-    POST(do_template, ec, held);
-}
-
-TEMPLATE
-void CLASS::do_template(const code& ec,
-    const node::block_template::cptr& held) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace system;
-    using namespace system::chain;
-    using namespace std::placeholders;
-
-    if (this->stopped() || ec)
-        return;
-
-    if (held->previous != this->archive().get_top_confirmed_hash())
-    {
-        this->get_template(false,
-            this->template bind<CLASS>(&CLASS::handle_template, _1, _2));
-        return;
-    }
-
-    const auto& ctx = held->context;
-    const auto& bitcoin = this->system_settings();
-    const auto height = ctx.height;
-    const auto minimum = minimum_timestamp(ctx, bitcoin);
-    const auto timestamp = std::max(network::unix_time(), minimum);
-    const auto bits = work_required(ctx, timestamp, bitcoin);
-    const auto subsidy = block::subsidy(height,
-        bitcoin.subsidy_interval_blocks,
-        bitcoin.initial_subsidy(),
-        bitcoin.forks.bip42);
-
-    const auto value = ceilinged_add(subsidy, held->fees);
-    const auto prefix = coinbase_prefix(height, options_.coinbase_tag,
-        extranonce_size());
-
-    for (const auto& entry: rigs_)
-    {
-        auto& rig = *entry.second;
-        const auto current = rig.current();
-        if (current && current->held == held)
-            continue;
-
-        job next
-        {
-            held,
-            prefix,
-            {},
-            held->previous,
-            ctx.version,
-            bits,
-            timestamp,
-            job_difficulty(rig.difficulty(), bits),
-            value
-        };
-
-        if (!set_suffix(rig, next))
-        {
-            this->stop(system::error::invalid_signet_solution);
-            return;
-        }
-
-        const auto clean = !current || current->previous != held->previous;
-        send_job(rig, to_shared(std::move(next)), clean);
-    }
-
-    start_easy(ctx, timestamp);
-}
-
-// The current job is issued again at the rig difficulty and a later time,
-// clean if the work required of that time differs.
-TEMPLATE
-void CLASS::refresh(rig& rig) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    this->mining()->set_difficulty(rig.key(), rig.difficulty());
-    const auto current = rig.current();
-    if (!current)
-        return;
-
-    auto copy = *current;
-    copy.timestamp = std::max(network::unix_time(), add1(current->timestamp));
-    copy.bits = work_required(current->held->context, copy.timestamp,
-        this->system_settings());
-    copy.difficulty = job_difficulty(rig.difficulty(), copy.bits);
-    if (is_signed() && !set_suffix(rig, copy))
-    {
-        this->stop(system::error::invalid_signet_solution);
-        return;
-    }
-
-    const auto clean = copy.bits != current->bits;
-    send_job(rig, system::to_shared(std::move(copy)), clean);
-}
-
-// Signing.
-// ----------------------------------------------------------------------------
-
-TEMPLATE
-bool CLASS::is_signed() const NOEXCEPT
-{
-    return !this->server_settings().signet.secrets.empty();
-}
-
-// A signed job carries the solution of the rig's coinbase, so the miner
-// rolls only the nonce. It is issued again each second, with a later time.
-TEMPLATE
-void CLASS::start_signing() NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace std::placeholders;
-
-    if (this->stopped() || !is_signed())
-        return;
-
-    sign_timer_->start(this->template bind<CLASS>(&CLASS::handle_signing,
-        _1), network::seconds(1));
-}
-
-TEMPLATE
-void CLASS::handle_signing(const code& ec) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    if (this->canceled(ec))
-        return;
-
-    for (const auto& entry: rigs_)
-        refresh(*entry.second);
-
-    start_signing();
-}
-
-TEMPLATE
-bool CLASS::set_suffix(const rig& rig, job& job) const NOEXCEPT
-{
-    using namespace system;
-    const auto& held = *job.held;
-    const auto& ctx = held.context;
-    if (!is_signed())
-    {
-        job.suffix = coinbase_suffix(ctx, job.value, rig.payout(),
-            held.commitment);
-        return true;
-    }
-
-    const auto bare = coinbase_suffix(ctx.height, job.value, rig.payout(),
-        held.commitment, {});
-    const chain::transaction coinbase
-    {
-        coinbase_unwitnessed(job.prefix, rig.extranonce(), bare), false
-    };
-
-    auto txids = this->archive().get_merkle_leaves(held.links);
-    txids.front() = coinbase.hash(false);
-
-    data_chunk solution{};
-    const chain::header header
-    {
-        job.version, job.previous, {}, job.timestamp, job.bits, {}
-    };
-
-    if (!signet_solution(solution, header, coinbase, std::move(txids),
-        this->system_settings().signet_challenge,
-        this->server_settings().signet.secrets))
-        return false;
-
-    job.suffix = coinbase_suffix(ctx.height, job.value, rig.payout(),
-        held.commitment, solution);
-    return true;
-}
-
-// Jobs are issued again when minimum difficulty is first allowed (testnet).
-TEMPLATE
-void CLASS::start_easy(const system::chain::context& ctx,
-    uint32_t timestamp) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace system;
-    using namespace std::placeholders;
-
-    easy_timer_->stop();
-    const auto easy = easy_timestamp(ctx, this->system_settings());
-    if (this->stopped() || !easy || (timestamp >= easy.value()))
-        return;
-
-    const auto wait = floored_subtract(easy.value(), network::unix_time());
-    easy_timer_->start(this->template bind<CLASS>(&CLASS::handle_easy, _1),
-        network::seconds(wait));
-}
-
-TEMPLATE
-void CLASS::handle_easy(const code& ec) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    if (this->canceled(ec))
-        return;
-
-    for (const auto& entry: rigs_)
-        refresh(*entry.second);
 }
 
 // Shares.
@@ -357,7 +66,7 @@ share_outcome CLASS::check_share(rig& rig, const job& job,
     using namespace system;
 
     // A signed job is valid only with its own version, time and extranonce.
-    if (is_signed() && (version != job.version ||
+    if (mining_->is_signed() && (version != job.version ||
         timestamp != job.timestamp || !rolled.empty()))
     {
         ec = system::error::invalid_signet_solution;
@@ -461,7 +170,7 @@ void CLASS::accept_coinbase(rig& rig, const job& job,
     if (to_uintx(header.hash()) <= chain::compact::expand(job.bits))
         submit_mined(rig, header, job, coinbase);
 
-    retarget(rig);
+    mining_->retarget(rig);
 }
 
 TEMPLATE
@@ -509,125 +218,6 @@ void CLASS::record_share(const rig& rig, const job& job,
     }, outcome == share_outcome::accepted);
 }
 
-// Difficulty.
-// ----------------------------------------------------------------------------
-
-TEMPLATE
-double CLASS::start_difficulty(double hash_rate) const NOEXCEPT
-{
-    return options_.initial_difficulty(hash_rate);
-}
-
-// A share is never harder than the block of its job.
-TEMPLATE
-double CLASS::job_difficulty(double difficulty, uint32_t bits) NOEXCEPT
-{
-    const auto block = to_share_difficulty(system::chain::compact::expand(bits));
-    return std::min(difficulty, block);
-}
-
-TEMPLATE
-double CLASS::floor(const rig& rig) const NOEXCEPT
-{
-    return std::max(options_.minimum_difficulty, rig.floor());
-}
-
-// The difficulty moves toward the configured share interval (vardiff).
-TEMPLATE
-void CLASS::retarget(rig& rig) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace system;
-
-    const auto interval = options_.share_interval_seconds;
-    if (is_zero(interval))
-        return;
-
-    // Shares of a capped job are not of the rig difficulty.
-    const auto current = rig.current();
-    if (current && current->difficulty < rig.difficulty())
-    {
-        rig.reset_window();
-        return;
-    }
-
-    const auto count = rig.shares();
-    const auto elapsed = rig.elapsed();
-    const auto target = to_floating(interval);
-    if (count < retarget_shares &&
-        elapsed < target * to_floating(retarget_shares))
-        return;
-
-    rig.reset_window();
-    const auto observed = elapsed / to_floating(count);
-    const auto ratio = observed > 0.0 ?
-        std::clamp(target / observed, minimum_ratio, maximum_ratio) :
-        maximum_ratio;
-
-    if (ratio > lower_dead_band && ratio < upper_dead_band)
-        return;
-
-    const auto difficulty = std::max(floor(rig),
-        rig.difficulty() * ratio);
-
-    if (difficulty == rig.difficulty())
-        return;
-
-    rig.set_difficulty(difficulty);
-    refresh(rig);
-}
-
-// Without shares the difficulty cannot retarget, so it decays by the timer.
-TEMPLATE
-void CLASS::start_decay() NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace std::placeholders;
-
-    const auto interval = options_.share_interval_seconds;
-    if (this->stopped() || is_zero(interval))
-        return;
-
-    const auto span = network::seconds(interval * decay_intervals);
-    decay_timer_->start(this->template bind<CLASS>(&CLASS::handle_decay, _1),
-        span);
-}
-
-TEMPLATE
-void CLASS::handle_decay(const code& ec) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    if (this->canceled(ec))
-        return;
-
-    for (const auto& entry: rigs_)
-    {
-        auto& rig = *entry.second;
-        if (!is_zero(rig.shares()))
-            continue;
-
-        const auto difficulty = std::max(floor(rig),
-            rig.difficulty() * minimum_ratio);
-
-        if (difficulty != rig.difficulty())
-        {
-            rig.set_difficulty(difficulty);
-            rig.reset_window();
-            refresh(rig);
-        }
-    }
-
-    start_decay();
-}
-
-TEMPLATE
-void CLASS::suggest(rig& rig, double difficulty) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    if (rig.suggest(difficulty, options_.minimum_difficulty))
-        refresh(rig);
-}
-
 // Blocks.
 // ----------------------------------------------------------------------------
 
@@ -644,8 +234,7 @@ void CLASS::submit_mined(const rig& rig,
     const auto coinbase = coinbase_wire(job.held->context, unwitnessed);
 
     const auto hash = header.hash();
-    mined_.emplace(hash, std::pair{ job.held->context.height,
-        rig.key() });
+    mining_->set_mined(hash, job.held->context.height, rig.key());
 
     data_chunk data{};
     write::bytes::data sink{ data };
@@ -685,15 +274,8 @@ void CLASS::handle_submitted(const system::hash_digest& hash,
     submission outcome, const code& ec) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    std::string key{};
-    size_t height{};
-    if (const auto it = mined_.find(hash); it != mined_.end())
-    {
-        height = it->second.first;
-        key = std::move(it->second.second);
-        mined_.erase(it);
-    }
-
+    auto mined = mining_->take_mined(hash);
+    const auto height = mined.first;
     const auto block = "[" + system::encode_hash(hash) + ":" +
         std::to_string(height) + "]";
 
@@ -704,7 +286,7 @@ void CLASS::handle_submitted(const system::hash_digest& hash,
         {
             LOGN("Stratum block accepted " << block);
             this->mining()->add_block({ hash, height, miners::now(),
-                std::move(key) });
+                std::move(mined.second) });
             break;
         }
         case submission::inconclusive:

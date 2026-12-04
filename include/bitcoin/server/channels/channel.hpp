@@ -24,14 +24,33 @@
 namespace libbitcoin {
 namespace server {
 
-/// Intermediate base class for future server injection.
+class session;
+
+/// Intermediate base class for server injection.
 class BCS_API channel
   : public node::channel
 {
 public:
     typedef std::shared_ptr<channel> ptr;
     using base = node::channel;
-    using base::channel;
+
+protected:
+    inline channel(const std::shared_ptr<server::session>& session,
+        const network::logger& log, const network::socket::ptr& socket,
+        uint64_t identifier, const node::configuration& config) NOEXCEPT
+      : base(log, socket, identifier, config), session_(session)
+    {
+    }
+
+    /// The session of the channel.
+    inline const std::shared_ptr<server::session>& session() const NOEXCEPT
+    {
+        return session_;
+    }
+
+private:
+    // This is thread safe.
+    const std::shared_ptr<server::session> session_;
 };
 
 } // namespace server

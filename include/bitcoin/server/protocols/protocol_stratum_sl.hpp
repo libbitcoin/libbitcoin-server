@@ -50,10 +50,7 @@ public:
         options_(options),
         magic_(session->network_settings().identifier),
         agent_(session->network_settings().user_agent),
-        channel_(std::dynamic_pointer_cast<channel_t>(channel)),
-        authorize_timer_(system::emplace_shared<network::deadline>(
-            session->log, channel->strand(),
-            network::seconds(options.authorize_timeout_seconds)))
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
 
@@ -63,9 +60,6 @@ public:
 protected:
     DECLARE_SEND()
     DECLARE_SUBSCRIBE_CHANNEL()
-
-    /// Extranonce of the rig and the miner.
-    size_t extranonce_size() const NOEXCEPT override;
 
     /// Send the job, and the target if changed.
     void send_job(rig& rig, const job::cptr& job,
@@ -148,7 +142,6 @@ private:
     const uint32_t magic_;
     const std::string agent_;
     const channel_t::ptr channel_;
-    const network::deadline::ptr authorize_timer_;
 };
 
 } // namespace server

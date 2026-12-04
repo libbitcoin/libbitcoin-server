@@ -20,6 +20,7 @@
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_STRATUM_V2_HPP
 
 #include <bitcoin/server/channels/channel.hpp>
+#include <bitcoin/server/channels/channel_mining.hpp>
 #include <bitcoin/server/configuration.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
@@ -31,19 +32,43 @@ namespace server {
 class BCS_API channel_stratum_v2
   : public server::channel,
     public network::channel_sv2,
+    public channel_mining,
     protected network::tracker<channel_stratum_v2>
 {
 public:
     typedef std::shared_ptr<channel_stratum_v2> ptr;
     using options_t = settings::stratum_v2_server;
 
-    inline channel_stratum_v2(const network::logger& log,
+    inline channel_stratum_v2(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options) NOEXCEPT
-      : server::channel(log, socket, identifier, config),
+      : server::channel(session, log, socket, identifier, config),
         network::channel_sv2(log, socket, identifier, config.network, options),
-        network::tracker<channel_stratum_v2>(log)
+        channel_mining(session, log, *this, options),
+        network::tracker<channel_stratum_v2>(log),
+        options_(options),
+        setup_timer_(system::emplace_shared<network::deadline>(log, strand(),
+            network::seconds(options.authorize_timeout_seconds)))
     {
+    }
+
+    inline size_t extranonce_size() const NOEXCEPT override
+    {
+        return options_.coinbase_extranonce_size();
+    }
+
+    /// The timer of connection setup (thread safe).
+    inline const network::deadline::ptr& setup_timer() const NOEXCEPT
+    {
+        return setup_timer_;
+    }
+
+    /// The next identifier not that of a rig, never zero (requires strand).
+    inline uint32_t next_rig() NOEXCEPT
+    {
+        do { ++next_; } while (is_zero(next_) || find_rig(next_));
+        return next_;
     }
 
     /// The vendor and firmware of the miner, truncated (requires strand).
@@ -58,8 +83,13 @@ public:
     }
 
 private:
-    // This is protected by strand.
+    // These are thread safe.
+    const options_t& options_;
+    const network::deadline::ptr setup_timer_;
+
+    // These are protected by strand.
     std::string client_{};
+    uint32_t next_{};
 };
 
 } // namespace server

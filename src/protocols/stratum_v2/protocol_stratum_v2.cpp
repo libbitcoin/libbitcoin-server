@@ -70,7 +70,7 @@ void protocol_stratum_v2::start() NOEXCEPT
         handle_receive_submit_shares_extended, _1, _2);
 
     if (!is_zero(options_.authorize_timeout_seconds))
-        authorize_timer_->start(BIND(handle_timeout, _1));
+        channel_->authorize_timer()->start(BIND(handle_timeout, _1));
 
     mining_t::start();
 }
@@ -78,7 +78,7 @@ void protocol_stratum_v2::start() NOEXCEPT
 void protocol_stratum_v2::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
     mining_t::stopping(ec);
 }
 
@@ -155,13 +155,13 @@ bool protocol_stratum_v2::handle_receive_update_channel(const code& ec,
         rig->difficulty();
 
     rig->set_max_target(message->max_target);
-    suggest(*rig, difficulty);
+    channel_->suggest(*rig, difficulty);
 
     // Maximum may lower target at unchanged difficulty.
     const auto bounded = to_bounded_target(rig->difficulty(),
         rig->max_target);
     if (bounded != rig->notified_target)
-        refresh(*rig);
+        channel_->refresh(*rig);
 
     return true;
 }
@@ -173,7 +173,7 @@ bool protocol_stratum_v2::handle_receive_close_channel(const code& ec,
     if (stopped(ec))
         return false;
 
-    remove_rig(message->channel_id);
+    channel_->remove_rig(message->channel_id);
     return true;
 }
 
@@ -196,14 +196,14 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         return;
     }
 
-    if (rig_count() >= options_.maximum_channels)
+    if (channel_->rig_count() >= options_.maximum_channels)
     {
         open_failed(request_id, "too-many-channels");
         return;
     }
 
     // A signed job (signet) leaves an extended rig no extranonce.
-    const auto whole = standard || is_signed();
+    const auto whole = standard || channel_->is_signed();
     const auto rolled = whole ? uint8_t{} : options_.extranonce_size;
     const auto prefix = allocate_prefix(whole ?
         options_.coinbase_extranonce_size() : options_.extranonce_prefix_size);
@@ -213,17 +213,16 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         return;
     }
 
-    do { ++next_; } while (is_zero(next_) || find_rig(next_));
-
-    const auto id = next_;
+    const auto id = channel_->next_rig();
     const auto floor = to_hash_difficulty(max_target);
-    const auto difficulty = std::max(floor, start_difficulty(hash_rate));
+    const auto start = channel_->start_difficulty(hash_rate);
+    const auto difficulty = std::max(floor, start);
     const auto rig = emplace_shared<v2_rig>(prefix, difficulty, id,
         standard);
 
     rig->set_max_target(max_target);
     rig->set_payout(payout);
-    add_rig(id, rig,
+    channel_->add_rig(id, rig,
     {
         .service = "stratum_v2",
         .transport = miners::to_transport(channel_->noised(),
@@ -231,11 +230,11 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         .client = channel_->client(),
         .workers = { identity }
     });
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
 
     rig->opening = request_id;
     rig->rolled = rolled;
-    start_jobs();
+    channel_->start_jobs();
 }
 
 void protocol_stratum_v2::send_opened(v2_rig& rig,
@@ -287,7 +286,7 @@ bool protocol_stratum_v2::to_payout(chain::script& out,
 protocol_stratum_v2::v2_rig::ptr protocol_stratum_v2::find(
     uint32_t id) const NOEXCEPT
 {
-    return std::static_pointer_cast<v2_rig>(find_rig(id));
+    return std::static_pointer_cast<v2_rig>(channel_->find_rig(id));
 }
 
 // Shares.
@@ -357,7 +356,7 @@ void protocol_stratum_v2::submit_share(const share& share,
         return;
     }
 
-    const size_t rolled = standard || is_signed() ? zero :
+    const size_t rolled = standard || channel_->is_signed() ? zero :
         options_.extranonce_size;
     if (share.extranonce.size() != rolled)
     {
@@ -447,11 +446,6 @@ void protocol_stratum_v2::handle_dropped(const code& ec,
 // Jobs.
 // ----------------------------------------------------------------------------
 
-size_t protocol_stratum_v2::extranonce_size() const NOEXCEPT
-{
-    return options_.coinbase_extranonce_size();
-}
-
 // A clean job is a future job, activated by its previous block.
 void protocol_stratum_v2::send_job(rig& rig,
     const job::cptr& job, bool clean) NOEXCEPT
@@ -490,9 +484,10 @@ void protocol_stratum_v2::send_job(rig& rig,
     }
     else
     {
+        const auto rolling = !channel_->is_signed();
         const new_extended_mining_job extended
         {
-            state.id, id, start, job->version, !is_signed(), job->held->branch,
+            state.id, id, start, job->version, rolling, job->held->branch,
             job->prefix, job->suffix
         };
 

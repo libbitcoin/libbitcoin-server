@@ -49,13 +49,11 @@ public:
         p2kh_(session->server_settings().wallet.p2kh_prefix),
         p2sh_(session->server_settings().wallet.p2sh_prefix),
         witness_(session->server_settings().wallet.witness_prefix),
-        channel_(std::dynamic_pointer_cast<channel_t>(channel)),
-        rig_(to_mining(session->allocate_prefix(options.extranonce1_size),
-            options.initial_difficulty(0.0))),
-        authorize_timer_(system::emplace_shared<network::deadline>(
-            session->log, channel->strand(),
-            network::seconds(options.authorize_timeout_seconds)))
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
+        channel_->set_rig(to_mining(
+            session->allocate_prefix(options.extranonce1_size),
+            options.initial_difficulty(0.0)));
     }
 
     /// Start the handshake, handler invoked once at its completion.
@@ -109,8 +107,6 @@ private:
     const uint8_t p2sh_;
     const std::string witness_;
     const channel_t::ptr channel_;
-    const rig::ptr rig_;
-    const network::deadline::ptr authorize_timer_;
 
     // This is protected by strand.
     std::shared_ptr<network::result_handler> handler_{};

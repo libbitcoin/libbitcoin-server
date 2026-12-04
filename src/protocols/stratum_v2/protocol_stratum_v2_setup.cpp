@@ -55,7 +55,7 @@ void protocol_stratum_v2_setup::shake(
     network::protocol::start();
 
     if (!is_zero(options_.authorize_timeout_seconds))
-        timer_->start(BIND(handle_timeout, _1));
+        channel_->setup_timer()->start(BIND(handle_timeout, _1));
 }
 
 void protocol_stratum_v2_setup::finished(const code& ec,
@@ -82,7 +82,7 @@ void protocol_stratum_v2_setup::stopping(const code& ec) NOEXCEPT
 void protocol_stratum_v2_setup::callback(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    timer_->stop();
+    channel_->setup_timer()->stop();
 
     if (!handler_)
         return;
