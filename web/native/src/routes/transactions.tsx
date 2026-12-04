@@ -1,11 +1,9 @@
 import { useMemo } from 'react';
+import { PoolStrand } from '@/components/pool-strand';
 import { Spinner } from '@/components/spinner';
 import { TransactionTable } from '@/components/transaction-table';
 import { errorStatus } from '@/lib/api/errors';
-import {
-  useUnconfirmedTransactionDetails,
-  useUnconfirmedTransactionHashes,
-} from '@/lib/hooks/useBlockchainData';
+import { useUnconfirmedPool } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { formatInteger, formatSats } from '@/lib/utils/format';
 
@@ -19,8 +17,9 @@ function unavailable(error: unknown): string {
 // The unconfirmed transactions of the pool, all of them, in pool order.
 export function TransactionsPage() {
   usePageTitle('Transaction Pool');
-  const { data: txs, isLoading, isError, error } = useUnconfirmedTransactionDetails();
-  const { data: hashes } = useUnconfirmedTransactionHashes();
+  const { data: pool, isLoading, isError, error } = useUnconfirmedPool();
+  const txs = pool?.txs;
+  const hashes = pool?.hashes;
   const clusters = new Set(txs?.map((tx) => tx.cluster)).size;
   const size = txs?.reduce((sum, tx) => sum + tx.virtual, 0) ?? 0;
   const fees = txs?.reduce((sum, tx) => sum + tx.fee, 0) ?? 0;
@@ -63,6 +62,8 @@ export function TransactionsPage() {
           <Item label="Fees" value={formatSats(fees)} />
         </section>
       )}
+
+      {txs && txs.length > 0 && <PoolStrand txs={txs} hashes={hashes} />}
 
       {!isError && <TransactionTable rows={rows} isLoading={isLoading} />}
     </div>

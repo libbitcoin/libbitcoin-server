@@ -232,21 +232,45 @@ export function useBranches(options?: { enabled?: boolean }) {
   });
 }
 
-// The pool is large, so it is read again with each block, not each change.
-export function useUnconfirmedTransactionHashes() {
-  return useBlockchainQuery<string[]>({
-    queryKey: ['txs', 'unconfirmed'],
-    queryFn: (client) => client.getUnconfirmedTransactionHashes(),
-    blockRefresh: 'always',
-    retry: false,
-  });
+// The pool is large, so it is read with each block and every half minute.
+const POOL_REFRESH = 30_000;
+const POOL_READS = 3;
+
+export interface UnconfirmedPool {
+  txs: TemplateTransaction[];
+  // In the order of the txs, missing where the pool changed while it was read.
+  hashes?: string[];
 }
 
-export function useUnconfirmedTransactionDetails() {
-  return useBlockchainQuery<TemplateTransaction[]>({
-    queryKey: ['txs', 'unconfirmed', 'details'],
-    queryFn: (client) => client.getUnconfirmedTransactionDetails(),
+const startsWith = (hashes: readonly string[], prefix: readonly string[]) =>
+  prefix.length <= hashes.length && prefix.every((hash, index) => hash === hashes[index]);
+
+// The hashes and details are read apart, so the pool may change between
+// them. Where the hashes read after the details start with those read
+// before, no tx left or moved among these in between, so the details start
+// with the same txs, and any after them are left to the next read; else
+// they are read again.
+async function readPool(client: BlockchainClient): Promise<UnconfirmedPool> {
+  const readHashes = () => client.getUnconfirmedTransactionHashes().catch(() => undefined);
+  let before = await readHashes();
+  let txs: TemplateTransaction[] = [];
+  for (let read = 0; read < POOL_READS; read += 1) {
+    txs = await client.getUnconfirmedTransactionDetails();
+    if (!before) return { txs };
+    const after = await readHashes();
+    if (after && before.length <= txs.length && startsWith(after, before))
+      return { txs: txs.slice(0, before.length), hashes: before };
+    before = after;
+  }
+  return { txs };
+}
+
+export function useUnconfirmedPool() {
+  return useBlockchainQuery<UnconfirmedPool>({
+    queryKey: ['txs', 'unconfirmed', 'pool'],
+    queryFn: (client) => readPool(client),
     blockRefresh: 'always',
+    refetchInterval: POOL_REFRESH,
     retry: false,
   });
 }

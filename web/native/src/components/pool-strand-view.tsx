@@ -1,0 +1,92 @@
+import { useEffect, useRef } from 'react';
+import type { StrandLayout } from '@/lib/utils/pool-strand';
+import { PoolStrandScene, type StrandColor, type StrandFocus } from '@/lib/utils/pool-strand-scene';
+import { useTheme } from '@/lib/theme';
+import { ViewFrame } from '@/components/view-frame';
+import { readPalette } from '@/components/template-scene-view';
+
+interface PoolStrandViewProps {
+  layout: StrandLayout;
+  // In the order of the layout's txs, where known.
+  hashes?: readonly string[];
+  // The top block's height and txs.
+  block?: { height: number; hashes: readonly string[] };
+  focus: StrandFocus | null;
+  rotate: boolean;
+  color: StrandColor;
+  onSelect: (transaction: number) => void;
+  onDeselect: () => void;
+}
+
+export function PoolStrandView({ layout, hashes, block, focus, rotate, color, onSelect, onDeselect }: PoolStrandViewProps) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<PoolStrandScene | null>(null);
+  const select = useRef(onSelect);
+  const theme = useTheme();
+
+  useEffect(() => {
+    select.current = onSelect;
+  }, [onSelect]);
+
+  useEffect(() => {
+    if (!canvas.current) return;
+    const animate = !globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const created = new PoolStrandScene(
+      canvas.current,
+      (transaction) => {
+        select.current(transaction);
+      },
+      animate
+    );
+    scene.current = created;
+    return () => {
+      created.destroy();
+      scene.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    scene.current?.setLayout(layout, hashes);
+  }, [layout, hashes]);
+
+  useEffect(() => {
+    if (block) scene.current?.setBlock(block.height, block.hashes);
+  }, [block]);
+
+  useEffect(() => {
+    scene.current?.setPalette(readPalette());
+  }, [theme]);
+
+  useEffect(() => {
+    scene.current?.setRotate(rotate);
+  }, [rotate]);
+
+  useEffect(() => {
+    scene.current?.setColor(color);
+  }, [color]);
+
+  useEffect(() => {
+    scene.current?.setFocus(focus);
+  }, [focus]);
+
+  return (
+    <ViewFrame
+      onPan={(dx, dy) => {
+        scene.current?.panBy(-dx, -dy);
+      }}
+      onReset={() => {
+        scene.current?.resetView();
+        onDeselect();
+      }}
+      hint="Drag to orbit · shift- or right-drag to pan · scroll to zoom · click a bead"
+      touchHint="Drag to orbit · two fingers to pan, pinch to zoom, twist to turn · tap a bead"
+    >
+      <canvas
+        ref={canvas}
+        tabIndex={0}
+        aria-label="The pool in 3D: each cluster a strand of beads, height its time in the pool with the newest at the top, distance from the axis falling as its fee rate rises. Drag to orbit, scroll to zoom, click a bead to select its transaction."
+        className="bg-surface focus-visible:outline-textPrimary block h-[min(680px,72vh)] min-h-80 w-full cursor-grab touch-none rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 active:cursor-grabbing"
+      />
+    </ViewFrame>
+  );
+}
