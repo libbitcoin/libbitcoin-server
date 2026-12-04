@@ -2011,10 +2011,10 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__savemempool__closed_pool__mempool_disabled)
     BC_REQUIRE(has_code(rpc("savemempool", "[]"), -33));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getmempoolentry__unpooled__invalid_address_or_key)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getmempoolentry__closed_pool__mempool_disabled)
 {
     const auto txid = encode_hash(test::genesis.transactions_ptr()->front()->hash(false));
-    BC_REQUIRE(has_code(rpc("getmempoolentry", "[\"" + txid + "\"]"), -5));
+    BC_REQUIRE(has_code(rpc("getmempoolentry", "[\"" + txid + "\"]"), -33));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__getmempoolentry__invalid_hash__invalid_parameter)
@@ -4886,6 +4886,12 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getmempoolentry__broadcast__expected)
     BC_REQUIRE(entry.at("spentby").as_array().empty());
     BC_REQUIRE(!entry.at("bip125-replaceable").as_bool());
     BC_REQUIRE(!entry.at("unbroadcast").as_bool());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getmempoolentry__not_pooled__invalid_address_or_key)
+{
+    const auto txid = encode_hash(test::genesis.transactions_ptr()->front()->hash(false));
+    BC_REQUIRE(has_code(rpc("getmempoolentry", "[\"" + txid + "\"]"), -5));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__getrawmempool__broadcast_verbose__entry)
