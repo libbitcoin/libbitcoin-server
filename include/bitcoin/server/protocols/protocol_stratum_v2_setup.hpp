@@ -60,9 +60,6 @@ public:
         network::protocol(session, channel),
         network::tracker<protocol_stratum_v2_setup>(session->log),
         options_(options),
-        timer_(system::emplace_shared<network::deadline>(session->log,
-            channel->strand(),
-            network::seconds(options.authorize_timeout_seconds))),
         channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
@@ -86,7 +83,6 @@ private:
 
     // These are thread safe.
     const options_t& options_;
-    const network::deadline::ptr timer_;
 
     // This is mostly thread safe, and used in a thread safe manner.
     const channel_t::ptr channel_;

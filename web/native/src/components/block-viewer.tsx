@@ -194,6 +194,11 @@ export function BlockViewer({
           <Legend
             height={display !== '2d' ? heights.find((entry) => entry.id === mode)?.legend : undefined}
           />
+          <p className="text-textMuted text-sm">
+            Each transaction of the block, less its coinbase, is a tile whose area is its virtual
+            size and whose color is its own fee rate. In 3D each is a box, its height the measure
+            chosen as box height, and 4D turns the view. Click a transaction to show it beside the view.
+          </p>
         </div>
         <TransactionPanel
           pool={pool}
@@ -228,7 +233,7 @@ function Legend({ height }: { height?: string }) {
         ))}
       </div>
       <span className="text-textMuted text-[11px]">
-        Color: own fee rate, sat/vB (log){height ? ` · Height: ${height}` : ''}
+        Color: own fee rate, sat/vB (log), amber in a cluster{height ? ` · Height: ${height}` : ''}
       </span>
     </div>
   );

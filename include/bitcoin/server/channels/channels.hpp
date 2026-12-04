@@ -25,10 +25,12 @@
 #include <bitcoin/server/channels/channel_electrum.hpp>
 #include <bitcoin/server/channels/channel_html.hpp>
 #include <bitcoin/server/channels/channel_http.hpp>
+#include <bitcoin/server/channels/channel_mining.hpp>
 #include <bitcoin/server/channels/channel_rpc.hpp>
 #include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
+#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/channels/channel_zmq.hpp>
 
 #endif
@@ -54,9 +56,11 @@ node::channel
 ├── [server::channel]
 └── channel_peer       → network::channel_peer
 
+server::channel_mining (mining state of the stratum channels)
+
 server::channel → node::channel
-├── channel_stratum_sl → network::channel_sl
-├── channel_stratum_v2 → network::channel_sv2
+├── channel_stratum_sl → network::channel_sl, channel_mining
+├── channel_stratum_v2 → network::channel_sv2, channel_mining
 ├── channel_zmq        → network::channel_rpc<interface::zmq>
 └── channel_http       → network::channel_http
     ├── channel_html
@@ -64,6 +68,6 @@ server::channel → node::channel
         ├── channel_bitcoind
         │   └── channel_btcd
         ├── channel_electrum
-        └── channel_stratum_v1
+        └── channel_stratum_v1 → channel_mining
 
 */

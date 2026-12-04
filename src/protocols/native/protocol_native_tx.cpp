@@ -627,12 +627,26 @@ void protocol_native::handle_txs_unconfirmed(const code& ec,
     const node::tx_links_cptr& links, bool details, uint8_t media,
     const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_get_txs_unconfirmed, ec, links, details, media, gate);
+    if (details && !ec)
+        get_pool_states(links, BIND(handle_txs_unconfirmed_states, _1, _2,
+            links, media, gate));
+    else
+        POST(complete_get_txs_unconfirmed, ec, links,
+            node::pool_states_cptr{}, details, media, gate);
+}
+
+void protocol_native::handle_txs_unconfirmed_states(const code& ec,
+    const node::pool_states_cptr& states, const node::tx_links_cptr& links,
+    uint8_t media, const gate_t::ptr& gate) NOEXCEPT
+{
+    constexpr auto details = true;
+    POST(complete_get_txs_unconfirmed, ec, links, states, details, media,
+        gate);
 }
 
 void protocol_native::complete_get_txs_unconfirmed(const code& ec,
-    const node::tx_links_cptr& links, bool details, uint8_t media,
-    const gate_t::ptr&) NOEXCEPT
+    const node::tx_links_cptr& links, const node::pool_states_cptr& states,
+    bool details, uint8_t media, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -664,9 +678,12 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
             return;
         }
 
-        const auto& query = archive();
         for (size_t index{}; index < links->size(); ++index)
-            query.get_pooled_time(out.at(index).time, links->at(index));
+        {
+            const auto pooled = states->find(links->at(index));
+            if (pooled != states->cend())
+                out.at(index).time = pooled->second.time;
+        }
 
         send_tx_details(out, media, true);
         return;

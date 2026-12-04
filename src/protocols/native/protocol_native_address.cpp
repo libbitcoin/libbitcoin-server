@@ -27,6 +27,7 @@ namespace server {
 #define CLASS protocol_native
 
 using namespace system;
+using namespace std::placeholders;
 
 constexpr auto relaxed = std::memory_order_relaxed;
 
@@ -58,11 +59,33 @@ void protocol_native::do_get_address(uint8_t media, bool turbo,
 {
     BC_ASSERT(!stranded());
 
-    database::outpoints set{};
-    const auto& query = archive();
-    const auto ec = query.get_address_outpoints(stopping_, set, *hash,
-        options().maximum_history, turbo);
-    POST(complete_get_address, ec, media, std::move(set), gate);
+    const auto set = to_shared<database::outpoints>();
+    const auto pending = to_shared<database::pending_outputs>();
+    if (const auto ec = archive().get_address_outpoints(stopping_, *set,
+        *pending, *hash, options().maximum_history, turbo))
+    {
+        POST(complete_get_address, ec, media, database::outpoints{}, gate);
+        return;
+    }
+
+    get_states(to_shared(database::pending_output::to_txs(*pending)),
+        BIND(finish_get_address, _1, _2, media, set, pending, gate));
+}
+
+// This is shared by the two get_address... methods that read the pool.
+void protocol_native::finish_get_address(const code& ec,
+    const node::pool_states_cptr& states, uint8_t media,
+    const std::shared_ptr<database::outpoints>& set,
+    const std::shared_ptr<database::pending_outputs>& pending,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    auto result = ec;
+    if (!result && !node::query::filter_outpoints(*set, *pending, *states))
+        result = database::error::integrity;
+
+    POST(complete_get_address, result, media, std::move(*set), gate);
 }
 
 // This is shared by the three get_address... methods.
@@ -170,11 +193,17 @@ void protocol_native::do_get_address_unconfirmed(uint8_t media, bool turbo,
 {
     BC_ASSERT(!stranded());
 
-    database::outpoints set{};
-    const auto& query = archive();
-    const auto ec = query.get_unconfirmed_unspent_outpoints(stopping_, set,
-        *hash, options().maximum_history, turbo);
-    POST(complete_get_address, ec, media, std::move(set), gate);
+    const auto set = to_shared<database::outpoints>();
+    const auto pending = to_shared<database::pending_outputs>();
+    if (const auto ec = archive().get_unconfirmed_unspent_outpoints(stopping_,
+        *set, *pending, *hash, options().maximum_history, turbo))
+    {
+        POST(complete_get_address, ec, media, database::outpoints{}, gate);
+        return;
+    }
+
+    get_states(to_shared(database::pending_output::to_txs(*pending)),
+        BIND(finish_get_address, _1, _2, media, set, pending, gate));
 }
 
 // handle_get_address_balance

@@ -71,29 +71,27 @@ double difficulty(uint32_t bits, uint32_t limit) NOEXCEPT
 }
 
 bool mempool_entry(system::json::object& out, const node::query& query,
-    const database::tx_link& link) NOEXCEPT
+    const database::pool_entry& entry) NOEXCEPT
 {
-    uint32_t time{};
-    size_t light{}, heavy{};
-    database::fee_rate rate{};
-    if (!query.get_tx_fees(rate, link) ||
-        !query.get_tx_sizes(light, heavy, link) ||
-        !query.get_pooled_time(time, link))
+    size_t light{}, heavy{}, bytes{};
+    const database::tx_link link{ entry.tx };
+    if (!query.get_tx_sizes(light, heavy, link) ||
+        !query.get_tx_virtual_size(bytes, link))
         return false;
 
     system::json::array depends{};
-    for (const auto& parent: query.to_confirmable_parents(link))
+    for (const auto& parent: entry.parents)
         depends.emplace_back(encode_hash(query.get_tx_key(parent)));
 
     constexpr auto coin = to_floating(chain::satoshi_per_bitcoin);
     out = system::json::object
     {
         { "size", heavy },
-        { "vsize", rate.bytes },
+        { "vsize", bytes },
         { "weight", chain::weighted_size(light, heavy) },
-        { "fee", rate.fee / coin },
-        { "time", time },
-        { "height", sub1(rate.pooled_height) },
+        { "fee", entry.totals.fee / coin },
+        { "time", entry.time },
+        { "height", sub1(entry.height) },
         { "startingpriority", 0.0 },
         { "currentpriority", 0.0 },
         { "depends", std::move(depends) }

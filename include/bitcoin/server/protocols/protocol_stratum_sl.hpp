@@ -27,7 +27,7 @@
 namespace libbitcoin {
 namespace server {
 
-/// Stratum local solo mining, the registered session a channel paying the
+/// Stratum local solo mining, the registered session a rig paying the
 /// configured address, a job per held template, shares checked against
 /// their target and blocks submitted. Payouts are managed by the server.
 class BCS_API protocol_stratum_sl
@@ -50,10 +50,7 @@ public:
         options_(options),
         magic_(session->network_settings().identifier),
         agent_(session->network_settings().user_agent),
-        channel_(std::dynamic_pointer_cast<channel_t>(channel)),
-        authorize_timer_(system::emplace_shared<network::deadline>(
-            session->log, channel->strand(),
-            network::seconds(options.authorize_timeout_seconds)))
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
 
@@ -64,11 +61,8 @@ protected:
     DECLARE_SEND()
     DECLARE_SUBSCRIBE_CHANNEL()
 
-    /// Extranonce of the session and the miner.
-    size_t extranonce_size() const NOEXCEPT override;
-
     /// Send the job, and the target if changed.
-    void send_job(mining_channel& channel, const job::cptr& job,
+    void send_job(rig& rig, const job::cptr& job,
         bool clean) NOEXCEPT override;
 
     /// Handlers.
@@ -82,14 +76,14 @@ private:
     using share_status = network::messages::sl::share_status;
     using register_status = network::messages::sl::register_status;
 
-    // The session is the one mining channel of the connection.
-    static constexpr uint32_t session_id = 1;
+    // The session is the one mining rig of the connection.
+    static constexpr uint32_t rig_id = 1;
 
-    struct session_state
-      : public mining_channel
+    struct sl_rig
+      : public rig
     {
-        typedef std::shared_ptr<session_state> ptr;
-        using mining_channel::mining_channel;
+        typedef std::shared_ptr<sl_rig> ptr;
+        using rig::rig;
 
         std::deque<std::pair<uint8_t, double>> targets{};
         system::hash_digest notified_target{};
@@ -128,11 +122,11 @@ private:
         const submit_share& share) NOEXCEPT;
     static std::string to_outputs(miner_outputs& out,
         const system::data_chunk& vouts, size_t count) NOEXCEPT;
-    void submit_closed(session_state& session, const job& job,
+    void submit_closed(sl_rig& session, const job& job,
         double difficulty, bool known, const submit_share& share) NOEXCEPT;
-    void submit_open(session_state& session, const job& job,
+    void submit_open(sl_rig& session, const job& job,
         double difficulty, bool known, const submit_share& share) NOEXCEPT;
-    bool respond(session_state& session, const job& job,
+    bool respond(sl_rig& session, const job& job,
         const submit_share& share, share_outcome outcome, bool known,
         const system::chain::header& header, const code& ec) NOEXCEPT;
     void share_responded(const submit_share& share, share_status status,
@@ -140,7 +134,7 @@ private:
     void share_dropped(const submit_share& share, const std::string& reason,
         const code& ec) NOEXCEPT;
     void handle_dropped(const code& ec, const code& reason) NOEXCEPT;
-    session_state::ptr find() const NOEXCEPT;
+    sl_rig::ptr find() const NOEXCEPT;
     void handle_timeout(const code& ec) NOEXCEPT;
 
     // These are thread safe.
@@ -148,7 +142,6 @@ private:
     const uint32_t magic_;
     const std::string agent_;
     const channel_t::ptr channel_;
-    const network::deadline::ptr authorize_timer_;
 };
 
 } // namespace server

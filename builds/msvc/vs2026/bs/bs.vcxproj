@@ -234,6 +234,7 @@
     <None Include="..\..\..\..\web\native\src\components\pool-strand-view.tsx" />
     <None Include="..\..\..\..\web\native\src\components\pool-strand.tsx" />
     <None Include="..\..\..\..\web\native\src\components\qr-code.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\relative-time.tsx" />
     <None Include="..\..\..\..\web\native\src\components\save-bookmark.tsx" />
     <None Include="..\..\..\..\web\native\src\components\search-bar.tsx" />
     <None Include="..\..\..\..\web\native\src\components\sort-header.tsx" />

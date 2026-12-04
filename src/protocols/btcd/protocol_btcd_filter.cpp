@@ -110,7 +110,7 @@ void protocol_btcd::do_load_tx_filter(bool reload, const hashes& keys,
         const auto at = address_watches_.try_emplace(key, address_watch{});
         if (at.second)
         {
-            if (const auto fault = query.get_history(stopping_,
+            if (const auto fault = query.get_confirmed_history(stopping_,
                 at.first->second.cursor, discard, key, limit, turbo_))
             {
                 if (fault == database::error::query_canceled)
@@ -140,7 +140,7 @@ void protocol_btcd::do_load_tx_filter(bool reload, const hashes& keys,
         // Prime the spender set to present, so matching reports new only.
         const auto at = outpoint_watches_.try_emplace(prevout, outpoint_watch{});
         if (at.second)
-            at.first->second.spenders = query.get_spenders_history(prevout);
+            at.first->second.spenders = get_confirmed_spenders(prevout);
     }
 
     const auto empty = address_watches_.empty() && outpoint_watches_.empty();
@@ -220,7 +220,7 @@ void protocol_btcd::do_notify_received(const hashes& keys,
         if (at.second)
         {
             watching_legacy_.store(true, relaxed);
-            if (const auto fault = query.get_history(stopping_,
+            if (const auto fault = query.get_confirmed_history(stopping_,
                 at.first->second.cursor, discard, key, limit, turbo_))
             {
                 if (fault == database::error::query_canceled)
@@ -1283,8 +1283,8 @@ code protocol_btcd::match_addresses(matches& out, address_watch& sub,
     histories delta{};
     const auto& query = archive();
     const auto limit = btcd_options().maximum_history;
-    if (const auto ec = query.get_history(stopping_, sub.cursor, delta, key,
-        limit, turbo_); ec)
+    if (const auto ec = query.get_confirmed_history(stopping_, sub.cursor,
+        delta, key, limit, turbo_); ec)
         return ec;
 
     for (const auto& entry: delta)
@@ -1295,6 +1295,15 @@ code protocol_btcd::match_addresses(matches& out, address_watch& sub,
     return error::success;
 }
 
+database::histories protocol_btcd::get_confirmed_spenders(
+    const chain::point& prevout) const NOEXCEPT
+{
+    database::tx_links unconfirmed{};
+    auto out = archive().get_spenders_history(unconfirmed, prevout);
+    database::history::filter_sort_and_dedup(out, unconfirmed, {});
+    return out;
+}
+
 // Called from notification strand (live) and parallel (rescan).
 // TODO: uncursored, unlike match_addresses, so the full spender set is read
 // TODO: and sorted on each block.
@@ -1303,7 +1312,7 @@ void protocol_btcd::match_outpoints(matches& out, outpoint_watch& sub,
 {
     outpoint_watch next{};
     const auto& query = archive();
-    next.spenders = query.get_spenders_history(prevout);
+    next.spenders = get_confirmed_spenders(prevout);
 
     for (const auto& spender: difference(next.spenders, sub.spenders))
         if (spender.confirmed() && heights.contains(spender.tx.height()))

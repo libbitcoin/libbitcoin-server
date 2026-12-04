@@ -736,9 +736,9 @@ BC_AUTO_TEST_CASE(zmq_curve__hashblock__organized__boxed_notification)
 
 BC_AUTO_TEST_CASE(zmq_curve__handshake__unauthorized_client__error_400)
 {
-    zmtp_cipher::key secret{};
+    const zmtp_cipher::key secret{ 42 };
     zmtp_cipher::key public_key{};
-    x25519::generate(secret, public_key);
+    BC_REQUIRE(zmtp_cipher::to_public(public_key, secret));
     zmtp_cipher stranger{ secret, public_key, base16_array(ZMQ_CURVE_SERVER) };
 
     const auto reply = peer_curve_initiate(socket_, stranger);

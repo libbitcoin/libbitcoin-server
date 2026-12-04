@@ -125,6 +125,17 @@ private:
     void silent_notify(const object_t& subscription, double progress,
         const array_t& history) NOEXCEPT;
 
+    void handle_silent_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<database::silent_matches>& matches,
+        const node::tx_links_cptr& unconfirmed,
+        const std::shared_ptr<const object_t>& subscription,
+        bool initial) NOEXCEPT;
+    void finish_silent(const code& ec, const node::pool_states_cptr& states,
+        const std::shared_ptr<database::silent_matches>& matches,
+        const node::tx_links_cptr& unconfirmed,
+        const std::shared_ptr<const object_t>& subscription,
+        bool initial) NOEXCEPT;
     void scan_silent(silent_subscription& subscription, size_t last,
         bool initial) NOEXCEPT;
 

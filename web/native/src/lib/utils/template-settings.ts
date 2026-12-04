@@ -3,7 +3,7 @@ import type { Camera, HeightMode } from './template-scene';
 export type TemplateDisplay = '2d' | '3d' | '4d';
 
 /** A collapsible section of the block and template pages. */
-export type PageSection = 'details' | 'size' | 'members';
+export type PageSection = 'details' | 'size' | 'members' | 'pool';
 
 /** The 2D plot scaled about its top left and offset, in shares of its extent. */
 export interface PlotView {
@@ -24,6 +24,7 @@ const SECTION_KEYS: Record<PageSection, string> = {
   details: 'libbitcoinSectionDetails',
   size: 'libbitcoinSectionSize',
   members: 'libbitcoinSectionMembers',
+  pool: 'libbitcoinSectionPool',
 };
 
 function browserStorage(): Storage | null {

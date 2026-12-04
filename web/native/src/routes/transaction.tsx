@@ -15,14 +15,13 @@ import {
   useTransactionOutputSpends,
 } from '@/lib/hooks/useBlockchainData';
 import { errorStatus } from '@/lib/api/errors';
-import { useNow } from '@/lib/hooks/useNow';
+import { RelativeTime } from '@/components/relative-time';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import {
   formatBtc,
   formatHash,
   formatNumber,
-  formatRelativeTime,
   formatSats,
   formatTimestamp,
   satsToBtc,
@@ -58,7 +57,6 @@ export function TransactionPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { network, params: networkParams } = useNetwork();
-  const now = useNow();
   const { data: latestBlocks } = useLatestBlocks(1);
   const {
     data: headerTx,
@@ -168,11 +166,13 @@ export function TransactionPage() {
           ? 'unconfirmed'
           : 'unconfirmable';
   const receivedTime = tx?.receivedTime;
-  const receivedLine = tx
-    ? receivedTime
-      ? `${formatRelativeTime(receivedTime, now)} · ${formatTimestamp(receivedTime)}`
-      : '—'
-    : '—';
+  const receivedLine = receivedTime ? (
+    <>
+      <RelativeTime timestamp={receivedTime} /> · {formatTimestamp(receivedTime)}
+    </>
+  ) : (
+    '—'
+  );
   const latestHeight = latestBlocks?.[0]?.height;
   const confirmations =
     typeof latestHeight === 'number' && typeof tx?.blockHeight === 'number'

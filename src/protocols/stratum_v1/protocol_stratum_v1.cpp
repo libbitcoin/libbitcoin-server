@@ -51,7 +51,7 @@ void protocol_stratum_v1::start() NOEXCEPT
     SUBSCRIBE_RPC(handle_mining_multi_version, _1, _2, _3);
 
     mining_t::start();
-    add_channel(zero, mining_,
+    channel_->add_rig(zero, channel_->rig(),
     {
         .service = "stratum_v1",
         .transport = miners::to_transport(false, channel_->websocket(),
@@ -59,7 +59,7 @@ void protocol_stratum_v1::start() NOEXCEPT
         .client = channel_->client(),
         .workers = channel_->workers()
     });
-    start_jobs();
+    channel_->start_jobs();
 }
 
 // No attached protocol subscribes the method (terminal responder).
@@ -99,17 +99,18 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
         return;
     }
 
-    const auto job = mining_->find(id);
+    auto& rig = *channel_->rig();
+    const auto job = rig.find(id);
     if (!job)
     {
-        reject_share(*mining_, "job_not_found");
+        reject_share(rig, "job_not_found");
         send_code(job_not_found);
         return;
     }
 
     data_chunk roll{};
     uint32_t timestamp{}, solution{};
-    const size_t size = is_signed() ? zero : options_.extranonce2_size;
+    const size_t size = channel_->is_signed() ? zero : options_.extranonce2_size;
     if (!decode_base16(roll, extranonce2) || roll.size() != size ||
         !decode_word(timestamp, ntime) ||
         !decode_word(solution, nonce))
@@ -137,7 +138,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     // A miner that invalidates the header is dropped.
     code failed{};
     chain::header header{};
-    switch (check_share(*mining_, *job, job->difficulty, version, timestamp,
+    switch (check_share(rig, *job, job->difficulty, version, timestamp,
         solution, roll, header, failed))
     {
         case share_outcome::invalid:
@@ -159,7 +160,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
         {
             // A share is valid work, whatever the outcome of a block it mines.
             send_result(true);
-            accept_share(*mining_, *job, header, roll);
+            accept_share(rig, *job, header, roll);
             return;
         }
     }
@@ -172,7 +173,7 @@ void protocol_stratum_v1::handle_mining_suggest_difficulty(const code& ec,
         return;
 
     send_result(true);
-    suggest(*mining_, difficulty);
+    channel_->suggest(*channel_->rig(), difficulty);
 }
 
 void protocol_stratum_v1::handle_mining_suggest_target(const code& ec,
@@ -190,7 +191,7 @@ void protocol_stratum_v1::handle_mining_suggest_target(const code& ec,
     }
 
     send_result(true);
-    suggest(*mining_, to_share_difficulty(to_uintx(hash)));
+    channel_->suggest(*channel_->rig(), to_share_difficulty(to_uintx(hash)));
 }
 
 // Unserved methods answer the stratum code, with the reason as message.
@@ -223,16 +224,9 @@ void protocol_stratum_v1::handle_mining_multi_version(const code& ec,
 // Jobs.
 // ----------------------------------------------------------------------------
 
-// A signed job leaves the miner no extranonce.
-size_t protocol_stratum_v1::extranonce_size() const NOEXCEPT
-{
-    const auto rolled = is_signed() ? zero : options_.extranonce2_size;
-    return add<size_t>(options_.extranonce1_size, rolled);
-}
-
 // The difficulty of a job is notified before the job, as it applies to jobs
 // that follow it.
-void protocol_stratum_v1::send_job(mining_channel& channel,
+void protocol_stratum_v1::send_job(rig& rig,
     const job::cptr& job, bool clean) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -240,16 +234,16 @@ void protocol_stratum_v1::send_job(mining_channel& channel,
         return;
 
     const auto difficulty = job->difficulty;
-    if (difficulty != channel.notified())
+    if (difficulty != rig.notified())
     {
-        channel.set_notified(difficulty);
+        rig.set_notified(difficulty);
         send_notification(version::v1, "mining.set_difficulty", array_t
         {
             difficulty
         });
     }
 
-    const auto id = channel.issue(job, clean);
+    const auto id = rig.issue(job, clean);
 
     array_t branch{};
     for (const auto& hash: job->held->branch)

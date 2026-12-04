@@ -109,8 +109,29 @@ void protocol_electrum::handle_blockchain_outpoint_get_status(const code& ec,
         return;
     }
 
+    const auto pendings = to_shared<outpoint_pendings>();
+    get_stranded_states(get_outpoint_history(*pendings, { hash, index }),
+        BIND(complete_outpoint_get_status, _1, _2, pendings, gate()));
+}
+
+void protocol_electrum::complete_outpoint_get_status(const code& ec,
+    const node::pool_states_cptr& states,
+    const outpoint_pendings_ptr& pendings, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        using namespace error::electrum;
+        send_code(translate(ec, daemon_error));
+        return;
+    }
+
     outpoint_subscription sub{};
-    get_outpoint_history(sub, { hash, index });
+    set_outpoint_history(sub, pendings->front(), *states);
 
     // Sends first spender only, empty if not found.
     send_result(to_outpoint_status(sub));
@@ -152,18 +173,50 @@ void protocol_electrum::do_outpoint_subscribe(const point& prevout,
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    outpoint_subscription sub{};
-    code ec{ error::electrum::excessive_resource_usage };
-    if (outpoint_subscriptions_.size() < options().maximum_subscriptions)
+    if (outpoint_subscriptions_.size() >= options().maximum_subscriptions)
     {
-        ec = error::success;
-        get_outpoint_history(sub, prevout);
-        outpoint_subscriptions_.emplace(prevout, sub);
-        subscribed_outpoint_.store(true, relaxed);
+        POST(complete_outpoint_subscribe,
+            error::electrum::excessive_resource_usage, outpoint_subscription{},
+            prevout, gate);
+        return;
+    }
+
+    const auto pendings = to_shared<outpoint_pendings>();
+    get_pool_states(get_outpoint_history(*pendings, prevout),
+        BIND(handle_outpoint_subscribe_states, _1, _2, pendings, gate));
+}
+
+void protocol_electrum::handle_outpoint_subscribe_states(const code& ec,
+    const node::pool_states_cptr& states,
+    const outpoint_pendings_ptr& pendings, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST_NOTIFY(finish_outpoint_subscribe, ec, states, pendings, gate);
+}
+
+void protocol_electrum::finish_outpoint_subscribe(const code& ec,
+    const node::pool_states_cptr& states,
+    const outpoint_pendings_ptr& pendings, const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    auto result = ec;
+    outpoint_subscription sub{};
+    auto& pending = pendings->front();
+    if (!result)
+    {
+        result = error::electrum::excessive_resource_usage;
+        if (outpoint_subscriptions_.size() < options().maximum_subscriptions)
+        {
+            result = error::success;
+            set_outpoint_history(sub, pending, *states);
+            outpoint_subscriptions_.emplace(pending.prevout, sub);
+            subscribed_outpoint_.store(true, relaxed);
+        }
     }
 
     // All current subscribers are cached and forwarded.
-    POST(complete_outpoint_subscribe, ec, std::move(sub), prevout, gate);
+    POST(complete_outpoint_subscribe, result, std::move(sub), pending.prevout,
+        gate);
 }
 
 void protocol_electrum::complete_outpoint_subscribe(const code& ec,
@@ -253,16 +306,52 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    for (auto& subscription: outpoint_subscriptions_)
+    const auto links = to_shared<database::tx_links>();
+    const auto pendings = to_shared<outpoint_pendings>();
+    for (const auto& subscription: outpoint_subscriptions_)
     {
         if (stopping_)
             return;
 
-        auto& sub = subscription.second;
-        const auto& prevout = subscription.first;
+        const auto part = get_outpoint_history(*pendings, subscription.first);
+        links->insert(links->end(), part->cbegin(), part->cend());
+    }
+
+    if (!pendings->empty())
+        get_pool_states(links, BIND(handle_outpoint_states, _1, _2, pendings));
+}
+
+void protocol_electrum::handle_outpoint_states(const code& ec,
+    const node::pool_states_cptr& states,
+    const outpoint_pendings_ptr& pendings) NOEXCEPT
+{
+    POST_NOTIFY(finish_outpoint, ec, states, pendings);
+}
+
+// A subscription removed since the history was read is not notified.
+void protocol_electrum::finish_outpoint(const code& ec,
+    const node::pool_states_cptr& states,
+    const outpoint_pendings_ptr& pendings) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    if (ec)
+        return;
+
+    for (auto& pending: *pendings)
+    {
+        if (stopping_)
+            return;
+
+        const auto at = outpoint_subscriptions_.find(pending.prevout);
+        if (at == outpoint_subscriptions_.end())
+            continue;
+
+        auto& sub = at->second;
+        const auto& prevout = pending.prevout;
 
         outpoint_subscription out{};
-        if (!get_outpoint_history(out, prevout))
+        if (!set_outpoint_history(out, pending, *states))
         {
             LOGV("Electrum outpoint not found.");
             continue;
@@ -352,18 +441,44 @@ object_t protocol_electrum::to_outpoint_status(
 }
 
 // protected
-bool protocol_electrum::get_outpoint_history(outpoint_subscription& out,
-    const point& prevout) const NOEXCEPT
+// Appends pending history of the outpoint, returns its txs not confirmed.
+node::tx_links_cptr protocol_electrum::get_outpoint_history(
+    outpoint_pendings& out, const point& prevout) const NOEXCEPT
 {
     const auto& query = archive();
-    out.outpoint = query.get_tx_history(query.to_tx(prevout.hash()));
-    if (!out.outpoint.valid())
-    {
-        out.spenders.clear();
-        return false;
-    }
+    auto& pending = out.emplace_back();
+    pending.prevout = prevout;
+    pending.outpoint.push_back(query.get_tx_history(
+        pending.outpoint_unconfirmed, query.to_tx(prevout.hash())));
+    pending.spenders = query.get_spenders_history(
+        pending.spenders_unconfirmed, prevout);
 
-    out.spenders = query.get_spenders_history(prevout);
+    const auto links = to_shared<database::tx_links>();
+    links->insert(links->end(), pending.outpoint_unconfirmed.cbegin(),
+        pending.outpoint_unconfirmed.cend());
+    links->insert(links->end(), pending.spenders_unconfirmed.cbegin(),
+        pending.spenders_unconfirmed.cend());
+
+    return links;
+}
+
+// protected/static
+// False if the outpoint tx is neither confirmed nor confirmable.
+bool protocol_electrum::set_outpoint_history(outpoint_subscription& out,
+    outpoint_pending& pending, const database::pool_states& states) NOEXCEPT
+{
+    out = {};
+    history::filter_sort_and_dedup(pending.outpoint,
+        pending.outpoint_unconfirmed, states);
+
+    if (pending.outpoint.empty())
+        return false;
+
+    out.outpoint = pending.outpoint.front();
+    history::filter_sort_and_dedup(pending.spenders,
+        pending.spenders_unconfirmed, states);
+
+    out.spenders = std::move(pending.spenders);
     return true;
 }
 

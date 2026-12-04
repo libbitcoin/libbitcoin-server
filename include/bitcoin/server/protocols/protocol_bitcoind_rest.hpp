@@ -94,10 +94,20 @@ protected:
     void send_text(std::string&& text) NOEXCEPT;
 
     /// Completion handlers.
+    void complete_get_utxos(const code& ec,
+        const node::pool_states_cptr& states, uint8_t media,
+        const std::shared_ptr<database::output_links>& outputs, bool mempool,
+        const gate_t::ptr& gate) NOEXCEPT;
     void handle_mempool(const code& ec, const node::tx_links_cptr& links,
-        bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
+        bool sequence, const gate_t::ptr& gate) NOEXCEPT;
     void complete_mempool(const code& ec, const node::tx_links_cptr& links,
-        bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
+        bool sequence, const gate_t::ptr& gate) NOEXCEPT;
+    void handle_mempool_entries(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_mempool_entries(const code& ec,
+        const node::pool_entries_cptr& entries,
+        const gate_t::ptr& gate) NOEXCEPT;
     void handle_mempool_information(const code& ec,
         const node::fee_rates_cptr& rates, uint64_t minimum, uint64_t relay,
         uint64_t increment, const gate_t::ptr& gate) NOEXCEPT;

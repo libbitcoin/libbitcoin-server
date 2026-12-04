@@ -52,10 +52,9 @@ protected:
         const system::chain::transaction& tx, bool populated,
         bool prevouts) const NOEXCEPT override;
     void finish_block(system::json::object& out) const NOEXCEPT override;
-    bool is_spent(const database::output_link& link,
-        bool include_mempool) const NOEXCEPT override;
+    bool mempool_spends() const NOEXCEPT override;
     bool verbose_mempool(system::json::value& out,
-        const database::tx_links& links) const NOEXCEPT override;
+        const database::pool_entries& entries) const NOEXCEPT override;
     bool mempool_information(system::json::object& out,
         const database::fee_rates& rates, uint64_t minimum, uint64_t relay,
         uint64_t increment) const NOEXCEPT override;

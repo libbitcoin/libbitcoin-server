@@ -147,9 +147,16 @@ const themeVariables: Record<ThemeColor, string> = {
   text: '--theme-text-primary',
 };
 
-export function rateMix(rate: number): string {
+// The hue of a tx with unconfirmed relatives, in place of the accent.
+export const AMBER = [255, 160, 34] as const;
+const AMBER_CSS = `rgb(${AMBER.join(' ')})`;
+
+// A rate's color, in amber for a tx with unconfirmed relatives.
+export function rateMix(rate: number, related = false): string {
   const { tint, base, share } = rateBlend(rate);
-  return `color-mix(in srgb, var(${themeVariables[tint]}) ${share.toFixed(1)}%, var(${themeVariables[base]}))`;
+  const color = (name: ThemeColor) =>
+    related && name === 'accent' ? AMBER_CSS : `var(${themeVariables[name]})`;
+  return `color-mix(in srgb, ${color(tint)} ${share.toFixed(1)}%, ${color(base)})`;
 }
 
 export function rateGradient(): string {

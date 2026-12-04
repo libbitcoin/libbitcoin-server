@@ -276,7 +276,7 @@
     <ClCompile Include="..\..\..\..\test\utilities\miners.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\test\utilities\mining_channel.cpp">
+    <ClCompile Include="..\..\..\..\test\utilities\rig.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\utilities\stratum_v1.cpp">

@@ -364,17 +364,12 @@ bool chain_info(network::rpc::object_t& out,
 
 // The entry height is that of the chain top, below the pooled context height.
 bool mempool_entry(system::json::object& out, const node::query& query,
-    const database::tx_link& link) NOEXCEPT
+    const database::pool_entry& entry) NOEXCEPT
 {
-    uint32_t time{};
-    database::fee_rate rate{};
-    database::fee_totals ancestors{}, descendants{};
-    size_t light{}, heavy{};
-    if (!query.get_tx_fees(rate, link) ||
-        !query.get_tx_sizes(light, heavy, link) ||
-        !query.get_pooled_time(time, link) ||
-        !query.get_ancestor_totals(ancestors, link) ||
-        !query.get_descendant_totals(descendants, link))
+    size_t light{}, heavy{}, bytes{};
+    const database::tx_link link{ entry.tx };
+    if (!query.get_tx_sizes(light, heavy, link) ||
+        !query.get_tx_virtual_size(bytes, link))
         return false;
 
     const auto to_txids = [&query](const database::tx_links& links) NOEXCEPT
@@ -389,26 +384,26 @@ bool mempool_entry(system::json::object& out, const node::query& query,
 
     const system::json::object fees
     {
-        { "base", to_btc(rate.fee) },
-        { "modified", to_btc(rate.fee) },
-        { "ancestor", to_btc(ancestors.fee) },
-        { "descendant", to_btc(descendants.fee) }
+        { "base", to_btc(entry.totals.fee) },
+        { "modified", to_btc(entry.totals.fee) },
+        { "ancestor", to_btc(entry.ancestors.fee) },
+        { "descendant", to_btc(entry.descendants.fee) }
     };
 
     out = system::json::object
     {
-        { "vsize", rate.bytes },
+        { "vsize", bytes },
         { "weight", chain::weighted_size(light, heavy) },
-        { "time", time },
-        { "height", sub1(rate.pooled_height) },
-        { "descendantcount", descendants.count },
-        { "descendantsize", descendants.bytes },
-        { "ancestorcount", ancestors.count },
-        { "ancestorsize", ancestors.bytes },
-        { "wtxid", encode_hash(query.get_wtxid(link)) },
+        { "time", entry.time },
+        { "height", sub1(entry.height) },
+        { "descendantcount", entry.descendants.count },
+        { "descendantsize", entry.descendants.bytes },
+        { "ancestorcount", entry.ancestors.count },
+        { "ancestorsize", entry.ancestors.bytes },
+        { "wtxid", encode_hash(entry.wtxid) },
         { "fees", fees },
-        { "depends", to_txids(query.to_confirmable_parents(link)) },
-        { "spentby", to_txids(query.to_confirmable_children(link)) },
+        { "depends", to_txids(entry.parents) },
+        { "spentby", to_txids(entry.children) },
         { "bip125-replaceable", false },
         { "unbroadcast", false }
     };
@@ -417,24 +412,8 @@ bool mempool_entry(system::json::object& out, const node::query& query,
 }
 
 bool mempool_txs(system::json::value& out, const node::query& query,
-    const database::tx_links& links, bool verbose) NOEXCEPT
+    const database::tx_links& links) NOEXCEPT
 {
-    if (verbose)
-    {
-        system::json::object entries{};
-        for (const auto& link: links)
-        {
-            system::json::object entry{};
-            if (!mempool_entry(entry, query, link))
-                return false;
-
-            entries[encode_hash(query.get_tx_key(link))] = std::move(entry);
-        }
-
-        out = std::move(entries);
-        return true;
-    }
-
     system::json::array txids{};
     txids.reserve(links.size());
     for (const auto& link: links)
@@ -444,15 +423,32 @@ bool mempool_txs(system::json::value& out, const node::query& query,
     return true;
 }
 
+bool mempool_txs(system::json::value& out, const node::query& query,
+    const database::pool_entries& entries) NOEXCEPT
+{
+    system::json::object keyed{};
+    for (const auto& entry: entries)
+    {
+        system::json::object model{};
+        if (!mempool_entry(model, query, entry))
+            return false;
+
+        keyed[encode_hash(query.get_tx_key(entry.tx))] = std::move(model);
+    }
+
+    out = std::move(keyed);
+    return true;
+}
+
 // The zmq mempool sequence is local to each channel, which starts it at one.
 bool raw_mempool(system::json::value& out, const node::query& query,
-    const database::tx_links& links, bool verbose, bool sequence) NOEXCEPT
+    const database::tx_links& links, bool sequence) NOEXCEPT
 {
     system::json::value txs{};
-    if (!mempool_txs(txs, query, links, verbose))
+    if (!mempool_txs(txs, query, links))
         return false;
 
-    if (verbose || !sequence)
+    if (!sequence)
     {
         out = std::move(txs);
         return true;

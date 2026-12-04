@@ -10,10 +10,10 @@ import {
   type ChainBranch,
 } from '@/lib/api/client';
 import { useBranches, useLatestBlocks } from '@/lib/hooks/useBlockchainData';
-import { useNow } from '@/lib/hooks/useNow';
+import { RelativeTime } from '@/components/relative-time';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { useWindowScrollToBottom } from '@/lib/hooks/useWindowScrollToBottom';
-import { formatBytes, formatInteger, formatShortRelativeTime } from '@/lib/utils/format';
+import { formatBytes, formatInteger } from '@/lib/utils/format';
 import { loadUnconfirmedOnly, saveUnconfirmedOnly } from '@/lib/utils/template-settings';
 import { blockByHashPath, blockByHeightPath, templatePath } from '@/lib/utils/routes';
 
@@ -50,7 +50,6 @@ const filters: Array<{ id: 'all' | 'unconfirmed'; label: string }> = [
 export function BlocksPage() {
   usePageTitle('Blocks');
   const client = useBlockchainClient();
-  const now = useNow();
   const { data: latest, isLoading, isError } = useLatestBlocks(PAGE_SIZE);
   const { data: branches } = useBranches();
   const [older, setOlder] = useState<BlockSummary[]>([]);
@@ -165,7 +164,7 @@ export function BlocksPage() {
                 style={{ height: ROW }}
               >
                 <Lanes lanes={lanes} row={row} />
-                <RowDetail row={row} now={now} />
+                <RowDetail row={row} />
               </li>
             ))}
           </ul>
@@ -345,7 +344,7 @@ function BlockLink({ lane, hash, label }: { lane: number; hash: string; label: s
   return <NodeLink lane={lane} to={blockByHashPath(hash)} label={`${label} ${hash}`} />;
 }
 
-function RowDetail({ row, now }: { row: Row; now: number }) {
+function RowDetail({ row }: { row: Row }) {
   const { strong } = row;
   if (!strong) {
     return (
@@ -364,7 +363,9 @@ function RowDetail({ row, now }: { row: Row; now: number }) {
       <Link to={blockByHashPath(strong.hash)} className="text-accent hover:text-accentSecondary truncate font-mono">
         {strong.hash}
       </Link>
-      <span className="text-textMuted truncate">{formatShortRelativeTime(strong.timestamp, now)}</span>
+      <span className="text-textMuted truncate">
+        <RelativeTime timestamp={strong.timestamp} short />
+      </span>
       <span className="text-textPrimary truncate">
         <BlockMinerValue hash={strong.hash} />
       </span>

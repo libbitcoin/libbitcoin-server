@@ -33,10 +33,11 @@ class BCS_API channel_btcd
 public:
     typedef std::shared_ptr<channel_btcd> ptr;
 
-    inline channel_btcd(const network::logger& log,
+    inline channel_btcd(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options) NOEXCEPT
-      : channel_bitcoind(log, socket, identifier, config, options, true)
+      : channel_bitcoind(session, log, socket, identifier, config, options, true)
     {
     }
 };

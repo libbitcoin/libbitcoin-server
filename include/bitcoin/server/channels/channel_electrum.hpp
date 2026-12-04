@@ -39,10 +39,11 @@ public:
     typedef std::shared_ptr<channel_electrum> ptr;
     using options_t = settings::electrum_server;
 
-    inline channel_electrum(const network::logger& log,
+    inline channel_electrum(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options) NOEXCEPT
-      : channel_rpc(log, socket, identifier, config, options),
+      : channel_rpc(session, log, socket, identifier, config, options),
         network::tracker<channel_electrum>(log),
         options_(options)
     {

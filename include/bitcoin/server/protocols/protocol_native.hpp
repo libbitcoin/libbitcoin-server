@@ -340,6 +340,11 @@ private:
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_unconfirmed(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address(const code& ec,
+        const node::pool_states_cptr& states, uint8_t media,
+        const std::shared_ptr<database::outpoints>& set,
+        const std::shared_ptr<database::pending_outputs>& pending,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec, uint8_t media,
         const database::outpoints& set, const gate_t::ptr& gate) NOEXCEPT;
 
@@ -379,8 +384,13 @@ private:
     void handle_txs_unconfirmed(const code& ec,
         const node::tx_links_cptr& links, bool details, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
+    void handle_txs_unconfirmed_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const node::tx_links_cptr& links, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_txs_unconfirmed(const code& ec,
-        const node::tx_links_cptr& links, bool details, uint8_t media,
+        const node::tx_links_cptr& links,
+        const node::pool_states_cptr& states, bool details, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
 
     void submit_tx(const system::chain::transaction::cptr& tx, bool test,

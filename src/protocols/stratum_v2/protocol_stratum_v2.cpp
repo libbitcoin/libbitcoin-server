@@ -70,7 +70,7 @@ void protocol_stratum_v2::start() NOEXCEPT
         handle_receive_submit_shares_extended, _1, _2);
 
     if (!is_zero(options_.authorize_timeout_seconds))
-        authorize_timer_->start(BIND(handle_timeout, _1));
+        channel_->authorize_timer()->start(BIND(handle_timeout, _1));
 
     mining_t::start();
 }
@@ -78,7 +78,7 @@ void protocol_stratum_v2::start() NOEXCEPT
 void protocol_stratum_v2::stopping(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
     mining_t::stopping(ec);
 }
 
@@ -91,7 +91,7 @@ void protocol_stratum_v2::handle_timeout(const code& ec) NOEXCEPT
     stop(network::error::channel_timeout);
 }
 
-// Channels.
+// Rigs.
 // ----------------------------------------------------------------------------
 
 bool protocol_stratum_v2::handle_receive_open_standard_mining_channel(
@@ -124,7 +124,7 @@ bool protocol_stratum_v2::handle_receive_open_extended_mining_channel(
     return true;
 }
 
-// Miner maximum target floors channel difficulty and bounds channel target.
+// Miner maximum target floors rig difficulty and bounds rig target.
 bool protocol_stratum_v2::handle_receive_update_channel(const code& ec,
     const update_channel::cptr& message) NOEXCEPT
 {
@@ -133,8 +133,8 @@ bool protocol_stratum_v2::handle_receive_update_channel(const code& ec,
         return false;
 
     const auto id = message->channel_id;
-    const auto channel = find(id);
-    if (!channel)
+    const auto rig = find(id);
+    if (!rig)
     {
         const update_channel_error error{ id, "invalid-channel-id" };
         SEND(error, handle_send, _1);
@@ -152,16 +152,16 @@ bool protocol_stratum_v2::handle_receive_update_channel(const code& ec,
         options_.share_interval_seconds);
     const auto automatic = !(options_.start_difficulty > 0.0);
     const auto difficulty = automatic && rate > 0.0 ? rate :
-        channel->difficulty();
+        rig->difficulty();
 
-    channel->set_max_target(message->max_target);
-    suggest(*channel, difficulty);
+    rig->set_max_target(message->max_target);
+    channel_->suggest(*rig, difficulty);
 
     // Maximum may lower target at unchanged difficulty.
-    const auto bounded = to_bounded_target(channel->difficulty(),
-        channel->max_target);
-    if (bounded != channel->notified_target)
-        refresh(*channel);
+    const auto bounded = to_bounded_target(rig->difficulty(),
+        rig->max_target);
+    if (bounded != rig->notified_target)
+        channel_->refresh(*rig);
 
     return true;
 }
@@ -173,7 +173,7 @@ bool protocol_stratum_v2::handle_receive_close_channel(const code& ec,
     if (stopped(ec))
         return false;
 
-    remove_channel(message->channel_id);
+    channel_->remove_rig(message->channel_id);
     return true;
 }
 
@@ -196,14 +196,14 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         return;
     }
 
-    if (mining_channel_count() >= options_.maximum_channels)
+    if (channel_->rig_count() >= options_.maximum_channels)
     {
         open_failed(request_id, "too-many-channels");
         return;
     }
 
-    // A signed job (signet) leaves an extended channel no extranonce.
-    const auto whole = standard || is_signed();
+    // A signed job (signet) leaves an extended rig no extranonce.
+    const auto whole = standard || channel_->is_signed();
     const auto rolled = whole ? uint8_t{} : options_.extranonce_size;
     const auto prefix = allocate_prefix(whole ?
         options_.coinbase_extranonce_size() : options_.extranonce_prefix_size);
@@ -213,17 +213,16 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         return;
     }
 
-    do { ++next_; } while (is_zero(next_) || find_channel(next_));
-
-    const auto id = next_;
+    const auto id = channel_->next_rig();
     const auto floor = to_hash_difficulty(max_target);
-    const auto difficulty = std::max(floor, start_difficulty(hash_rate));
-    const auto channel = emplace_shared<channel_state>(prefix, difficulty, id,
+    const auto start = channel_->start_difficulty(hash_rate);
+    const auto difficulty = std::max(floor, start);
+    const auto rig = emplace_shared<v2_rig>(prefix, difficulty, id,
         standard);
 
-    channel->set_max_target(max_target);
-    channel->set_payout(payout);
-    add_channel(id, channel,
+    rig->set_max_target(max_target);
+    rig->set_payout(payout);
+    channel_->add_rig(id, rig,
     {
         .service = "stratum_v2",
         .transport = miners::to_transport(channel_->noised(),
@@ -231,24 +230,24 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         .client = channel_->client(),
         .workers = { identity }
     });
-    authorize_timer_->stop();
+    channel_->authorize_timer()->stop();
 
-    channel->opening = request_id;
-    channel->rolled = rolled;
-    start_jobs();
+    rig->opening = request_id;
+    rig->rolled = rolled;
+    channel_->start_jobs();
 }
 
-void protocol_stratum_v2::send_opened(channel_state& channel,
+void protocol_stratum_v2::send_opened(v2_rig& rig,
     const hash_digest& target) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    const auto request_id = channel.opening.value();
-    channel.opening.reset();
-    if (channel.standard)
+    const auto request_id = rig.opening.value();
+    rig.opening.reset();
+    if (rig.standard)
     {
         const open_standard_mining_channel_success success
         {
-            request_id, channel.id, target, channel.extranonce(), {}
+            request_id, rig.id, target, rig.extranonce(), {}
         };
 
         SEND(success, handle_send, _1);
@@ -257,8 +256,8 @@ void protocol_stratum_v2::send_opened(channel_state& channel,
     {
         const open_extended_mining_channel_success success
         {
-            request_id, channel.id, target, channel.rolled,
-            channel.extranonce(), {}
+            request_id, rig.id, target, rig.rolled,
+            rig.extranonce(), {}
         };
 
         SEND(success, handle_send, _1);
@@ -284,10 +283,10 @@ bool protocol_stratum_v2::to_payout(chain::script& out,
         out.serialized_size(false) <= max_address_script;
 }
 
-protocol_stratum_v2::channel_state::ptr protocol_stratum_v2::find(
+protocol_stratum_v2::v2_rig::ptr protocol_stratum_v2::find(
     uint32_t id) const NOEXCEPT
 {
-    return std::static_pointer_cast<channel_state>(find_channel(id));
+    return std::static_pointer_cast<v2_rig>(channel_->find_rig(id));
 }
 
 // Shares.
@@ -341,23 +340,23 @@ void protocol_stratum_v2::submit_share(const share& share,
     bool standard) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    const auto channel = find(share.channel_id);
-    if (!channel || channel->standard != standard)
+    const auto rig = find(share.channel_id);
+    if (!rig || rig->standard != standard)
     {
         share_failed(share, "invalid-channel-id");
         return;
     }
 
-    const auto job = channel->find(share.job_id);
+    const auto job = rig->find(share.job_id);
     if (!job)
     {
-        const auto stale = channel->issued(share.job_id);
-        reject_share(*channel, stale ? "stale" : "job_not_found");
+        const auto stale = rig->issued(share.job_id);
+        reject_share(*rig, stale ? "stale" : "job_not_found");
         share_failed(share, stale ? "stale-share" : "invalid-job-id");
         return;
     }
 
-    const size_t rolled = standard || is_signed() ? zero :
+    const size_t rolled = standard || channel_->is_signed() ? zero :
         options_.extranonce_size;
     if (share.extranonce.size() != rolled)
     {
@@ -376,7 +375,7 @@ void protocol_stratum_v2::submit_share(const share& share,
 
     code failed{};
     chain::header header{};
-    switch (check_share(*channel, *job, job->difficulty, share.version,
+    switch (check_share(*rig, *job, job->difficulty, share.version,
         share.ntime, share.nonce, share.extranonce, header, failed))
     {
         case share_outcome::invalid:
@@ -404,7 +403,7 @@ void protocol_stratum_v2::submit_share(const share& share,
             };
 
             SEND(success, handle_send, _1);
-            accept_share(*channel, *job, header, share.extranonce);
+            accept_share(*rig, *job, header, share.extranonce);
             return;
         }
     }
@@ -447,17 +446,12 @@ void protocol_stratum_v2::handle_dropped(const code& ec,
 // Jobs.
 // ----------------------------------------------------------------------------
 
-size_t protocol_stratum_v2::extranonce_size() const NOEXCEPT
-{
-    return options_.coinbase_extranonce_size();
-}
-
 // A clean job is a future job, activated by its previous block.
-void protocol_stratum_v2::send_job(mining_channel& channel,
+void protocol_stratum_v2::send_job(rig& rig,
     const job::cptr& job, bool clean) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    auto& state = static_cast<channel_state&>(channel);
+    auto& state = static_cast<v2_rig&>(rig);
     const auto bounded = to_bounded_target(job->difficulty, state.max_target);
     if (state.opening.has_value())
     {
@@ -471,14 +465,14 @@ void protocol_stratum_v2::send_job(mining_channel& channel,
         SEND(target, handle_send, _1);
     }
 
-    const auto id = channel.issue(job, clean);
+    const auto id = rig.issue(job, clean);
     const auto start = clean ? std::optional<uint32_t>{} :
         std::optional<uint32_t>{ job->timestamp };
 
     if (state.standard)
     {
         const auto coinbase = coinbase_unwitnessed(job->prefix,
-            channel.extranonce(), job->suffix);
+            rig.extranonce(), job->suffix);
 
         const new_mining_job standard
         {
@@ -490,9 +484,10 @@ void protocol_stratum_v2::send_job(mining_channel& channel,
     }
     else
     {
+        const auto rolling = !channel_->is_signed();
         const new_extended_mining_job extended
         {
-            state.id, id, start, job->version, !is_signed(), job->held->branch,
+            state.id, id, start, job->version, rolling, job->held->branch,
             job->prefix, job->suffix
         };
 

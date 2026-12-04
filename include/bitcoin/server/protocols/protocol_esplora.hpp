@@ -254,7 +254,14 @@ private:
     bool to_tx(system::json::object& out,
         const database::tx_link& link) NOEXCEPT;
     bool to_outspend(system::json::object& out,
-        const system::hash_digest& hash, uint32_t index) NOEXCEPT;
+        const system::hash_digest& hash, uint32_t index,
+        const database::pool_states& states) NOEXCEPT;
+    void complete_get_tx_outspend(const code& ec,
+        const node::pool_states_cptr& states, const system::hash_cptr& hash,
+        uint32_t index, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_tx_outspends(const code& ec,
+        const node::pool_states_cptr& states, const system::hash_cptr& hash,
+        uint32_t count, const gate_t::ptr& gate) NOEXCEPT;
     bool to_block(system::json::object& out,
         const database::header_link& link) NOEXCEPT;
 
@@ -262,6 +269,14 @@ private:
     // ------------------------------------------------------------------------
 
     void do_get_address(const system::hash_digest& key,
+        const std::optional<std::string>& address,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address(const code& ec,
+        const node::pool_states_cptr& states,
+        const database::address_totals& chain, size_t chain_txs,
+        const node::pool_receipts_cptr& receipts,
+        const std::shared_ptr<database::histories>& unconfirmed,
+        const node::tx_links_cptr& links, const system::hash_digest& key,
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_receipts(const code& ec,
@@ -287,6 +302,13 @@ private:
     void do_get_address_txs(const system::hash_digest& key,
         const std::optional<system::hash_cptr>& last_seen, bool mempool,
         bool chain, const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address_txs(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<database::histories>& unconfirmed,
+        const node::tx_links_cptr& links,
+        const std::shared_ptr<database::histories>& confirmed,
+        const std::optional<system::hash_cptr>& last_seen,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address_txs(const code& ec,
         const database::histories& unconfirmed,
         const database::histories& confirmed,
@@ -294,6 +316,11 @@ private:
         const gate_t::ptr& gate) NOEXCEPT;
 
     void do_get_address_utxo(const system::hash_digest& key,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address_utxo(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<database::unspent_outputs>& unspent,
+        const std::shared_ptr<database::pending_outputs>& pending,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address_utxo(const code& ec,
         const database::unspent_outputs& unspent,
@@ -309,8 +336,13 @@ private:
         const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
     void handle_mempool_recent(const code& ec,
         const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
-    void complete_get_mempool_recent(const code& ec,
+    void handle_mempool_recent_states(const code& ec,
+        const node::pool_states_cptr& states,
         const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_mempool_recent(const code& ec,
+        const node::tx_links_cptr& links,
+        const node::pool_states_cptr& states,
+        const gate_t::ptr& gate) NOEXCEPT;
     bool send_closed(const code& ec) NOEXCEPT;
 
     using estimates_ptr = std::shared_ptr<system::json::object>;

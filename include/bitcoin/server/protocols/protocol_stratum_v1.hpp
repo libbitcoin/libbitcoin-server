@@ -29,8 +29,8 @@ namespace libbitcoin {
 namespace server {
 
 /// Stratum v1 solo mining (attached at completion of the handshake), a job per
-/// held template paying the channel's worker, shares checked against the
-/// channel difficulty and blocks submitted.
+/// held template paying the rig's worker, shares checked against the
+/// rig difficulty and blocks submitted.
 class BCS_API protocol_stratum_v1
   : public protocol_mining<protocol_rpc<interface::stratum_v1>>,
     protected network::tracker<protocol_stratum_v1>
@@ -48,8 +48,7 @@ public:
       : mining_t(session, channel, options),
         network::tracker<protocol_stratum_v1>(session->log),
         options_(options),
-        channel_(std::dynamic_pointer_cast<channel_t>(channel)),
-        mining_(channel_->mining())
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
 
@@ -60,11 +59,8 @@ protected:
     void handle_unclaimed(
         const network::rpc::request_t& request) NOEXCEPT override;
 
-    /// Extranonce of the channel and the miner.
-    size_t extranonce_size() const NOEXCEPT override;
-
     /// Notify the job, and its difficulty if changed.
-    void send_job(mining_channel& channel, const job::cptr& job,
+    void send_job(rig& rig, const job::cptr& job,
         bool clean) NOEXCEPT override;
 
     /// Handlers.
@@ -95,7 +91,6 @@ private:
     // These are thread safe.
     const options_t& options_;
     const channel_t::ptr channel_;
-    const mining_channel::ptr mining_;
 };
 
 } // namespace server

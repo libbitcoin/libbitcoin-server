@@ -125,11 +125,29 @@ void protocol_electrum::complete_fee_histogram(const code& ec,
 void protocol_electrum::handle_recent(const code& ec,
     const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_recent, ec, links, gate);
+    if (ec)
+    {
+        POST(complete_recent, ec, links, node::pool_states_cptr{}, gate);
+        return;
+    }
+
+    const auto count = std::min(recent_count, links->size());
+    const auto recent = std::make_shared<database::tx_links>(
+        std::prev(links->cend(), count), links->cend());
+
+    get_pool_states(recent, BIND(handle_recent_states, _1, _2, recent, gate));
+}
+
+void protocol_electrum::handle_recent_states(const code& ec,
+    const node::pool_states_cptr& states, const node::tx_links_cptr& links,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_recent, ec, links, states, gate);
 }
 
 void protocol_electrum::complete_recent(const code& ec,
-    const node::tx_links_cptr& links, const gate_t::ptr&) NOEXCEPT
+    const node::tx_links_cptr& links, const node::pool_states_cptr& states,
+    const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using namespace error::electrum;
@@ -146,14 +164,15 @@ void protocol_electrum::complete_recent(const code& ec,
     const auto& query = archive();
 
     array_t recent{};
-    const auto count = std::min(recent_count, links->size());
-    const auto end = std::next(links->crbegin(), count);
-    for (auto link = links->crbegin(); link != end; ++link)
+    for (auto link = links->crbegin(); link != links->crend(); ++link)
     {
+        const auto pooled = states->find(*link);
+        if (pooled == states->cend() ||
+            pooled->second.state != database::tx_state::confirmable)
+            continue;
+
         size_t vsize{};
-        uint64_t fee{};
-        if (!query.get_tx_fee(fee, *link) ||
-            !query.get_tx_virtual_size(vsize, *link))
+        if (!query.get_tx_virtual_size(vsize, *link))
         {
             send_code(daemon_error);
             return;
@@ -162,7 +181,7 @@ void protocol_electrum::complete_recent(const code& ec,
         recent.emplace_back(object_t
         {
             { "txid", encode_hash(query.get_tx_key(*link)) },
-            { "fee", fee },
+            { "fee", pooled->second.fee },
             { "vsize", to64(vsize) }
         });
     }

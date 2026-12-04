@@ -29,10 +29,12 @@
 #include <bitcoin/server/channels/channel_electrum.hpp>
 #include <bitcoin/server/channels/channel_html.hpp>
 #include <bitcoin/server/channels/channel_http.hpp>
+#include <bitcoin/server/channels/channel_mining.hpp>
 #include <bitcoin/server/channels/channel_rpc.hpp>
 #include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
+#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/channels/channel_zmq.hpp>
 #include <bitcoin/server/channels/channels.hpp>
 #include <bitcoin/server/error/bitcoind_error_t.hpp>
@@ -137,7 +139,7 @@
 #include <bitcoin/server/utilities/extranonces.hpp>
 #include <bitcoin/server/utilities/merkle.hpp>
 #include <bitcoin/server/utilities/miners.hpp>
-#include <bitcoin/server/utilities/mining_channel.hpp>
+#include <bitcoin/server/utilities/rig.hpp>
 #include <bitcoin/server/utilities/stratum_v1.hpp>
 #include <bitcoin/server/utilities/stratum_v2.hpp>
 #include <bitcoin/server/utilities/template.hpp>

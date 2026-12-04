@@ -86,27 +86,72 @@ void protocol_electrum::do_scripthash_subscribe(const hash_digest& hash,
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    hash_digest status{};
     code ec{ error::electrum::excessive_resource_usage };
     if (address_subscriptions_.size() < options().maximum_subscriptions)
     {
         const auto at = address_subscriptions_.try_emplace(hash,
             address_subscription{ type });
 
+        if (at.second)
+            at.first->second.id = ++address_subscription_id_;
+
         // Initial subscription is limited by configured maximum history.
         const auto limit = at.second ? options().maximum_history : max_size_t;
-        if ((ec = get_scripthash_history(at.first->second, at.first->first, limit)))
+        const auto pendings = to_shared<address_pendings>();
+        auto& pending = pendings->emplace_back();
+        ec = get_scripthash_history(pending, at.first->second, at.first->first,
+            limit);
+
+        if (!ec)
         {
-            if (at.second) address_subscriptions_.erase(at.first);
+            const auto links = std::make_shared<database::tx_links>(
+                pending.unconfirmed);
+
+            get_pool_states(links, BIND(handle_scripthash_subscribe_states, _1,
+                _2, pendings, gate));
+            return;
+        }
+
+        if (at.second)
+            address_subscriptions_.erase(at.first);
+    }
+
+    POST(complete_scripthash_subscribe, ec, hash_digest{}, gate);
+}
+
+void protocol_electrum::handle_scripthash_subscribe_states(const code& ec,
+    const node::pool_states_cptr& states, const address_pendings_ptr& pendings,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST_NOTIFY(finish_scripthash_subscribe, ec, states, pendings, gate);
+}
+
+// A subscription removed or replaced since the history was read is not set.
+void protocol_electrum::finish_scripthash_subscribe(const code& ec,
+    const node::pool_states_cptr& states, const address_pendings_ptr& pendings,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    auto result = ec;
+    hash_digest status{};
+    auto& pending = pendings->front();
+    const auto at = address_subscriptions_.find(pending.key);
+    if (!result && at != address_subscriptions_.end() &&
+        at->second.id == pending.id)
+    {
+        if (set_scripthash_status(at->second, pending, *states))
+        {
+            status = at->second.status;
+            subscribed_address_.store(true, relaxed);
         }
         else
         {
-            status = at.first->second.status;
-            subscribed_address_.store(true, relaxed);
+            result = database::error::integrity;
         }
     }
 
-    POST(complete_scripthash_subscribe, ec, std::move(status), gate);
+    POST(complete_scripthash_subscribe, result, std::move(status), gate);
 }
 
 void protocol_electrum::complete_scripthash_subscribe(const code& ec,
@@ -198,10 +243,13 @@ void protocol_electrum::do_scripthash(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
+    const auto links = to_shared<database::tx_links>();
+    const auto pendings = to_shared<address_pendings>();
     for (auto& [key, sub]: address_subscriptions_)
     {
-        const auto previous = sub.status;
-        if (const auto ec = get_scripthash_history(sub, key, max_size_t))
+        address_pending pending{};
+        if (const auto ec = get_scripthash_history(pending, sub, key,
+            max_size_t))
         {
             if (ec == database::error::query_canceled)
                 return;
@@ -210,10 +258,56 @@ void protocol_electrum::do_scripthash(node::header_t) NOEXCEPT
             {
                 LOGF("Electrum scripthash, " << ec.message());
             }
+
+            continue;
         }
-        else if (sub.status != previous)
+
+        links->insert(links->end(), pending.unconfirmed.cbegin(),
+            pending.unconfirmed.cend());
+
+        pendings->push_back(std::move(pending));
+    }
+
+    if (!pendings->empty())
+        get_pool_states(links, BIND(handle_scripthash_states, _1, _2,
+            pendings));
+}
+
+void protocol_electrum::handle_scripthash_states(const code& ec,
+    const node::pool_states_cptr& states,
+    const address_pendings_ptr& pendings) NOEXCEPT
+{
+    POST_NOTIFY(finish_scripthash, ec, states, pendings);
+}
+
+// A subscription removed or replaced since the history was read is not set.
+void protocol_electrum::finish_scripthash(const code& ec,
+    const node::pool_states_cptr& states,
+    const address_pendings_ptr& pendings) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    if (ec)
+        return;
+
+    for (auto& pending: *pendings)
+    {
+        const auto at = address_subscriptions_.find(pending.key);
+        if (at == address_subscriptions_.end() ||
+            at->second.id != pending.id)
+            continue;
+
+        auto& sub = at->second;
+        const auto previous = sub.status;
+        if (!set_scripthash_status(sub, pending, *states))
         {
-            POST(scripthash_notify, sub.status, key, sub.type);
+            LOGF("Electrum scripthash, pool states do not correspond.");
+            continue;
+        }
+
+        if (sub.status != previous)
+        {
+            POST(scripthash_notify, sub.status, pending.key, sub.type);
         }
     }
 }
@@ -261,30 +355,56 @@ void protocol_electrum::write_status(midstate& accumulator,
 }
 
 // protected
-code protocol_electrum::get_scripthash_history(address_subscription& sub,
-    const hash_digest& hash, size_t limit) NOEXCEPT
+// Confirmed history is accumulated, that not confirmed is out pending.
+code protocol_electrum::get_scripthash_history(address_pending& out,
+    address_subscription& sub, const hash_digest& hash, size_t limit) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    histories history{};
+    histories all{};
     const auto& query = archive();
-    if (const auto ec = query.get_history(stopping_, sub.cursor, history, hash,
-        limit, turbo_))
+    if (const auto ec = query.get_history(stopping_, sub.cursor, all,
+        out.unconfirmed, hash, limit, turbo_))
         return ec;
 
-    if (history.empty())
-        return error::success;
+    histories confirmed{};
+    for (auto& item: all)
+    {
+        if (!item.valid())
+            continue;
 
-    auto it = history.cbegin();
-    while (it != history.cend() && it->confirmed())
-        write_status(sub.accumulator, *it++);
+        auto& to = item.confirmed() ? confirmed : out.history;
+        to.push_back(std::move(item));
+    }
 
-    midstate copy = sub.accumulator;
-    while (it != history.cend())
-        write_status(copy, *it++);
+    history::filter_sort_and_dedup(confirmed);
+    for (const auto& item: confirmed)
+        write_status(sub.accumulator, item);
 
-    sub.status = copy.flush();
+    out.key = hash;
+    out.id = sub.id;
+    out.confirmed = !confirmed.empty();
+    out.accumulator = sub.accumulator;
     return error::success;
+}
+
+// protected
+// Status is unchanged if there is no new confirmed and no confirmable history.
+bool protocol_electrum::set_scripthash_status(address_subscription& sub,
+    address_pending& pending, const database::pool_states& states) NOEXCEPT
+{
+    if (!history::filter_sort_and_dedup(pending.history, pending.unconfirmed,
+        states))
+        return false;
+
+    if (!pending.confirmed && pending.history.empty())
+        return true;
+
+    for (const auto& item: pending.history)
+        write_status(pending.accumulator, item);
+
+    sub.status = pending.accumulator.flush();
+    return true;
 }
 
 BC_POP_WARNING()

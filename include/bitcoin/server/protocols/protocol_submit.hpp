@@ -19,6 +19,7 @@
 #ifndef LIBBITCOIN_SERVER_PROTOCOLS_PROTOCOL_SUBMIT_HPP
 #define LIBBITCOIN_SERVER_PROTOCOLS_PROTOCOL_SUBMIT_HPP
 
+#include <bitcoin/server/channels/channels.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/protocols/protocol.hpp>
 
@@ -76,7 +77,8 @@ protected:
     inline protocol_submit(const auto& session,
         const network::channel::ptr& channel,
         const typename base::options_t& options) NOEXCEPT
-      : base(session, channel, options)
+      : base(session, channel, options),
+        submit_(std::dynamic_pointer_cast<channel_submit>(channel))
     {
     }
 
@@ -94,12 +96,6 @@ protected:
         node::event_value value) NOEXCEPT;
 
 private:
-    struct pending
-    {
-        system::hash_digest hash;
-        gate_t::ptr gate;
-    };
-
     // Submit block completions (bounced to the channel strand).
     void handle_organize_block(const code& ec, size_t height,
         const block_cptr& block, const gate_t::ptr& gate) NOEXCEPT;
@@ -116,8 +112,8 @@ private:
     void complete(const database::header_link& link, submission outcome,
         const code& ec) NOEXCEPT;
 
-    // This is protected by strand.
-    std::unordered_map<database::header_link::integer, pending> submitted_{};
+    // This is mostly thread safe, and used in a thread safe manner.
+    const std::shared_ptr<channel_submit> submit_;
 };
 
 } // namespace server

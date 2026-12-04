@@ -163,6 +163,53 @@ public:
     /// Height at and below which blocks may be pruned, zero if none.
     size_t get_pruned_height() const NOEXCEPT;
 
+    /// Pool states of links, of one moment, handled off strand (thread safe).
+    void get_states(const node::tx_links_cptr& links,
+        node::pool_states_handler&& handler) NOEXCEPT;
+
+    /// As above, handled on the channel strand (requires strand).
+    void get_stranded_states(const node::tx_links_cptr& links,
+        node::pool_states_handler&& handler) NOEXCEPT;
+
+    /// The tx is confirmable by states.
+    static inline bool is_confirmable(const database::pool_states& states,
+        const database::tx_link& link) NOEXCEPT
+    {
+        const auto pooled = states.find(link.value);
+        return pooled != states.cend() &&
+            pooled->second.state == database::tx_state::confirmable;
+    }
+
+    /// Txs not confirmed of spenders of the output or point (appended).
+    template <typename Target>
+    inline void get_spender_txs(database::tx_links& out,
+        const Target& target) const NOEXCEPT
+    {
+        const auto& query = archive();
+        for (const auto& in: query.to_spenders(target))
+        {
+            const auto tx = query.to_input_tx(in);
+            if (!tx.is_terminal() && !query.is_confirmed_tx(tx))
+                out.push_back(tx.value);
+        }
+    }
+
+    /// Spender of the output or point confirmable by states, else terminal.
+    template <typename Target>
+    inline database::ins_link find_confirmable_spender(const Target& target,
+        const database::pool_states& states) const NOEXCEPT
+    {
+        const auto& query = archive();
+        for (const auto& in: query.to_spenders(target))
+        {
+            const auto tx = query.to_input_tx(in);
+            if (is_confirmable(states, tx) && !query.is_confirmed_tx(tx))
+                return in;
+        }
+
+        return {};
+    }
+
 private:
     size_t get_active_height(const system::hash_digest& hash) const NOEXCEPT;
 

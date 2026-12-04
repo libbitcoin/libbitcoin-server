@@ -73,7 +73,7 @@ protected:
             pool.service(), params);
 
         using channel_t = typename Session::channel_t;
-        const auto channel = std::make_shared<channel_t>(log_, socket, 42,
+        const auto channel = std::make_shared<channel_t>(session, log_, socket, 42,
             config_, options);
 
         std::vector<code> codes{};

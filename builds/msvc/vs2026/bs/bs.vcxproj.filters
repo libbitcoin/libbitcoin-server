@@ -514,6 +514,9 @@
     <None Include="..\..\..\..\web\native\src\components\qr-code.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\components\relative-time.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\components\save-bookmark.tsx">
       <Filter>web\native\src\components</Filter>
     </None>

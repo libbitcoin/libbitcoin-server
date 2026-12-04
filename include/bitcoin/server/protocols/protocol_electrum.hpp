@@ -227,6 +227,9 @@ protected:
     using history = database::history;
     using unspent_outputs = database::unspent_outputs;
     using histories = database::histories;
+    using histories_ptr = std::shared_ptr<histories>;
+    using unspent_outputs_ptr = std::shared_ptr<unspent_outputs>;
+    using pending_outputs_ptr = std::shared_ptr<database::pending_outputs>;
     using cursor_t = database::height_link;
     using midstate = system::accumulator<system::sha256>;
     enum class notify_t { address, scripthash, scriptpubkey };
@@ -238,7 +241,22 @@ protected:
         cursor_t cursor{};
         hash_digest status{};
         midstate accumulator{};
+        uint64_t id{};
     };
+
+    // History of a subscription not confirmed, pending pool state of its txs.
+    struct address_pending final
+    {
+        hash_digest key{};
+        uint64_t id{};
+        bool confirmed{};
+        midstate accumulator{};
+        histories history{};
+        database::tx_links unconfirmed{};
+    };
+
+    using address_pendings = std::vector<address_pending>;
+    using address_pendings_ptr = std::shared_ptr<address_pendings>;
 
     // Subscription to outpoint.
     struct outpoint_subscription final
@@ -250,6 +268,20 @@ protected:
             return outpoint == other.outpoint && spenders == other.spenders;
         }
     };
+
+    // Outpoint tx and spender history, pending pool state of those not
+    // confirmed.
+    struct outpoint_pending final
+    {
+        point prevout{};
+        histories outpoint{};
+        histories spenders{};
+        database::tx_links outpoint_unconfirmed{};
+        database::tx_links spenders_unconfirmed{};
+    };
+
+    using outpoint_pendings = std::vector<outpoint_pending>;
+    using outpoint_pendings_ptr = std::shared_ptr<outpoint_pendings>;
 
     /// Common implementation for block_header/s.
     void blockchain_block_headers(size_t starting, size_t quantity,
@@ -281,12 +313,19 @@ protected:
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_balance(const code& ec, uint64_t confirmed,
         int64_t unconfirmed, const gate_t::ptr& gate) NOEXCEPT;
-    void complete_get_history(const code& ec, const histories& histories,
+    void finish_get_history(const code& ec,
+        const node::pool_states_cptr& states, const histories_ptr& histories,
+        const node::tx_links_cptr& unconfirmed, bool wrap,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_history(const code& ec, const histories_ptr& histories,
         bool wrap, const gate_t::ptr& gate) NOEXCEPT;
-    void complete_get_mempool(const code& ec, const histories& histories,
-        bool wrap, const gate_t::ptr& gate) NOEXCEPT;
+    void finish_list_unspent(const code& ec,
+        const node::pool_states_cptr& states,
+        const unspent_outputs_ptr& unspents,
+        const pending_outputs_ptr& pending, bool wrap,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_list_unspent(const code& ec,
-        const unspent_outputs& unspents, bool wrap,
+        const unspent_outputs_ptr& unspents, bool wrap,
         const gate_t::ptr& gate) NOEXCEPT;
 
     void handle_estimate_fee(const code& ec, uint64_t fee,
@@ -300,7 +339,11 @@ protected:
         const node::fee_rates_cptr& rates, const gate_t::ptr& gate) NOEXCEPT;
     void handle_recent(const code& ec, const node::tx_links_cptr& links,
         const gate_t::ptr& gate) NOEXCEPT;
+    void handle_recent_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
     void complete_recent(const code& ec, const node::tx_links_cptr& links,
+        const node::pool_states_cptr& states,
         const gate_t::ptr& gate) NOEXCEPT;
 
     /// Notification event handlers.
@@ -329,8 +372,27 @@ protected:
     void scripthash_notify(const hash_digest& status, const hash_digest& hash,
         notify_t type) NOEXCEPT;
 
-    code get_scripthash_history(address_subscription& sub,
-        const hash_digest& hash, size_t limit) NOEXCEPT;
+    void handle_scripthash_subscribe_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_scripthash_subscribe(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_scripthash_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings) NOEXCEPT;
+    void finish_scripthash(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings) NOEXCEPT;
+
+    code get_scripthash_history(address_pending& out,
+        address_subscription& sub, const hash_digest& hash,
+        size_t limit) NOEXCEPT;
+    bool set_scripthash_status(address_subscription& sub,
+        address_pending& pending,
+        const database::pool_states& states) NOEXCEPT;
 
     /// Outpoint.
     /// -----------------------------------------------------------------------
@@ -347,8 +409,30 @@ protected:
     void outpoint_notify(const std::unique_ptr<interface::object_t>& status,
         const point& prevout) NOEXCEPT;
 
-    bool get_outpoint_history(outpoint_subscription& sub,
+    void complete_outpoint_get_status(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_outpoint_subscribe_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_outpoint_subscribe(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_outpoint_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings) NOEXCEPT;
+    void finish_outpoint(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings) NOEXCEPT;
+
+    node::tx_links_cptr get_outpoint_history(outpoint_pendings& out,
         const point& prevout) const NOEXCEPT;
+    static bool set_outpoint_history(outpoint_subscription& out,
+        outpoint_pending& pending,
+        const database::pool_states& states) NOEXCEPT;
 
     /// Utilities.
     /// -----------------------------------------------------------------------
@@ -459,6 +543,7 @@ private:
     // These are protected by notification strand.
     std::map<point, outpoint_subscription> outpoint_subscriptions_{};
     std::map<hash_digest, address_subscription> address_subscriptions_{};
+    uint64_t address_subscription_id_{};
 
 protected:
     // This is thread safe.

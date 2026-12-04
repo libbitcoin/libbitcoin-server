@@ -15,10 +15,9 @@ import {
 } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { useSwipeNavigation } from '@/lib/hooks/useSwipeNavigation';
-import { useNow } from '@/lib/hooks/useNow';
+import { RelativeTime } from '@/components/relative-time';
 import {
   formatInteger,
-  formatRelativeTime,
   formatSats,
   formatTimestamp,
 } from '@/lib/utils/format';
@@ -70,7 +69,6 @@ export function TemplatePage() {
   usePageTitle(`Template ${formatInteger(height)}`);
   const { data: top } = useBlockHeader('latest');
   const { data: txs, isLoading, isError, error, dataUpdatedAt } = useTemplate(height);
-  const now = useNow();
   const updated = txs ? Math.floor(dataUpdatedAt / 1000) : undefined;
   const { data: hashes } = useTemplateTransactionHashes(height);
   const previous = previousPath(height, top?.height, suffix);
@@ -204,7 +202,13 @@ export function TemplatePage() {
             {formatInteger(height)}
           </h1>
           <p className="text-textMuted mt-2 text-sm">
-            {updated ? `${formatRelativeTime(updated, now)} · ${formatTimestamp(updated)}` : '—'}
+            {updated ? (
+              <>
+                <RelativeTime timestamp={updated} /> · {formatTimestamp(updated)}
+              </>
+            ) : (
+              '—'
+            )}
           </p>
           <div className="mt-2">
             <StatusPill status="unconfirmed" />

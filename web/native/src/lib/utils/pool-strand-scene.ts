@@ -1,5 +1,5 @@
 import { formatInteger } from './format';
-import { RATE_CEILING, formatTemplateRate } from './pool-template';
+import { AMBER, RATE_CEILING, formatTemplateRate } from './pool-template';
 import {
   CLUSTER_LIMIT,
   FLOOR_RATE,
@@ -15,7 +15,7 @@ import {
   type StrandCluster,
   type StrandLayout,
 } from './pool-strand';
-import { mixColor, type ScenePalette } from './template-scene';
+import { mixColor, type Rgb, type ScenePalette } from './template-scene';
 
 // The pool's clusters drawn in 3D on a 2D canvas, turning on the age axis:
 // each a dodecahedron, a lone tx a bead, the selected one opened into its
@@ -24,13 +24,18 @@ import { mixColor, type ScenePalette } from './template-scene';
 const TURN = 2 * Math.PI;
 const ROTATE = TURN / 90_000;
 const GROUND = -0.5;
+// The nearest the eye comes to the point it zooms to, the farthest from
+// what it looks at, and the nearest depth drawn.
+const CLOSEST = 0.1;
+const FARTHEST = 140;
+const NEAR = 0.02;
 const ACCENT_LEVEL = 0.7;
 const RATES = [0.1, 1, 10, 100];
 const AGES = [600, 3_600, 21_600, 86_400, 259_200];
 const POLE = STRAND_RADIUS + 1.5;
-// Scale down of the canvas the shadows are drawn on.
+// Scale down of the canvas the glows are drawn on.
 const SHADE = 4;
-// Clusters smaller in pixels are flat squares without seam or shadow.
+// Clusters smaller in pixels are flat squares without seam.
 const SPECK = 1.6;
 // The glow about a cluster in the template: its color and strength, its
 // reach for the cluster's radius and beyond in pixels, and the size it is
@@ -80,11 +85,8 @@ const FACES = [
 // The latest blocks whose txs are looked for among those that left the pool.
 export const STRAND_BLOCKS = 3;
 
-// The color steps of the legend, in pixels each.
-const LEGEND = 4;
-
 // What the color of a bead shows.
-export type StrandColor = 'age' | 'own' | 'cluster';
+export type StrandColor = 'age' | 'rate' | 'cluster';
 
 export interface StrandFocus {
   transaction: number;
@@ -127,6 +129,9 @@ interface Drag {
 function homeCamera(): Camera {
   return { azimuth: -0.7, elevation: 0.28, distance: 50, x: 0, y: STRAND_HEIGHT * 0.45, z: 0 };
 }
+
+// The view as last left, taken up again by the next scene.
+let keptCamera: Camera | null = null;
 
 type Vector = [number, number, number];
 const dot = (left: Vector, right: Vector) => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
@@ -180,7 +185,7 @@ const lerp = (from: number, to: number, share: number) => from + (to - from) * s
 const rgba = (color: readonly number[], alpha: number) =>
   `rgba(${String(color[0])},${String(color[1])},${String(color[2])},${String(alpha)})`;
 
-function ageLabel(seconds: number): string {
+export function ageLabel(seconds: number): string {
   if (seconds < 3_600) return `${String(Math.max(1, Math.round(seconds / 60)))} min`;
   if (seconds < 86_400) return `${String(Math.round(seconds / 3_600))} h`;
   return `${String(Math.round(seconds / 86_400))} d`;
@@ -211,6 +216,9 @@ export class PoolStrandScene {
   private landed = 0;
   private changed = 0;
   private readonly spot = new Float32Array(3);
+  // The eye, its forward, right and up, the focal length and the screen
+  // center, as last drawn.
+  private lens: number[] = [];
   private ghosts: Ghost[] = [];
   private mined: { height: number; hashes: Set<string> }[] = [];
   // The block above the axis: the heights it stands for, their txs, and how
@@ -219,7 +227,9 @@ export class PoolStrandScene {
   private time = 0;
   private levels = new Uint8Array(0);
   private tints: string[] = [];
+  private ambers: string[] = [];
   private readonly sprites = document.createElement('canvas');
+  private readonly amberSprites = document.createElement('canvas');
   // The clusters, their color steps, the cluster of each tx, and for each
   // cluster its place on screen.
   private groups: StrandCluster[] = [];
@@ -241,7 +251,7 @@ export class PoolStrandScene {
   private sorted = new Uint32Array(0);
   private slices = new Uint8Array(0);
   private readonly runs = new Uint32Array(SLICES * LEVELS + 1);
-  private camera = homeCamera();
+  private camera = keptCamera ? { ...keptCamera } : homeCamera();
   private selected = -1;
   private focus: StrandFocus | null = null;
   // The txs of the next block's template, and the txs and clusters of the
@@ -250,6 +260,8 @@ export class PoolStrandScene {
   private template: ReadonlySet<string> = new Set();
   private listed = new Uint8Array(0);
   private ringed = new Uint8Array(0);
+  // Only the clusters with a tx in the template are shown, without glow.
+  private only = false;
   private hover = -1;
   private pointer: [number, number] | null = null;
   private drag: Drag | null = null;
@@ -310,6 +322,7 @@ export class PoolStrandScene {
   }
 
   destroy(): void {
+    keptCamera = { ...this.camera };
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.canvas.removeEventListener('pointerdown', this.pointerDown);
@@ -390,6 +403,12 @@ export class PoolStrandScene {
 
   // The selected tx and its inputs and outputs, as far as known.
   // The txs of the next block's template, which glow in the pool.
+  setOnly(only: boolean): void {
+    this.only = only;
+    this.stale = true;
+    this.request();
+  }
+
   setTemplate(hashes: readonly string[]): void {
     this.template = new Set(hashes);
     this.mark();
@@ -551,11 +570,17 @@ export class PoolStrandScene {
   // The palette's color steps: each a flat tint for the specks and a sphere
   // lit from the upper left, rimmed by the seam.
   private dye(): void {
-    const palette = this.palette;
-    const tint = (share: number, shade = 1) => this.tint(share, shade);
     this.carved = '';
-    this.tints = Array.from({ length: LEVELS }, (_, level) => tint(level / (LEVELS - 1)));
-    const sprites = this.sprites;
+    this.tints = Array.from({ length: LEVELS }, (_, level) => this.tint(level / (LEVELS - 1)));
+    this.ambers = Array.from({ length: LEVELS }, (_, level) => this.tint(level / (LEVELS - 1), 1, AMBER));
+    this.spheres(this.sprites, this.palette.accent);
+    this.spheres(this.amberSprites, AMBER);
+  }
+
+  // The spheres of the color steps of a hue, side by side.
+  private spheres(sprites: HTMLCanvasElement, accent: Rgb): void {
+    const palette = this.palette;
+    const tint = (share: number, shade = 1) => this.tint(share, shade, accent);
     [sprites.width, sprites.height] = [LEVELS * CELL, SPRITE];
     const context = sprites.getContext('2d');
     if (!context) return;
@@ -578,11 +603,11 @@ export class PoolStrandScene {
   }
 
   // The color of a share of the steps, darkest to brightest, shaded.
-  private tint(share: number, shade = 1): string {
+  private tint(share: number, shade = 1, accent: Rgb = this.palette.accent): string {
     const palette = this.palette;
     return share <= ACCENT_LEVEL
-      ? mixColor(palette.accent, palette.surface, 30 + (70 * share) / ACCENT_LEVEL, shade)
-      : mixColor(palette.text, palette.accent, (55 * (share - ACCENT_LEVEL)) / (1 - ACCENT_LEVEL), shade);
+      ? mixColor(accent, palette.surface, 30 + (70 * share) / ACCENT_LEVEL, shade)
+      : mixColor(palette.text, accent, (55 * (share - ACCENT_LEVEL)) / (1 - ACCENT_LEVEL), shade);
   }
 
   // The dodecahedron of each color step as the view sees it, its right, up
@@ -607,27 +632,26 @@ export class PoolStrandScene {
         for (const corner of face.corners)
           solids.lineTo(center + (half - 1) * dot(corner, right), half - (half - 1) * dot(corner, up));
         solids.closePath();
-        solids.fillStyle = this.tint(level / (LEVELS - 1), 0.5 + 0.85 * Math.max(0, dot(face.normal, light)));
+        solids.fillStyle = this.tint(level / (LEVELS - 1), 0.5 + 0.85 * Math.max(0, dot(face.normal, light)), AMBER);
         solids.fill();
         solids.stroke();
       }
     }
   }
 
-  // The color step of each tx and of each cluster: the newest, the highest
-  // own rate or the largest cluster brightest, a cluster by its oldest tx
-  // and its highest own rate.
+  // The color step of each cluster and of each of its txs: the newest by its
+  // oldest tx, the highest rate or the largest brightest.
   private paint(): void {
     const layout = this.layout;
     if (!layout) return;
-    const step = (age: number, own: number, cluster: StrandCluster) => {
-      if (this.color === 'own') return Math.round(rateLevel(own) * (LEVELS - 1));
+    const step = (cluster: StrandCluster) => {
+      if (this.color === 'rate') return Math.round(rateLevel(clusterRate(cluster)) * (LEVELS - 1));
       if (this.color === 'cluster') return Math.round(clusterLevel(cluster.transactions.length) * (LEVELS - 1));
-      return Math.round((1 - ageLevel(age, layout.oldest)) * (LEVELS - 1));
+      return Math.round((1 - ageLevel(cluster.age, layout.oldest)) * (LEVELS - 1));
     };
     const { groups, group } = this;
-    this.levels = Uint8Array.from(layout.age, (age, index) => step(age, layout.own[index], groups[group[index]]));
-    this.tones = Uint8Array.from(groups, (cluster) => step(cluster.age, cluster.own, cluster));
+    this.levels = Uint8Array.from(group, (at) => step(groups[at]));
+    this.tones = Uint8Array.from(groups, step);
   }
 
   private request(): void {
@@ -690,6 +714,7 @@ export class PoolStrandScene {
     this.carve([rx, 0, rz], [ux, uy, uz], [fx, fy, fz]);
     const focal = height * 1.15;
     const [cx, cy] = [width / 2, height / 2];
+    this.lens = [ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, focal, cx, cy];
     const point = [0, 0];
     const inside = (x: number, y: number, radius: number) =>
       x + radius > 0 && x - radius < width && y + radius > 0 && y - radius < height;
@@ -698,7 +723,7 @@ export class PoolStrandScene {
     const project = (x: number, y: number, z: number): number => {
       const [vx, vy, vz] = [x - ex, y - ey, z - ez];
       const depth = vx * fx + vy * fy + vz * fz;
-      if (depth < 0.2) return 0;
+      if (depth < NEAR) return 0;
       const scale = focal / depth;
       point[0] = cx + (vx * rx + vz * rz) * scale;
       point[1] = cy - (vx * ux + vy * uy + vz * uz) * scale;
@@ -753,10 +778,9 @@ export class PoolStrandScene {
       };
 
       // Rings on the ground at round rates, on the wall at round ages, and an
-      // age pole beside the wall with its ticks; rate labels on the far side.
+      // age pole at the right of the view, its ticks and the rate labels
+      // drawn over the clusters.
       pool.font = `11px ${palette.font}`;
-      pool.textAlign = 'left';
-      pool.textBaseline = 'middle';
       pool.strokeStyle = rgba(palette.muted, 0.12);
       pool.lineWidth = 1;
       pool.beginPath();
@@ -770,16 +794,8 @@ export class PoolStrandScene {
       ages.push(layout.oldest);
       for (const rate of RATES) ring(Math.max(0.3, poolRateRadius(layout, rate)), GROUND);
       for (const age of ages) ring(STRAND_RADIUS, ageHeight(age, layout.oldest));
-      line(POLE, GROUND, 0, POLE, STRAND_HEIGHT, 0);
+      line(POLE * rx, GROUND, POLE * rz, POLE * rx, STRAND_HEIGHT, POLE * rz);
       pool.stroke();
-      pool.fillStyle = rgba(palette.muted, 0.8);
-      for (const rate of RATES)
-        if (project(-poolRateRadius(layout, rate), GROUND, 0)) pool.fillText(`${String(rate)} sat/vB`, point[0] + 4, point[1] + 8);
-      for (const age of ages)
-        if (project(POLE, ageHeight(age, layout.oldest), 0)) {
-          pool.fillText(ageLabel(age), point[0] + 8, point[1]);
-          pool.fillRect(point[0] - 3, point[1], 6, 1);
-        }
 
       // Each cluster where its first tx to show is, its txs all there for
       // the pointer; those in view, and the scales of the nearest and
@@ -787,6 +803,10 @@ export class PoolStrandScene {
       // cluster opened over it.
       let [seen, near, far] = [0, 0, Infinity];
       groups.forEach((cluster, at) => {
+        if (this.only && !this.ringed[at]) {
+          for (const index of cluster.transactions) screenR[index] = depths[index] = 0;
+          return;
+        }
         const size = cluster.transactions.length > 1 ? cluster.radius * SOLID : cluster.radius;
         let first = true;
         for (const index of cluster.transactions) {
@@ -819,27 +839,13 @@ export class PoolStrandScene {
       for (let run = 1; run < runs.length; run += 1) runs[run] += runs[run - 1];
       for (let item = 0; item < seen; item += 1) sorted[runs[slices[order[item]] * LEVELS + tones[order[item]]]++] = order[item];
 
-      // Each cluster's shadow straight below on the ground, flattened by the
-      // view, drawn coarse on the shade and stretched over the scene, which
-      // softens it; where shadows overlap they darken.
       const shade = this.shade;
       const [shadeWidth, shadeHeight] = [Math.ceil(width / SHADE), Math.ceil(height / SHADE)];
       if (shade.canvas.width !== shadeWidth || shade.canvas.height !== shadeHeight)
         [shade.canvas.width, shade.canvas.height] = [shadeWidth, shadeHeight];
-      shade.clearRect(0, 0, shadeWidth, shadeHeight);
-      shade.fillStyle = rgba([0, 0, 0], 0.45);
-      const flat = Math.sin(camera.elevation);
-      for (let item = 0; item < seen; item += 1) {
-        const at = order[item];
-        const first = groups[at].transactions[0];
-        if (shapeR[at] < SPECK || !project(layout.restX[first], GROUND, layout.restZ[first])) continue;
-        const radius = Math.max(0.5, (shapeR[at] * 1.2) / SHADE);
-        shade.fillRect(point[0] / SHADE - radius, point[1] / SHADE - radius * flat, 2 * radius, 2 * radius * flat);
-      }
-      pool.drawImage(shade.canvas, 0, 0, width, height);
 
       // Under the clusters, a glow about each with a tx in the next block's
-      // template, drawn coarse on the shade like the shadows and laid over
+      // template, drawn coarse on the shade and laid over
       // the scene at one strength, so glows that overlap do not add up.
       const { ringed } = this;
       shade.clearRect(0, 0, shadeWidth, shadeHeight);
@@ -847,7 +853,7 @@ export class PoolStrandScene {
       shade.beginPath();
       for (let item = 0; item < seen; item += 1) {
         const at = order[item];
-        if (!ringed[at]) continue;
+        if (this.only || !ringed[at]) continue;
         const reach = (shapeR[at] * GLOW_REACH + GLOW_EDGE) / SHADE;
         shade.moveTo(shapeX[at] / SHADE + reach, shapeY[at] / SHADE);
         shade.arc(shapeX[at] / SHADE, shapeY[at] / SHADE, reach, 0, TURN);
@@ -869,7 +875,11 @@ export class PoolStrandScene {
         for (; item < end; item += 1) {
           const at = sorted[item];
           const [x, y, radius] = [shapeX[at], shapeY[at], shapeR[at]];
-          if (radius < SPECK) pool.rect(x - radius, y - radius, radius * 2, radius * 2);
+          if (radius < SPECK && groups[at].transactions.length > 1) {
+            pool.fillStyle = this.ambers[tone];
+            pool.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+            pool.fillStyle = this.tints[tone];
+          } else if (radius < SPECK) pool.rect(x - radius, y - radius, radius * 2, radius * 2);
           else if (groups[at].transactions.length > 1) this.solid(pool, tone, x, y, radius);
           else this.sphere(pool, tone, x, y, radius);
         }
@@ -877,31 +887,18 @@ export class PoolStrandScene {
       });
       pool.globalAlpha = 1;
 
-      // Over the beads, what the color shows, from its darkest step to its
-      // brightest, and what the glow marks.
-      const [title, darkest, brightest] = this.legend(layout);
-      const marked = this.template.size > 0;
-      pool.fillStyle = rgba(palette.surface, 0.8);
-      pool.fillRect(0, 0, 24 + LEVELS * LEGEND, marked ? 76 : 56);
-      if (marked) {
-        this.halo(pool, 18, 62, 2);
-        this.sphere(pool, LEVELS - 1, 18, 62, 3);
-        pool.fillStyle = rgba(palette.muted, 0.8);
-        pool.textAlign = 'left';
-        pool.textBaseline = 'middle';
-        pool.fillText("in the next block's template", 30, 62);
-      }
       pool.fillStyle = rgba(palette.muted, 0.8);
       pool.textAlign = 'left';
-      pool.textBaseline = 'top';
-      pool.fillText(title, 12, 10);
-      pool.fillText(darkest, 12, 36);
-      pool.textAlign = 'right';
-      pool.fillText(brightest, 12 + LEVELS * LEGEND, 36);
-      this.tints.forEach((tint, tone) => {
-        pool.fillStyle = tint;
-        pool.fillRect(12 + tone * LEGEND, 25, LEGEND, 7);
-      });
+      pool.textBaseline = 'middle';
+      for (const rate of RATES) {
+        const radius = poolRateRadius(layout, rate);
+        if (project(-radius * rx, GROUND, -radius * rz)) pool.fillText(`${String(rate)} sat/vB`, point[0] + 4, point[1] + 8);
+      }
+      for (const age of ages)
+        if (project(POLE * rx, ageHeight(age, layout.oldest), POLE * rz)) {
+          pool.fillText(ageLabel(age), point[0] + 8, point[1]);
+          pool.fillRect(point[0] - 3, point[1], 6, 1);
+        }
     }
 
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -912,6 +909,7 @@ export class PoolStrandScene {
     context.globalAlpha = dim;
     for (let at = this.landed; at < drops.length && since > delays[drops[at]]; at += 1) {
       const index = drops[at];
+      if (this.only && !this.ringed[group[index]]) continue;
       this.place(layout, index, since);
       if (!show(index, layout.radius[index])) continue;
       const radius = screenR[index];
@@ -929,14 +927,6 @@ export class PoolStrandScene {
     this.drawHover(layout, chosen, width, height);
   }
 
-  // The legend's title and the meanings of its darkest and brightest steps.
-  private legend(layout: StrandLayout): [string, string, string] {
-    if (this.color === 'own')
-      return ['Top own fee rate, log scale', `≤ ${String(FLOOR_RATE)}`, `≥ ${String(RATE_CEILING)} sat/vB`];
-    if (this.color === 'cluster') return ['Cluster size, log scale', '1 tx', `${String(CLUSTER_LIMIT)} txs`];
-    return ['Time in pool, log scale', ageLabel(layout.oldest), 'new'];
-  }
-
   // The glow about a cluster of a radius at a screen point.
   private halo(context: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
     const reach = radius * GLOW_REACH + GLOW_EDGE;
@@ -948,9 +938,10 @@ export class PoolStrandScene {
     context.drawImage(this.solids.canvas, level * CELL, 0, SPRITE, SPRITE, x - radius, y - radius, 2 * radius, 2 * radius);
   }
 
-  // The sphere of a color step at a screen point.
-  private sphere(context: CanvasRenderingContext2D, level: number, x: number, y: number, radius: number): void {
-    context.drawImage(this.sprites, level * CELL, 0, SPRITE, SPRITE, x - radius, y - radius, 2 * radius, 2 * radius);
+  // The sphere of a color step at a screen point, in amber for a cluster.
+  private sphere(context: CanvasRenderingContext2D, level: number, x: number, y: number, radius: number, amber = false): void {
+    const sprites = amber ? this.amberSprites : this.sprites;
+    context.drawImage(sprites, level * CELL, 0, SPRITE, SPRITE, x - radius, y - radius, 2 * radius, 2 * radius);
   }
 
   // The txs that left: into the block above the axis, or sinking as they fade.
@@ -1033,6 +1024,8 @@ export class PoolStrandScene {
     const { context, palette, screenX, screenY, screenR, depths, spot } = this;
     const along = this.animate ? ease((this.time - this.opened) / OPEN) : 1;
     const members = this.groups[at].transactions.filter((index) => !this.aloft(index, since));
+    const amber = this.groups[at].transactions.length > 1;
+    const hue = amber ? AMBER : palette.accent;
     for (const index of members) {
       this.place(layout, index, since);
       const scale = project(
@@ -1043,7 +1036,7 @@ export class PoolStrandScene {
       [screenX[index], screenY[index], depths[index]] = [point[0], point[1], scale];
       screenR[index] = scale ? Math.max(3, layout.radius[index] * scale) : 0;
     }
-    context.strokeStyle = rgba(palette.accent, 0.9);
+    context.strokeStyle = rgba(hue, 0.9);
     context.lineWidth = 2;
     context.beginPath();
     members.forEach((index, position) => {
@@ -1053,9 +1046,9 @@ export class PoolStrandScene {
     });
     context.stroke();
     for (const index of members)
-      if (this.listed[index] && screenR[index]) this.halo(context, screenX[index], screenY[index], screenR[index]);
+      if (!this.only && this.listed[index] && screenR[index]) this.halo(context, screenX[index], screenY[index], screenR[index]);
     for (const index of [...members].sort((left, right) => depths[left] - depths[right]))
-      if (screenR[index]) this.sphere(context, this.levels[index], screenX[index], screenY[index], screenR[index]);
+      if (screenR[index]) this.sphere(context, this.levels[index], screenX[index], screenY[index], screenR[index], amber);
     if (along < 1) this.request();
 
     const index = this.selected;
@@ -1064,7 +1057,7 @@ export class PoolStrandScene {
     const focus = this.focus;
     if (focus) {
       const spray = (count: number, from: number, to: number, reach: number, ring: boolean) => {
-        context.strokeStyle = rgba(ring ? palette.accent : palette.text, 0.85);
+        context.strokeStyle = rgba(ring ? hue : palette.text, 0.85);
         context.lineWidth = 1.2;
         for (let at = 0; at < count; at += 1) {
           const angle = count > 1 ? from + ((to - from) * at) / (count - 1) : (from + to) / 2;
@@ -1218,7 +1211,7 @@ export class PoolStrandScene {
     const angle = Math.atan2(next[1] - oy, next[0] - ox) - Math.atan2(last[1] - oy, last[0] - ox);
     this.pan((next[0] - last[0]) / 2, (next[1] - last[1]) / 2);
     this.camera.azimuth += Math.atan2(Math.sin(angle), Math.cos(angle));
-    if (before > 0 && after > 0) this.zoom(before / after);
+    if (before > 0 && after > 0) this.zoom(before / after, (next[0] + ox) / 2, (next[1] + oy) / 2);
     this.request();
   }
 
@@ -1235,7 +1228,8 @@ export class PoolStrandScene {
 
   private readonly wheel = (event: WheelEvent): void => {
     event.preventDefault();
-    this.zoom(Math.exp(event.deltaY * 0.0012));
+    const bounds = this.canvas.getBoundingClientRect();
+    this.zoom(Math.exp(event.deltaY * 0.0012), event.clientX - bounds.left, event.clientY - bounds.top);
   };
 
   private readonly keyDown = (event: KeyboardEvent): void => {
@@ -1283,9 +1277,45 @@ export class PoolStrandScene {
     camera.z += (dx * sin - dy * cos) * scale;
   }
 
-  private zoom(factor: number): void {
-    this.camera.distance = Math.max(4, Math.min(140, this.camera.distance * factor));
+  // Moves the eye toward or away from the scene point under a canvas point,
+  // the bead there if any, keeping it in place, and without one toward what
+  // it looks at.
+  private zoom(factor: number, x?: number, y?: number): void {
+    const camera = this.camera;
+    const lens = this.lens;
+    const at = x !== undefined && y !== undefined ? this.pick(x, y) : -1;
+    const reach = at >= 0 && lens.length > 0 ? lens[11] / this.depths[at] : camera.distance;
+    const share =
+      factor < 1 ? Math.min(1, Math.max(CLOSEST / reach, factor)) : Math.min(FARTHEST / camera.distance, factor);
+    const distance = camera.distance * share;
+    if (x !== undefined && y !== undefined && lens.length > 0) {
+      const [ex, ey, ez, fx, fy, fz, rx, rz, ux, uy, uz, focal, cx, cy] = lens;
+      const [across, up] = [(x - cx) / focal, (cy - y) / focal];
+      const point = [
+        ex + (fx + across * rx + up * ux) * reach,
+        ey + (fy + up * uy) * reach,
+        ez + (fz + across * rz + up * uz) * reach,
+      ];
+      camera.x = point[0] + (camera.x - point[0]) * share;
+      camera.y = point[1] + (camera.y - point[1]) * share;
+      camera.z = point[2] + (camera.z - point[2]) * share;
+    }
+    camera.distance = distance;
     this.request();
   }
 }
 
+// What a color shows, and the meanings of its darkest and brightest steps.
+export function strandLegend(color: StrandColor, oldest: number): [string, string, string] {
+  if (color === 'rate') return ['cluster fee rate, sat/vB (log)', `≤ ${String(FLOOR_RATE)}`, `≥ ${String(RATE_CEILING)}`];
+  if (color === 'cluster') return ['cluster size, txs (log)', '1', String(CLUSTER_LIMIT)];
+  return ['time in pool (log)', ageLabel(oldest), 'new'];
+}
+
+// The color steps of a lone tx, darkest to brightest, as a CSS gradient.
+export function strandGradient(): string {
+  const accent = 'var(--theme-accent)';
+  const low = `color-mix(in srgb, ${accent} 30%, var(--theme-surface))`;
+  const high = `color-mix(in srgb, var(--theme-text-primary) 55%, ${accent})`;
+  return `linear-gradient(to right, ${low}, ${accent} ${String(ACCENT_LEVEL * 100)}%, ${high})`;
+}

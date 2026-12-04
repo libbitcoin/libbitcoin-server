@@ -20,6 +20,7 @@
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_STRATUM_SL_HPP
 
 #include <bitcoin/server/channels/channel.hpp>
+#include <bitcoin/server/channels/channel_mining.hpp>
 #include <bitcoin/server/configuration.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
@@ -31,19 +32,28 @@ namespace server {
 class BCS_API channel_stratum_sl
   : public server::channel,
     public network::channel_sl,
+    public channel_mining,
     protected network::tracker<channel_stratum_sl>
 {
 public:
     typedef std::shared_ptr<channel_stratum_sl> ptr;
     using options_t = settings::stratum_sl_server;
 
-    inline channel_stratum_sl(const network::logger& log,
+    inline channel_stratum_sl(const std::shared_ptr<server::session>& session,
+        const network::logger& log,
         const network::socket::ptr& socket, uint64_t identifier,
         const node::configuration& config, const options_t& options) NOEXCEPT
-      : server::channel(log, socket, identifier, config),
+      : server::channel(session, log, socket, identifier, config),
         network::channel_sl(log, socket, identifier, config.network, options),
-        network::tracker<channel_stratum_sl>(log)
+        channel_mining(session, log, *this, options),
+        network::tracker<channel_stratum_sl>(log),
+        options_(options)
     {
+    }
+
+    inline size_t extranonce_size() const NOEXCEPT override
+    {
+        return options_.coinbase_extranonce_size();
     }
 
     /// The vendor and firmware of the miner, truncated (requires strand).
@@ -58,6 +68,9 @@ public:
     }
 
 private:
+    // This is thread safe.
+    const options_t& options_;
+
     // This is protected by strand.
     std::string client_{};
 };
