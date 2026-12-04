@@ -82,14 +82,16 @@ on:
           - windows
 
       project:
-        description: "Project name override (default: empty → libbitcoin-server)."
+        description: "Project name override (default: libbitcoin-server)."
         required: false
         type: string
+        default: libbitcoin-server
 
       program:
         description: "Program name override (used for selector builds)."
         required: false
         type: string
+        default: bs
 
       deployment-target:
         description: "macOS deployment target (e.g. 13.3)."
@@ -171,9 +173,11 @@ on:
       project:
         type: string
         required: false
+        default: libbitcoin-server
       program:
         type: string
         required: false
+        default: bs
       deployment-target:
         type: string
         required: false
@@ -389,7 +393,7 @@ jobs:
           OPTIONS: ${{ inputs.options }}
           DEPLOYMENT_TARGET: ${{ inputs.deployment-target }}
         run: |
-          bash .definition/.github/guix/guix-build.sh src build
+          bash .definition/.github/guix/guix-build.sh src build ${PROJECT} ${PROGRAM}
           mkdir candidate
           cp "build/$(awk 'NR == 1 { print $2 }' build/SHA256SUMS)" candidate/
           if [[ "${{ inputs.include-symbols }}" == "true" ]]; then
