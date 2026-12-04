@@ -269,6 +269,20 @@ protected:
         }
     };
 
+    // Outpoint tx and spender history, pending pool state of those not
+    // confirmed.
+    struct outpoint_pending final
+    {
+        point prevout{};
+        histories outpoint{};
+        histories spenders{};
+        database::tx_links outpoint_unconfirmed{};
+        database::tx_links spenders_unconfirmed{};
+    };
+
+    using outpoint_pendings = std::vector<outpoint_pending>;
+    using outpoint_pendings_ptr = std::shared_ptr<outpoint_pendings>;
+
     /// Common implementation for block_header/s.
     void blockchain_block_headers(size_t starting, size_t quantity,
         size_t waypoint, bool single) NOEXCEPT;
@@ -395,8 +409,30 @@ protected:
     void outpoint_notify(const std::unique_ptr<interface::object_t>& status,
         const point& prevout) NOEXCEPT;
 
-    bool get_outpoint_history(outpoint_subscription& sub,
+    void complete_outpoint_get_status(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_outpoint_subscribe_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_outpoint_subscribe(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_outpoint_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings) NOEXCEPT;
+    void finish_outpoint(const code& ec,
+        const node::pool_states_cptr& states,
+        const outpoint_pendings_ptr& pendings) NOEXCEPT;
+
+    node::tx_links_cptr get_outpoint_history(outpoint_pendings& out,
         const point& prevout) const NOEXCEPT;
+    static bool set_outpoint_history(outpoint_subscription& out,
+        outpoint_pending& pending,
+        const database::pool_states& states) NOEXCEPT;
 
     /// Utilities.
     /// -----------------------------------------------------------------------
