@@ -22,11 +22,13 @@ export function PoolStrandView({ layout, hashes, blocks, focus, rotate, color, o
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<PoolStrandScene | null>(null);
   const select = useRef(onSelect);
+  const deselect = useRef(onDeselect);
   const theme = useTheme();
 
   useEffect(() => {
     select.current = onSelect;
-  }, [onSelect]);
+    deselect.current = onDeselect;
+  }, [onSelect, onDeselect]);
 
   useEffect(() => {
     if (!canvas.current) return;
@@ -34,7 +36,8 @@ export function PoolStrandView({ layout, hashes, blocks, focus, rotate, color, o
     const created = new PoolStrandScene(
       canvas.current,
       (transaction) => {
-        select.current(transaction);
+        if (transaction < 0) deselect.current();
+        else select.current(transaction);
       },
       animate
     );
@@ -78,13 +81,13 @@ export function PoolStrandView({ layout, hashes, blocks, focus, rotate, color, o
         scene.current?.resetView();
         onDeselect();
       }}
-      hint="Drag to orbit · shift- or right-drag to pan · scroll to zoom · click a bead"
-      touchHint="Drag to orbit · two fingers to pan, pinch to zoom, twist to turn · tap a bead"
+      hint="Drag to orbit · shift- or right-drag to pan · scroll to zoom · click a cluster"
+      touchHint="Drag to orbit · two fingers to pan, pinch to zoom, twist to turn · tap a cluster"
     >
       <canvas
         ref={canvas}
         tabIndex={0}
-        aria-label="The pool in 3D: each cluster a strand of beads, height its time in the pool with the newest at the top, distance from the axis falling as its fee rate rises. Drag to orbit, scroll to zoom, click a bead to select its transaction."
+        aria-label="The pool in 3D: each cluster a dodecahedron and a lone transaction a bead, height the time its oldest has been in the pool with the newest at the top, distance from the axis falling as its fee rate rises. Drag to orbit, scroll to zoom, click a cluster to open it and select a transaction."
         className="bg-surface focus-visible:outline-textPrimary block h-[min(680px,72vh)] min-h-80 w-full cursor-grab touch-none rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 active:cursor-grabbing"
       />
     </ViewFrame>

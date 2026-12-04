@@ -69,10 +69,6 @@ test('pool_strand__strand_layout__clusters__members_in_pool_order', () => {
   expect([...layout.own]).toEqual([0.1, 10, 0.1, 0.1].map(Math.fround));
 });
 
-test('pool_strand__strand_layout__threads__each_to_next_of_cluster', () => {
-  expect([...strandLayout(txs, now).threads]).toEqual([0, 2, 2, 3]);
-});
-
 test('pool_strand__strand_layout__height__own_age', () => {
   const layout = strandLayout(txs, now);
   expect(layout.y[0]).toBeCloseTo(0, 5);
@@ -90,7 +86,7 @@ test('pool_strand__strand_layout__distance__cluster_rate', () => {
 test('pool_strand__strand_layout__empty__empty', () => {
   const layout = strandLayout([], now);
   expect(layout.x).toHaveLength(0);
-  expect(layout.threads).toHaveLength(0);
+  expect(layout.restX).toHaveLength(0);
   expect(layout.oldest).toBe(0);
 });
 
@@ -142,4 +138,19 @@ test('pool_strand__layout__clusters_relabelled__strands_keep_their_place', () =>
 test('pool_strand__layout__without_hashes__strands_turn_with_their_label', () => {
   const relabelled = txs.map((tx) => ({ ...tx, cluster: tx.cluster + 5 }));
   expect(strandLayout(relabelled, now).x[0]).not.toBeCloseTo(strandLayout(txs, now).x[0], 3);
+});
+
+test('pool_strand__layout__closed_cluster__txs_rest_at_its_oldest', () => {
+  const layout = strandLayout(txs, now);
+  expect(layout.restY[0]).toBeCloseTo(ageHeight(3_600, 3_600), 5);
+  expect(layout.restY[3]).toBe(layout.restY[0]);
+  expect(layout.restX[2]).toBe(layout.restX[0]);
+  expect(layout.restZ[3]).toBe(layout.restZ[0]);
+});
+
+test('pool_strand__layout__cluster__radius_of_a_bead_of_its_size_and_highest_own_rate', () => {
+  const layout = strandLayout(txs, now);
+  expect(layout.clusters.get(1)?.radius).toBeCloseTo(layout.radius[1], 6);
+  expect(layout.clusters.get(0)?.radius).toBeGreaterThan(layout.radius[0]);
+  expect(layout.clusters.get(1)?.own).toBe(10);
 });

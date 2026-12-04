@@ -1,13 +1,15 @@
 import type { TemplateTransaction } from '@/lib/api/client';
 import { RATE_CEILING } from './pool-template';
 
-// The pool in 3D: each cluster is a strand of beads, one bead per tx in pool
-// order. A bead's height is its time in the pool, the newest at the top, so
-// the pool sinks as it ages; each member is at least a step above the one
-// before, so a chain pooled at once climbs as a spiral. The strand's distance from the axis falls as the
-// cluster's fee rate rises: half by the log of the rate, half by the rate's
-// rank among the pool's txs, so the many txs of near equal rate spread out.
-// Units are scene units, y up.
+// The pool in 3D: each cluster is a dodecahedron, a lone tx a bead, at the
+// height of the time its oldest tx has been in the pool, the
+// newest at the top, so the pool sinks as it ages. Opened, a cluster is a
+// strand of beads, one bead per tx in pool order, each at the height of its
+// own time in the pool and at least a step above the one before, so a chain
+// pooled at once climbs as a spiral. The cluster's distance from the axis
+// falls as its fee rate rises: half by the log of the rate, half by the
+// rate's rank among the pool's txs, so the many txs of near equal rate
+// spread out. Units are scene units, y up.
 
 export const STRAND_RADIUS = 16;
 export const STRAND_HEIGHT = 22;
@@ -34,19 +36,26 @@ export interface StrandCluster {
   fee: number;
   // Seconds since its first tx was pooled.
   age: number;
+  // The highest fee rate of a tx of its own, in sat/vB.
+  own: number;
+  // That of a bead of its size.
+  radius: number;
 }
 
 export interface StrandLayout {
+  // The place of each tx in its cluster's strand.
   x: Float32Array;
   y: Float32Array;
   z: Float32Array;
+  // The place of each tx's cluster, where the tx rests while it is closed.
+  restX: Float32Array;
+  restY: Float32Array;
+  restZ: Float32Array;
   radius: Float32Array;
   // Seconds each tx has been pooled.
   age: Float32Array;
   // Fee rate of each tx alone, in sat/vB.
   own: Float32Array;
-  // Pairs of tx indexes, each tx to the next of its cluster.
-  threads: Uint32Array;
   clusters: Map<number, StrandCluster>;
   // Seconds the oldest tx has been pooled.
   oldest: number;
@@ -96,6 +105,9 @@ export function ageHeight(age: number, oldest: number): number {
   return STRAND_HEIGHT * (1 - ageLevel(age, oldest));
 }
 
+// Radius of the bead of a virtual size, its volume following the size.
+const beadRadius = (size: number) => BEAD * Math.cbrt(Math.max(size, 1) / 125);
+
 export function clusterRate(cluster: StrandCluster): number {
   return cluster.size > 0 ? cluster.fee / cluster.size : 0;
 }
@@ -118,7 +130,7 @@ export function strandLayout(
   txs.forEach((tx, index) => {
     let cluster = clusters.get(tx.cluster);
     if (!cluster) {
-      cluster = { transactions: [], size: 0, fee: 0, age: 0 };
+      cluster = { transactions: [], size: 0, fee: 0, age: 0, own: 0, radius: 0 };
       clusters.set(tx.cluster, cluster);
     }
     cluster.transactions.push(index);
@@ -134,10 +146,12 @@ export function strandLayout(
     x: new Float32Array(count),
     y: new Float32Array(count),
     z: new Float32Array(count),
+    restX: new Float32Array(count),
+    restY: new Float32Array(count),
+    restZ: new Float32Array(count),
     radius: new Float32Array(count),
     age: new Float32Array(count),
     own: new Float32Array(count),
-    threads: new Uint32Array(2 * (count - clusters.size)),
     clusters,
     oldest,
     rates: new Float64Array(clusters.size),
@@ -157,12 +171,13 @@ export function strandLayout(
     counted += cluster.transactions.length;
   });
 
-  let thread = 0;
   for (const [id, cluster] of clusters) {
     const angle = hashes ? hashTurn(hashes[cluster.transactions[0]]) : id * GOLDEN;
     const rate = clusterRate(cluster);
     const distance = rateRadius(rate, ranks.get(id) ?? 0);
     const [ax, az] = [distance * Math.cos(angle), distance * Math.sin(angle)];
+    const rest = ageHeight(cluster.age, oldest);
+    cluster.radius = beadRadius(cluster.size);
     let floor = -Infinity;
     cluster.transactions.forEach((index, position) => {
       const turn = angle + position * TWIST;
@@ -171,13 +186,13 @@ export function strandLayout(
       layout.y[index] = Math.max(ageHeight(ages[index], oldest), floor);
       floor = layout.y[index] + STRAND_CLIMB;
       layout.z[index] = az + coil * Math.sin(turn);
-      layout.radius[index] = BEAD * Math.cbrt(Math.max(txs[index].virtual, 1) / 125);
+      layout.restX[index] = ax;
+      layout.restY[index] = rest;
+      layout.restZ[index] = az;
+      layout.radius[index] = beadRadius(txs[index].virtual);
       layout.age[index] = ages[index];
       layout.own[index] = txs[index].virtual > 0 ? txs[index].fee / txs[index].virtual : 0;
-      if (position > 0) {
-        layout.threads[thread++] = cluster.transactions[position - 1];
-        layout.threads[thread++] = index;
-      }
+      cluster.own = Math.max(cluster.own, layout.own[index]);
     });
   }
 

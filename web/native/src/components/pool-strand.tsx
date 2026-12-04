@@ -35,7 +35,7 @@ interface PoolStrandProps {
   hashes?: readonly string[];
 }
 
-// The pool's clusters as strands in 3D beside the selected tx.
+// The pool's clusters in 3D beside the selected tx.
 export function PoolStrand({ txs, hashes }: PoolStrandProps) {
   const matched = hashes?.length === txs.length ? hashes : undefined;
   const layout = useMemo(() => strandLayout(txs, Math.floor(Date.now() / 1000), matched), [txs, matched]);
@@ -95,9 +95,10 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
           </div>
         </header>
         <p className="text-textMuted text-sm">
-          Each cluster is a strand of beads in pool order. Height is time in the pool, newest at the
-          top; the higher the fee rate, the nearer the axis. New txs drop in, mined ones rise into
-          their block.
+          Each cluster is a dodecahedron, a lone tx a bead. Height is the time its
+          oldest tx has been in the pool, newest at the top; the higher the fee rate, the nearer the
+          axis. A selected cluster opens into its txs in pool order. New txs drop in, mined ones rise
+          into their block.
         </p>
         <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} rotate={display === '4d'} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
       </div>
@@ -138,7 +139,7 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
             ? 'Loading the pool…'
             : cluster && entry
               ? `Transaction ${formatInteger(cluster.transactions.indexOf(index) + 1)} of ${formatInteger(cluster.transactions.length)} in its cluster, in pool order.`
-              : 'Click a bead to see its transaction, inputs and outputs.'}
+              : 'Click a cluster to open it and see its transaction, inputs and outputs.'}
         </p>
 
         {entry && hash && tx && (

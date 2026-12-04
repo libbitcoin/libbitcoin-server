@@ -12,11 +12,14 @@ import {
   clusterRate,
   poolRateRadius,
   strandChange,
+  type StrandCluster,
   type StrandLayout,
 } from './pool-strand';
 import { mixColor, type ScenePalette } from './template-scene';
 
-// The pool's strands drawn in 3D on a 2D canvas, turning on the age axis.
+// The pool's clusters drawn in 3D on a 2D canvas, turning on the age axis:
+// each a dodecahedron, a lone tx a bead, the selected one opened into its
+// strand.
 
 const TURN = 2 * Math.PI;
 const ROTATE = TURN / 90_000;
@@ -27,15 +30,18 @@ const AGES = [600, 3_600, 21_600, 86_400, 259_200];
 const POLE = STRAND_RADIUS + 1.5;
 // Scale down of the canvas the shadows are drawn on.
 const SHADE = 4;
-// Beads smaller in pixels are flat squares without seam or shadow.
+// Clusters smaller in pixels are flat squares without seam or shadow.
 const SPECK = 1.6;
-// Color steps of the beads, each a shaded sphere drawn once at this size,
-// side by side on one canvas a gap apart, so drawing them shares one image.
+// Milliseconds the selected cluster takes to open.
+const OPEN = 350;
+// Color steps of the beads and clusters, each a shaded sphere or
+// dodecahedron drawn once at this size, side by side on one canvas a gap
+// apart, so drawing them shares one image.
 const LEVELS = 32;
 const SPRITE = 128;
 const CELL = SPRITE + 8;
-// Slices of the depth in view, drawn farthest first: in each the specks,
-// a path per color step, then the spheres.
+// Slices of the depth in view, drawn farthest first: in each the clusters
+// of a color step together.
 const SLICES = 16;
 
 // Pool changes in milliseconds: staying beads glide to their new place, new
@@ -114,6 +120,52 @@ function homeCamera(): Camera {
   return { azimuth: -0.7, elevation: 0.28, distance: 50, x: 0, y: STRAND_HEIGHT * 0.45, z: 0 };
 }
 
+type Vector = [number, number, number];
+const dot = (left: Vector, right: Vector) => left[0] * right[0] + left[1] * right[1] + left[2] * right[2];
+const cross = (left: Vector, right: Vector): Vector => [
+  left[1] * right[2] - left[2] * right[1],
+  left[2] * right[0] - left[0] * right[2],
+  left[0] * right[1] - left[1] * right[0],
+];
+const unit = (vector: Vector): Vector => {
+  const length = Math.hypot(...vector);
+  return [vector[0] / length, vector[1] / length, vector[2] / length];
+};
+
+// The dodecahedron within the unit sphere: its faces, each a normal and its
+// five corners in turn about it.
+const PHI = (1 + Math.sqrt(5)) / 2;
+const SIGNS = [-1, 1];
+const SOLID_CORNERS = SIGNS.flatMap((a) =>
+  SIGNS.flatMap((b): Vector[] => [
+    ...SIGNS.map((c): Vector => [a, b, c]),
+    [0, a / PHI, b * PHI],
+    [a / PHI, b * PHI, 0],
+    [a * PHI, 0, b / PHI],
+  ])
+).map(unit);
+const SOLID_FACES = SIGNS.flatMap((a) =>
+  SIGNS.flatMap((b): Vector[] => [
+    [0, a * PHI, b],
+    [b, 0, a * PHI],
+    [a * PHI, b, 0],
+  ])
+).map((axis) => {
+  const normal = unit(axis);
+  const across = unit(cross(normal, [normal[1], normal[2], normal[0]]));
+  const along = cross(normal, across);
+  const corners = [...SOLID_CORNERS]
+    .sort((left, right) => dot(right, normal) - dot(left, normal))
+    .slice(0, 5)
+    .sort((left, right) => Math.atan2(dot(left, along), dot(left, across)) - Math.atan2(dot(right, along), dot(right, across)));
+  return { normal, corners };
+});
+// A dodecahedron this much wider than a bead holds the bead's volume.
+const SOLID_EDGE = 4 / (Math.sqrt(3) * (1 + Math.sqrt(5)));
+const SOLID = Math.cbrt(((4 / 3) * Math.PI) / (((15 + 7 * Math.sqrt(5)) / 4) * SOLID_EDGE ** 3));
+// Where the light comes from, right, up and toward the view.
+const LIGHT: Vector = [-0.5, 0.6, 0.6];
+
 const ease = (share: number) => 1 - (1 - Math.min(1, Math.max(0, share))) ** 3;
 const lerp = (from: number, to: number, share: number) => from + (to - from) * share;
 
@@ -133,6 +185,9 @@ export class PoolStrandScene {
   private view = '';
   private stale = true;
   private readonly shade: CanvasRenderingContext2D;
+  // The dodecahedrons of the color steps, and the view they were drawn for.
+  private readonly solids: CanvasRenderingContext2D;
+  private carved = '';
   private readonly observer: ResizeObserver;
   private layout: StrandLayout | null = null;
   private hashes: readonly string[] | null = null;
@@ -157,13 +212,24 @@ export class PoolStrandScene {
   private levels = new Uint8Array(0);
   private tints: string[] = [];
   private readonly sprites = document.createElement('canvas');
-  private cluster = new Uint32Array(0);
+  // The clusters, their color steps, the cluster of each tx, and for each
+  // cluster its place on screen.
+  private groups: StrandCluster[] = [];
+  private tones = new Uint8Array(0);
+  private group = new Uint32Array(0);
+  private shapeX = new Float32Array(0);
+  private shapeY = new Float32Array(0);
+  private shapeR = new Float32Array(0);
+  private shapeD = new Float32Array(0);
+  // The first tx of the open cluster and when it opened.
+  private open: string | undefined;
+  private opened = 0;
   private screenX = new Float32Array(0);
   private screenY = new Float32Array(0);
   private screenR = new Float32Array(0);
   private depths = new Float32Array(0);
   private order = new Uint32Array(0);
-  // The specks in view by slice and color step, and where each such run ends.
+  // The clusters in view by slice and color step, and where each run ends.
   private sorted = new Uint32Array(0);
   private slices = new Uint8Array(0);
   private readonly runs = new Uint32Array(SLICES * LEVELS + 1);
@@ -189,6 +255,7 @@ export class PoolStrandScene {
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
+    // The tx clicked, or -1 for a click on free space.
     private readonly onSelect: (transaction: number) => void,
     private readonly animate: boolean
   ) {
@@ -197,9 +264,12 @@ export class PoolStrandScene {
     this.context = context;
     const pool = document.createElement('canvas').getContext('2d');
     const shade = document.createElement('canvas').getContext('2d');
-    if (!pool || !shade) throw new Error('Canvas 2D context unavailable.');
+    const solids = document.createElement('canvas').getContext('2d');
+    if (!pool || !shade || !solids) throw new Error('Canvas 2D context unavailable.');
     this.pool = pool;
     this.shade = shade;
+    this.solids = solids;
+    [solids.canvas.width, solids.canvas.height] = [LEVELS * CELL, SPRITE];
     canvas.addEventListener('pointerdown', this.pointerDown);
     canvas.addEventListener('pointermove', this.pointerMove);
     canvas.addEventListener('pointerup', this.pointerUp);
@@ -233,16 +303,23 @@ export class PoolStrandScene {
     const [before, levels, previous] = [this.layout, this.levels, this.hashes];
     const count = layout.x.length;
     this.layout = layout;
-    this.cluster = new Uint32Array(count);
-    for (const [id, cluster] of layout.clusters)
-      for (const index of cluster.transactions) this.cluster[index] = id;
+    this.groups = [...layout.clusters.values()];
+    this.group = new Uint32Array(count);
+    this.groups.forEach((cluster, at) => {
+      for (const index of cluster.transactions) this.group[index] = at;
+    });
     this.screenX = new Float32Array(count);
     this.screenY = new Float32Array(count);
     this.screenR = new Float32Array(count);
     this.depths = new Float32Array(count);
-    this.order = new Uint32Array(count);
-    this.sorted = new Uint32Array(count);
-    this.slices = new Uint8Array(count);
+    const clusters = this.groups.length;
+    this.shapeX = new Float32Array(clusters);
+    this.shapeY = new Float32Array(clusters);
+    this.shapeR = new Float32Array(clusters);
+    this.shapeD = new Float32Array(clusters);
+    this.order = new Uint32Array(clusters);
+    this.sorted = new Uint32Array(clusters);
+    this.slices = new Uint8Array(clusters);
     this.hover = -1;
     this.hashes = hashes ?? null;
     this.drops = new Uint32Array(0);
@@ -289,7 +366,21 @@ export class PoolStrandScene {
   setFocus(focus: StrandFocus | null): void {
     this.selected = focus?.transaction ?? -1;
     this.focus = focus;
+    const chosen = this.chosen();
+    const open = chosen < 0 ? undefined : this.hashes?.[this.groups[chosen].transactions[0]];
+    if (open !== this.open) [this.open, this.opened] = [open, performance.now()];
     this.request();
+  }
+
+  // The cluster of the selected tx, or -1.
+  private chosen(): number {
+    return this.selected >= 0 && this.selected < this.group.length ? this.group[this.selected] : -1;
+  }
+
+  // True while a tx of the last change waits in the sky or drops.
+  private aloft(index: number, since: number): boolean {
+    const moving = this.began > 0 && this.entering.length === this.group.length;
+    return moving && this.entering[index] === 1 && since < this.delays[index] + DROP;
   }
 
   // Pans by a share of the canvas extent, positive toward the right/bottom.
@@ -303,13 +394,13 @@ export class PoolStrandScene {
     this.request();
   }
 
-  // Puts where a bead of the layout shows, the time since the change, in the
-  // spot, false while it waits in the sky.
+  // Puts where a tx of the layout rests in its cluster, the time since the
+  // change, in the spot, false while it waits in the sky.
   private place(layout: StrandLayout, index: number, since: number): boolean {
     const spot = this.spot;
-    spot[0] = layout.x[index];
-    spot[1] = layout.y[index];
-    spot[2] = layout.z[index];
+    spot[0] = layout.restX[index];
+    spot[1] = layout.restY[index];
+    spot[2] = layout.restZ[index];
     if (!this.began || this.fromX.length !== layout.x.length) return true;
     const share = this.entering[index] ? (since - this.delays[index]) / DROP : since / GLIDE;
     if (share >= 1) return true;
@@ -355,7 +446,7 @@ export class PoolStrandScene {
       const shown = from >= 0 && this.place(before, from, since);
       const dropping = from >= 0 && this.entering[from] === 1 && since < this.delays[from] + DROP;
       if (shown) [fromX[index], fromY[index], fromZ[index]] = spot;
-      else [fromX[index], fromY[index], fromZ[index]] = [layout.x[index], SKY, layout.z[index]];
+      else [fromX[index], fromY[index], fromZ[index]] = [layout.restX[index], SKY, layout.restZ[index]];
       if (from >= 0 && !dropping) return;
       entering[index] = 1;
       drops.push(index);
@@ -368,9 +459,9 @@ export class PoolStrandScene {
     this.began = time;
     for (const index of change.left)
       this.ghosts.push({
-        x: before.x[index],
-        y: before.y[index],
-        z: before.z[index],
+        x: before.restX[index],
+        y: before.restY[index],
+        z: before.restZ[index],
         radius: before.radius[index],
         level: levels[index],
         hash: previous[index],
@@ -417,11 +508,8 @@ export class PoolStrandScene {
   // lit from the upper left, rimmed by the seam.
   private dye(): void {
     const palette = this.palette;
-    const tint = (share: number, shade = 1) =>
-      share <= ACCENT_LEVEL
-        ? mixColor(palette.accent, palette.surface, 30 + (70 * share) / ACCENT_LEVEL, shade)
-        : mixColor(palette.text, palette.accent, (55 * (share - ACCENT_LEVEL)) / (1 - ACCENT_LEVEL), shade);
-
+    const tint = (share: number, shade = 1) => this.tint(share, shade);
+    this.carved = '';
     this.tints = Array.from({ length: LEVELS }, (_, level) => tint(level / (LEVELS - 1)));
     const sprites = this.sprites;
     [sprites.width, sprites.height] = [LEVELS * CELL, SPRITE];
@@ -445,18 +533,57 @@ export class PoolStrandScene {
     }
   }
 
-  // The color step of each tx: the newest, the highest own rate or the
-  // largest cluster brightest.
+  // The color of a share of the steps, darkest to brightest, shaded.
+  private tint(share: number, shade = 1): string {
+    const palette = this.palette;
+    return share <= ACCENT_LEVEL
+      ? mixColor(palette.accent, palette.surface, 30 + (70 * share) / ACCENT_LEVEL, shade)
+      : mixColor(palette.text, palette.accent, (55 * (share - ACCENT_LEVEL)) / (1 - ACCENT_LEVEL), shade);
+  }
+
+  // The dodecahedron of each color step as the view sees it, its right, up
+  // and forward given, lit from the upper left like the spheres and edged
+  // by the seam.
+  private carve(right: Vector, up: Vector, forward: Vector): void {
+    const view = [...right, ...up].join(' ');
+    if (view === this.carved) return;
+    this.carved = view;
+    const { solids, palette } = this;
+    const half = SPRITE / 2;
+    const light = unit([0, 1, 2].map((at) => LIGHT[0] * right[at] + LIGHT[1] * up[at] - LIGHT[2] * forward[at]) as Vector);
+    const faces = SOLID_FACES.filter((face) => dot(face.normal, forward) < 0);
+    solids.clearRect(0, 0, LEVELS * CELL, SPRITE);
+    solids.strokeStyle = rgba(palette.surface, 0.55);
+    solids.lineWidth = 2;
+    solids.lineJoin = 'round';
+    for (let level = 0; level < LEVELS; level += 1) {
+      const center = level * CELL + half;
+      for (const face of faces) {
+        solids.beginPath();
+        for (const corner of face.corners)
+          solids.lineTo(center + (half - 1) * dot(corner, right), half - (half - 1) * dot(corner, up));
+        solids.closePath();
+        solids.fillStyle = this.tint(level / (LEVELS - 1), 0.5 + 0.85 * Math.max(0, dot(face.normal, light)));
+        solids.fill();
+        solids.stroke();
+      }
+    }
+  }
+
+  // The color step of each tx and of each cluster: the newest, the highest
+  // own rate or the largest cluster brightest, a cluster by its oldest tx
+  // and its highest own rate.
   private paint(): void {
     const layout = this.layout;
     if (!layout) return;
-    const share = (index: number) => {
-      if (this.color === 'own') return rateLevel(layout.own[index]);
-      if (this.color === 'cluster')
-        return clusterLevel(layout.clusters.get(this.cluster[index])?.transactions.length ?? 1);
-      return 1 - ageLevel(layout.age[index], layout.oldest);
+    const step = (age: number, own: number, cluster: StrandCluster) => {
+      if (this.color === 'own') return Math.round(rateLevel(own) * (LEVELS - 1));
+      if (this.color === 'cluster') return Math.round(clusterLevel(cluster.transactions.length) * (LEVELS - 1));
+      return Math.round((1 - ageLevel(age, layout.oldest)) * (LEVELS - 1));
     };
-    this.levels = Uint8Array.from(layout.age, (_, index) => Math.round(share(index) * (LEVELS - 1)));
+    const { groups, group } = this;
+    this.levels = Uint8Array.from(layout.age, (age, index) => step(age, layout.own[index], groups[group[index]]));
+    this.tones = Uint8Array.from(groups, (cluster) => step(cluster.age, cluster.own, cluster));
   }
 
   private request(): void {
@@ -516,6 +643,7 @@ export class PoolStrandScene {
     const across = Math.hypot(fz, fx);
     const [rx, rz] = [-fz / across, fx / across];
     const [ux, uy, uz] = [-rz * fy, rz * fx - rx * fz, rx * fy];
+    this.carve([rx, 0, rz], [ux, uy, uz], [fx, fy, fz]);
     const focal = height * 1.15;
     const [cx, cy] = [width / 2, height / 2];
     const point = [0, 0];
@@ -535,16 +663,19 @@ export class PoolStrandScene {
 
     const count = layout.x.length;
     const { screenX, screenY, screenR, depths, order, drops, delays } = this;
+    const { shapeX, shapeY, shapeR, shapeD } = this;
     const since = this.time - this.began;
     const spot = this.spot;
     const moving = this.began > 0 && this.fromX.length === count;
-    const chosen = this.selected >= 0 && this.selected < count ? this.cluster[this.selected] : -1;
+    const chosen = this.chosen();
     const dim = chosen < 0 ? 1 : 0.4;
+    const { groups, group } = this;
 
-    // Sets the screen place of the tx shown at the spot, true where in view.
-    const show = (index: number): boolean => {
+    // Sets the screen place of the tx shown at the spot with a radius in
+    // scene units, true where in view.
+    const show = (index: number, size: number): boolean => {
       const scale = project(spot[0], spot[1], spot[2]);
-      const radius = scale ? Math.max(0.8, layout.radius[index] * scale) : 0;
+      const radius = scale ? Math.max(0.8, size * scale) : 0;
       screenX[index] = point[0];
       screenY[index] = point[1];
       screenR[index] = radius;
@@ -556,7 +687,7 @@ export class PoolStrandScene {
     while (this.landed < drops.length && since >= delays[drops[this.landed]] + DROP) {
       const index = drops[this.landed++];
       this.place(layout, index, since);
-      if (show(index)) this.stale = true;
+      if (show(index, groups[group[index]].radius)) this.stale = true;
     }
 
     // The pool at rest is drawn once and kept until the view, the pool or
@@ -606,43 +737,45 @@ export class PoolStrandScene {
           pool.fillRect(point[0] - 3, point[1], 6, 1);
         }
 
-      // The beads in view, the spheres from the front of the order and the
-      // specks from its back, and the scales of the nearest and farthest;
-      // the drops in the air are drawn over the pool.
-      let [spheres, specks, near, far] = [0, 0, 0, Infinity];
-      for (let index = 0; index < count; index += 1) {
-        if (moving && this.entering[index] === 1 && since < delays[index] + DROP) {
-          screenR[index] = depths[index] = 0;
-          continue;
+      // Each cluster where its first tx to show is, its txs all there for
+      // the pointer; those in view, and the scales of the nearest and
+      // farthest. The drops in the air are drawn over the pool, the selected
+      // cluster opened over it.
+      let [seen, near, far] = [0, 0, Infinity];
+      groups.forEach((cluster, at) => {
+        const size = cluster.transactions.length > 1 ? cluster.radius * SOLID : cluster.radius;
+        let first = true;
+        for (const index of cluster.transactions) {
+          if (this.aloft(index, since)) {
+            screenR[index] = depths[index] = 0;
+            continue;
+          }
+          this.place(layout, index, since);
+          const visible = show(index, size);
+          if (!first || !screenR[index]) continue;
+          first = false;
+          [shapeX[at], shapeY[at], shapeR[at], shapeD[at]] = [screenX[index], screenY[index], screenR[index], depths[index]];
+          if (!visible || at === chosen) continue;
+          order[seen++] = at;
+          near = Math.max(near, shapeD[at]);
+          far = Math.min(far, shapeD[at]);
         }
-        this.place(layout, index, since);
-        if (!show(index)) continue;
-        if (screenR[index] >= SPECK) order[spheres++] = index;
-        else order[count - ++specks] = index;
-        near = Math.max(near, depths[index]);
-        far = Math.min(far, depths[index]);
-      }
-      const beads = order.subarray(0, spheres).sort((left, right) => depths[left] - depths[right]);
+      });
 
-      // The slice of each bead in view, the farthest in the first, and the
-      // specks sorted by slice and color step.
-      const { runs, sorted, slices, levels } = this;
+      // The clusters in view sorted by slice, the farthest in the first,
+      // and color step.
+      const { runs, sorted, slices, tones } = this;
       const step = near > far ? SLICES / (1 / far - 1 / near) : 0;
-      const slice = (index: number) => Math.min(SLICES - 1, Math.floor((1 / far - 1 / depths[index]) * step));
-      for (let at = 0; at < spheres; at += 1) slices[beads[at]] = slice(beads[at]);
       runs.fill(0);
-      for (let at = count - specks; at < count; at += 1) {
-        const index = order[at];
-        slices[index] = slice(index);
-        runs[slices[index] * LEVELS + levels[index] + 1] += 1;
+      for (let item = 0; item < seen; item += 1) {
+        const at = order[item];
+        slices[at] = Math.min(SLICES - 1, Math.floor((1 / far - 1 / shapeD[at]) * step));
+        runs[slices[at] * LEVELS + tones[at] + 1] += 1;
       }
       for (let run = 1; run < runs.length; run += 1) runs[run] += runs[run - 1];
-      for (let at = count - specks; at < count; at += 1) {
-        const index = order[at];
-        sorted[runs[slices[index] * LEVELS + levels[index]]++] = index;
-      }
+      for (let item = 0; item < seen; item += 1) sorted[runs[slices[order[item]] * LEVELS + tones[order[item]]]++] = order[item];
 
-      // Each bead's shadow straight below on the ground, flattened by the
+      // Each cluster's shadow straight below on the ground, flattened by the
       // view, drawn coarse on the shade and stretched over the scene, which
       // softens it; where shadows overlap they darken.
       const shade = this.shade;
@@ -652,48 +785,34 @@ export class PoolStrandScene {
       shade.clearRect(0, 0, shadeWidth, shadeHeight);
       shade.fillStyle = rgba([0, 0, 0], 0.45);
       const flat = Math.sin(camera.elevation);
-      for (let index = 0; index < count; index += 1) {
-        if (screenR[index] < SPECK || !project(layout.x[index], GROUND, layout.z[index])) continue;
-        const radius = Math.max(0.5, (screenR[index] * 1.2) / SHADE);
+      for (let item = 0; item < seen; item += 1) {
+        const at = order[item];
+        const first = groups[at].transactions[0];
+        if (shapeR[at] < SPECK || !project(layout.restX[first], GROUND, layout.restZ[first])) continue;
+        const radius = Math.max(0.5, (shapeR[at] * 1.2) / SHADE);
         shade.fillRect(point[0] / SHADE - radius, point[1] / SHADE - radius * flat, 2 * radius, 2 * radius * flat);
       }
       pool.drawImage(shade.canvas, 0, 0, width, height);
 
-      pool.strokeStyle = rgba(palette.accent, chosen < 0 ? 0.28 : 0.12);
-      pool.lineWidth = 1;
-      pool.beginPath();
-      const threads = layout.threads;
-      for (let at = 0; at < threads.length; at += 2) {
-        const [from, to] = [threads[at], threads[at + 1]];
-        if (!screenR[from] || !screenR[to]) continue;
-        pool.moveTo(screenX[from], screenY[from]);
-        pool.lineTo(screenX[to], screenY[to]);
-      }
-      pool.stroke();
-
-      // Slice by slice from the farthest: specks too small for a sphere are
-      // flat squares, one path per color step; over them each bead a shaded
-      // sphere with the seam of the block view's boxes.
+      // Slice by slice from the farthest, the clusters of a color step
+      // together: those too small for a shape flat squares, a lone tx a
+      // shaded sphere, the others dodecahedrons.
       pool.globalAlpha = dim;
-      let [speck, sphere] = [0, 0];
-      for (let part = 0; part < SLICES; part += 1) {
-        for (let tone = 0; tone < LEVELS; tone += 1) {
-          const end = runs[part * LEVELS + tone];
-          if (speck === end) continue;
-          pool.fillStyle = this.tints[tone];
-          pool.beginPath();
-          for (; speck < end; speck += 1) {
-            const index = sorted[speck];
-            const radius = screenR[index];
-            pool.rect(screenX[index] - radius, screenY[index] - radius, radius * 2, radius * 2);
-          }
-          pool.fill();
+      let item = 0;
+      runs.forEach((end, run) => {
+        if (item === end) return;
+        const tone = run % LEVELS;
+        pool.fillStyle = this.tints[tone];
+        pool.beginPath();
+        for (; item < end; item += 1) {
+          const at = sorted[item];
+          const [x, y, radius] = [shapeX[at], shapeY[at], shapeR[at]];
+          if (radius < SPECK) pool.rect(x - radius, y - radius, radius * 2, radius * 2);
+          else if (groups[at].transactions.length > 1) this.solid(pool, tone, x, y, radius);
+          else this.sphere(pool, tone, x, y, radius);
         }
-        for (; sphere < spheres && slices[beads[sphere]] <= part; sphere += 1) {
-          const index = beads[sphere];
-          this.sphere(pool, levels[index], screenX[index], screenY[index], screenR[index]);
-        }
-      }
+        pool.fill();
+      });
       pool.globalAlpha = 1;
 
       // Over the beads, what the color shows, from its darkest step to its
@@ -723,7 +842,7 @@ export class PoolStrandScene {
     for (let at = this.landed; at < drops.length && since > delays[drops[at]]; at += 1) {
       const index = drops[at];
       this.place(layout, index, since);
-      if (!show(index)) continue;
+      if (!show(index, layout.radius[index])) continue;
       const radius = screenR[index];
       if (radius >= SPECK) {
         this.sphere(context, this.levels[index], screenX[index], screenY[index], radius);
@@ -735,16 +854,21 @@ export class PoolStrandScene {
     context.globalAlpha = 1;
 
     this.drawGhosts(project, point);
-    if (chosen >= 0) this.drawCluster(chosen, layout);
-    this.drawHover(layout, width, height);
+    if (chosen >= 0) this.drawCluster(chosen, layout, since, project, point);
+    this.drawHover(layout, chosen, width, height);
   }
 
   // The legend's title and the meanings of its darkest and brightest steps.
   private legend(layout: StrandLayout): [string, string, string] {
     if (this.color === 'own')
-      return ['Own fee rate, log scale', `≤ ${String(FLOOR_RATE)}`, `≥ ${String(RATE_CEILING)} sat/vB`];
+      return ['Top own fee rate, log scale', `≤ ${String(FLOOR_RATE)}`, `≥ ${String(RATE_CEILING)} sat/vB`];
     if (this.color === 'cluster') return ['Cluster size, log scale', '1 tx', `${String(CLUSTER_LIMIT)} txs`];
     return ['Time in pool, log scale', ageLabel(layout.oldest), 'new'];
+  }
+
+  // The dodecahedron of a color step at a screen point.
+  private solid(context: CanvasRenderingContext2D, level: number, x: number, y: number, radius: number): void {
+    context.drawImage(this.solids.canvas, level * CELL, 0, SPRITE, SPRITE, x - radius, y - radius, 2 * radius, 2 * radius);
   }
 
   // The sphere of a color step at a screen point.
@@ -819,10 +943,29 @@ export class PoolStrandScene {
     context.globalAlpha = 1;
   }
 
-  // The selected cluster over the rest, its tx with its inputs and outputs.
-  private drawCluster(id: number, layout: StrandLayout): void {
-    const { context, palette, screenX, screenY, screenR } = this;
-    const members = layout.clusters.get(id)?.transactions ?? [];
+  // The selected cluster opened into its strand over the rest: its txs in
+  // pool order from where they rest to their places, threaded each to the
+  // next, the selected with its inputs and outputs.
+  private drawCluster(
+    at: number,
+    layout: StrandLayout,
+    since: number,
+    project: (x: number, y: number, z: number) => number,
+    point: number[]
+  ): void {
+    const { context, palette, screenX, screenY, screenR, depths, spot } = this;
+    const along = this.animate ? ease((this.time - this.opened) / OPEN) : 1;
+    const members = this.groups[at].transactions.filter((index) => !this.aloft(index, since));
+    for (const index of members) {
+      this.place(layout, index, since);
+      const scale = project(
+        lerp(spot[0], layout.x[index], along),
+        lerp(spot[1], layout.y[index], along),
+        lerp(spot[2], layout.z[index], along)
+      );
+      [screenX[index], screenY[index], depths[index]] = [point[0], point[1], scale];
+      screenR[index] = scale ? Math.max(3, layout.radius[index] * scale) : 0;
+    }
     context.strokeStyle = rgba(palette.accent, 0.9);
     context.lineWidth = 2;
     context.beginPath();
@@ -832,8 +975,9 @@ export class PoolStrandScene {
       context.lineTo(screenX[index], screenY[index]);
     });
     context.stroke();
-    for (const index of members)
-      if (screenR[index]) this.sphere(context, this.levels[index], screenX[index], screenY[index], Math.max(3, screenR[index]));
+    for (const index of [...members].sort((left, right) => depths[left] - depths[right]))
+      if (screenR[index]) this.sphere(context, this.levels[index], screenX[index], screenY[index], screenR[index]);
+    if (along < 1) this.request();
 
     const index = this.selected;
     if (!screenR[index]) return;
@@ -867,15 +1011,17 @@ export class PoolStrandScene {
     context.stroke();
   }
 
-  private drawHover(layout: StrandLayout, width: number, height: number): void {
+  // The cluster under the pointer, in the open one its tx.
+  private drawHover(layout: StrandLayout, chosen: number, width: number, height: number): void {
     const index = this.hover;
     if (index < 0 || !this.pointer) return;
     const { context, palette } = this;
-    const cluster = layout.clusters.get(this.cluster[index]);
-    if (!cluster) return;
+    const cluster = this.groups[this.group[index]];
+    const age =
+      this.group[index] === chosen ? `this tx ${ageLabel(layout.age[index])}` : `oldest tx ${ageLabel(cluster.age)}`;
     const lines = [
       `${formatTemplateRate(clusterRate(cluster))} sat/vB cluster · ${formatInteger(cluster.transactions.length)} txs`,
-      `${formatInteger(cluster.size)} vB · this tx ${ageLabel(layout.age[index])} in pool`,
+      `${formatInteger(cluster.size)} vB · ${age} in pool`,
     ];
     context.font = `12px ${palette.font}`;
     context.textAlign = 'left';
@@ -963,8 +1109,7 @@ export class PoolStrandScene {
     const drag = this.drag;
     this.drag = null;
     if (!drag || drag.moved) return;
-    const picked = this.pick(...this.local(event));
-    if (picked >= 0) this.onSelect(picked);
+    this.onSelect(this.pick(...this.local(event)));
   };
 
   private readonly pointerCancel = (event: PointerEvent): void => {
