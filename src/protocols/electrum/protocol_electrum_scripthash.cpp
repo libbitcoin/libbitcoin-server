@@ -188,17 +188,36 @@ void protocol_electrum::do_get_history(const hash_digest& hash,
     bool wrap, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
-    histories histories{};
     database::height_link cursor{};
-    const auto& query = archive();
-    const auto ec = query.get_history(stopping_, cursor, histories, hash,
-        options().maximum_history, turbo_);
+    const auto histories = to_shared<database::histories>();
+    const auto unconfirmed = to_shared<database::tx_links>();
+    if (const auto ec = archive().get_history(stopping_, cursor, *histories,
+        *unconfirmed, hash, options().maximum_history, turbo_))
+    {
+        POST(complete_get_history, ec, histories, wrap, gate);
+        return;
+    }
 
-    POST(complete_get_history, ec, std::move(histories), wrap, gate);
+    get_states(unconfirmed, BIND(finish_get_history, _1, _2, histories,
+        unconfirmed, wrap, gate));
+}
+
+void protocol_electrum::finish_get_history(const code& ec,
+    const node::pool_states_cptr& states, const histories_ptr& histories,
+    const node::tx_links_cptr& unconfirmed, bool wrap,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+    auto result = ec;
+    if (!result && !history::filter_sort_and_dedup(*histories, *unconfirmed,
+        *states))
+        result = database::error::integrity;
+
+    POST(complete_get_history, result, histories, wrap, gate);
 }
 
 void protocol_electrum::complete_get_history(const code& ec,
-    const histories& histories, bool wrap, const gate_t::ptr&) NOEXCEPT
+    const histories_ptr& histories, bool wrap, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (stopped())
@@ -211,7 +230,7 @@ void protocol_electrum::complete_get_history(const code& ec,
         return;
     }
 
-    send_result(wrapped(transform(histories), "history", wrap));
+    send_result(wrapped(transform(*histories), "history", wrap));
 }
 
 // get_mempool
@@ -262,29 +281,17 @@ void protocol_electrum::do_get_mempool(const hash_digest& hash,
     bool wrap, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
-    histories histories{};
-    const auto& query = archive();
-    auto ec = query.get_unconfirmed_history(stopping_, histories, hash,
-        options().maximum_history, turbo_);
-
-    POST(complete_get_mempool, ec, std::move(histories), wrap, gate);
-}
-
-void protocol_electrum::complete_get_mempool(const code& ec,
-    const histories& histories, bool wrap, const gate_t::ptr&) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (stopped())
-        return;
-
-    if (ec)
+    const auto histories = to_shared<database::histories>();
+    const auto unconfirmed = to_shared<database::tx_links>();
+    if (const auto ec = archive().get_unconfirmed_history(stopping_,
+        *histories, *unconfirmed, hash, options().maximum_history, turbo_))
     {
-        using namespace error::electrum;
-        send_code(translate(ec, daemon_error));
+        POST(complete_get_history, ec, histories, wrap, gate);
         return;
     }
 
-    send_result(wrapped(transform(histories), "history", wrap));
+    get_states(unconfirmed, BIND(finish_get_history, _1, _2, histories,
+        unconfirmed, wrap, gate));
 }
 
 // list_unspent
@@ -334,15 +341,37 @@ void protocol_electrum::do_list_unspent(const hash_digest& hash,
     bool wrap, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
-    unspent_outputs unspents{};
-    const auto& query = archive();
-    const auto ec = query.get_unspent(stopping_, unspents, hash,
-        options().maximum_history, turbo_);
-    POST(complete_list_unspent, ec, std::move(unspents), wrap, gate);
+    const auto unspents = to_shared<database::unspent_outputs>();
+    const auto pending = to_shared<database::pending_outputs>();
+    if (const auto ec = archive().get_unspent(stopping_, *unspents, *pending,
+        hash, options().maximum_history, turbo_))
+    {
+        POST(complete_list_unspent, ec, unspents, wrap, gate);
+        return;
+    }
+
+    get_states(to_shared(database::pending_output::to_txs(*pending)),
+        BIND(finish_list_unspent, _1, _2, unspents, pending, wrap, gate));
+}
+
+void protocol_electrum::finish_list_unspent(const code& ec,
+    const node::pool_states_cptr& states, const unspent_outputs_ptr& unspents,
+    const pending_outputs_ptr& pending, bool wrap,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+    auto result = ec;
+    using unspent = database::unspent_output;
+    if (!result && !unspent::filter_sort_and_dedup(*unspents, *pending,
+        *states))
+        result = database::error::integrity;
+
+    POST(complete_list_unspent, result, unspents, wrap, gate);
 }
 
 void protocol_electrum::complete_list_unspent(const code& ec,
-    const unspent_outputs& unspents, bool wrap, const gate_t::ptr&) NOEXCEPT
+    const unspent_outputs_ptr& unspents, bool wrap,
+    const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (stopped())
@@ -355,7 +384,7 @@ void protocol_electrum::complete_list_unspent(const code& ec,
         return;
     }
 
-    send_result(wrapped(transform(unspents), "utxos", wrap));
+    send_result(wrapped(transform(*unspents), "utxos", wrap));
 }
 
 // utilities

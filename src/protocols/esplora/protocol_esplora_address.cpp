@@ -103,7 +103,9 @@ void protocol_esplora::do_get_address(const hash_digest& key,
     const auto limit = options().maximum_history;
     address_totals chain{};
     const auto receipts = to_shared<pool_receipts>();
-    histories confirmed{}, unconfirmed{};
+    const auto unconfirmed = to_shared<histories>();
+    const auto links = to_shared<tx_links>();
+    histories confirmed{};
     height_link cursor{};
 
     auto ec = query.get_address_totals(stopping_, chain, *receipts, key,
@@ -112,11 +114,37 @@ void protocol_esplora::do_get_address(const hash_digest& key,
         ec = query.get_confirmed_history(stopping_, cursor, confirmed, key,
             limit, true);
     if (!ec)
-        ec = query.get_unconfirmed_history(stopping_, unconfirmed, key,
-            limit, true);
+        ec = query.get_unconfirmed_history(stopping_, *unconfirmed, *links,
+            key, limit, true);
 
-    POST(complete_get_receipts, ec, chain, confirmed.size(),
-        receipts, unconfirmed.size(), key, address, gate);
+    if (ec)
+    {
+        POST(complete_get_receipts, ec, chain, confirmed.size(), receipts,
+            zero, key, address, gate);
+        return;
+    }
+
+    get_states(links, BIND(finish_get_address, _1, _2, chain,
+        confirmed.size(), receipts, unconfirmed, links, key, address, gate));
+}
+
+void protocol_esplora::finish_get_address(const code& ec,
+    const node::pool_states_cptr& states, const address_totals& chain,
+    size_t chain_txs, const node::pool_receipts_cptr& receipts,
+    const std::shared_ptr<histories>& unconfirmed,
+    const node::tx_links_cptr& links, const hash_digest& key,
+    const std::optional<std::string>& address,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    auto result = ec;
+    if (!result && !history::filter_sort_and_dedup(*unconfirmed, *links,
+        *states))
+        result = database::error::integrity;
+
+    POST(complete_get_receipts, result, chain, chain_txs, receipts,
+        unconfirmed->size(), key, address, gate);
 }
 
 // Mempool totals are of the conflict outcome of least value.
@@ -269,19 +297,47 @@ void protocol_esplora::do_get_address_txs(const hash_digest& key,
 
     const auto& query = archive();
     const auto limit = options().maximum_history;
-    histories confirmed{}, unconfirmed{};
+    const auto unconfirmed = to_shared<histories>();
+    const auto confirmed = to_shared<histories>();
+    const auto links = to_shared<tx_links>();
     height_link cursor{};
     code ec{};
 
     if (mempool)
-        ec = query.get_unconfirmed_history(stopping_, unconfirmed, key,
-            limit, true);
+        ec = query.get_unconfirmed_history(stopping_, *unconfirmed, *links,
+            key, limit, true);
     if (!ec && chain)
-        ec = query.get_confirmed_history(stopping_, cursor, confirmed, key,
+        ec = query.get_confirmed_history(stopping_, cursor, *confirmed, key,
             limit, true);
 
-    POST(complete_get_address_txs, ec, std::move(unconfirmed),
-        std::move(confirmed), last_seen, gate);
+    if (ec)
+    {
+        POST(complete_get_address_txs, ec, histories{}, histories{},
+            last_seen, gate);
+        return;
+    }
+
+    get_states(links, BIND(finish_get_address_txs, _1, _2, unconfirmed, links,
+        confirmed, last_seen, gate));
+}
+
+void protocol_esplora::finish_get_address_txs(const code& ec,
+    const node::pool_states_cptr& states,
+    const std::shared_ptr<histories>& unconfirmed,
+    const node::tx_links_cptr& links,
+    const std::shared_ptr<histories>& confirmed,
+    const std::optional<hash_cptr>& last_seen,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    auto result = ec;
+    if (!result && !history::filter_sort_and_dedup(*unconfirmed, *links,
+        *states))
+        result = database::error::integrity;
+
+    POST(complete_get_address_txs, result, std::move(*unconfirmed),
+        std::move(*confirmed), last_seen, gate);
 }
 
 void protocol_esplora::complete_get_address_txs(const code& ec,
@@ -411,10 +467,33 @@ void protocol_esplora::do_get_address_utxo(const hash_digest& key,
 {
     BC_ASSERT(!stranded());
 
-    unspent_outputs unspent{};
-    const auto ec = archive().get_unspent(stopping_, unspent, key,
-        options().maximum_history, true);
-    POST(complete_get_address_utxo, ec, std::move(unspent), gate);
+    const auto unspent = to_shared<unspent_outputs>();
+    const auto pending = to_shared<pending_outputs>();
+    if (const auto ec = archive().get_unspent(stopping_, *unspent, *pending,
+        key, options().maximum_history, true))
+    {
+        POST(complete_get_address_utxo, ec, unspent_outputs{}, gate);
+        return;
+    }
+
+    get_states(to_shared(pending_output::to_txs(*pending)),
+        BIND(finish_get_address_utxo, _1, _2, unspent, pending, gate));
+}
+
+void protocol_esplora::finish_get_address_utxo(const code& ec,
+    const node::pool_states_cptr& states,
+    const std::shared_ptr<unspent_outputs>& unspent,
+    const std::shared_ptr<pending_outputs>& pending,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    auto result = ec;
+    if (!result && !unspent_output::filter_sort_and_dedup(*unspent, *pending,
+        *states))
+        result = database::error::integrity;
+
+    POST(complete_get_address_utxo, result, std::move(*unspent), gate);
 }
 
 void protocol_esplora::complete_get_address_utxo(const code& ec,

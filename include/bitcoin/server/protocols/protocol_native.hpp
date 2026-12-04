@@ -340,6 +340,11 @@ private:
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_unconfirmed(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address(const code& ec,
+        const node::pool_states_cptr& states, uint8_t media,
+        const std::shared_ptr<database::outpoints>& set,
+        const std::shared_ptr<database::pending_outputs>& pending,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec, uint8_t media,
         const database::outpoints& set, const gate_t::ptr& gate) NOEXCEPT;
 

@@ -227,6 +227,9 @@ protected:
     using history = database::history;
     using unspent_outputs = database::unspent_outputs;
     using histories = database::histories;
+    using histories_ptr = std::shared_ptr<histories>;
+    using unspent_outputs_ptr = std::shared_ptr<unspent_outputs>;
+    using pending_outputs_ptr = std::shared_ptr<database::pending_outputs>;
     using cursor_t = database::height_link;
     using midstate = system::accumulator<system::sha256>;
     enum class notify_t { address, scripthash, scriptpubkey };
@@ -281,12 +284,19 @@ protected:
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_balance(const code& ec, uint64_t confirmed,
         int64_t unconfirmed, const gate_t::ptr& gate) NOEXCEPT;
-    void complete_get_history(const code& ec, const histories& histories,
+    void finish_get_history(const code& ec,
+        const node::pool_states_cptr& states, const histories_ptr& histories,
+        const node::tx_links_cptr& unconfirmed, bool wrap,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_history(const code& ec, const histories_ptr& histories,
         bool wrap, const gate_t::ptr& gate) NOEXCEPT;
-    void complete_get_mempool(const code& ec, const histories& histories,
-        bool wrap, const gate_t::ptr& gate) NOEXCEPT;
+    void finish_list_unspent(const code& ec,
+        const node::pool_states_cptr& states,
+        const unspent_outputs_ptr& unspents,
+        const pending_outputs_ptr& pending, bool wrap,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_list_unspent(const code& ec,
-        const unspent_outputs& unspents, bool wrap,
+        const unspent_outputs_ptr& unspents, bool wrap,
         const gate_t::ptr& gate) NOEXCEPT;
 
     void handle_estimate_fee(const code& ec, uint64_t fee,

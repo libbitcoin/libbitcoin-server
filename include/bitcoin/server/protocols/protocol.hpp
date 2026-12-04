@@ -163,6 +163,10 @@ public:
     /// Height at and below which blocks may be pruned, zero if none.
     size_t get_pruned_height() const NOEXCEPT;
 
+    /// Pool states of links, of one moment, handled off strand (thread safe).
+    void get_states(const node::tx_links_cptr& links,
+        node::pool_states_handler&& handler) NOEXCEPT;
+
 private:
     size_t get_active_height(const system::hash_digest& hash) const NOEXCEPT;
 

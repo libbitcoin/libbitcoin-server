@@ -56,5 +56,23 @@ size_t protocol::get_active_height(const hash_digest& hash) const NOEXCEPT
         query.is_candidate_header(link) ? ctx.height : zero;
 }
 
+void protocol::get_states(const node::tx_links_cptr& links,
+    node::pool_states_handler&& handler) NOEXCEPT
+{
+    if (links->empty())
+    {
+        handler(error::success, to_shared<database::pool_states>());
+        return;
+    }
+
+    get_pool_states(links,
+        [channel = channel_, handler = std::move(handler)](const code& ec,
+            const node::pool_states_cptr& states) NOEXCEPT
+        {
+            network::io::post(channel->service(),
+                std::bind(handler, ec, states));
+        });
+}
+
 } // namespace server
 } // namespace libbitcoin

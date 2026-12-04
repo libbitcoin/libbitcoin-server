@@ -264,6 +264,14 @@ private:
     void do_get_address(const system::hash_digest& key,
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address(const code& ec,
+        const node::pool_states_cptr& states,
+        const database::address_totals& chain, size_t chain_txs,
+        const node::pool_receipts_cptr& receipts,
+        const std::shared_ptr<database::histories>& unconfirmed,
+        const node::tx_links_cptr& links, const system::hash_digest& key,
+        const std::optional<std::string>& address,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_receipts(const code& ec,
         const database::address_totals& chain, size_t chain_txs,
         const node::pool_receipts_cptr& receipts, size_t mempool_txs,
@@ -287,6 +295,13 @@ private:
     void do_get_address_txs(const system::hash_digest& key,
         const std::optional<system::hash_cptr>& last_seen, bool mempool,
         bool chain, const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address_txs(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<database::histories>& unconfirmed,
+        const node::tx_links_cptr& links,
+        const std::shared_ptr<database::histories>& confirmed,
+        const std::optional<system::hash_cptr>& last_seen,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address_txs(const code& ec,
         const database::histories& unconfirmed,
         const database::histories& confirmed,
@@ -294,6 +309,11 @@ private:
         const gate_t::ptr& gate) NOEXCEPT;
 
     void do_get_address_utxo(const system::hash_digest& key,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_get_address_utxo(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<database::unspent_outputs>& unspent,
+        const std::shared_ptr<database::pending_outputs>& pending,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address_utxo(const code& ec,
         const database::unspent_outputs& unspent,
