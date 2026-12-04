@@ -573,10 +573,20 @@ void protocol_esplora::handle_broadcast_package(const code& ec,
 void protocol_esplora::handle_submit_package(const code& ec, size_t index,
     const chain::transactions_cptr& txs, const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_submit_package, ec, index, txs, gate);
+    POST(get_package_states, ec, index, txs, gate);
 }
 
-void protocol_esplora::complete_submit_package(const code& ec, size_t index,
+void protocol_esplora::get_package_states(const code& ec, size_t index,
+    const chain::transactions_cptr& txs, const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    get_stranded_states(to_shared(package_links(archive(), ec, *txs)),
+        BIND(complete_submit_package, _1, _2, ec, index, txs, gate));
+}
+
+void protocol_esplora::complete_submit_package(const code& ec,
+    const node::pool_states_cptr& states, const code& status, size_t index,
     const chain::transactions_cptr& txs, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -585,7 +595,7 @@ void protocol_esplora::complete_submit_package(const code& ec, size_t index,
         return;
 
     object out{};
-    if (!package_result(out, archive(), ec, index, *txs))
+    if (ec || !package_result(out, archive(), status, index, *txs, *states))
     {
         send_internal_server_error(database::error::integrity);
         return;

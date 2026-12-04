@@ -228,8 +228,12 @@ private:
     void handle_submit_package(const code& ec, size_t index,
         const system::chain::transactions_cptr& txs,
         const gate_t::ptr& gate) NOEXCEPT;
-    void complete_submit_package(const code& ec, size_t index,
+    void get_package_states(const code& ec, size_t index,
         const system::chain::transactions_cptr& txs,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_submit_package(const code& ec,
+        const node::pool_states_cptr& states, const code& status,
+        size_t index, const system::chain::transactions_cptr& txs,
         const gate_t::ptr& gate) NOEXCEPT;
 
     bool to_key(system::hash_digest& out,

@@ -380,6 +380,11 @@ private:
     void complete_estimate_fees(const code& ec, uint64_t rate, size_t index,
         const fees_ptr& fees, const gate_t::ptr& gate) NOEXCEPT;
 
+    void complete_get_tx_details(const code& ec,
+        const node::pool_states_cptr& states, const database::tx_link& link,
+        const std::shared_ptr<system::json::object>& details,
+        const gate_t::ptr& gate) NOEXCEPT;
+
     void get_txs_unconfirmed(bool details, uint8_t media) NOEXCEPT;
     void handle_txs_unconfirmed(const code& ec,
         const node::tx_links_cptr& links, bool details, uint8_t media,

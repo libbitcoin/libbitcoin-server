@@ -188,17 +188,41 @@ void protocol_native::handle_get_tx_details(const code& ec,
             { "height", context.height },
             { "position", position }
         };
+
+        send_json(std::move(object));
+        return;
     }
-    else
+
+    const auto details = std::make_shared<system::json::object>(
+        std::move(object));
+    get_stranded_states(to_shared(database::tx_links{ link.value }),
+        BIND(complete_get_tx_details, _1, _2, link, details, gate()));
+}
+
+void protocol_native::complete_get_tx_details(const code& ec,
+    const node::pool_states_cptr& states, const database::tx_link& link,
+    const std::shared_ptr<system::json::object>& details,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
     {
-        if (!coinbase && query.is_confirmable_tx(link))
-            object["confirmable"] = true;
-
-        if (uint32_t time{}; query.get_pooled_time(time, link))
-            object["time"] = time;
+        send_internal_server_error(ec);
+        return;
     }
 
-    send_json(std::move(object));
+    if (is_confirmable(*states, link))
+        (*details)["confirmable"] = true;
+
+    const auto pooled = states->find(link.value);
+    if (pooled != states->cend())
+        (*details)["time"] = pooled->second.time;
+
+    send_json(std::move(*details));
 }
 
 void protocol_native::handle_get_tx_subscribe(const code& ec,
