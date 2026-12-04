@@ -86,9 +86,6 @@ public:
     void demand_wire_tx(bool demand) const NOEXCEPT;
     void demand_wire_block(bool demand) const NOEXCEPT;
 
-    /// A coinbase extranonce prefix not overlapping one in use.
-    extranonces::prefix allocate_prefix(size_t size) const NOEXCEPT;
-
     /// The mining channels of the stratum services.
     const miners::ptr& mining() const NOEXCEPT;
 

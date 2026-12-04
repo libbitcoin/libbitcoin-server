@@ -390,9 +390,6 @@
     <ClCompile Include="..\..\..\..\src\utilities\electrum_version.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\src\utilities\extranonces.cpp">
-      <Filter>src\utilities</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\merkle.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
@@ -780,9 +777,6 @@
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\electrum_version.hpp">
-      <Filter>include\bitcoin\server\utilities</Filter>
-    </ClInclude>
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\extranonces.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\merkle.hpp">

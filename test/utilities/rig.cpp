@@ -23,7 +23,7 @@ BC_AUTO_TEST_SUITE(rig_tests)
 using namespace system;
 using job = server::rig::job;
 
-static const server::extranonces::prefix prefix{ to_shared(data_chunk{ 0x2a, 0x00, 0x00, 0x00 }) };
+static const data_chunk extranonce{ 0x2a, 0x00, 0x00, 0x00 };
 
 // A job of the previous block hash, distinguished by its timestamp.
 static job::cptr make_job(uint32_t timestamp,
@@ -51,8 +51,10 @@ static hash_digest hash_of(uint8_t value) NOEXCEPT
 
 BC_AUTO_TEST_CASE(rig__construct__difficulty__expected)
 {
-    const server::rig channel{ prefix, 2.5 };
-    BC_REQUIRE_EQUAL(channel.extranonce(), *prefix);
+    const server::rig channel{ 2.5 };
+    BC_REQUIRE(channel.extranonce().empty());
+    BC_REQUIRE(channel.link().is_terminal());
+    BC_REQUIRE(channel.workers().empty());
     BC_REQUIRE_EQUAL(channel.difficulty(), 2.5);
     BC_REQUIRE_EQUAL(channel.notified(), 0.0);
     BC_REQUIRE_EQUAL(channel.floor(), 0.0);
@@ -64,7 +66,7 @@ BC_AUTO_TEST_CASE(rig__construct__difficulty__expected)
 
 BC_AUTO_TEST_CASE(rig__issue__sequential__identifiers_and_current)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     const auto first = channel.issue(make_job(10), false);
     const auto second = channel.issue(make_job(11), false);
     BC_REQUIRE_EQUAL(first, 0u);
@@ -77,7 +79,7 @@ BC_AUTO_TEST_CASE(rig__issue__sequential__identifiers_and_current)
 
 BC_AUTO_TEST_CASE(rig__issue__clean__prior_jobs_dropped)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.issue(make_job(10), false);
     BC_REQUIRE_EQUAL(channel.issue(make_job(11), true), 1u);
     BC_REQUIRE(!channel.find(0));
@@ -86,7 +88,7 @@ BC_AUTO_TEST_CASE(rig__issue__clean__prior_jobs_dropped)
 
 BC_AUTO_TEST_CASE(rig__issue__above_maximum__oldest_dropped)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     issue_jobs(channel, 100, add1(server::rig::maximum_jobs));
     BC_REQUIRE(!channel.find(0));
     BC_REQUIRE_EQUAL(channel.find(1)->timestamp, 101u);
@@ -95,7 +97,7 @@ BC_AUTO_TEST_CASE(rig__issue__above_maximum__oldest_dropped)
 
 BC_AUTO_TEST_CASE(rig__accept__distinct__counted)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     const auto first = channel.accept(hash_of(1));
     const auto second = channel.accept(hash_of(2));
     BC_REQUIRE(first);
@@ -106,7 +108,7 @@ BC_AUTO_TEST_CASE(rig__accept__distinct__counted)
 
 BC_AUTO_TEST_CASE(rig__accept__repeated__false_not_counted)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     const auto first = channel.accept(hash_of(1));
     const auto second = channel.accept(hash_of(1));
     BC_REQUIRE(first);
@@ -117,7 +119,7 @@ BC_AUTO_TEST_CASE(rig__accept__repeated__false_not_counted)
 
 BC_AUTO_TEST_CASE(rig__accept__repeated_across_reissue__false)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.issue(make_job(10), false);
     const auto first = channel.accept(hash_of(1));
     channel.issue(make_job(10), false);
@@ -128,7 +130,7 @@ BC_AUTO_TEST_CASE(rig__accept__repeated_across_reissue__false)
 
 BC_AUTO_TEST_CASE(rig__accept__repeated_after_clean__true)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.issue(make_job(10), false);
     const auto first = channel.accept(hash_of(1));
     channel.issue(make_job(11), true);
@@ -140,7 +142,7 @@ BC_AUTO_TEST_CASE(rig__accept__repeated_after_clean__true)
 
 BC_AUTO_TEST_CASE(rig__reset_window__shares_cleared_accepted_retained)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     const auto accepted = channel.accept(hash_of(1));
     channel.reset_window();
     BC_REQUIRE(accepted);
@@ -150,7 +152,7 @@ BC_AUTO_TEST_CASE(rig__reset_window__shares_cleared_accepted_retained)
 
 BC_AUTO_TEST_CASE(rig__set_difficulty__set__expected)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.set_difficulty(4.0);
     channel.set_notified(2.0);
     BC_REQUIRE_EQUAL(channel.difficulty(), 4.0);
@@ -159,7 +161,7 @@ BC_AUTO_TEST_CASE(rig__set_difficulty__set__expected)
 
 BC_AUTO_TEST_CASE(rig__set_payout__miner__expected)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     const chain::script payout{ chain::script::to_pay_key_hash_pattern(short_hash{ 0x42 }) };
     channel.set_payout(payout, server::rig::party::miner);
     BC_REQUIRE(channel.payout() == payout);
@@ -168,7 +170,7 @@ BC_AUTO_TEST_CASE(rig__set_payout__miner__expected)
 
 BC_AUTO_TEST_CASE(rig__set_floor__set__expected)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.set_floor(4.0);
     BC_REQUIRE_EQUAL(channel.floor(), 4.0);
     BC_REQUIRE_EQUAL(channel.difficulty(), 1.0);
@@ -176,13 +178,13 @@ BC_AUTO_TEST_CASE(rig__set_floor__set__expected)
 
 BC_AUTO_TEST_CASE(rig__issued__none__false)
 {
-    const server::rig channel{ prefix, 1.0 };
+    const server::rig channel{ 1.0 };
     BC_REQUIRE(!channel.issued(0));
 }
 
 BC_AUTO_TEST_CASE(rig__issued__dropped_by_clean__true)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.issue(make_job(10), false);
     channel.issue(make_job(11), true);
     BC_REQUIRE(!channel.find(0));
@@ -193,7 +195,7 @@ BC_AUTO_TEST_CASE(rig__issued__dropped_by_clean__true)
 
 BC_AUTO_TEST_CASE(rig__superseded__later_previous__prior_true)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.issue(make_job(10, hash_of(1)), false);
     channel.issue(make_job(11, hash_of(1)), false);
     channel.issue(make_job(12, hash_of(2)), true);
@@ -204,11 +206,101 @@ BC_AUTO_TEST_CASE(rig__superseded__later_previous__prior_true)
 
 BC_AUTO_TEST_CASE(rig__superseded__same_previous__false)
 {
-    server::rig channel{ prefix, 1.0 };
+    server::rig channel{ 1.0 };
     channel.issue(make_job(10, hash_of(1)), false);
     channel.issue(make_job(11, hash_of(1)), true);
     BC_REQUIRE(!channel.superseded(0));
     BC_REQUIRE(!channel.superseded(1));
+}
+
+BC_AUTO_TEST_CASE(rig__set_registered__link_and_extranonce__expected)
+{
+    server::rig channel{ 1.0 };
+    channel.set_registered(42, extranonce);
+    BC_REQUIRE_EQUAL(channel.link().value, 42u);
+    BC_REQUIRE_EQUAL(channel.extranonce(), extranonce);
+}
+
+BC_AUTO_TEST_CASE(rig__add_worker__new__worker_without_link)
+{
+    server::rig channel{ 1.0 };
+    BC_REQUIRE(channel.add_worker("name", { "label" }));
+    BC_REQUIRE(channel.is_worker("name"));
+    BC_REQUIRE(channel.to_worker("name").is_terminal());
+    BC_REQUIRE_EQUAL(channel.workers().size(), 1u);
+    BC_REQUIRE_EQUAL(channel.workers().at("name").label, "label");
+}
+
+BC_AUTO_TEST_CASE(rig__add_worker__existing__false_unchanged)
+{
+    server::rig channel{ 1.0 };
+    BC_REQUIRE(channel.add_worker("name", { "first" }));
+    BC_REQUIRE(!channel.add_worker("name", { "second" }));
+    BC_REQUIRE_EQUAL(channel.workers().at("name").label, "first");
+}
+
+BC_AUTO_TEST_CASE(rig__set_worker__added__link)
+{
+    server::rig channel{ 1.0 };
+    BC_REQUIRE(channel.add_worker("name", {}));
+    channel.set_worker("name", 7);
+    BC_REQUIRE_EQUAL(channel.to_worker("name").value, 7u);
+}
+
+BC_AUTO_TEST_CASE(rig__to_worker__unknown_name__terminal)
+{
+    const server::rig channel{ 1.0 };
+    BC_REQUIRE(!channel.is_worker("name"));
+    BC_REQUIRE(channel.to_worker("name").is_terminal());
+}
+
+BC_AUTO_TEST_CASE(rig__to_worker__key_hash_script__p2pkh_and_label)
+{
+    const short_hash hash{ 0x01 };
+    const auto worker = server::rig::to_worker("account.label", chain::script{ chain::script::to_pay_key_hash_pattern(hash) });
+    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2pkh);
+    BC_REQUIRE(std::equal(hash.begin(), hash.end(), worker.address.begin()));
+    BC_REQUIRE_EQUAL(worker.label, "label");
+    BC_REQUIRE(worker.link.is_terminal());
+}
+
+BC_AUTO_TEST_CASE(rig__to_worker__script_hash_script__p2sh_and_empty_label)
+{
+    const short_hash hash{ 0x02 };
+    const auto worker = server::rig::to_worker("account", chain::script{ chain::script::to_pay_script_hash_pattern(hash) });
+    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2sh);
+    BC_REQUIRE(std::equal(hash.begin(), hash.end(), worker.address.begin()));
+    BC_REQUIRE(worker.label.empty());
+}
+
+BC_AUTO_TEST_CASE(rig__to_worker__witness_key_hash_script__p2wpkh)
+{
+    const short_hash hash{ 0x03 };
+    const auto worker = server::rig::to_worker("account.label", chain::script{ chain::script::to_pay_witness_key_hash_pattern(hash) });
+    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2wpkh);
+    BC_REQUIRE(std::equal(hash.begin(), hash.end(), worker.address.begin()));
+}
+
+BC_AUTO_TEST_CASE(rig__to_worker__witness_script_hash_script__p2wsh)
+{
+    const hash_digest hash{ 0x04 };
+    const auto worker = server::rig::to_worker("account.label", chain::script{ chain::script::to_pay_witness_script_hash_pattern(hash) });
+    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2wsh);
+    BC_REQUIRE_EQUAL(worker.address, hash);
+}
+
+BC_AUTO_TEST_CASE(rig__to_worker__no_address__none_and_whole_name)
+{
+    const auto worker = server::rig::to_worker("account.label", {});
+    BC_REQUIRE(worker.kind == database::table::worker::address_kind::none);
+    BC_REQUIRE_EQUAL(worker.address, null_hash);
+    BC_REQUIRE_EQUAL(worker.label, "account.label");
+}
+
+BC_AUTO_TEST_CASE(rig__to_worker__long_name__truncated)
+{
+    const auto worker = server::rig::to_worker(std::string(100, 'x'), {});
+    BC_REQUIRE_EQUAL(worker.label.size(), database::schema::worker::name);
 }
 
 BC_AUTO_TEST_SUITE_END()

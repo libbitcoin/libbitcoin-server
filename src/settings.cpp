@@ -474,7 +474,8 @@ code settings::stratum_v1_server::initialize_context() NOEXCEPT
     if (const auto ec = base::initialize_context())
         return ec;
 
-    if (extranonce1_size < sizeof(uint32_t) || is_zero(extranonce2_size))
+    if (extranonce1_size < sizeof(uint32_t) ||
+        extranonce1_size > maximum_extranonce1 || is_zero(extranonce2_size))
         return network::error::invalid_configuration;
 
     return network::error::success;
@@ -493,7 +494,7 @@ code settings::stratum_v2_server::initialize_context() NOEXCEPT
 
     if (extranonce_prefix_size < sizeof(uint32_t) ||
         is_zero(extranonce_size) || is_zero(maximum_channels) ||
-        coinbase_extranonce_size() > system::hash_size)
+        coinbase_extranonce_size() > maximum_extranonce)
         return network::error::invalid_configuration;
 
     return initialize_noise();

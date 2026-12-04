@@ -279,6 +279,20 @@ BC_AUTO_TEST_CASE(server__stratum_v1_server__initialize_context_small_extranonce
     BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
 }
 
+BC_AUTO_TEST_CASE(server__stratum_v1_server__initialize_context_maximum_extranonce1__success)
+{
+    server::settings::stratum_v1_server instance{ "stratum_v1" };
+    instance.extranonce1_size = 8;
+    BC_REQUIRE(!instance.initialize_context());
+}
+
+BC_AUTO_TEST_CASE(server__stratum_v1_server__initialize_context_extranonce1_above_maximum__invalid_configuration)
+{
+    server::settings::stratum_v1_server instance{ "stratum_v1" };
+    instance.extranonce1_size = 9;
+    BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
+}
+
 BC_AUTO_TEST_CASE(server__stratum_v1_server__initialize_context_zero_extranonce2__invalid_configuration)
 {
     server::settings::stratum_v1_server instance{ "stratum_v1" };
@@ -336,14 +350,14 @@ BC_AUTO_TEST_CASE(server__stratum_v2_server__initialize_context_small_prefix__in
 BC_AUTO_TEST_CASE(server__stratum_v2_server__initialize_context_maximum_extranonce__success)
 {
     server::settings::stratum_v2_server instance{ "stratum_v2" };
-    instance.extranonce_prefix_size = 24;
+    instance.extranonce_prefix_size = 8;
     BC_REQUIRE(!instance.initialize_context());
 }
 
 BC_AUTO_TEST_CASE(server__stratum_v2_server__initialize_context_extranonce_above_maximum__invalid_configuration)
 {
     server::settings::stratum_v2_server instance{ "stratum_v2" };
-    instance.extranonce_prefix_size = 25;
+    instance.extranonce_prefix_size = 9;
     BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
 }
 

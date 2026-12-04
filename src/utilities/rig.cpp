@@ -19,18 +19,101 @@
 #include <bitcoin/server/utilities/rig.hpp>
 
 #include <bitcoin/server/define.hpp>
+#include <bitcoin/server/utilities/miners.hpp>
 
 namespace libbitcoin {
 namespace server {
 
 using namespace system;
 
-rig::rig(const extranonces::prefix& prefix,
-    double difficulty) NOEXCEPT
-  : prefix_(prefix), window_(network::steady_clock::now()),
-    difficulty_(difficulty)
+rig::worker rig::to_worker(const std::string& name,
+    const chain::script& address) NOEXCEPT
 {
-    BC_ASSERT(prefix_);
+    using kind = database::table::worker::address_kind;
+    constexpr auto width = database::schema::worker::name;
+    const auto& ops = address.ops();
+    const auto dot = name.find('.');
+    const auto label = dot == std::string::npos ? std::string{} :
+        name.substr(add1(dot));
+
+    worker out{ miners::truncate(label, width) };
+    if (chain::script::is_pay_key_hash_pattern(ops))
+    {
+        out.kind = kind::p2pkh;
+        std::ranges::copy(ops.at(2).data(), out.address.begin());
+    }
+    else if (chain::script::is_pay_script_hash_pattern(ops))
+    {
+        out.kind = kind::p2sh;
+        std::ranges::copy(ops.at(1).data(), out.address.begin());
+    }
+    else if (chain::script::is_pay_witness_key_hash_pattern(ops))
+    {
+        out.kind = kind::p2wpkh;
+        std::ranges::copy(ops.at(1).data(), out.address.begin());
+    }
+    else if (chain::script::is_pay_witness_script_hash_pattern(ops))
+    {
+        out.kind = kind::p2wsh;
+        std::ranges::copy(ops.at(1).data(), out.address.begin());
+    }
+    else if (chain::script::is_pay_witness_taproot_pattern(ops))
+    {
+        out.kind = kind::p2tr;
+        std::ranges::copy(ops.at(1).data(), out.address.begin());
+    }
+    else
+    {
+        out.label = miners::truncate(name, width);
+    }
+
+    return out;
+}
+
+rig::rig(double difficulty) NOEXCEPT
+  : window_(network::steady_clock::now()), difficulty_(difficulty)
+{
+}
+
+const database::rig_link& rig::link() const NOEXCEPT
+{
+    return link_;
+}
+
+void rig::set_registered(const database::rig_link& link,
+    const data_chunk& extranonce) NOEXCEPT
+{
+    link_ = link;
+    extranonce_ = extranonce;
+}
+
+bool rig::add_worker(const std::string& name, worker&& value) NOEXCEPT
+{
+    return workers_.emplace(name, std::move(value)).second;
+}
+
+database::worker_link rig::to_worker(const std::string& name) const NOEXCEPT
+{
+    const auto it = workers_.find(name);
+    return it == workers_.end() ? database::worker_link{} : it->second.link;
+}
+
+void rig::set_worker(const std::string& name,
+    const database::worker_link& link) NOEXCEPT
+{
+    const auto it = workers_.find(name);
+    BC_ASSERT(it != workers_.end());
+    it->second.link = link;
+}
+
+bool rig::is_worker(const std::string& name) const NOEXCEPT
+{
+    return workers_.contains(name);
+}
+
+const std::map<std::string, rig::worker>& rig::workers() const NOEXCEPT
+{
+    return workers_;
 }
 
 const std::string& rig::key() const NOEXCEPT
@@ -45,7 +128,7 @@ void rig::set_key(const std::string& key) NOEXCEPT
 
 const data_chunk& rig::extranonce() const NOEXCEPT
 {
-    return *prefix_;
+    return extranonce_;
 }
 
 const chain::script& rig::payout() const NOEXCEPT

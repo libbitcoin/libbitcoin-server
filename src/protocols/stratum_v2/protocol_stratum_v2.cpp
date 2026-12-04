@@ -205,13 +205,8 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     // A signed job (signet) leaves an extended rig no extranonce.
     const auto whole = standard || channel_->is_signed();
     const auto rolled = whole ? uint8_t{} : options_.extranonce_size;
-    const auto prefix = allocate_prefix(whole ?
-        options_.coinbase_extranonce_size() : options_.extranonce_prefix_size);
-    if (!prefix)
-    {
-        stop(network::error::oversubscribed);
-        return;
-    }
+    const auto size = whole ? options_.coinbase_extranonce_size() :
+        options_.extranonce_prefix_size;
 
     const auto id = channel_->next_rig();
     const auto floor = to_hash_difficulty(max_target);
@@ -219,12 +214,42 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     const auto difficulty = std::max(floor, start);
     const auto payee = options_.payout_address.empty() ? rig::party::miner :
         rig::party::pool;
-    const auto rig = emplace_shared<v2_rig>(prefix, difficulty, id,
-        standard);
+    const auto rig = emplace_shared<v2_rig>(difficulty, id, standard);
+
+    // The worker's own address, none if its account is not one (pooled).
+    chain::script own{};
+    const auto account = identity.substr(zero, identity.find('.'));
+    if (options_.payout_address.empty())
+        own = payout;
+    else if (output_script(own, account, p2kh_, p2sh_, witness_))
+        own = {};
 
     rig->set_max_target(max_target);
     rig->set_payout(payout, payee);
-    channel_->add_rig(id, rig,
+    rig->opening = request_id;
+    rig->rolled = rolled;
+    rig->add_worker(identity, server::rig::to_worker(identity, own));
+    channel_->register_rig(rig, channel_t::service_t::stratum_v2,
+        channel_t::to_transport(channel_->noised(), channel_->websocket(),
+            channel_->secure()), channel_->client(), size,
+        BIND(handle_registered, _1, rig, identity));
+}
+
+// The rig is opened with the extranonce the pool assigned.
+void protocol_stratum_v2::handle_registered(const code& ec,
+    const v2_rig::ptr& rig, const std::string& identity) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    channel_->add_rig(rig->id, rig,
     {
         .service = "stratum_v2",
         .transport = miners::to_transport(channel_->noised(),
@@ -233,9 +258,6 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
         .workers = { identity }
     });
     channel_->authorize_timer()->stop();
-
-    rig->opening = request_id;
-    rig->rolled = rolled;
     channel_->start_jobs();
 }
 

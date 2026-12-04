@@ -208,7 +208,6 @@
     <ClCompile Include="..\..\..\..\src\utilities\chain.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\coinbase.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\electrum_version.cpp" />
-    <ClCompile Include="..\..\..\..\src\utilities\extranonces.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\merkle.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\miners.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\native_watcher.cpp" />
@@ -340,7 +339,6 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\chain.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\coinbase.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\electrum_version.hpp" />
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\extranonces.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\merkle.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\miners.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\native_watcher.hpp" />

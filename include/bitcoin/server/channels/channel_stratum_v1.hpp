@@ -95,30 +95,27 @@ public:
         return client_;
     }
 
-    inline void authorize(const std::string& worker) NOEXCEPT
-    {
-        workers_.insert(worker);
-    }
-
     inline bool has_payout() const NOEXCEPT
     {
-        return !workers_.empty();
+        return !rig_->workers().empty();
     }
 
     inline bool authorized_worker(const std::string& worker) const NOEXCEPT
     {
-        return workers_.contains(worker);
+        return rig_->is_worker(worker);
     }
 
     inline size_t worker_count() const NOEXCEPT
     {
-        return workers_.size();
+        return rig_->workers().size();
     }
 
     inline system::string_list workers() const NOEXCEPT
     {
-        system::string_list out{ workers_.begin(), workers_.end() };
-        std::sort(out.begin(), out.end());
+        system::string_list out{};
+        for (const auto& worker: rig_->workers())
+            out.push_back(worker.first);
+
         return out;
     }
 
@@ -145,7 +142,6 @@ private:
 
     // These are protected by strand.
     server::rig::ptr rig_{};
-    std::unordered_set<std::string> workers_{};
     std::string client_{};
     uint32_t mask_{};
     bool subscribed_{};

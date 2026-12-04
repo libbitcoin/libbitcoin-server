@@ -23,7 +23,6 @@
 #include <bitcoin/server/utilities/address.hpp>
 #include <bitcoin/server/utilities/chain.hpp>
 #include <bitcoin/server/utilities/coinbase.hpp>
-#include <bitcoin/server/utilities/extranonces.hpp>
 #include <bitcoin/server/utilities/merkle.hpp>
 #include <bitcoin/server/utilities/miners.hpp>
 #include <bitcoin/server/utilities/rig.hpp>

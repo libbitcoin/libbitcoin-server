@@ -101,8 +101,29 @@ bool channel_mining::canceled(const code& ec) NOEXCEPT
     return false;
 }
 
+// private
+// The rigs registered by the channel are deregistered at its stop.
+void channel_mining::handle_stop(const code&) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    session_->deregister_rigs(registered_);
+    registered_.clear();
+}
+
 // Properties.
 // ----------------------------------------------------------------------------
+
+channel_mining::transport_t channel_mining::to_transport(bool noised,
+    bool websocket, bool secure) NOEXCEPT
+{
+    if (noised)
+        return transport_t::noise;
+
+    if (websocket)
+        return secure ? transport_t::wss : transport_t::ws;
+
+    return secure ? transport_t::tls : transport_t::tcp;
+}
 
 bool channel_mining::is_signed() const NOEXCEPT
 {
@@ -121,6 +142,137 @@ data_chunk channel_mining::job_prefix(const job& job) const NOEXCEPT
 const network::deadline::ptr& channel_mining::authorize_timer() const NOEXCEPT
 {
     return authorize_timer_;
+}
+
+// Pool.
+// ----------------------------------------------------------------------------
+
+void channel_mining::register_rig(const rig::ptr& rig, service_t service,
+    transport_t transport, const std::string& client, size_t extranonce,
+    network::result_handler&& handler) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    constexpr auto width = database::schema::rig::client;
+    registering_ = ceilinged_add(registering_, one);
+    session_->register_rig(
+        { service, transport, channel_.address(),
+            miners::truncate(client, width) }, extranonce,
+        std::bind(&channel_mining::handle_registered, self(), _1, _2, _3,
+            rig, std::move(handler), channel_.gate()));
+}
+
+// private
+void channel_mining::handle_registered(const code& ec,
+    const database::rig_link& link, const data_chunk& extranonce,
+    const rig::ptr& rig, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    network::io::post(channel_.strand(),
+        std::bind(&channel_mining::do_registered, self(), ec, link,
+            extranonce, rig, handler, gate));
+}
+
+// private
+void channel_mining::do_registered(const code& ec,
+    const database::rig_link& link, const data_chunk& extranonce,
+    const rig::ptr& rig, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    registering_ = floored_subtract(registering_, one);
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    if (channel_.stopped())
+    {
+        session_->deregister_rigs({ link.value });
+        handler(network::error::channel_stopped);
+        return;
+    }
+
+    if (!watching_)
+    {
+        watching_ = true;
+        channel_.subscribe_stop(
+            std::bind(&channel_mining::handle_stop, self(), _1));
+    }
+
+    rig->set_registered(link, extranonce);
+    registered_.push_back(link.value);
+    authorize_workers(rig, handler, gate);
+}
+
+void channel_mining::authorize_worker(const rig::ptr& rig,
+    const std::string& name, rig::worker&& worker,
+    network::result_handler&& handler) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    if (!rig->add_worker(name, std::move(worker)) ||
+        rig->link().is_terminal())
+    {
+        handler(error::success);
+        return;
+    }
+
+    authorize_workers(rig, handler, channel_.gate());
+}
+
+// private
+// Each worker not yet authorized by the pool is authorized in turn.
+void channel_mining::authorize_workers(const rig::ptr& rig,
+    const network::result_handler& handler, const gate_ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    for (const auto& [name, worker]: rig->workers())
+    {
+        if (worker.link.is_terminal())
+        {
+            session_->authorize_worker(rig->link(), worker.label, worker.kind,
+                worker.address,
+                std::bind(&channel_mining::handle_authorized, self(), _1, _2,
+                    rig, name, handler, gate));
+            return;
+        }
+    }
+
+    handler(error::success);
+}
+
+// private
+void channel_mining::handle_authorized(const code& ec,
+    const database::worker_link& link, const rig::ptr& rig,
+    const std::string& name, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    network::io::post(channel_.strand(),
+        std::bind(&channel_mining::do_authorized, self(), ec, link, rig,
+            name, handler, gate));
+}
+
+// private
+void channel_mining::do_authorized(const code& ec,
+    const database::worker_link& link, const rig::ptr& rig,
+    const std::string& name, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    if (channel_.stopped())
+    {
+        handler(network::error::channel_stopped);
+        return;
+    }
+
+    rig->set_worker(name, link);
+    authorize_workers(rig, handler, gate);
 }
 
 // Rigs.
@@ -146,6 +298,9 @@ void channel_mining::remove_rig(uint32_t id) NOEXCEPT
     if (it == rigs_.end())
         return;
 
+    const auto link = it->second->link().value;
+    session_->deregister_rigs({ link });
+    std::erase(registered_, link);
     session_->mining()->remove(it->second->key());
     rigs_.erase(it);
 }
@@ -160,7 +315,7 @@ rig::ptr channel_mining::find_rig(uint32_t id) const NOEXCEPT
 size_t channel_mining::rig_count() const NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    return rigs_.size();
+    return ceilinged_add(rigs_.size(), registering_);
 }
 
 // Events.

@@ -54,12 +54,6 @@ void protocol_stratum_v1_handshake::shake(
         return;
     }
 
-    if (!channel_->rig())
-    {
-        handler(network::error::oversubscribed);
-        return;
-    }
-
     handler_ = move_shared<network::result_handler>(std::move(handler));
 
     SUBSCRIBE_RPC(handle_mining_subscribe, _1, _2, _3, _4, _5, _6);
@@ -171,6 +165,32 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
         return;
 
     channel_->set_client(user_agent);
+    if (!channel_->rig()->link().is_terminal())
+    {
+        handle_registered(error::success);
+        return;
+    }
+
+    channel_->register_rig(channel_->rig(), channel_t::service_t::stratum_v1,
+        channel_t::to_transport(false, channel_->websocket(),
+            channel_->secure()), channel_->client(), options_.extranonce1_size,
+        BIND(handle_registered, _1));
+}
+
+// The subscription is answered with the extranonce the pool assigned.
+void protocol_stratum_v1_handshake::handle_registered(
+    const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
     channel_->set_subscribed();
 
     // A signed job (signet) leaves the miner no extranonce.
@@ -238,7 +258,30 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
         channel_->rig()->set_payout(payout,
             address.empty() ? rig::party::miner : rig::party::pool);
 
-    channel_->authorize(username);
+    // The worker's own address, none if its account is not one (pooled).
+    chain::script own{};
+    if (address.empty())
+        own = payout;
+    else if (output_script(own, account, p2kh_, p2sh_, witness_))
+        own = {};
+
+    channel_->authorize_worker(channel_->rig(), username,
+        rig::to_worker(username, own), BIND(handle_authorized, _1));
+}
+
+void protocol_stratum_v1_handshake::handle_authorized(
+    const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
     send_result(true);
     complete();
 }
@@ -327,14 +370,6 @@ void protocol_stratum_v1_handshake::handle_mining_extranonce_subscribe(
 
 // Completion.
 // ----------------------------------------------------------------------------
-
-// private
-rig::ptr protocol_stratum_v1_handshake::to_mining(
-    const extranonces::prefix& prefix, double difficulty) NOEXCEPT
-{
-    return prefix ? emplace_shared<rig>(prefix, difficulty) :
-        rig::ptr{};
-}
 
 // private
 // A subscribed and authorized channel completes the handshake (once).

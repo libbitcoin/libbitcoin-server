@@ -367,6 +367,24 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_notify__unauthorized__no_job)
     BC_REQUIRE(subscribed.at("result").as_bool());
 }
 
+BC_AUTO_TEST_CASE(stratum_v1__mining_notify__authorized_before_subscribed__difficulty_first)
+{
+    const auto authorized = authorize(address(0x01));
+    const auto subscribed = subscribe();
+    const auto difficulty = receive();
+    BC_REQUIRE(authorized.at("result").as_bool());
+    BC_REQUIRE(subscribed.at("error").is_null());
+    BC_REQUIRE(difficulty.at("method").as_string() == "mining.set_difficulty");
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_subscribe__repeated__same_extranonce1)
+{
+    const auto first = subscribe();
+    const auto second = subscribe();
+    BC_REQUIRE(second.at("error").is_null());
+    BC_REQUIRE(first.at("result").as_array().at(1) == second.at("result").as_array().at(1));
+}
+
 // mining.submit
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_submit__valid_share__true)

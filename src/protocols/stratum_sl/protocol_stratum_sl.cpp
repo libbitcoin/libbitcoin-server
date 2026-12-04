@@ -110,34 +110,58 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     }
 
     // A signed job (signet) leaves the miner no extranonce.
-    const auto prefix = allocate_prefix(channel_->is_signed() ?
-        options_.coinbase_extranonce_size() : options_.extranonce_prefix_size);
-    if (!prefix)
-    {
-        register_failed(register_status::rejected, "extranonce-exhausted");
-        return true;
-    }
+    const auto size = channel_->is_signed() ?
+        options_.coinbase_extranonce_size() : options_.extranonce_prefix_size;
 
     const auto difficulty = channel_->start_difficulty(static_cast<double>(
         message->nominal_hash_rate));
-    const auto session = emplace_shared<sl_rig>(prefix, difficulty);
+    const auto session = emplace_shared<sl_rig>(difficulty);
     session->targets.emplace_back(uint8_t{}, difficulty);
 
     // Miner outputs allocate the reward, otherwise the configured address.
     const auto managed = open() && !is_zero(options_.miner_outputs);
+    const auto& identity = message->user_identity;
     session->set_payout(managed ? chain::script{} : options_.payout,
         managed ? rig::party::miner : rig::party::pool);
+    session->add_worker(identity, server::rig::to_worker(identity, {}));
+    channel_->register_rig(session, channel_t::service_t::stratum_sl,
+        channel_t::to_transport(false, channel_->websocket(),
+            channel_->secure()), channel_->client(), size,
+        BIND(handle_registered, _1, session, identity));
+
+    return true;
+}
+
+// The session is registered with the extranonce the pool assigned.
+void protocol_stratum_sl::handle_registered(const code& ec,
+    const sl_rig::ptr& session, const std::string& identity) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (stopped())
+        return;
+
+    if (ec == network::error::oversubscribed)
+    {
+        register_failed(register_status::rejected, "extranonce-exhausted");
+        return;
+    }
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
     channel_->add_rig(rig_id, session,
     {
         .service = "stratum_sl",
         .transport = miners::to_transport(false, channel_->websocket(),
             channel_->secure()),
         .client = channel_->client(),
-        .workers = { message->user_identity }
+        .workers = { identity }
     });
 
     channel_->start_jobs();
-    return true;
 }
 
 void protocol_stratum_sl::register_failed(register_status status,

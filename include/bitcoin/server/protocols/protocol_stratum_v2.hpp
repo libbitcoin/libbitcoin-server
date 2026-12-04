@@ -93,9 +93,8 @@ private:
     {
         typedef std::shared_ptr<v2_rig> ptr;
 
-        inline v2_rig(const extranonces::prefix& prefix,
-            double difficulty, uint32_t id, bool standard) NOEXCEPT
-          : rig(prefix, difficulty), id(id), standard(standard)
+        inline v2_rig(double difficulty, uint32_t id, bool standard) NOEXCEPT
+          : rig(difficulty), id(id), standard(standard)
         {
         }
 
@@ -128,6 +127,8 @@ private:
     void open_channel(uint32_t request_id, const std::string& identity,
         float hash_rate, const system::hash_digest& max_target,
         bool standard) NOEXCEPT;
+    void handle_registered(const code& ec, const v2_rig::ptr& rig,
+        const std::string& identity) NOEXCEPT;
     void open_failed(uint32_t request_id, const std::string& reason) NOEXCEPT;
     void send_opened(v2_rig& rig,
         const system::hash_digest& target) NOEXCEPT;

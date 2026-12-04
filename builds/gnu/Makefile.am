@@ -149,7 +149,6 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/utilities/chain.cpp \
     ${srcdir}/../../src/utilities/coinbase.cpp \
     ${srcdir}/../../src/utilities/electrum_version.cpp \
-    ${srcdir}/../../src/utilities/extranonces.cpp \
     ${srcdir}/../../src/utilities/merkle.cpp \
     ${srcdir}/../../src/utilities/miners.cpp \
     ${srcdir}/../../src/utilities/native_watcher.cpp \
@@ -356,7 +355,6 @@ include_bitcoin_server_utilities_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/utilities/chain.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/coinbase.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/electrum_version.hpp \
-    ${srcdir}/../../include/bitcoin/server/utilities/extranonces.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/merkle.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/miners.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/native_watcher.hpp \
@@ -454,7 +452,6 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/serializers/bitcoind_json.cpp \
     ${srcdir}/../../test/utilities/coinbase.cpp \
     ${srcdir}/../../test/utilities/electrum_version.cpp \
-    ${srcdir}/../../test/utilities/extranonces.cpp \
     ${srcdir}/../../test/utilities/merkle.cpp \
     ${srcdir}/../../test/utilities/miners.cpp \
     ${srcdir}/../../test/utilities/native_watcher.cpp \

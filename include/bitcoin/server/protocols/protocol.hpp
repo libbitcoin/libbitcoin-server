@@ -129,12 +129,6 @@ public:
         session_->unsubscribe_chase(key);
     }
 
-    /// Allocate a coinbase extranonce prefix, empty if exhausted.
-    inline extranonces::prefix allocate_prefix(size_t size) const NOEXCEPT
-    {
-        return session_->allocate_prefix(size);
-    }
-
     /// The mining channels of the stratum services.
     inline const miners::ptr& mining() const NOEXCEPT
     {

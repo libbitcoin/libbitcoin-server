@@ -64,9 +64,6 @@ public:
     ////const node::settings& node_settings() const NOEXCEPT override;
     virtual const server::settings& server_settings() const NOEXCEPT;
 
-    /// A coinbase extranonce prefix not overlapping one in use (thread safe).
-    virtual extranonces::prefix allocate_prefix(size_t size) NOEXCEPT;
-
     /// The mining channels of the stratum services.
     virtual const miners::ptr& mining() const NOEXCEPT;
 
@@ -114,7 +111,6 @@ private:
 
     // These are thread safe.
     const configuration& config_;
-    const extranonces::ptr extranonces_;
     const miners::ptr miners_;
     service_counts connections_{};
 };
