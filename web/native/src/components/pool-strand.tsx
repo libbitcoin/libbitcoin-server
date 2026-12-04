@@ -5,6 +5,8 @@ import type { TemplateTransaction } from '@/lib/api/client';
 import {
   useBlocksTransactionHashes,
   useLatestBlocks,
+  useTemplateNotifications,
+  useTemplateTransactionHashes,
   useTransaction,
 } from '@/lib/hooks/useBlockchainData';
 import { formatHash, formatInteger, formatSats, formatShortRelativeTime } from '@/lib/utils/format';
@@ -55,6 +57,11 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
     [tops, mined]
   );
 
+  // The template of the next block, read again as the node renews it.
+  useTemplateNotifications();
+  const top = tops?.at(0);
+  const { data: template } = useTemplateTransactionHashes((top?.height ?? 0) + 1, { enabled: top !== undefined });
+
   // The selection follows its hash as the pool changes.
   const index = picked && matched ? matched.indexOf(picked) : -1;
   const hash = index >= 0 ? picked : null;
@@ -97,10 +104,10 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
         <p className="text-textMuted text-sm">
           Each cluster is a dodecahedron, a lone tx a bead. Height is the time its
           oldest tx has been in the pool, newest at the top; the higher the fee rate, the nearer the
-          axis. A selected cluster opens into its txs in pool order. New txs drop in, mined ones rise
-          into their block.
+          axis. A selected cluster opens into its txs in pool order. Those in the next
+          block's template glow green. New txs drop in, mined ones rise into their block.
         </p>
-        <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} rotate={display === '4d'} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
+        <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} template={template} rotate={display === '4d'} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
       </div>
 
       <aside className="border-accent/30 bg-surface/80 min-w-0 flex-[1_1_300px] space-y-4 rounded-2xl border p-5">

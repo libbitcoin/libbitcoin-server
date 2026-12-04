@@ -341,10 +341,11 @@ export function useBlocksTransactionHashes(hashes: readonly string[]) {
   });
 }
 
-export function useTemplateTransactionHashes(height: number) {
+export function useTemplateTransactionHashes(height: number, options?: { enabled?: boolean }) {
   return useBlockchainQuery<string[]>({
     queryKey: ['template', { height }, 'txs'],
     queryFn: (client) => client.getTemplateTransactionHashes(height),
+    enabled: options?.enabled,
     staleTime: Infinity,
     retry: false,
   });

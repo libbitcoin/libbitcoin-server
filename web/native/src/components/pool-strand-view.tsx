@@ -5,6 +5,8 @@ import { useTheme } from '@/lib/theme';
 import { ViewFrame } from '@/components/view-frame';
 import { readPalette } from '@/components/template-scene-view';
 
+const NONE: readonly string[] = [];
+
 interface PoolStrandViewProps {
   layout: StrandLayout;
   // In the order of the layout's txs, where known.
@@ -12,13 +14,15 @@ interface PoolStrandViewProps {
   // The latest blocks' heights and txs.
   blocks: readonly { height: number; hashes: readonly string[] }[];
   focus: StrandFocus | null;
+  // The hashes of the txs of the next block's template, where known.
+  template?: readonly string[];
   rotate: boolean;
   color: StrandColor;
   onSelect: (transaction: number) => void;
   onDeselect: () => void;
 }
 
-export function PoolStrandView({ layout, hashes, blocks, focus, rotate, color, onSelect, onDeselect }: PoolStrandViewProps) {
+export function PoolStrandView({ layout, hashes, blocks, focus, template = NONE, rotate, color, onSelect, onDeselect }: PoolStrandViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<PoolStrandScene | null>(null);
   const select = useRef(onSelect);
@@ -71,6 +75,10 @@ export function PoolStrandView({ layout, hashes, blocks, focus, rotate, color, o
   useEffect(() => {
     scene.current?.setFocus(focus);
   }, [focus]);
+
+  useEffect(() => {
+    scene.current?.setTemplate(template);
+  }, [template]);
 
   return (
     <ViewFrame

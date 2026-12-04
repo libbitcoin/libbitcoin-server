@@ -32,6 +32,14 @@ const POLE = STRAND_RADIUS + 1.5;
 const SHADE = 4;
 // Clusters smaller in pixels are flat squares without seam or shadow.
 const SPECK = 1.6;
+// The glow about a cluster in the template: its color and strength, its
+// reach for the cluster's radius and beyond in pixels, and the size it is
+// drawn once at for a single tx.
+const GLOW = [96, 255, 150];
+const GLOW_LEVEL = 0.2;
+const GLOW_REACH = 1.3;
+const GLOW_EDGE = 2.5;
+const GLOW_SIZE = 64;
 // Milliseconds the selected cluster takes to open.
 const OPEN = 350;
 // Color steps of the beads and clusters, each a shaded sphere or
@@ -236,6 +244,12 @@ export class PoolStrandScene {
   private camera = homeCamera();
   private selected = -1;
   private focus: StrandFocus | null = null;
+  // The txs of the next block's template, and the txs and clusters of the
+  // pool among them, which glow.
+  private readonly glow = document.createElement('canvas');
+  private template: ReadonlySet<string> = new Set();
+  private listed = new Uint8Array(0);
+  private ringed = new Uint8Array(0);
   private hover = -1;
   private pointer: [number, number] | null = null;
   private drag: Drag | null = null;
@@ -279,6 +293,17 @@ export class PoolStrandScene {
     canvas.addEventListener('wheel', this.wheel, { passive: false });
     canvas.addEventListener('keydown', this.keyDown);
     this.dye();
+    [this.glow.width, this.glow.height] = [GLOW_SIZE, GLOW_SIZE];
+    const glow = this.glow.getContext('2d');
+    if (glow) {
+      const half = GLOW_SIZE / 2;
+      const fade = glow.createRadialGradient(half, half, 0, half, half, half);
+      fade.addColorStop(0, rgba(GLOW, GLOW_LEVEL));
+      fade.addColorStop(0.6, rgba(GLOW, GLOW_LEVEL));
+      fade.addColorStop(1, rgba(GLOW, 0));
+      glow.fillStyle = fade;
+      glow.fillRect(0, 0, GLOW_SIZE, GLOW_SIZE);
+    }
     this.observer = new ResizeObserver(this.resize);
     this.observer.observe(canvas);
     this.resize();
@@ -322,6 +347,7 @@ export class PoolStrandScene {
     this.slices = new Uint8Array(clusters);
     this.hover = -1;
     this.hashes = hashes ?? null;
+    this.mark();
     this.drops = new Uint32Array(0);
     this.landed = 0;
     this.stale = true;
@@ -363,6 +389,24 @@ export class PoolStrandScene {
   }
 
   // The selected tx and its inputs and outputs, as far as known.
+  // The txs of the next block's template, which glow in the pool.
+  setTemplate(hashes: readonly string[]): void {
+    this.template = new Set(hashes);
+    this.mark();
+    this.stale = true;
+    this.request();
+  }
+
+  // Marks the txs of the pool in the template, and the clusters with one.
+  private mark(): void {
+    const { hashes, template, group } = this;
+    this.listed = Uint8Array.from(group, (_, index) => (hashes && template.has(hashes[index]) ? 1 : 0));
+    this.ringed = new Uint8Array(this.groups.length);
+    this.listed.forEach((listed, index) => {
+      if (listed) this.ringed[group[index]] = 1;
+    });
+  }
+
   setFocus(focus: StrandFocus | null): void {
     this.selected = focus?.transaction ?? -1;
     this.focus = focus;
@@ -794,6 +838,24 @@ export class PoolStrandScene {
       }
       pool.drawImage(shade.canvas, 0, 0, width, height);
 
+      // Under the clusters, a glow about each with a tx in the next block's
+      // template, drawn coarse on the shade like the shadows and laid over
+      // the scene at one strength, so glows that overlap do not add up.
+      const { ringed } = this;
+      shade.clearRect(0, 0, shadeWidth, shadeHeight);
+      shade.fillStyle = rgba(GLOW, 1);
+      shade.beginPath();
+      for (let item = 0; item < seen; item += 1) {
+        const at = order[item];
+        if (!ringed[at]) continue;
+        const reach = (shapeR[at] * GLOW_REACH + GLOW_EDGE) / SHADE;
+        shade.moveTo(shapeX[at] / SHADE + reach, shapeY[at] / SHADE);
+        shade.arc(shapeX[at] / SHADE, shapeY[at] / SHADE, reach, 0, TURN);
+      }
+      shade.fill();
+      pool.globalAlpha = dim * GLOW_LEVEL;
+      pool.drawImage(shade.canvas, 0, 0, width, height);
+
       // Slice by slice from the farthest, the clusters of a color step
       // together: those too small for a shape flat squares, a lone tx a
       // shaded sphere, the others dodecahedrons.
@@ -816,10 +878,19 @@ export class PoolStrandScene {
       pool.globalAlpha = 1;
 
       // Over the beads, what the color shows, from its darkest step to its
-      // brightest.
+      // brightest, and what the glow marks.
       const [title, darkest, brightest] = this.legend(layout);
+      const marked = this.template.size > 0;
       pool.fillStyle = rgba(palette.surface, 0.8);
-      pool.fillRect(0, 0, 24 + LEVELS * LEGEND, 56);
+      pool.fillRect(0, 0, 24 + LEVELS * LEGEND, marked ? 76 : 56);
+      if (marked) {
+        this.halo(pool, 18, 62, 2);
+        this.sphere(pool, LEVELS - 1, 18, 62, 3);
+        pool.fillStyle = rgba(palette.muted, 0.8);
+        pool.textAlign = 'left';
+        pool.textBaseline = 'middle';
+        pool.fillText("in the next block's template", 30, 62);
+      }
       pool.fillStyle = rgba(palette.muted, 0.8);
       pool.textAlign = 'left';
       pool.textBaseline = 'top';
@@ -864,6 +935,12 @@ export class PoolStrandScene {
       return ['Top own fee rate, log scale', `≤ ${String(FLOOR_RATE)}`, `≥ ${String(RATE_CEILING)} sat/vB`];
     if (this.color === 'cluster') return ['Cluster size, log scale', '1 tx', `${String(CLUSTER_LIMIT)} txs`];
     return ['Time in pool, log scale', ageLabel(layout.oldest), 'new'];
+  }
+
+  // The glow about a cluster of a radius at a screen point.
+  private halo(context: CanvasRenderingContext2D, x: number, y: number, radius: number): void {
+    const reach = radius * GLOW_REACH + GLOW_EDGE;
+    context.drawImage(this.glow, x - reach, y - reach, 2 * reach, 2 * reach);
   }
 
   // The dodecahedron of a color step at a screen point.
@@ -975,6 +1052,8 @@ export class PoolStrandScene {
       context.lineTo(screenX[index], screenY[index]);
     });
     context.stroke();
+    for (const index of members)
+      if (this.listed[index] && screenR[index]) this.halo(context, screenX[index], screenY[index], screenR[index]);
     for (const index of [...members].sort((left, right) => depths[left] - depths[right]))
       if (screenR[index]) this.sphere(context, this.levels[index], screenX[index], screenY[index], screenR[index]);
     if (along < 1) this.request();
@@ -1019,9 +1098,10 @@ export class PoolStrandScene {
     const cluster = this.groups[this.group[index]];
     const age =
       this.group[index] === chosen ? `this tx ${ageLabel(layout.age[index])}` : `oldest tx ${ageLabel(cluster.age)}`;
+    const listed = this.group[index] === chosen ? this.listed[index] : this.ringed[this.group[index]];
     const lines = [
       `${formatTemplateRate(clusterRate(cluster))} sat/vB cluster · ${formatInteger(cluster.transactions.length)} txs`,
-      `${formatInteger(cluster.size)} vB · ${age} in pool`,
+      `${formatInteger(cluster.size)} vB · ${age} in pool${listed ? ' · next block' : ''}`,
     ];
     context.font = `12px ${palette.font}`;
     context.textAlign = 'left';
