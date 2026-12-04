@@ -130,3 +130,16 @@ test('pool_strand__layout__clock_behind_newest_tx__ages_from_newest', () => {
   expect(layout.age[3]).toBe(900);
   expect(layout.oldest).toBe(3_600);
 });
+
+test('pool_strand__layout__clusters_relabelled__strands_keep_their_place', () => {
+  const hashes = ['1a'.repeat(32), '2b'.repeat(32), '3c'.repeat(32), '4d'.repeat(32)];
+  const relabelled = txs.map((tx) => ({ ...tx, cluster: tx.cluster + 5 }));
+  const [before, after] = [strandLayout(txs, now, hashes), strandLayout(relabelled, now, hashes)];
+  expect(Array.from(after.x)).toEqual(Array.from(before.x));
+  expect(Array.from(after.z)).toEqual(Array.from(before.z));
+});
+
+test('pool_strand__layout__without_hashes__strands_turn_with_their_label', () => {
+  const relabelled = txs.map((tx) => ({ ...tx, cluster: tx.cluster + 5 }));
+  expect(strandLayout(relabelled, now).x[0]).not.toBeCloseTo(strandLayout(txs, now).x[0], 3);
+});

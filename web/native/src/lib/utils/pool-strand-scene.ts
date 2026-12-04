@@ -1,6 +1,8 @@
 import { formatInteger } from './format';
-import { formatTemplateRate } from './pool-template';
+import { RATE_CEILING, formatTemplateRate } from './pool-template';
 import {
+  CLUSTER_LIMIT,
+  FLOOR_RATE,
   STRAND_HEIGHT,
   STRAND_RADIUS,
   ageHeight,
@@ -32,6 +34,9 @@ const SPECK = 1.6;
 const LEVELS = 32;
 const SPRITE = 128;
 const CELL = SPRITE + 8;
+// Slices of the depth in view, drawn farthest first: in each the specks,
+// a path per color step, then the spheres.
+const SLICES = 16;
 
 // Pool changes in milliseconds: staying beads glide to their new place, new
 // ones drop from the sky at the pace they arrived, within the time since the
@@ -57,6 +62,12 @@ const FACES = [
   [0, 1, 3, 2],
   [4, 5, 7, 6],
 ];
+
+// The latest blocks whose txs are looked for among those that left the pool.
+export const STRAND_BLOCKS = 3;
+
+// The color steps of the legend, in pixels each.
+const LEGEND = 4;
 
 // What the color of a bead shows.
 export type StrandColor = 'age' | 'own' | 'cluster';
@@ -138,13 +149,12 @@ export class PoolStrandScene {
   private changed = 0;
   private readonly spot = new Float32Array(3);
   private ghosts: Ghost[] = [];
-  private mined: { height: number; hashes: Set<string> } | null = null;
-  // The top block: its txs, and how many of them flew to it from the pool.
-  private block: { height: number; total: number; count: number; start: number } | null = null;
+  private mined: { height: number; hashes: Set<string> }[] = [];
+  // The block above the axis: the heights it stands for, their txs, and how
+  // many of them flew to it from the pool.
+  private block: { heights: number[]; total: number; count: number; start: number } | null = null;
   private time = 0;
   private levels = new Uint8Array(0);
-  // The txs of each color step.
-  private steps: Uint32Array[] = [];
   private tints: string[] = [];
   private readonly sprites = document.createElement('canvas');
   private cluster = new Uint32Array(0);
@@ -153,6 +163,10 @@ export class PoolStrandScene {
   private screenR = new Float32Array(0);
   private depths = new Float32Array(0);
   private order = new Uint32Array(0);
+  // The specks in view by slice and color step, and where each such run ends.
+  private sorted = new Uint32Array(0);
+  private slices = new Uint8Array(0);
+  private readonly runs = new Uint32Array(SLICES * LEVELS + 1);
   private camera = homeCamera();
   private selected = -1;
   private focus: StrandFocus | null = null;
@@ -227,6 +241,8 @@ export class PoolStrandScene {
     this.screenR = new Float32Array(count);
     this.depths = new Float32Array(count);
     this.order = new Uint32Array(count);
+    this.sorted = new Uint32Array(count);
+    this.slices = new Uint8Array(count);
     this.hover = -1;
     this.hashes = hashes ?? null;
     this.drops = new Uint32Array(0);
@@ -239,9 +255,11 @@ export class PoolStrandScene {
     this.request();
   }
 
-  // The top block and its txs, those that left the pool into it fly there.
+  // A latest block and its txs, those that left the pool into one fly there.
   setBlock(height: number, hashes: readonly string[]): void {
-    this.mined = { height, hashes: new Set(hashes) };
+    const mined = this.mined.filter((block) => block.height !== height);
+    mined.push({ height, hashes: new Set(hashes) });
+    this.mined = mined.sort((left, right) => right.height - left.height).slice(0, STRAND_BLOCKS);
     this.gather(performance.now());
   }
 
@@ -363,19 +381,24 @@ export class PoolStrandScene {
     this.gather(time);
   }
 
-  // Sends the ghosts in the top block to it.
+  // Sends the ghosts in the latest blocks to the block above the axis, which
+  // shows anew with each further height.
   private gather(time: number): void {
-    const mined = this.mined;
-    if (!mined) return;
-    let count = 0;
+    const block = this.block ?? { heights: [], total: 0, count: 0, start: time };
+    const count = block.count;
     for (const ghost of this.ghosts) {
-      if (ghost.mined || !mined.hashes.has(ghost.hash)) continue;
+      if (ghost.mined) continue;
+      const mined = this.mined.find((candidate) => candidate.hashes.has(ghost.hash));
+      if (!mined) continue;
       [ghost.mined, ghost.start] = [true, time];
-      count += 1;
+      block.count += 1;
+      if (block.heights.includes(mined.height)) continue;
+      block.heights.push(mined.height);
+      block.total += mined.hashes.size;
+      block.start = time;
     }
-    if (!count) return;
-    if (this.block?.height === mined.height) this.block.count += count;
-    else this.block = { height: mined.height, total: mined.hashes.size, count, start: time };
+    if (block.count === count) return;
+    this.block = block;
     this.request();
   }
 
@@ -433,15 +456,7 @@ export class PoolStrandScene {
         return clusterLevel(layout.clusters.get(this.cluster[index])?.transactions.length ?? 1);
       return 1 - ageLevel(layout.age[index], layout.oldest);
     };
-    const levels = Uint8Array.from(layout.age, (_, index) => Math.round(share(index) * (LEVELS - 1)));
-    const counts = new Uint32Array(LEVELS);
-    for (const level of levels) counts[level] += 1;
-    const steps = Array.from(counts, (count) => new Uint32Array(count));
-    counts.fill(0);
-    levels.forEach((level, index) => {
-      steps[level][counts[level]++] = index;
-    });
-    [this.levels, this.steps] = [levels, steps];
+    this.levels = Uint8Array.from(layout.age, (_, index) => Math.round(share(index) * (LEVELS - 1)));
   }
 
   private request(): void {
@@ -591,18 +606,41 @@ export class PoolStrandScene {
           pool.fillRect(point[0] - 3, point[1], 6, 1);
         }
 
-      // The spheres in view, farthest first; the specks need no order, and
+      // The beads in view, the spheres from the front of the order and the
+      // specks from its back, and the scales of the nearest and farthest;
       // the drops in the air are drawn over the pool.
-      let spheres = 0;
+      let [spheres, specks, near, far] = [0, 0, 0, Infinity];
       for (let index = 0; index < count; index += 1) {
         if (moving && this.entering[index] === 1 && since < delays[index] + DROP) {
           screenR[index] = depths[index] = 0;
           continue;
         }
         this.place(layout, index, since);
-        if (show(index) && screenR[index] >= SPECK) order[spheres++] = index;
+        if (!show(index)) continue;
+        if (screenR[index] >= SPECK) order[spheres++] = index;
+        else order[count - ++specks] = index;
+        near = Math.max(near, depths[index]);
+        far = Math.min(far, depths[index]);
       }
       const beads = order.subarray(0, spheres).sort((left, right) => depths[left] - depths[right]);
+
+      // The slice of each bead in view, the farthest in the first, and the
+      // specks sorted by slice and color step.
+      const { runs, sorted, slices, levels } = this;
+      const step = near > far ? SLICES / (1 / far - 1 / near) : 0;
+      const slice = (index: number) => Math.min(SLICES - 1, Math.floor((1 / far - 1 / depths[index]) * step));
+      for (let at = 0; at < spheres; at += 1) slices[beads[at]] = slice(beads[at]);
+      runs.fill(0);
+      for (let at = count - specks; at < count; at += 1) {
+        const index = order[at];
+        slices[index] = slice(index);
+        runs[slices[index] * LEVELS + levels[index] + 1] += 1;
+      }
+      for (let run = 1; run < runs.length; run += 1) runs[run] += runs[run - 1];
+      for (let at = count - specks; at < count; at += 1) {
+        const index = order[at];
+        sorted[runs[slices[index] * LEVELS + levels[index]]++] = index;
+      }
 
       // Each bead's shadow straight below on the ground, flattened by the
       // view, drawn coarse on the shade and stretched over the scene, which
@@ -633,26 +671,47 @@ export class PoolStrandScene {
       }
       pool.stroke();
 
-      // Specks too small for a sphere are flat squares, one path per color
-      // step; over them each bead a shaded sphere with the seam of the block
-      // view's boxes.
+      // Slice by slice from the farthest: specks too small for a sphere are
+      // flat squares, one path per color step; over them each bead a shaded
+      // sphere with the seam of the block view's boxes.
       pool.globalAlpha = dim;
-      this.steps.forEach((step, tone) => {
-        pool.fillStyle = this.tints[tone];
-        pool.beginPath();
-        for (let at = 0; at < step.length; at += 1) {
-          const index = step[at];
-          const radius = screenR[index];
-          if (!radius || radius >= SPECK || !inside(screenX[index], screenY[index], radius)) continue;
-          pool.rect(screenX[index] - radius, screenY[index] - radius, radius * 2, radius * 2);
+      let [speck, sphere] = [0, 0];
+      for (let part = 0; part < SLICES; part += 1) {
+        for (let tone = 0; tone < LEVELS; tone += 1) {
+          const end = runs[part * LEVELS + tone];
+          if (speck === end) continue;
+          pool.fillStyle = this.tints[tone];
+          pool.beginPath();
+          for (; speck < end; speck += 1) {
+            const index = sorted[speck];
+            const radius = screenR[index];
+            pool.rect(screenX[index] - radius, screenY[index] - radius, radius * 2, radius * 2);
+          }
+          pool.fill();
         }
-        pool.fill();
-      });
-      for (let at = 0; at < spheres; at += 1) {
-        const index = beads[at];
-        this.sphere(pool, this.levels[index], screenX[index], screenY[index], screenR[index]);
+        for (; sphere < spheres && slices[beads[sphere]] <= part; sphere += 1) {
+          const index = beads[sphere];
+          this.sphere(pool, levels[index], screenX[index], screenY[index], screenR[index]);
+        }
       }
       pool.globalAlpha = 1;
+
+      // Over the beads, what the color shows, from its darkest step to its
+      // brightest.
+      const [title, darkest, brightest] = this.legend(layout);
+      pool.fillStyle = rgba(palette.surface, 0.8);
+      pool.fillRect(0, 0, 24 + LEVELS * LEGEND, 56);
+      pool.fillStyle = rgba(palette.muted, 0.8);
+      pool.textAlign = 'left';
+      pool.textBaseline = 'top';
+      pool.fillText(title, 12, 10);
+      pool.fillText(darkest, 12, 36);
+      pool.textAlign = 'right';
+      pool.fillText(brightest, 12 + LEVELS * LEGEND, 36);
+      this.tints.forEach((tint, tone) => {
+        pool.fillStyle = tint;
+        pool.fillRect(12 + tone * LEGEND, 25, LEGEND, 7);
+      });
     }
 
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -678,6 +737,14 @@ export class PoolStrandScene {
     this.drawGhosts(project, point);
     if (chosen >= 0) this.drawCluster(chosen, layout);
     this.drawHover(layout, width, height);
+  }
+
+  // The legend's title and the meanings of its darkest and brightest steps.
+  private legend(layout: StrandLayout): [string, string, string] {
+    if (this.color === 'own')
+      return ['Own fee rate, log scale', `≤ ${String(FLOOR_RATE)}`, `≥ ${String(RATE_CEILING)} sat/vB`];
+    if (this.color === 'cluster') return ['Cluster size, log scale', '1 tx', `${String(CLUSTER_LIMIT)} txs`];
+    return ['Time in pool, log scale', ageLabel(layout.oldest), 'new'];
   }
 
   // The sphere of a color step at a screen point.
@@ -744,8 +811,10 @@ export class PoolStrandScene {
       context.textAlign = 'center';
       context.textBaseline = 'bottom';
       context.fillStyle = rgba(palette.text, 1);
-      const label = `Block ${formatInteger(block.height)} · ${formatInteger(block.count)} of ${formatInteger(block.total)} txs from the pool`;
-      context.fillText(label, point[0], point[1]);
+      const [low, high] = [Math.min(...block.heights), Math.max(...block.heights)];
+      const name = low < high ? `Blocks ${formatInteger(low)}–${formatInteger(high)}` : `Block ${formatInteger(high)}`;
+      const share = `${formatInteger(block.count)} of ${formatInteger(block.total)} txs from the pool`;
+      context.fillText(`${name} · ${share}`, point[0], point[1]);
     }
     context.globalAlpha = 1;
   }

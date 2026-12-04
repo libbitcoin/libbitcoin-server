@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { TemplateTransaction } from '@/lib/api/client';
 import {
-  useBlockTransactionHashes,
+  useBlocksTransactionHashes,
   useLatestBlocks,
   useTransaction,
 } from '@/lib/hooks/useBlockchainData';
 import { formatHash, formatInteger, formatSats, formatShortRelativeTime } from '@/lib/utils/format';
 import { clusterRate, strandLayout } from '@/lib/utils/pool-strand';
-import type { StrandColor, StrandFocus } from '@/lib/utils/pool-strand-scene';
+import { STRAND_BLOCKS, type StrandColor, type StrandFocus } from '@/lib/utils/pool-strand-scene';
 import { formatTemplateRate } from '@/lib/utils/pool-template';
 import { transactionInputPath, transactionOutputPath, transactionPath } from '@/lib/utils/routes';
 import { PanelRows, StepButton, type PanelRow } from './block-viewer';
@@ -37,18 +37,22 @@ interface PoolStrandProps {
 
 // The pool's clusters as strands in 3D beside the selected tx.
 export function PoolStrand({ txs, hashes }: PoolStrandProps) {
-  const layout = useMemo(() => strandLayout(txs, Math.floor(Date.now() / 1000)), [txs]);
   const matched = hashes?.length === txs.length ? hashes : undefined;
+  const layout = useMemo(() => strandLayout(txs, Math.floor(Date.now() / 1000), matched), [txs, matched]);
   const pooled = useMemo(() => new Set(matched), [matched]);
   const [picked, setPicked] = useState<string | null>(null);
   const [display, setDisplay] = useState<StrandDisplay>('3d');
   const [color, setColor] = useState<StrandColor>('age');
-  const { data: tops } = useLatestBlocks(1);
-  const top = tops?.at(0);
-  const { data: mined } = useBlockTransactionHashes(top?.hash ?? '', { enabled: top !== undefined });
-  const block = useMemo(
-    () => (top && mined ? { height: top.height, hashes: mined } : undefined),
-    [top, mined]
+  const { data: tops } = useLatestBlocks(STRAND_BLOCKS);
+  const mined = useBlocksTransactionHashes(useMemo(() => (tops ?? []).map((top) => top.hash), [tops]));
+  // The latest blocks whose txs are read.
+  const blocks = useMemo(
+    () =>
+      (tops ?? []).flatMap((top, at) => {
+        const read = mined.at(at);
+        return read ? [{ height: top.height, hashes: read }] : [];
+      }),
+    [tops, mined]
   );
 
   // The selection follows its hash as the pool changes.
@@ -95,7 +99,7 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
           top; the higher the fee rate, the nearer the axis. New txs drop in, mined ones rise into
           their block.
         </p>
-        <PoolStrandView layout={layout} hashes={matched} block={block} focus={focus} rotate={display === '4d'} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
+        <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} rotate={display === '4d'} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
       </div>
 
       <aside className="border-accent/30 bg-surface/80 min-w-0 flex-[1_1_300px] space-y-4 rounded-2xl border p-5">

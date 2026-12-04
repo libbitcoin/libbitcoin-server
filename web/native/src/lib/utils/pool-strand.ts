@@ -17,7 +17,7 @@ export const STRAND_CLIMB = 0.05;
 // Ages are on a log scale from this many seconds.
 const AGE_UNIT = 60;
 // The most txs a cluster may have.
-const CLUSTER_LIMIT = 64;
+export const CLUSTER_LIMIT = 64;
 // The share of the distance that follows the log of the rate, the rest
 // follows its rank.
 const LOG_SHARE = 0.5;
@@ -100,7 +100,16 @@ export function clusterRate(cluster: StrandCluster): number {
   return cluster.size > 0 ? cluster.fee / cluster.size : 0;
 }
 
-export function strandLayout(txs: readonly StrandTransaction[], now: number): StrandLayout {
+// A cluster's label is its order in the pool, which shifts as others leave,
+// so with the hashes of the txs its strand turns about the axis by the hash
+// of its first tx and stays in place.
+const hashTurn = (hash: string) => (Number.parseInt(hash.slice(0, 8), 16) / 2 ** 32) * 2 * Math.PI;
+
+export function strandLayout(
+  txs: readonly StrandTransaction[],
+  now: number,
+  hashes?: readonly string[]
+): StrandLayout {
   // The present is no earlier than the newest tx, whatever the local clock.
   const present = txs.reduce((latest, tx) => Math.max(latest, tx.time ?? latest), now);
   const clusters = new Map<number, StrandCluster>();
@@ -150,7 +159,7 @@ export function strandLayout(txs: readonly StrandTransaction[], now: number): St
 
   let thread = 0;
   for (const [id, cluster] of clusters) {
-    const angle = id * GOLDEN;
+    const angle = hashes ? hashTurn(hashes[cluster.transactions[0]]) : id * GOLDEN;
     const rate = clusterRate(cluster);
     const distance = rateRadius(rate, ranks.get(id) ?? 0);
     const [ax, az] = [distance * Math.cos(angle), distance * Math.sin(angle)];

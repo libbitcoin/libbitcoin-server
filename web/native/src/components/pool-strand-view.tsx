@@ -9,8 +9,8 @@ interface PoolStrandViewProps {
   layout: StrandLayout;
   // In the order of the layout's txs, where known.
   hashes?: readonly string[];
-  // The top block's height and txs.
-  block?: { height: number; hashes: readonly string[] };
+  // The latest blocks' heights and txs.
+  blocks: readonly { height: number; hashes: readonly string[] }[];
   focus: StrandFocus | null;
   rotate: boolean;
   color: StrandColor;
@@ -18,7 +18,7 @@ interface PoolStrandViewProps {
   onDeselect: () => void;
 }
 
-export function PoolStrandView({ layout, hashes, block, focus, rotate, color, onSelect, onDeselect }: PoolStrandViewProps) {
+export function PoolStrandView({ layout, hashes, blocks, focus, rotate, color, onSelect, onDeselect }: PoolStrandViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<PoolStrandScene | null>(null);
   const select = useRef(onSelect);
@@ -50,8 +50,8 @@ export function PoolStrandView({ layout, hashes, block, focus, rotate, color, on
   }, [layout, hashes]);
 
   useEffect(() => {
-    if (block) scene.current?.setBlock(block.height, block.hashes);
-  }, [block]);
+    for (const block of blocks) scene.current?.setBlock(block.height, block.hashes);
+  }, [blocks]);
 
   useEffect(() => {
     scene.current?.setPalette(readPalette());

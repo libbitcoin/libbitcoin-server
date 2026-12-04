@@ -4,6 +4,8 @@ import {
   type QueryClient,
   type QueryFunctionContext,
   type UseQueryOptions,
+  type UseQueryResult,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -311,12 +313,31 @@ export function useBlockTransactionDetails(hash: string, options?: { enabled?: b
   });
 }
 
+const blockTransactionHashes = (hash: string) => ({
+  queryKey: ['block', hash, 'txs'],
+  queryFn: (client: BlockchainClient) => client.getBlockTransactionHashes({ chain: 'hash', id: hash }),
+  staleTime: Infinity,
+});
+
 export function useBlockTransactionHashes(hash: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<string[]>({
-    queryKey: ['block', hash, 'txs'],
-    queryFn: (client) => client.getBlockTransactionHashes({ chain: 'hash', id: hash }),
-    enabled: options?.enabled,
-    staleTime: Infinity,
+  return useBlockchainQuery<string[]>({ ...blockTransactionHashes(hash), enabled: options?.enabled });
+}
+
+const queryData = (results: UseQueryResult<string[]>[]) => results.map((result) => result.data);
+
+// The tx hashes of each block, in the order of the block hashes, where read.
+export function useBlocksTransactionHashes(hashes: readonly string[]) {
+  const client = useBlockchainClient();
+  return useQueries({
+    queries: hashes.map((hash) => {
+      const { queryKey, queryFn, staleTime } = blockTransactionHashes(hash);
+      return {
+        queryKey: [getBlockchainQueryScope(client), ...queryKey],
+        queryFn: () => queryFn(client),
+        staleTime,
+      };
+    }),
+    combine: queryData,
   });
 }
 
