@@ -116,7 +116,7 @@ void protocol_esplora::do_get_address(const hash_digest& key,
         address, gate);
 }
 
-// Mempool totals are of the conflict outcome of least value.
+// Mempool totals are of the balance outcome.
 void protocol_esplora::complete_get_receipts(const code& ec,
     const address_totals& chain, size_t chain_txs,
     const node::pool_receipts_cptr& receipts, const hash_digest& key,
@@ -132,17 +132,19 @@ void protocol_esplora::complete_get_receipts(const code& ec,
         return;
     }
 
-    get_unconfirmed_totals(receipts, BIND(handle_get_totals, _1, _2, _3, _4,
-        chain, chain_txs, key, address, gate));
+    get_unconfirmed_totals(receipts, options().balance,
+        BIND(handle_get_totals, _1, _2, _3, _4, chain, chain_txs, key,
+            address, gate));
 }
 
 void protocol_esplora::handle_get_totals(const code& ec,
-    const address_totals& worst, const address_totals&, size_t mempool_txs,
+    const address_totals& mempool, size_t txs, size_t confirmable,
     const address_totals& chain, size_t chain_txs, const hash_digest& key,
     const std::optional<std::string>& address,
     const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_get_address, ec, chain, chain_txs, worst, mempool_txs, key,
+    const auto mempool_txs = options().conflicts ? confirmable : txs;
+    POST(complete_get_address, ec, chain, chain_txs, mempool, mempool_txs, key,
         address, gate);
 }
 
@@ -286,8 +288,10 @@ void protocol_esplora::do_get_address_txs(const hash_digest& key,
         return;
     }
 
-    get_states(links, BIND(finish_get_address_txs, _1, _2, unconfirmed, links,
-        confirmed, last_seen, gate));
+    get_address_states(links, stopping_, key, options().maximum_history,
+        options().conflicts, options().balance,
+        BIND(finish_get_address_txs, _1, _2, unconfirmed, links, confirmed,
+            last_seen, gate));
 }
 
 void protocol_esplora::finish_get_address_txs(const code& ec,
@@ -445,7 +449,8 @@ void protocol_esplora::do_get_address_utxo(const hash_digest& key,
         return;
     }
 
-    get_states(to_shared(pending_output::to_txs(*pending)),
+    get_address_states(to_shared(pending_output::to_txs(*pending)), stopping_,
+        key, options().maximum_history, options().conflicts, options().balance,
         BIND(finish_get_address_utxo, _1, _2, unspent, pending, gate));
 }
 

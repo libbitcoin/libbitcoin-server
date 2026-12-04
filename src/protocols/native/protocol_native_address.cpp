@@ -68,7 +68,9 @@ void protocol_native::do_get_address(uint8_t media, bool turbo,
         return;
     }
 
-    get_states(to_shared(database::pending_output::to_txs(*pending)),
+    get_address_states(to_shared(database::pending_output::to_txs(*pending)),
+        stopping_, *hash, options().maximum_history, options().conflicts,
+        options().balance,
         BIND(finish_get_address, _1, _2, media, set, pending, gate));
 }
 
@@ -202,7 +204,9 @@ void protocol_native::do_get_address_unconfirmed(uint8_t media, bool turbo,
         return;
     }
 
-    get_states(to_shared(database::pending_output::to_txs(*pending)),
+    get_address_states(to_shared(database::pending_output::to_txs(*pending)),
+        stopping_, *hash, options().maximum_history, options().conflicts,
+        options().balance,
         BIND(finish_get_address, _1, _2, media, set, pending, gate));
 }
 

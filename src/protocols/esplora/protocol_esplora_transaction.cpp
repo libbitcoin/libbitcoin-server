@@ -379,8 +379,8 @@ void protocol_esplora::handle_get_tx_outspend(const code& ec,
 
     const auto links = std::make_shared<database::tx_links>();
     get_spender_txs(*links, chain::point{ *hash, index });
-    get_stranded_states(links, BIND(complete_get_tx_outspend, _1, _2, hash,
-        index, gate()));
+    get_stranded_states(links, options().conflicts,
+        BIND(complete_get_tx_outspend, _1, _2, hash, index, gate()));
 }
 
 void protocol_esplora::complete_get_tx_outspend(const code& ec,
@@ -436,8 +436,8 @@ void protocol_esplora::handle_get_tx_outspends(const code& ec,
     for (uint32_t index{}; index < count; ++index)
         get_spender_txs(*links, chain::point{ *hash, index });
 
-    get_stranded_states(links, BIND(complete_get_tx_outspends, _1, _2, hash,
-        count, gate()));
+    get_stranded_states(links, options().conflicts,
+        BIND(complete_get_tx_outspends, _1, _2, hash, count, gate()));
 }
 
 void protocol_esplora::complete_get_tx_outspends(const code& ec,
@@ -582,6 +582,7 @@ void protocol_esplora::get_package_states(const code& ec, size_t index,
     BC_ASSERT(stranded());
 
     get_stranded_states(to_shared(package_links(archive(), ec, *txs)),
+        options().conflicts,
         BIND(complete_submit_package, _1, _2, ec, index, txs, gate));
 }
 

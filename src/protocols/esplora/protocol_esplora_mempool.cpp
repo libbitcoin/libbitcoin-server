@@ -56,7 +56,8 @@ void protocol_esplora::handle_get_mempool(const code& ec, interface::mempool,
         return;
     }
 
-    get_confirmable_fees(BIND(handle_mempool, _1, _2, gate()));
+    get_confirmable_fees(options().conflicts,
+        BIND(handle_mempool, _1, _2, gate()));
 }
 
 void protocol_esplora::handle_get_mempool_txids(const code& ec,
@@ -71,7 +72,8 @@ void protocol_esplora::handle_get_mempool_txids(const code& ec,
         return;
     }
 
-    get_confirmable_txs(BIND(handle_mempool_txids, _1, _2, gate()));
+    get_confirmable_txs(options().conflicts,
+        BIND(handle_mempool_txids, _1, _2, gate()));
 }
 
 void protocol_esplora::handle_get_mempool_recent(const code& ec,
@@ -86,7 +88,8 @@ void protocol_esplora::handle_get_mempool_recent(const code& ec,
         return;
     }
 
-    get_confirmable_txs(BIND(handle_mempool_recent, _1, _2, gate()));
+    get_confirmable_txs(options().conflicts,
+        BIND(handle_mempool_recent, _1, _2, gate()));
 }
 
 void protocol_esplora::handle_get_fee_estimates(const code& ec,
@@ -170,8 +173,8 @@ void protocol_esplora::handle_mempool_recent(const code& ec,
     const auto recent = std::make_shared<database::tx_links>(
         std::prev(links->cend(), count), links->cend());
 
-    get_pool_states(recent, BIND(handle_mempool_recent_states, _1, _2, recent,
-        gate));
+    get_pool_states(recent, options().conflicts,
+        BIND(handle_mempool_recent_states, _1, _2, recent, gate));
 }
 
 void protocol_esplora::handle_mempool_recent_states(const code& ec,

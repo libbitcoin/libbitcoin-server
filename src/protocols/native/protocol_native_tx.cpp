@@ -196,6 +196,7 @@ void protocol_native::handle_get_tx_details(const code& ec,
     const auto details = std::make_shared<system::json::object>(
         std::move(object));
     get_stranded_states(to_shared(database::tx_links{ link.value }),
+        options().conflicts,
         BIND(complete_get_tx_details, _1, _2, link, details, gate()));
 }
 
@@ -644,11 +645,11 @@ void protocol_native::get_txs_unconfirmed(bool details,
     uint8_t media) NOEXCEPT
 {
     if (details)
-        get_confirmable_times(BIND(handle_txs_unconfirmed_times, _1, _2,
-            media, gate()));
+        get_confirmable_times(options().conflicts,
+            BIND(handle_txs_unconfirmed_times, _1, _2, media, gate()));
     else
-        get_confirmable_txs(BIND(handle_txs_unconfirmed, _1, _2, media,
-            gate()));
+        get_confirmable_txs(options().conflicts,
+            BIND(handle_txs_unconfirmed, _1, _2, media, gate()));
 }
 
 void protocol_native::handle_txs_unconfirmed(const code& ec,
@@ -754,7 +755,8 @@ void protocol_native::handle_get_fees(const code& ec, interface::fees,
         return;
     }
 
-    get_confirmable_fees(BIND(handle_fees, _1, _2, gate()));
+    get_confirmable_fees(options().conflicts,
+        BIND(handle_fees, _1, _2, gate()));
 }
 
 void protocol_native::handle_fees(const code& ec,

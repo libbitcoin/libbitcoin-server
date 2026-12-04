@@ -298,6 +298,44 @@ BC_AUTO_TEST_CASE(esplora__address__rival_receipts__mempool_stats_of_least)
     BC_REQUIRE_EQUAL(mempool.at("tx_count").as_int64(), 2);
 }
 
+BC_AUTO_TEST_CASE(esplora__address__rival_receipts_optimistic__mempool_stats_of_greatest)
+{
+    config_.server.esplora.balance = database::pool_outcome::optimistic;
+    const auto response = get_json("/scripthash/" + rival_scripthash());
+    BC_REQUIRE(response.is_object());
+
+    const auto& mempool = response.as_object().at("mempool_stats").as_object();
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_count").as_int64(), 1);
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_sum").as_int64(), 0x05);
+    BC_REQUIRE_EQUAL(mempool.at("tx_count").as_int64(), 2);
+}
+
+BC_AUTO_TEST_CASE(esplora__address__rival_receipts_without_conflicts__mempool_tx_count_of_outcome)
+{
+    config_.server.esplora.conflicts = false;
+    const auto response = get_json("/scripthash/" + rival_scripthash());
+    BC_REQUIRE(response.is_object());
+
+    const auto& mempool = response.as_object().at("mempool_stats").as_object();
+    BC_REQUIRE_EQUAL(mempool.at("funded_txo_sum").as_int64(), 0x03);
+    BC_REQUIRE_EQUAL(mempool.at("tx_count").as_int64(), 1);
+}
+
+BC_AUTO_TEST_CASE(esplora__address_txs_mempool__rivals_with_conflicts__both)
+{
+    const auto response = get_json("/scripthash/" + rival_scripthash() + "/txs/mempool");
+    BC_REQUIRE(response.is_array());
+    BC_REQUIRE_EQUAL(response.as_array().size(), 2u);
+}
+
+BC_AUTO_TEST_CASE(esplora__address_txs_mempool__rivals_without_conflicts__one)
+{
+    config_.server.esplora.conflicts = false;
+    const auto response = get_json("/scripthash/" + rival_scripthash() + "/txs/mempool");
+    BC_REQUIRE(response.is_array());
+    BC_REQUIRE_EQUAL(response.as_array().size(), 1u);
+}
+
 BC_AUTO_TEST_CASE(esplora__address__rival_spenders__mempool_spent_once)
 {
     const auto response = get_json("/scripthash/" + rivaled_scripthash());

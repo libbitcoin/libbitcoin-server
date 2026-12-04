@@ -248,7 +248,8 @@ void protocol_bitcoind_mining::handle_get_mining_info(const code& ec,
     if (stopped(ec))
         return;
 
-    get_confirmable_txs(BIND(handle_mining_info, _1, _2, gate()));
+    get_confirmable_txs(options().conflicts,
+        BIND(handle_mining_info, _1, _2, gate()));
 }
 
 void protocol_bitcoind_mining::handle_mining_info(const code& ec,

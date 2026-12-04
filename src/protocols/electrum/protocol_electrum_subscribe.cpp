@@ -102,13 +102,21 @@ void protocol_electrum::do_scripthash_subscribe(const hash_digest& hash,
         ec = get_scripthash_history(pending, at.first->second, at.first->first,
             limit);
 
+        const auto conflicts = options().conflicts;
+        const database::pool_outcome outcome{ options().balance };
+        const auto receipts = to_shared<database::pool_receipts>();
+        if (!ec)
+            ec = get_receipts(*receipts, stopping_, hash, limit, conflicts,
+                outcome);
+
         if (!ec)
         {
             const auto links = std::make_shared<database::tx_links>(
                 pending.unconfirmed);
 
-            get_pool_states(links, BIND(handle_scripthash_subscribe_states, _1,
-                _2, pendings, gate));
+            get_presented_states(links, receipts, conflicts, outcome,
+                BIND(handle_scripthash_subscribe_states, _1, _2, pendings,
+                    gate));
             return;
         }
 
@@ -243,13 +251,24 @@ void protocol_electrum::do_scripthash(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    const auto links = to_shared<database::tx_links>();
-    const auto pendings = to_shared<address_pendings>();
+    // An outcome valued by receipts is of one address.
+    const auto conflicts = options().conflicts;
+    const database::pool_outcome outcome{ options().balance };
+    const auto each = !conflicts &&
+        outcome != database::pool_outcome::expected;
+
+    auto links = to_shared<database::tx_links>();
+    auto pendings = to_shared<address_pendings>();
+    auto receipts = to_shared<database::pool_receipts>();
     for (auto& [key, sub]: address_subscriptions_)
     {
         address_pending pending{};
-        if (const auto ec = get_scripthash_history(pending, sub, key,
-            max_size_t))
+        auto ec = get_scripthash_history(pending, sub, key, max_size_t);
+        if (!ec)
+            ec = get_receipts(*receipts, stopping_, key, max_size_t,
+                conflicts, outcome);
+
+        if (ec)
         {
             if (ec == database::error::query_canceled)
                 return;
@@ -266,11 +285,20 @@ void protocol_electrum::do_scripthash(node::header_t) NOEXCEPT
             pending.unconfirmed.cend());
 
         pendings->push_back(std::move(pending));
+        if (!each)
+            continue;
+
+        get_presented_states(links, receipts, conflicts, outcome,
+            BIND(handle_scripthash_states, _1, _2, pendings));
+
+        links = to_shared<database::tx_links>();
+        pendings = to_shared<address_pendings>();
+        receipts = to_shared<database::pool_receipts>();
     }
 
     if (!pendings->empty())
-        get_pool_states(links, BIND(handle_scripthash_states, _1, _2,
-            pendings));
+        get_presented_states(links, receipts, conflicts, outcome,
+            BIND(handle_scripthash_states, _1, _2, pendings));
 }
 
 void protocol_electrum::handle_scripthash_states(const code& ec,

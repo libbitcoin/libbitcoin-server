@@ -816,8 +816,8 @@ void protocol_bitcoind_rest::handle_get_utxos(const code& ec,
         get_spender_txs(*links, output_link);
     }
 
-    get_stranded_states(links, BIND(complete_get_utxos, _1, _2, media, outputs,
-        mempool, gate()));
+    get_stranded_states(links, options().conflicts,
+        BIND(complete_get_utxos, _1, _2, media, outputs, mempool, gate()));
 }
 
 void protocol_bitcoind_rest::complete_get_utxos(const code& ec,
@@ -961,10 +961,11 @@ void protocol_bitcoind_rest::handle_get_mempool(const code& ec,
     }
 
     if (verbose)
-        get_confirmable_entries(BIND(handle_mempool_entries, _1, _2, gate()));
+        get_confirmable_entries(options().conflicts,
+            BIND(handle_mempool_entries, _1, _2, gate()));
     else
-        get_confirmable_txs(BIND(handle_mempool, _1, _2, mempool_sequence,
-            gate()));
+        get_confirmable_txs(options().conflicts,
+            BIND(handle_mempool, _1, _2, mempool_sequence, gate()));
 }
 
 void protocol_bitcoind_rest::handle_mempool_entries(const code& ec,
@@ -1037,8 +1038,9 @@ void protocol_bitcoind_rest::handle_get_mempool_information(const code& ec,
         return;
 
     const auto relay = node_settings().pool.minimum_fee_rate_();
-    get_confirmable_fees(BIND(handle_mempool_information, _1, _2,
-        minimum_fee_rate(), relay, relay, gate()));
+    get_confirmable_fees(options().conflicts,
+        BIND(handle_mempool_information, _1, _2, minimum_fee_rate(), relay,
+            relay, gate()));
 }
 
 void protocol_bitcoind_rest::handle_mempool_information(const code& ec,

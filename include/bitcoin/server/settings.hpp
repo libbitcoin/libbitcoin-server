@@ -148,6 +148,19 @@ namespace esplora
 // HACK: must cast writer to non-const.
 using span_value = network::http::span_body::value_type;
 
+/// The database::pool_outcome words of a balance.
+struct balance_words
+{
+    static constexpr std::array<std::string_view, 3> words
+    {
+        "pessimistic", "optimistic", "expected"
+    };
+};
+
+/// Serialization helper for database::pool_outcome of a balance.
+using balance_outcome = system::config::token<database::pool_outcome,
+    balance_words>;
+
 /// [server] settings.
 class BCS_API settings
 {
@@ -186,6 +199,12 @@ public:
 
         /// Maximum number of address history entries upon one subscription.
         uint32_t maximum_history{ 1'000'000 };
+
+        /// Present each confirmable tx, conflicting txs together.
+        bool conflicts{ true };
+
+        /// Conflict outcome of balances, and of address sets if not conflicts.
+        balance_outcome balance{ database::pool_outcome::pessimistic };
 
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
@@ -401,6 +420,12 @@ public:
 
         /// Maximum number of address history entries upon one index walk.
         uint32_t maximum_history{ 1'000'000 };
+
+        /// Present each confirmable tx, conflicting txs together.
+        bool conflicts{ true };
+
+        /// Conflict outcome of balances, and of address sets if not conflicts.
+        balance_outcome balance{ database::pool_outcome::pessimistic };
     };
 
     /// html (http/s) document server settings (has directory/default).
@@ -493,6 +518,12 @@ public:
         /// Maximum number of address history entries upon one index walk.
         uint32_t maximum_history{ 1'000'000 };
 
+        /// Present each confirmable tx, conflicting txs together.
+        bool conflicts{ true };
+
+        /// Conflict outcome of balances, and of address sets if not conflicts.
+        balance_outcome balance{ database::pool_outcome::pessimistic };
+
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
     };
@@ -523,6 +554,12 @@ public:
 
         /// Maximum number of address history entries upon one index walk.
         uint32_t maximum_history{ 1'000'000 };
+
+        /// Present each confirmable tx, conflicting txs together.
+        bool conflicts{ true };
+
+        /// Conflict outcome of balances, and of address sets if not conflicts.
+        balance_outcome balance{ database::pool_outcome::pessimistic };
     };
 
     struct BCS_API btcd_server

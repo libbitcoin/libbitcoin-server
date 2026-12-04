@@ -308,9 +308,9 @@ protected:
         const node::pool_receipts_cptr& receipts,
         const gate_t::ptr& gate) NOEXCEPT;
     void handle_get_totals(const code& ec,
-        const database::address_totals& worst,
-        const database::address_totals& best, size_t txs,
-        uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT;
+        const database::address_totals& totals, size_t txs,
+        size_t confirmable, uint64_t confirmed,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_balance(const code& ec, uint64_t confirmed,
         int64_t unconfirmed, const gate_t::ptr& gate) NOEXCEPT;
     void finish_get_history(const code& ec,

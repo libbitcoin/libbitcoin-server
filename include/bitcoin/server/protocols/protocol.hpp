@@ -164,11 +164,35 @@ public:
     size_t get_pruned_height() const NOEXCEPT;
 
     /// Pool states of links, of one moment, handled off strand (thread safe).
-    void get_states(const node::tx_links_cptr& links,
+    void get_states(const node::tx_links_cptr& links, bool conflicts,
         node::pool_states_handler&& handler) NOEXCEPT;
 
     /// As above, handled on the channel strand (requires strand).
-    void get_stranded_states(const node::tx_links_cptr& links,
+    void get_stranded_states(const node::tx_links_cptr& links, bool conflicts,
+        node::pool_states_handler&& handler) NOEXCEPT;
+
+    /// Receipts of the address appended, if presented by their value.
+    code get_receipts(database::pool_receipts& out,
+        const std::atomic_bool& cancel, const system::hash_digest& key,
+        size_t limit, bool conflicts,
+        database::pool_outcome outcome) const NOEXCEPT;
+
+    /// Pool states of links, by outcome of receipts if not conflicts.
+    void get_presented_states(const node::tx_links_cptr& links,
+        const node::pool_receipts_cptr& receipts, bool conflicts,
+        database::pool_outcome outcome,
+        node::pool_states_handler&& handler) NOEXCEPT;
+
+    /// As above, handled off strand.
+    void get_outcome_states(const node::tx_links_cptr& links,
+        const node::pool_receipts_cptr& receipts, bool conflicts,
+        database::pool_outcome outcome,
+        node::pool_states_handler&& handler) NOEXCEPT;
+
+    /// Pool states of links of the address, as above.
+    void get_address_states(const node::tx_links_cptr& links,
+        const std::atomic_bool& cancel, const system::hash_digest& key,
+        size_t limit, bool conflicts, database::pool_outcome outcome,
         node::pool_states_handler&& handler) NOEXCEPT;
 
     /// The tx is confirmable by states.
@@ -212,6 +236,12 @@ public:
 
 private:
     size_t get_active_height(const system::hash_digest& hash) const NOEXCEPT;
+    void handle_get_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const node::pool_states_handler& handler) NOEXCEPT;
+    void handle_get_stranded_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const node::pool_states_handler& handler) NOEXCEPT;
 
     // These are thread safe.
     const configuration& config_;

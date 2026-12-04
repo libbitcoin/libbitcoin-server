@@ -282,8 +282,8 @@ private:
         const std::optional<std::string>& address,
         const gate_t::ptr& gate) NOEXCEPT;
     void handle_get_totals(const code& ec,
-        const database::address_totals& worst,
-        const database::address_totals& best, size_t mempool_txs,
+        const database::address_totals& mempool, size_t txs,
+        size_t confirmable,
         const database::address_totals& chain, size_t chain_txs,
         const system::hash_digest& key,
         const std::optional<std::string>& address,

@@ -1080,6 +1080,7 @@ void protocol_bitcoind_transaction::get_package_states(const code& ec,
     BC_ASSERT(stranded());
 
     get_stranded_states(to_shared(package_links(archive(), ec, *txs)),
+        options().conflicts,
         BIND(complete_package, _1, _2, ec, index, txs, gate));
 }
 
