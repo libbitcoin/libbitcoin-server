@@ -241,7 +241,22 @@ protected:
         cursor_t cursor{};
         hash_digest status{};
         midstate accumulator{};
+        uint64_t id{};
     };
+
+    // History of a subscription not confirmed, pending pool state of its txs.
+    struct address_pending final
+    {
+        hash_digest key{};
+        uint64_t id{};
+        bool confirmed{};
+        midstate accumulator{};
+        histories history{};
+        database::tx_links unconfirmed{};
+    };
+
+    using address_pendings = std::vector<address_pending>;
+    using address_pendings_ptr = std::shared_ptr<address_pendings>;
 
     // Subscription to outpoint.
     struct outpoint_subscription final
@@ -343,8 +358,27 @@ protected:
     void scripthash_notify(const hash_digest& status, const hash_digest& hash,
         notify_t type) NOEXCEPT;
 
-    code get_scripthash_history(address_subscription& sub,
-        const hash_digest& hash, size_t limit) NOEXCEPT;
+    void handle_scripthash_subscribe_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_scripthash_subscribe(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_scripthash_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings) NOEXCEPT;
+    void finish_scripthash(const code& ec,
+        const node::pool_states_cptr& states,
+        const address_pendings_ptr& pendings) NOEXCEPT;
+
+    code get_scripthash_history(address_pending& out,
+        address_subscription& sub, const hash_digest& hash,
+        size_t limit) NOEXCEPT;
+    bool set_scripthash_status(address_subscription& sub,
+        address_pending& pending,
+        const database::pool_states& states) NOEXCEPT;
 
     /// Outpoint.
     /// -----------------------------------------------------------------------
@@ -473,6 +507,7 @@ private:
     // These are protected by notification strand.
     std::map<point, outpoint_subscription> outpoint_subscriptions_{};
     std::map<hash_digest, address_subscription> address_subscriptions_{};
+    uint64_t address_subscription_id_{};
 
 protected:
     // This is thread safe.
