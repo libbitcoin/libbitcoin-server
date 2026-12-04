@@ -231,6 +231,8 @@
     <None Include="..\..\..\..\web\native\src\components\miner-share.tsx" />
     <None Include="..\..\..\..\web\native\src\components\miner-value.tsx" />
     <None Include="..\..\..\..\web\native\src\components\mining-settings.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\pool-strand-view.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\pool-strand.tsx" />
     <None Include="..\..\..\..\web\native\src\components\qr-code.tsx" />
     <None Include="..\..\..\..\web\native\src\components\save-bookmark.tsx" />
     <None Include="..\..\..\..\web\native\src\components\search-bar.tsx" />
@@ -275,6 +277,8 @@
     <None Include="..\..\..\..\web\native\src\lib\utils\libbitcoin-address-alias.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\miner.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\notify.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\utils\pool-strand-scene.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\utils\pool-strand.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\pool-template.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\pool-templates.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\routes.ts" />
@@ -319,6 +323,7 @@
     <None Include="..\..\..\..\web\native\test\lib\utils\coinbase.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\format.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\miner.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\utils\pool-strand.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\pool-template.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\pool-templates.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\routes.test.ts" />
