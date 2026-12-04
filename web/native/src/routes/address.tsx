@@ -6,7 +6,7 @@ import {
   useAddressUtxos,
   useNetwork,
 } from '@/lib/hooks/useBlockchainData';
-import { useNow } from '@/lib/hooks/useNow';
+import { RelativeTime } from '@/components/relative-time';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { usePaginatedList } from '@/lib/hooks/usePaginatedList';
 import { useWindowScrollToBottom } from '@/lib/hooks/useWindowScrollToBottom';
@@ -14,7 +14,6 @@ import {
   formatBtc,
   formatHash,
   formatNumber,
-  formatRelativeTime,
   formatSats,
   formatTimestamp,
   satsToBtc,
@@ -55,7 +54,6 @@ export function AddressPage() {
   const location = useLocation();
   const rawIdentifier = addressParam ?? '';
   const client = useBlockchainClient();
-  const now = useNow();
   const { network, params: networkParams } = useNetwork();
   const stateDisplayAddress = (() => {
     const state = location.state as { displayAddress?: unknown } | null;
@@ -360,7 +358,7 @@ export function AddressPage() {
                         )}
                         {utxo.timestamp ? (
                           <span className="mt-1 block text-xs">
-                            {formatRelativeTime(utxo.timestamp, now)} ·{' '}
+                            <RelativeTime timestamp={utxo.timestamp} /> ·{' '}
                             {formatTimestamp(utxo.timestamp)}
                           </span>
                         ) : null}

@@ -4,8 +4,8 @@ import { FitHash } from '@/components/fit-hash';
 import { SortHeader, useSortedRows } from '@/components/sort-header';
 import { Spinner } from '@/components/spinner';
 import { useWindowScrollToBottom } from '@/lib/hooks/useWindowScrollToBottom';
-import { useNow } from '@/lib/hooks/useNow';
-import { formatInteger, formatRate, formatShortRelativeTime } from '@/lib/utils/format';
+import { RelativeTime } from '@/components/relative-time';
+import { formatInteger, formatRate } from '@/lib/utils/format';
 import { transactionPath } from '@/lib/utils/routes';
 
 export interface TransactionTableRow {
@@ -50,7 +50,6 @@ export function TransactionTable({
   onPosition?: (position: number) => void;
 }) {
   const { sorted, sort, toggle } = useSortedRows(rows ?? [], values);
-  const now = useNow();
   const timed = rows?.some((row) => row.received !== undefined) ?? false;
   const [shown, setShown] = useState(PAGE_SIZE);
   const more = shown < sorted.length;
@@ -141,7 +140,7 @@ export function TransactionTable({
                 </td>
                 {timed && (
                   <td className="text-textMuted px-4 py-2 whitespace-nowrap">
-                    {formatShortRelativeTime(row.received, now)}
+                    <RelativeTime timestamp={row.received} short />
                   </td>
                 )}
                 <td className="px-4 py-2 text-right">{formatInteger(row.fee)} sat</td>

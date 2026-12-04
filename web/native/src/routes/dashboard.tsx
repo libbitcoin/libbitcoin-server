@@ -10,15 +10,13 @@ import {
   useTransactionSizes,
   useServerConfiguration,
 } from '@/lib/hooks/useBlockchainData';
-import { useNow } from '@/lib/hooks/useNow';
+import { RelativeTime } from '@/components/relative-time';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import {
   formatBytes,
   formatNumber,
-  formatRelativeTime,
   formatRate,
   formatSats,
-  formatShortRelativeTime,
   formatTimestamp,
 } from '@/lib/utils/format';
 import { HashText } from '@/components/hash-text';
@@ -44,7 +42,6 @@ const RECENT_TRANSACTION_LIMIT = 10;
 export function DashboardPage() {
   usePageTitle();
   const info = useServerInfo();
-  const now = useNow();
   const { data: fees } = useFees();
   const estimate = fees?.estimates?.economical?.['1'];
   const nextBlockRate =
@@ -123,7 +120,7 @@ export function DashboardPage() {
               '—'
             )
           }
-          detail={latestBlock ? formatRelativeTime(latestBlock.timestamp, now) : '—'}
+          detail={latestBlock ? <RelativeTime timestamp={latestBlock.timestamp} /> : '—'}
         />
         <OverviewCard
           label="Avg Interval"
@@ -190,9 +187,13 @@ export function DashboardPage() {
                 )}
               </p>
               <p className="text-textMuted text-sm">
-                {latestBlock
-                  ? `${formatRelativeTime(latestBlock.timestamp, now)} · ${formatTimestamp(latestBlock.timestamp)}`
-                  : 'Waiting for block data'}
+                {latestBlock ? (
+                  <>
+                    <RelativeTime timestamp={latestBlock.timestamp} /> · {formatTimestamp(latestBlock.timestamp)}
+                  </>
+                ) : (
+                  'Waiting for block data'
+                )}
               </p>
             </div>
           </div>
@@ -388,7 +389,7 @@ export function DashboardPage() {
                       </Link>
                     </td>
                     <td className="text-textMuted px-4 py-3">
-                      {formatRelativeTime(block.timestamp, now)}
+                      <RelativeTime timestamp={block.timestamp} />
                     </td>
                     <td className="text-textPrimary px-4 py-3">
                       <BlockMinerValue hash={block.hash} />
@@ -433,7 +434,7 @@ export function DashboardPage() {
                 </tr>
               )}
               {recentTransactions.map((tx) => (
-                <RecentTransactionRow key={tx.txid} txid={tx.txid} received={tx.received} now={now} />
+                <RecentTransactionRow key={tx.txid} txid={tx.txid} received={tx.received} />
               ))}
             </tbody>
           </table>
@@ -563,11 +564,9 @@ function Flags({ items }: { items: ReadonlyArray<readonly [string, boolean | und
 function RecentTransactionRow({
   txid,
   received,
-  now,
 }: {
   txid: string;
   received: number;
-  now: number;
 }) {
   const { data: sizes } = useTransactionSizes(txid);
   const fee = sizes?.fee;
@@ -580,7 +579,7 @@ function RecentTransactionRow({
         </Link>
       </td>
       <td className="text-textMuted px-4 py-3 whitespace-nowrap">
-        {received * 1000 >= now ? 'just now' : formatShortRelativeTime(received, now)}
+        <RelativeTime timestamp={received} short present="just now" />
       </td>
       <td className="text-textPrimary hidden px-4 py-3 text-right tabular-nums sm:table-cell">
         {fee === undefined ? '…' : `${formatNumber(fee, { maximumFractionDigits: 0 })} sat`}

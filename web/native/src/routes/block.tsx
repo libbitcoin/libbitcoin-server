@@ -14,7 +14,7 @@ import {
   type BlockHeaderDetail,
   type ChainBranch,
 } from '@/lib/api/client';
-import { useNow } from '@/lib/hooks/useNow';
+import { RelativeTime } from '@/components/relative-time';
 import { useSwipeNavigation } from '@/lib/hooks/useSwipeNavigation';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import {
@@ -29,7 +29,6 @@ import {
   formatHex,
   formatInteger,
   formatNumber,
-  formatRelativeTime,
   formatSats,
   formatTimestamp,
 } from '@/lib/utils/format';
@@ -55,7 +54,6 @@ export function BlockPage() {
   const inspectValidation = location.pathname.endsWith('/header/context');
   const suffix = sectionSuffix(location.pathname);
   const client = useBlockchainClient();
-  const now = useNow();
   const {
     data: block,
     isError: blockIsError,
@@ -200,7 +198,7 @@ export function BlockPage() {
             {block ? `${formatInteger(block.height)}` : '—'}
           </h1>
           <p className="text-textMuted mt-2 text-sm">
-            {formatRelativeTime(timestamp, now)} · {formatTimestamp(timestamp)}
+            <RelativeTime timestamp={timestamp} /> · {formatTimestamp(timestamp)}
           </p>
           <div className="mt-2">
             <StatusPill status={status} />
