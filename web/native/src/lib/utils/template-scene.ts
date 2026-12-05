@@ -10,6 +10,7 @@ import {
   transactionRate,
   type PoolTemplates,
   type RateBlend,
+  type Rect,
   type ThemeColor,
 } from './pool-template';
 import { formatInteger } from './format';
@@ -54,6 +55,8 @@ const GAP = 4;
 const TALLEST = 4.2;
 const LOWEST = 0.12;
 const PLINTH = 0.35;
+// How far before a platform its label lies.
+const LABEL = 1.1;
 const TURN = 2 * Math.PI;
 const ORBIT = TURN / 60_000;
 
@@ -100,6 +103,98 @@ function homeCamera(template: number): Camera {
   return { azimuth: -0.62, elevation: 0.6, distance: 22, x: templateCenter(template), y: 0.6, z: DEPTH / 2 };
 }
 
+/** A run of tiles laid side by side, cut off the rest of the tiles after it. */
+export interface TileStrip {
+  // The tiles of the strip, from start to end (not included).
+  start: number;
+  end: number;
+  // Stacked along y (a column cut off at an x), else along x (at a y).
+  column: boolean;
+  // Where the strip ends and the tiles after it begin.
+  split: number;
+}
+
+const SAME = 1e-9;
+
+/**
+ * The strips of squarified tiles: each run of tiles that share a column (x
+ * and width) or a band (y and height). A straight cut divides each strip
+ * from all tiles after it, so the tiles form a slicing tree.
+ */
+export function tileStrips(rects: readonly Rect[]): TileStrip[] {
+  const strips: TileStrip[] = [];
+  let start = 0;
+  while (start < rects.length) {
+    const first = rects[start];
+    const next = rects.at(start + 1);
+    const stacked =
+      next && Math.abs(next.x - first.x) < SAME && Math.abs(next.width - first.width) < SAME;
+    const abreast =
+      next && Math.abs(next.y - first.y) < SAME && Math.abs(next.height - first.height) < SAME;
+    // A strip of one tile is a column where the next tile is beside it.
+    const column = stacked || (!abreast && (!next || next.x >= first.x + first.width - SAME));
+    let end = start + 1;
+    while (end < rects.length) {
+      const rect = rects[end];
+      const joined = column
+        ? Math.abs(rect.x - first.x) < SAME && Math.abs(rect.width - first.width) < SAME
+        : Math.abs(rect.y - first.y) < SAME && Math.abs(rect.height - first.height) < SAME;
+      if (!joined) break;
+      end += 1;
+    }
+
+    strips.push({
+      start,
+      end,
+      column,
+      split: column ? first.x + first.width : first.y + first.height,
+    });
+    start = end;
+  }
+
+  return strips;
+}
+
+/**
+ * The tiles in painter's order for an eye above (x, y) of their plane, the
+ * farthest first, written to the order from an offset; returns the offset
+ * past them. Exact: a strip is cut off the tiles after it by a line, so
+ * whichever is on the side of the eye is drawn last, and the tiles of a
+ * strip lie in a row, drawn toward the eye from both ends.
+ */
+export function stripOrder(
+  rects: readonly Rect[],
+  strips: readonly TileStrip[],
+  x: number,
+  y: number,
+  order: Uint32Array,
+  offset = 0,
+  base = 0
+): number {
+  let head = offset;
+  let tail = offset + rects.length;
+  for (const strip of strips) {
+    const count = strip.end - strip.start;
+    // Beyond the cut the strip is the farther, so drawn before the rest.
+    const far = (strip.column ? x : y) > strip.split;
+    let at = far ? head : tail - count;
+    if (far) head += count;
+    else tail -= count;
+    const eye = strip.column ? y : x;
+    let near = strip.start;
+    while (near < strip.end) {
+      const rect = rects[near];
+      if ((strip.column ? rect.y + rect.height : rect.x + rect.width) >= eye) break;
+      near += 1;
+    }
+
+    for (let index = strip.start; index < near; index += 1) order[at++] = base + index;
+    for (let index = strip.end - 1; index >= near; index -= 1) order[at++] = base + index;
+  }
+
+  return offset + rects.length;
+}
+
 function inside(x: number, y: number, face: Face): boolean {
   let crossing = false;
   for (let i = 0, j = face.length - 2; i < face.length; j = i, i += 2) {
@@ -116,7 +211,8 @@ export class TemplateScene {
   private boxes: Box[] = [];
   private heights = new Float32Array(0);
   private order = new Uint32Array(0);
-  private depths = new Float32Array(0);
+  // The tiles of each template with their strips, and its first box.
+  private tiles: Array<{ rects: Rect[]; strips: TileStrip[]; first: number }> = [];
   private hits: Array<{ box: number; faces: Face[] }> = [];
   private labels: Array<{ title: string; detail: string }> = [];
   private camera = homeCamera(0);
@@ -200,9 +296,13 @@ export class TemplateScene {
     this.pool = pool;
     const largest = Math.max(1, ...pool.transactions.map((transaction) => transaction.fee));
     const boxes: Box[] = [];
+    this.tiles = [];
     pool.templates.forEach((_, template) => {
       const offset = template * (WIDTH + GAP);
-      for (const { transaction, rect } of templateTiles(pool, template, WIDTH, DEPTH)) {
+      const tiles = templateTiles(pool, template, WIDTH, DEPTH);
+      const rects = tiles.map((tile) => tile.rect);
+      this.tiles.push({ rects, strips: tileStrips(rects), first: boxes.length });
+      for (const { transaction, rect } of tiles) {
         const entry = pool.transactions[transaction];
         // Keep a seam between boxes without swallowing the smallest ones.
         const seamX = Math.min(0.03, rect.width * 0.15);
@@ -231,7 +331,6 @@ export class TemplateScene {
     this.boxes = boxes;
     this.heights = Float32Array.from(boxes, (box) => box.heights[this.mode]);
     this.order = Uint32Array.from(boxes, (_, index) => index);
-    this.depths = new Float32Array(boxes.length);
     this.labels = pool.templates.map((template, index) => ({
       title: templateName(pool, index),
       detail: `~${formatTemplateRate(templateRates(pool, template).median)} sat/vB · ${formatInteger(template.count)} txs`,
@@ -459,6 +558,24 @@ export class TemplateScene {
     ex -= this.slide.shift * rx;
     ez -= this.slide.shift * rz;
 
+    // The labels lie before the platforms, so are drawn over the templates
+    // only from before them, else under them.
+    const labels = () => {
+      context.textAlign = 'center';
+      context.textBaseline = 'top';
+      this.labels.forEach((label, template) => {
+        if (!project(templateCenter(template), -PLINTH, DEPTH + LABEL, line, 0)) return;
+        context.font = `600 13px ${palette.font}`;
+        context.fillStyle = rgba(template === this.template ? palette.accent : palette.muted, 1);
+        context.fillText(label.title, line[0], line[1]);
+        context.font = `12px ${palette.font}`;
+        context.fillStyle = rgba(palette.muted, 1);
+        context.fillText(label.detail, line[0], line[1] + 17);
+      });
+    };
+    const before = ez > DEPTH + LABEL;
+    if (!before) labels();
+
     const platforms = Array.from({ length: count }, (_, index) => index).sort(
       (left, right) => Math.abs(templateCenter(right) - ex) - Math.abs(templateCenter(left) - ex)
     );
@@ -476,16 +593,14 @@ export class TemplateScene {
       );
     }
 
-    // Painter's order: farthest box first.
-    for (let index = 0; index < boxes.length; index += 1) {
-      const box = boxes[index];
-      const dx = (box.x0 + box.x1) / 2 - ex;
-      const dy = heights[index] / 2 - ey;
-      const dz = (box.z0 + box.z1) / 2 - ez;
-      this.depths[index] = dx * dx + dy * dy + dz * dz;
+    // Painter's order: the farthest template first, as the platforms, and
+    // the farthest box of each first.
+    let ordered = 0;
+    for (const template of platforms) {
+      const { rects, strips, first } = this.tiles[template];
+      const local = ex - template * (WIDTH + GAP);
+      ordered = stripOrder(rects, strips, local, ez, this.order, ordered, first);
     }
-    const depths = this.depths;
-    this.order.sort((left, right) => depths[right] - depths[left]);
 
     const seam = rgba(palette.surface, 0.55);
     this.hits = [];
@@ -509,17 +624,7 @@ export class TemplateScene {
       }
     }
 
-    context.textAlign = 'center';
-    context.textBaseline = 'top';
-    this.labels.forEach((label, template) => {
-      if (!project(templateCenter(template), -PLINTH, DEPTH + 1.1, line, 0)) return;
-      context.font = `600 13px ${palette.font}`;
-      context.fillStyle = rgba(template === this.template ? palette.accent : palette.muted, 1);
-      context.fillText(label.title, line[0], line[1]);
-      context.font = `12px ${palette.font}`;
-      context.fillStyle = rgba(palette.muted, 1);
-      context.fillText(label.detail, line[0], line[1] + 17);
-    });
+    if (before) labels();
 
     const hovered = boxes.at(this.hover);
     if (hovered && this.pointer) {
