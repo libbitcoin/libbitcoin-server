@@ -17,6 +17,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Electrum subscriptions** | TCP + notifications | `test_electrum_subscriptions.py` | 2 |
 | **Sparrow** | TCP + JSON-RPC 2.0 | `test_sparrow.py` | 13 |
 | **Transports** | TCP downgrade, HTTP POST, websocket | `test_transports.py` | 6 |
+| **TLS** (secure bindings) | TLS 1.3, raw ClientHello, `openssl s_client` | `test_tls.py` | 15 |
 | **Stratum v1** | TCP/HTTP/websocket + JSON-RPC 1.0 | `test_stratum_v1.py` | 45 |
 | **Robustness** (all services) | raw TCP/HTTP/websocket, misbehaving clients | `test_robustness_*.py`, `test_longrun.py` | 147 |
 | **Stratum v2** | websocket or Noise tcp + binary frames | `test_stratum_v2.py` | 72 |
@@ -142,6 +143,11 @@ All options have localhost defaults.
 | `--stratum-v2-password` | none | the stratum credential password, when `[stratum_v2] credential` is configured (its user is the identity account) |
 | `--stratum-v2-transport` | ws | `ws` (a `[stratum_v2] bind`) or `noise` (tcp to a `[stratum_v2] safe` with Noise configured) |
 | `--stratum-v2-authority` | none | the Noise authority public key (base58check) the server certificate must verify against |
+| `--tls-services` | none | secure bindings for `test_tls.py`, `<service>@<host>:<port>` comma separated |
+| `--tls-auth-service` | none | a secure binding with `cert_auth`, `<service>@<host>:<port>` |
+| `--tls-ca` | none | certificates (.PEM) the server certificates must verify against (default: unverified) |
+| `--tls-client-cert`, `--tls-client-key` | none | a client certificate in the `cert_auth` directory, and its key |
+| `--tls-openssl` | openssl | the `openssl` executable for the `s_client` tests |
 | `--timeout` | 30 | request timeout in seconds |
 | `--subscription-timeout` | 60 | seconds to wait for a notification |
 | `--scan-timeout` | 1800 | seconds for whole-set scans (`gettxoutsetinfo`, `scantxoutset`) |
@@ -366,6 +372,58 @@ TCP (a JSON request downgrades the connection from HTTP), HTTP POST, and
 websocket. These tests reach bitcoind and btcd over TCP, and Electrum over
 HTTP POST and websocket. A raw TCP request carries no HTTP authorization, so
 the downgrade tests skip where a credential is configured.
+
+### test_tls.py — TLS
+
+A service accepts TLS on its `safe` bindings, TLS 1.3 only. These tests reach
+each binding in `--tls-services` (any of native, esplora, admin, bitcoind,
+btcd, electrum, sparrow) with three clients:
+
+- **Python `ssl`**: a TLS 1.3 handshake carries the service request and its
+  answer; a client limited to TLS 1.2 gets no session; the certificate
+  verifies against `--tls-ca` and not against another anchor; a request sent
+  in the clear is not answered.
+- **Raw ClientHello**: group selection by server preference (X25519MLKEM768,
+  X25519, P-256, P-384), the server key share size, HelloRetryRequest for a
+  mutual group without a share, cipher suite selection, and the alert for
+  each malformed or unsupported offer: hybrid share sizes, an ML-KEM
+  encapsulation key coefficient not below q (FIPS 203), all-zero X25519
+  halves, off-curve and compressed P-256 points, a hello without TLS 1.3, no
+  mutual group, suite or ECDSA signature scheme, no key share, a duplicate
+  extension, nonzero compression.
+- **`openssl s_client`**: a handshake on each group, answered;
+  X25519MLKEM768 needs OpenSSL 3.5 or later and skips on older versions.
+
+With `--tls-auth-service` (a binding with `cert_auth`, not also listed in
+`--tls-services`), a client without a certificate and one with a certificate
+outside the `cert_auth` directory are refused, and `--tls-client-cert` is
+answered. The tests make throwaway certificates with `openssl`.
+
+```ini
+[electrum]
+safe = 127.0.0.1:50002
+connections = 32
+cert_path = /path/to/cert.pem    # ECDSA P-256 or P-384
+key_path = /path/to/key.pem
+
+[sparrow]
+safe = 127.0.0.1:50004
+connections = 32
+cert_path = /path/to/cert.pem
+key_path = /path/to/key.pem
+cert_auth = /path/to/clients     # trusted client certificates (*.PEM)
+```
+
+```bash
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+  -keyout key.pem -out cert.pem -days 365 -subj /CN=localhost
+
+pytest test_tls.py --tls-services=electrum@localhost:50002 --tls-ca=cert.pem \
+  --tls-auth-service=sparrow@localhost:50004 \
+  --tls-client-cert=clients/client.pem --tls-client-key=client.key
+```
+
+Without `--tls-services` and `--tls-auth-service` the tests skip.
 
 ### test_stratum_v1.py — Stratum v1
 
