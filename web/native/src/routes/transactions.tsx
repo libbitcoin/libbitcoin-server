@@ -49,7 +49,7 @@ export function TransactionsPage() {
         <p className="text-textMuted mt-2 text-sm">
           {top ? (
             <>
-              <RelativeTime timestamp={top.timestamp} /> · {formatTimestamp(top.timestamp)}
+              <RelativeTime timestamp={top.timestamp} old /> · {formatTimestamp(top.timestamp)}
             </>
           ) : (
             '—'

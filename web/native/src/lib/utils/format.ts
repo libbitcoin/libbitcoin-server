@@ -81,6 +81,23 @@ export function formatRelativeTime(timestamp?: number | null, now = Date.now()) 
   return formatter.format(diffDays, 'day');
 }
 
+// The age of a timestamp in whole units, as "7 minutes old".
+export function formatAge(timestamp?: number | null, now = Date.now()) {
+  if (!timestamp) return '—';
+  const seconds = Math.max(0, Math.round((now - timestamp * 1000) / 1000));
+  const minutes = Math.round(seconds / 60);
+  const hours = Math.round(minutes / 60);
+  const [count, unit] =
+    seconds < 60
+      ? [seconds, 'second']
+      : minutes < 60
+        ? [minutes, 'minute']
+        : hours < 24
+          ? [hours, 'hour']
+          : [Math.round(hours / 24), 'day'];
+  return `${formatInteger(count)} ${unit}${count === 1 ? '' : 's'} old`;
+}
+
 // The age of a timestamp in short units, as "38 mins ago" or "in 2 hrs".
 export function formatShortRelativeTime(timestamp?: number | null, now = Date.now()) {
   if (!timestamp) return '—';

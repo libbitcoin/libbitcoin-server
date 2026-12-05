@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { formatRelativeTime, formatShortRelativeTime } from '@/lib/utils/format';
+import { formatAge, formatRelativeTime, formatShortRelativeTime } from '@/lib/utils/format';
 
 const listeners = new Set<() => void>();
 let now = Date.now();
@@ -28,17 +28,21 @@ function snapshot() {
 }
 
 /** The time from a timestamp in seconds to now, kept current. A present
- * label replaces the time of a timestamp not yet past. */
+ * label replaces the time of a timestamp not yet past. Old states it as
+ * an age. */
 export function RelativeTime({
   timestamp,
   short = false,
+  old = false,
   present,
 }: {
   timestamp?: number | null;
   short?: boolean;
+  old?: boolean;
   present?: string;
 }) {
   const current = useSyncExternalStore(subscribe, snapshot);
   if (present !== undefined && timestamp && timestamp * 1000 >= current) return present;
+  if (old) return formatAge(timestamp, current);
   return short ? formatShortRelativeTime(timestamp, current) : formatRelativeTime(timestamp, current);
 }
