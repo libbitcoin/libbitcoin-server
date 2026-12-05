@@ -3155,6 +3155,11 @@ options_metadata parser::load_settings() THROWS
         "Maximum ancestor depth of a block template chunk, defaults to {}."
     )
     (
+        "pool.compact_ratio",
+        setting<uint16_t>(&configured.database.compact_ratio),
+        "Percentage of pool rows a compaction would drop that triggers it, defaults to {}."
+    )
+    (
         "pool.estimate_cache_seconds",
         setting<uint16_t>(&configured.node.pool.estimate_cache_seconds),
         "Seconds that fee estimates share a projection of the pool, defaults to {} (0 disables)."
