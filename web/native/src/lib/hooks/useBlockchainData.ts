@@ -277,10 +277,11 @@ export function useUnconfirmedPool() {
   });
 }
 
-export function useTemplate(height: number) {
+export function useTemplate(height: number, options?: { enabled?: boolean }) {
   return useBlockchainQuery<TemplateTransaction[]>({
     queryKey: ['template', { height }],
     queryFn: (client) => client.getTemplate(height),
+    enabled: options?.enabled,
     staleTime: Infinity,
     retry: false,
   });
@@ -306,10 +307,34 @@ export function useLatestTemplateHeight(): number | undefined {
 
 export function useBlockTransactionDetails(hash: string, options?: { enabled?: boolean }) {
   return useBlockchainQuery<TemplateTransaction[]>({
-    queryKey: ['block', hash, 'txs', 'details'],
-    queryFn: (client) => client.getBlockTransactionDetails({ chain: 'hash', id: hash }),
+    ...blockTransactionDetails(hash),
     enabled: options?.enabled,
-    staleTime: Infinity,
+  });
+}
+
+const blockTransactionDetails = (hash: string) => ({
+  queryKey: ['block', hash, 'txs', 'details'],
+  queryFn: (client: BlockchainClient) =>
+    client.getBlockTransactionDetails({ chain: 'hash', id: hash }),
+  staleTime: Infinity,
+});
+
+const detailsData = (results: UseQueryResult<TemplateTransaction[]>[]) =>
+  results.map((result) => result.data);
+
+// The tx details of each block, in the order of the block hashes, where read.
+export function useBlocksTransactionDetails(hashes: readonly string[]) {
+  const client = useBlockchainClient();
+  return useQueries({
+    queries: hashes.map((hash) => {
+      const { queryKey, queryFn, staleTime } = blockTransactionDetails(hash);
+      return {
+        queryKey: [getBlockchainQueryScope(client), ...queryKey],
+        queryFn: () => queryFn(client),
+        staleTime,
+      };
+    }),
+    combine: detailsData,
   });
 }
 
