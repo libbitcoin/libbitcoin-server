@@ -46,6 +46,10 @@ on:
           - "true"
           - "false"
         default: default
+      trust-cache:
+        description: "Execute with hard failure on any cache miss."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -57,6 +61,7 @@ jobs:
   # ---------------------------------------------------------------------------
   validate-tags:
     runs-on: ubuntu-latest
+
     outputs:
       system:   ${{ steps.resolve.outputs.system }}
       database: ${{ steps.resolve.outputs.database }}
@@ -95,8 +100,13 @@ jobs:
   # Pre-warm Guix caches
   # ---------------------------------------------------------------------------
   prewarm-cache:
+
     needs: [ validate-tags ]
+
+    if: ${{ inputs.trust-cache == false }}
+
     uses: ./.github/workflows/guix-prewarm.yml
+
     with:
       definition-repository: libbitcoin-server
       ref: ${{ needs.validate-tags.outputs.server }}
@@ -105,11 +115,20 @@ jobs:
   # Matrix of verified builds
   # ---------------------------------------------------------------------------
   guix-verified-build:
+
     needs: [ validate-tags, prewarm-cache ]
+
+    if: |
+      ${{ always()
+        && ((needs.prewarm-cache.result == 'success')
+        || (needs.prewarm-cache.result == 'skipped')) }}
+
     permissions:
       contents: read
+
     strategy:
       fail-fast: false
+
       matrix:
         include:
           # ----- Linux x64 -----
@@ -685,12 +704,22 @@ jobs:
   # ---------------------------------------------------------------------------
   sign:
     name: Sign artifacts
-    needs: [guix-verified-build]
+
+    needs: [ guix-verified-build ]
+
+    if: |
+      ${{ always()
+        && !cancelled()
+        && (needs.guix-verified-build.result != 'failure') }}
+
     environment: release
+
     permissions:
       contents: write
       id-token: write
+
     runs-on: ubuntu-latest
+
     steps:
       - name: Retrieve artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -773,12 +802,30 @@ jobs:
 
           shopt -s nullglob
           FILES=(bs-macos-*/* selector-macos-*/*)
-          if [ ${#FILES[@]} -eq 0 ]; then
-            echo "No macOS executables found."
+
+          SIGNABLE_FILES=()
+
+          for FILE in "${FILES[@]}"; do
+            if [[ "$FILE" == *.dSYM.zip ]]; then
+              echo "Skipping debug symbols: $FILE"
+              continue
+            fi
+
+            if file "$FILE" | grep -q 'Mach-O'; then
+              SIGNABLE_FILES+=("$FILE")
+            else
+              echo "::error::Unexpected macOS artifact type: $FILE"
+              file "$FILE"
+              exit 1
+            fi
+          done
+
+          if [ ${#SIGNABLE_FILES[@]} -eq 0 ]; then
+            echo "::error::No Mach-O executables found."
             exit 1
           fi
 
-          for FILE in "${FILES[@]}"; do
+          for FILE in "${SIGNABLE_FILES[@]}"; do
             "${RCODESIGN}" sign \
               --p12-file "${KEYS}/certificate.p12" \
               --p12-password-file "${KEYS}/password" \
@@ -788,13 +835,15 @@ jobs:
 
           WAIT_TIMEOUT="${APPLE_WAIT_TIMEOUT:-600}"
 
-          zip -j "${KEYS}/notarize.zip" "${FILES[@]}"
+          zip -j "${KEYS}/notarize.zip" "${SIGNABLE_FILES[@]}"
+
           "${RCODESIGN}" notary-submit \
             --api-key-file "${KEYS}/key.json" \
             --wait --max-wait-seconds "${WAIT_TIMEOUT}" \
             "${KEYS}/notarize.zip"
 
       - name: GPG Keyring Initialization
+        if: ${{ vars.PUBLIC_KEY != '' }}
         id: gpg-init
         env:
           SIGNING_PRIVATE_KEY: ${{ secrets.SIGNING_KEY }}
@@ -847,6 +896,7 @@ jobs:
           echo "GPG key imported and passphrase cached successfully."
 
       - name: execute signature
+        if: ${{ vars.PUBLIC_KEY != '' }}
         id: gpg-sign
         working-directory: artifacts
         shell: bash
@@ -917,6 +967,7 @@ jobs:
           ls -lahR
 
       - name: Verify GPG signatures with provided public key
+        if: ${{ vars.PUBLIC_KEY != '' }}
         working-directory: artifacts
         env:
           PUBLIC_KEY: ${{ vars.PUBLIC_KEY }}
@@ -988,7 +1039,12 @@ jobs:
 
     name: Publish release
 
-    needs: sign
+    needs: [ sign ]
+
+    if: |
+      ${{ always()
+        && !cancelled()
+        && (needs.sign.result == 'success') }}
 
     environment: release
 
@@ -1030,6 +1086,4 @@ jobs:
             - ${{ github.repository_owner }}/libbitcoin-node [${{ github.event.inputs.tag-node }}](https://github.com/${{ github.repository_owner }}/libbitcoin-node/tree/${{ github.event.inputs.tag-node }})
             - ${{ github.repository_owner }}/libbitcoin-server [${{ github.event.inputs.tag-server }}](https://github.com/${{ github.repository_owner }}/libbitcoin-server/tree/${{ github.event.inputs.tag-server }})
             - ${{ github.repository_owner }}/libbitcoin-system [${{ github.event.inputs.tag-system }}](https://github.com/${{ github.repository_owner }}/libbitcoin-system/tree/${{ github.event.inputs.tag-system }})
-
-            Signed with:
-            ${{ vars.PUBLIC_KEY }}
+            ${{ vars.PUBLIC_KEY != '' && format('\nSigned with:\n{0}', vars.PUBLIC_KEY) || '' }}
