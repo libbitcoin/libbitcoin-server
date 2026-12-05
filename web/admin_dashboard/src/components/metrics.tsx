@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { formatTimestamp } from '@/lib/format';
-import { parseMetrics, sampleKey, type MetricFamily } from '@/lib/prometheus';
+import { sampleKey } from '@/lib/prometheus';
+import type { AdminMetricsState } from '@/lib/admin-metrics';
+import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
 import { HEADER_ACTION } from '@/lib/styles';
-
-// Seconds between polls of the metrics.
-const POLL = 5;
 
 const valueFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
 
@@ -18,61 +17,13 @@ function formatChange(change: number): string {
   return `${change > 0 ? '+' : ''}${formatValue(change)}`;
 }
 
-type Poll =
-  | { status: 'loading' }
-  | { status: 'disabled' }
-  | { status: 'failed'; message: string }
-  | { status: 'ready'; families: MetricFamily[]; previous: ReadonlyMap<string, number>; time: number };
-
-// The metrics of the admin service, polled while shown and not paused.
-function useMetrics(adminUrl: string, paused: boolean): Poll {
-  const [poll, setPoll] = useState<Poll>({ status: 'loading' });
-  const last = useRef<ReadonlyMap<string, number>>(new Map());
-
-  useEffect(() => {
-    if (paused) return;
-    let controller: AbortController | undefined;
-    const fetchMetrics = async () => {
-      controller?.abort();
-      controller = new AbortController();
-      try {
-        const response = await fetch(`${adminUrl}/v1/metrics?format=text`, { signal: controller.signal });
-        if (response.status === 404) {
-          setPoll({ status: 'disabled' });
-          return;
-        }
-        if (!response.ok) {
-          setPoll({ status: 'failed', message: `${String(response.status)} ${response.statusText}` });
-          return;
-        }
-        const families = parseMetrics(await response.text());
-        const previous = last.current;
-        last.current = new Map(
-          families.flatMap((family) => family.samples.map((sample) => [sampleKey(sample), sample.value]))
-        );
-        setPoll({ status: 'ready', families, previous, time: Date.now() });
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return;
-        setPoll({ status: 'failed', message: error instanceof Error ? error.message : 'Unreachable' });
-      }
-    };
-
-    void fetchMetrics();
-    const timer = setInterval(() => void fetchMetrics(), POLL * 1000);
-    return () => {
-      clearInterval(timer);
-      controller?.abort();
-    };
-  }, [adminUrl, paused]);
-
-  return poll;
-}
-
 // The node's metrics, as served to Prometheus, by family.
-export function Metrics({ adminUrl }: { adminUrl: string }) {
-  const [paused, setPaused] = useState(false);
+export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscribeAdminMetrics' | 'getAdminMetrics'> }) {
+  const live = useSyncExternalStore(metrics.subscribeAdminMetrics, metrics.getAdminMetrics);
+  const [frozen, setFrozen] = useState<AdminMetricsState | null>(null);
+  const paused = frozen !== null;
+  const poll = frozen ?? live;
   const [search, setSearch] = useState('');
-  const poll = useMetrics(adminUrl, paused);
   const families = useMemo(() => {
     if (poll.status !== 'ready') return [];
     const term = search.trim().toLowerCase();
@@ -95,7 +46,7 @@ export function Metrics({ adminUrl }: { adminUrl: string }) {
         <button
           type="button"
           onClick={() => {
-            setPaused(!paused);
+            setFrozen(paused ? null : live);
           }}
           className={HEADER_ACTION}
         >

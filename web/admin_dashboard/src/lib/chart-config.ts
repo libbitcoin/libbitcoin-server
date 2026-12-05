@@ -315,6 +315,24 @@ const miningShares: ChartDefinition = {
 };
 
 export const CHART_TEMPLATES: readonly ChartTemplate[] = [
+  ...[
+    ['process-cpu', 'Process CPU usage', 'metrics:cpu'],
+    ['process-memory', 'Process memory (resident)', 'metrics:resident'],
+    ['disk-free', 'Free disk space', 'metrics:disk-free'],
+    ['pool-storage', 'Transaction pool storage size', 'metrics:pool-storage'],
+  ].map(([id, label, signalId]): ChartTemplate => ({
+    id,
+    label,
+    description: getSignalDefinition(signalId).description,
+    chart: {
+      id: `template-${id}`,
+      title: label,
+      visualization: 'step',
+      scale: 'linear',
+      range: 900,
+      series: [series(id, signalId, 'payload-latest', CHART_COLORS[0])],
+    },
+  })),
   {
     id: 'mining-hashrate',
     label: 'Fleet hash rate',

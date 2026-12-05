@@ -1,6 +1,7 @@
 /* eslint-disable unicorn/prefer-add-event-listener -- Replacing the handlers isolates a retiring worker from its replacement. */
 import TelemetryWorker from './telemetry.worker?worker&inline';
 import { DEFAULT_LOG_FILTER, type AdminMiningFrame } from './admin-contract';
+import { INITIAL_ADMIN_METRICS, type AdminMetricsState } from './admin-metrics';
 import { LiveMetricsStore, type MetricsSnapshot } from './live-metrics';
 import type { ConnectionStatus } from './reconnecting-websocket';
 import type { LogQuery, LogWindow } from './log-window';
@@ -36,6 +37,8 @@ export class WorkerMetricsStore {
   #nativeListeners = new Set<() => void>();
   #mining: AdminMiningFrame | null = null;
   #miningListeners = new Set<() => void>();
+  #adminMetrics: AdminMetricsState = INITIAL_ADMIN_METRICS;
+  #adminMetricsListeners = new Set<() => void>();
   #endpoint: string | null = null;
   #nativeEndpoint: string | null = null;
   #logFilter = DEFAULT_LOG_FILTER;
@@ -63,6 +66,11 @@ export class WorkerMetricsStore {
   readonly getSnapshot = (): MetricsSnapshot => this.#snapshot;
   readonly getStatus = (): ConnectionStatus => this.#status;
   readonly getMining = (): AdminMiningFrame | null => this.#mining;
+  readonly getAdminMetrics = (): AdminMetricsState => this.#adminMetrics;
+  readonly subscribeAdminMetrics = (listener: () => void): (() => void) => {
+    this.#adminMetricsListeners.add(listener);
+    return () => { this.#adminMetricsListeners.delete(listener); };
+  };
   readonly subscribeMining = (listener: () => void): (() => void) => {
     this.#miningListeners.add(listener);
     return () => {
@@ -120,6 +128,7 @@ export class WorkerMetricsStore {
       return;
     if (this.#endpoint !== null && endpoint !== this.#endpoint) {
       this.reset();
+      this.#setAdminMetrics(INITIAL_ADMIN_METRICS);
       this.#setStatus({ ...INITIAL_STATUS, phase: 'connecting' });
     }
     if (this.#nativeEndpoint !== null && nativeEndpoint !== this.#nativeEndpoint) {
@@ -142,9 +151,14 @@ export class WorkerMetricsStore {
       for (const listener of this.#eventListeners) listener();
       this.#setStatus({ ...INITIAL_STATUS, phase: 'connecting' });
       this.#setNative({ ...INITIAL_STATUS, phase: 'connecting' }, INITIAL_LIVE_STATE);
+      this.#setAdminMetrics(INITIAL_ADMIN_METRICS);
       worker.onmessage = (event: MessageEvent<TelemetryResponse>) => {
         if (this.#worker !== worker) return;
         const response = event.data;
+        if (response.type === 'admin-metrics') {
+          if (response.generation === this.#generation) this.#setAdminMetrics(response.state);
+          return;
+        }
         if (response.type === 'events') {
           if (response.requestId !== this.#pendingEventRequest) return;
           this.#pendingEventRequest = null;
@@ -253,6 +267,7 @@ export class WorkerMetricsStore {
     this.#setStatus(INITIAL_STATUS);
     this.#setNative(INITIAL_STATUS, INITIAL_LIVE_STATE);
     this.#setMining(null);
+    this.#setAdminMetrics(INITIAL_ADMIN_METRICS);
   }
 
   recordNativeTop(height: number, receivedAt = Date.now()): void {
@@ -423,6 +438,12 @@ export class WorkerMetricsStore {
     this.#worker = null;
     this.#setStatus({ ...INITIAL_STATUS, error });
     this.#setNative({ ...INITIAL_STATUS, error }, INITIAL_LIVE_STATE);
+    this.#setAdminMetrics({ status: 'failed', message: error, time: Date.now() });
+  }
+
+  #setAdminMetrics(state: AdminMetricsState): void {
+    this.#adminMetrics = state;
+    for (const listener of this.#adminMetricsListeners) listener();
   }
 
   #setMining(mining: AdminMiningFrame | null): void {

@@ -2,6 +2,7 @@ import { AdminClient } from './admin-client';
 import { ALL_EVENT_FILTER, isAdminMiningFrame, isFirstHeaderFrame } from './admin-contract';
 import { toWebSocketUrl } from './endpoints';
 import { NativeClient } from './native-client';
+import { pollAdminMetrics } from './admin-metrics';
 import { ReconnectingWebSocket } from './reconnecting-websocket';
 import {
   LiveMetricsStore,
@@ -33,6 +34,7 @@ export class TelemetryWorkerRuntime {
   #frozenEvents: readonly RecentEvent[] | null = null;
   #unsubscribers: Array<() => void> = [];
   #candidate: number | null = null;
+  #stopMetrics: (() => void) | null = null;
 
   constructor(
     readonly send: (message: TelemetryResponse) => void,
@@ -215,9 +217,15 @@ export class TelemetryWorkerRuntime {
     client.start();
     native.start();
     for (const socket of this.#sockets) socket.start();
+    this.#stopMetrics = pollAdminMetrics(endpoint, (state) => {
+      this.#metrics.recordAdminMetrics(state.status === 'ready' ? state.families : null, state.time);
+      this.send({ type: 'admin-metrics', generation: this.#generation, state });
+    });
   }
 
   #disconnect(): void {
+    this.#stopMetrics?.();
+    this.#stopMetrics = null;
     for (const unsubscribe of this.#unsubscribers) unsubscribe();
     this.#unsubscribers = [];
     for (const socket of this.#sockets) socket.stop();

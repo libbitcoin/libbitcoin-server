@@ -1,6 +1,7 @@
 import type uPlot from 'uplot';
 import { POOL_STALE_AFTER_MS } from './native-contract';
 import { MINING_STALE_AFTER_MS } from './mining-metrics';
+import { ADMIN_METRICS_STALE_MS } from './admin-metrics';
 import type { ChartDefinition, ChartSeriesDefinition } from './chart-config';
 import type { MetricsSnapshot, SignalBucketSnapshot, TelemetryBucket } from './live-metrics';
 import {
@@ -140,9 +141,10 @@ function selectSeriesValues(
           previous = { value: stat.last, time: stat.lastAt };
           return stat.last;
         }
-        if (signal.source === 'pool' || signal.source === 'mining') {
+        if (signal.source === 'pool' || signal.source === 'mining' || signal.source === 'metrics') {
           const at = Math.min(bucket.time + 1_000, snapshot.now);
-          const staleAfter = signal.source === 'pool' ? POOL_STALE_AFTER_MS : MINING_STALE_AFTER_MS;
+          const staleAfter = signal.source === 'pool' ? POOL_STALE_AFTER_MS
+            : signal.source === 'metrics' ? ADMIN_METRICS_STALE_MS : MINING_STALE_AFTER_MS;
           return previous && at - previous.time < staleAfter ? previous.value : null;
         }
         return signal.payloadKind === 'height' ? (previous?.value ?? null) : null;
@@ -168,8 +170,8 @@ export function selectChartData(
   chart: ChartDefinition,
   now = snapshot.now
 ): SelectedChartData {
-  // A failed worker stops snapshots; the UI clock must still age mining data.
-  if (chart.series.some((item) => getSignalDefinition(item.signalId).source === 'mining')) {
+  // A failed worker stops snapshots; the UI clock must still age polled data.
+  if (chart.series.some((item) => ['mining', 'metrics'].includes(getSignalDefinition(item.signalId).source))) {
     snapshot = { ...snapshot, now: Math.max(now, snapshot.now) };
   }
   const cutoff = snapshot.now - chart.range * 1_000;
@@ -185,7 +187,7 @@ export function selectChartData(
   );
   const unobservedLabels = chart.series
     .filter((item, index) =>
-      getSignalDefinition(item.signalId).source === 'mining'
+      ['mining', 'metrics'].includes(getSignalDefinition(item.signalId).source)
         ? !values[index].some((value) => value !== null)
         : (snapshot.signalTotals[item.signalId] ?? 0) === 0
     )
@@ -215,6 +217,9 @@ export function chartSeriesLabel(
 
 export function unitLabel(unit: SignalUnit): string {
   switch (unit) {
+    case 'bytes': {
+      return 'bytes';
+    }
     case 'hashes-per-second': {
       return 'H/s';
     }
@@ -259,6 +264,9 @@ export function unitLabel(unit: SignalUnit): string {
 
 export function unitSuffix(unit: SignalUnit): string {
   switch (unit) {
+    case 'bytes': {
+      return ' B';
+    }
     case 'hashes-per-second': {
       return ' H/s';
     }
