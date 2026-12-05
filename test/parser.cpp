@@ -375,6 +375,44 @@ BC_AUTO_TEST_CASE(parser__parse__relative_paths__under_root)
     BC_REQUIRE_EQUAL(configured.server.electrum.key_path, system::config::path{ root / "keys/key.pem" });
 }
 
+BC_AUTO_TEST_CASE(parser__parse__conflicts_and_balance__configured)
+{
+    const auto config = write_config("[electrum]\nconflicts = true\nbalance = optimistic\n[esplora]\nbalance = pessimistic\n");
+    const char* argv[]{ "bs", "-n", "regtest", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(5, argv, error));
+
+    const auto& configured = instance.configured;
+    BC_REQUIRE(configured.server.electrum.conflicts);
+    BC_REQUIRE(database::pool_outcome{ configured.server.electrum.balance } == database::pool_outcome::optimistic);
+    BC_REQUIRE(!configured.server.esplora.conflicts);
+    BC_REQUIRE(database::pool_outcome{ configured.server.esplora.balance } == database::pool_outcome::pessimistic);
+}
+
+BC_AUTO_TEST_CASE(parser__parse__balance_unknown__false)
+{
+    const auto config = write_config("[electrum]\nbalance = unknown\n");
+    const char* argv[]{ "bs", "-n", "regtest", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(!instance.parse(5, argv, error));
+}
+
+BC_AUTO_TEST_CASE(parser__parse__pool_section__database_and_node_configured)
+{
+    const auto config = write_config("[pool]\ncutoff_rate = 0.00001\nmaximum_outcomes = 8\nbytes_per_sigop = 10\nmaximum_chunk_depth = 5\nminimum_fee_rate = 0.00002\n");
+    const char* argv[]{ "bs", "-n", "regtest", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(5, argv, error));
+    BC_REQUIRE_EQUAL(instance.configured.database.cutoff_rate, 0.00001);
+    BC_REQUIRE_EQUAL(instance.configured.database.maximum_outcomes, 8u);
+    BC_REQUIRE_EQUAL(instance.configured.database.bytes_per_sigop, 10u);
+    BC_REQUIRE_EQUAL(instance.configured.database.maximum_chunk_depth, 5u);
+    BC_REQUIRE_EQUAL(instance.configured.node.pool.minimum_fee_rate, 0.00002);
+}
+
 BC_AUTO_TEST_CASE(parser__parse__absolute_paths__unchanged)
 {
     const auto absolute = std::filesystem::current_path() / "logs";

@@ -123,8 +123,8 @@ void protocol_native::handle_get_tx_header(const code& ec,
 }
 
 void protocol_native::handle_get_tx_details(const code& ec,
-    interface::tx_details, uint8_t, uint8_t media,
-    const hash_cptr& hash) NOEXCEPT
+    interface::tx_details, uint8_t, uint8_t media, const hash_cptr& hash,
+    bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
@@ -188,17 +188,41 @@ void protocol_native::handle_get_tx_details(const code& ec,
             { "height", context.height },
             { "position", position }
         };
+
+        send_json(std::move(object));
+        return;
     }
-    else
+
+    const auto details = std::make_shared<system::json::object>(
+        std::move(object));
+    get_stranded_states(to_shared(database::tx_links{ link.value }), conflicts,
+        BIND(complete_get_tx_details, _1, _2, link, details, gate()));
+}
+
+void protocol_native::complete_get_tx_details(const code& ec,
+    const node::pool_states_cptr& states, const database::tx_link& link,
+    const std::shared_ptr<system::json::object>& details,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
     {
-        if (!coinbase && query.is_confirmable_tx(link))
-            object["confirmable"] = true;
-
-        if (uint32_t time{}; query.get_pooled_time(time, link))
-            object["time"] = time;
+        send_internal_server_error(ec);
+        return;
     }
 
-    send_json(std::move(object));
+    if (is_confirmable(*states, link))
+        (*details)["confirmable"] = true;
+
+    const auto pooled = states->find(link.value);
+    if (pooled != states->cend())
+        (*details)["time"] = pooled->second.time;
+
+    send_json(std::move(*details));
 }
 
 void protocol_native::handle_get_tx_subscribe(const code& ec,
@@ -599,53 +623,56 @@ void protocol_native::handle_get_txs_confirmed_details(const code& ec,
 }
 
 void protocol_native::handle_get_txs_unconfirmed(const code& ec,
-    interface::txs_unconfirmed, uint8_t, uint8_t media) NOEXCEPT
+    interface::txs_unconfirmed, uint8_t, uint8_t media,
+    bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
 
-    get_txs_unconfirmed(false, media);
+    get_txs_unconfirmed(false, media, conflicts);
 }
 
 void protocol_native::handle_get_txs_unconfirmed_details(const code& ec,
-    interface::txs_unconfirmed_details, uint8_t, uint8_t media) NOEXCEPT
+    interface::txs_unconfirmed_details, uint8_t, uint8_t media,
+    bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
 
-    get_txs_unconfirmed(true, media);
+    get_txs_unconfirmed(true, media, conflicts);
 }
 
-void protocol_native::get_txs_unconfirmed(bool details,
-    uint8_t media) NOEXCEPT
+void protocol_native::get_txs_unconfirmed(bool details, uint8_t media,
+    bool conflicts) NOEXCEPT
 {
-    get_confirmable_txs(BIND(handle_txs_unconfirmed, _1, _2, details, media,
-        gate()));
+    if (details)
+        get_confirmable_times(conflicts,
+            BIND(handle_txs_unconfirmed_times, _1, _2, media, gate()));
+    else
+        get_confirmable_txs(conflicts,
+            BIND(handle_txs_unconfirmed, _1, _2, media, gate()));
 }
 
 void protocol_native::handle_txs_unconfirmed(const code& ec,
-    const node::tx_links_cptr& links, bool details, uint8_t media,
+    const node::tx_links_cptr& links, uint8_t media,
     const gate_t::ptr& gate) NOEXCEPT
 {
-    if (details && !ec)
-        get_pool_states(links, BIND(handle_txs_unconfirmed_states, _1, _2,
-            links, media, gate));
-    else
-        POST(complete_get_txs_unconfirmed, ec, links,
-            node::pool_states_cptr{}, details, media, gate);
+    constexpr auto details = false;
+    POST(complete_get_txs_unconfirmed, ec, links, node::pool_times_cptr{},
+        details, media, gate);
 }
 
-void protocol_native::handle_txs_unconfirmed_states(const code& ec,
-    const node::pool_states_cptr& states, const node::tx_links_cptr& links,
-    uint8_t media, const gate_t::ptr& gate) NOEXCEPT
+void protocol_native::handle_txs_unconfirmed_times(const code& ec,
+    const node::pool_times_cptr& times, uint8_t media,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     constexpr auto details = true;
-    POST(complete_get_txs_unconfirmed, ec, links, states, details, media,
-        gate);
+    POST(complete_get_txs_unconfirmed, ec, node::tx_links_cptr{}, times,
+        details, media, gate);
 }
 
 void protocol_native::complete_get_txs_unconfirmed(const code& ec,
-    const node::tx_links_cptr& links, const node::pool_states_cptr& states,
+    const node::tx_links_cptr& links, const node::pool_times_cptr& times,
     bool details, uint8_t media, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -671,19 +698,19 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
 
     if (details)
     {
+        database::tx_links txs(times->size());
+        std::ranges::transform(*times, txs.begin(),
+            [](const auto& pooled) NOEXCEPT { return pooled.tx; });
+
         tx_details out{};
-        if (!to_tx_details(out, *links, to_roots(*links)))
+        if (!to_tx_details(out, txs, to_roots(txs)))
         {
             send_internal_server_error(database::error::integrity);
             return;
         }
 
-        for (size_t index{}; index < links->size(); ++index)
-        {
-            const auto pooled = states->find(links->at(index));
-            if (pooled != states->cend())
-                out.at(index).time = pooled->second.time;
-        }
+        for (size_t index{}; index < txs.size(); ++index)
+            out.at(index).time = times->at(index).time;
 
         send_tx_details(out, media, true);
         return;
@@ -718,7 +745,7 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
 }
 
 void protocol_native::handle_get_fees(const code& ec, interface::fees,
-    uint8_t, uint8_t media) NOEXCEPT
+    uint8_t, uint8_t media, bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
@@ -729,7 +756,7 @@ void protocol_native::handle_get_fees(const code& ec, interface::fees,
         return;
     }
 
-    get_confirmable_fees(BIND(handle_fees, _1, _2, gate()));
+    get_confirmable_fees(conflicts, BIND(handle_fees, _1, _2, gate()));
 }
 
 void protocol_native::handle_fees(const code& ec,

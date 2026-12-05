@@ -82,11 +82,16 @@ BCS_API void inject_activity(network::rpc::array_t& out,
     const std::unordered_set<std::string>& watch, uint8_t p2kh,
     uint8_t p2sh, const std::string& witness, uint32_t flags) NOEXCEPT;
 
+/// Tx links of a submitted package, empty if the package failed.
+BCS_API database::tx_links package_links(const node::query& query,
+    const code& ec, const system::chain::transaction_cptrs& txs) NOEXCEPT;
+
 /// submitpackage result of a submitted package, with failing tx at index. False
 /// if store is inconsistent, caller sends error.
 BCS_API bool package_result(system::json::object& out,
     const node::query& query, const code& ec, size_t index,
-    const system::chain::transaction_cptrs& txs) NOEXCEPT;
+    const system::chain::transaction_cptrs& txs,
+    const database::pool_states& states) NOEXCEPT;
 
 /// The getmempoolentry result of a pool entry.
 BCS_API bool mempool_entry(system::json::object& out,

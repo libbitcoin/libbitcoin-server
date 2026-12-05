@@ -91,7 +91,7 @@ rpc_setup_fixture::rpc_setup_fixture(const initializer& setup,
             // The transaction chaser's posted startup pass precedes this
             // request on its strand, so the store is quiet once it completes.
             std::promise<void> settled{};
-            server_.get_confirmable_txs([&](const code&,
+            server_.get_confirmable_txs(true, [&](const code&,
                 const node::tx_links_cptr&) NOEXCEPT
             {
                 settled.set_value();

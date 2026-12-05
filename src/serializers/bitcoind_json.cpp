@@ -501,11 +501,30 @@ bool mempool_info(system::json::object& out, const node::query& query,
     return true;
 }
 
-bool package_result(system::json::object& out, const node::query& query,
-    const code& ec, size_t index,
+static bool is_package_failed(const code& ec) NOEXCEPT
+{
+    return ec && ec != node::error::duplicate_transaction;
+}
+
+database::tx_links package_links(const node::query& query, const code& ec,
     const chain::transaction_cptrs& txs) NOEXCEPT
 {
-    const auto failed = ec && ec != node::error::duplicate_transaction;
+    database::tx_links out{};
+    if (is_package_failed(ec))
+        return out;
+
+    out.reserve(txs.size());
+    for (const auto& tx: txs)
+        out.push_back(query.to_tx(tx->hash(false)).value);
+
+    return out;
+}
+
+bool package_result(system::json::object& out, const node::query& query,
+    const code& ec, size_t index, const chain::transaction_cptrs& txs,
+    const database::pool_states& states) NOEXCEPT
+{
+    const auto failed = is_package_failed(ec);
     system::json::object results{};
     for (size_t position{}; position < txs.size(); ++position)
     {
@@ -520,18 +539,31 @@ bool package_result(system::json::object& out, const node::query& query,
             continue;
         }
 
-        database::fee_rate rate{};
-        if (!query.get_tx_fees(rate, query.to_tx(tx.hash(false))))
-            return false;
+        uint64_t fee{};
+        const auto link = query.to_tx(tx.hash(false));
+        const auto pooled = states.find(link.value);
+        if (pooled != states.cend())
+        {
+            fee = pooled->second.fee;
+        }
+        else
+        {
+            uint64_t value{}, spend{};
+            if (!query.get_tx_value(value, link) ||
+                !query.get_tx_spend(spend, link) || spend > value)
+                return false;
 
-        const auto bytes = possible_wide_cast<uint64_t>(rate.bytes);
-        const auto feerate = rate.fee * 1'000u / bytes;
-        result["vsize_adjusted"] = rate.bytes;
-        result["vsize"] = rate.bytes;
-        result["vsize_bip141"] = tx.virtual_size();
+            fee = value - spend;
+        }
+
+        const auto size = tx.virtual_size();
+        const auto feerate = fee * 1'000u / possible_wide_cast<uint64_t>(size);
+        result["vsize_adjusted"] = size;
+        result["vsize"] = size;
+        result["vsize_bip141"] = size;
         result["fees"] = system::json::object
         {
-            { "base", to_btc(rate.fee) },
+            { "base", to_btc(fee) },
             { "effective-feerate", to_btc(feerate) },
             { "effective-includes", system::json::array{ wtxid } }
         };

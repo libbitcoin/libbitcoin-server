@@ -523,8 +523,9 @@ static std::string scripthash_of(const system::chain::transaction& tx) NOEXCEPT
     return encode_hash(sha256_hash(output.script().to_data(false)));
 }
 
-BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts__unconfirmed_least)
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts_pessimistic__unconfirmed_least)
 {
+    config_.server.electrum.balance = database::pool_outcome::pessimistic;
     BC_REQUIRE(handshake(electrum::version::v1_1));
 
     constexpr auto request = R"({{"id":906,"method":"blockchain.scripthash.get_balance","params":["{}"]}})" "\n";
@@ -534,6 +535,66 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts__u
     const auto& result = response.at("result").as_object();
     BC_REQUIRE_EQUAL(result.at("confirmed").as_int64(), 0);
     BC_REQUIRE_EQUAL(result.at("unconfirmed").as_int64(), 0x03);
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts_optimistic__unconfirmed_greatest)
+{
+    config_.server.electrum.balance = database::pool_outcome::optimistic;
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    constexpr auto request = R"({{"id":908,"method":"blockchain.scripthash.get_balance","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, scripthash_of(test::rival_low)));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_object().at("unconfirmed").as_int64(), 0x05);
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_mempool__rivals_with_conflicts__both)
+{
+    config_.server.electrum.conflicts = true;
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    constexpr auto request = R"({{"id":909,"method":"blockchain.scripthash.get_mempool","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, scripthash_of(test::rival_low)));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 2u);
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_mempool__rivals_without_conflicts_pessimistic__least)
+{
+    config_.server.electrum.conflicts = false;
+    config_.server.electrum.balance = database::pool_outcome::pessimistic;
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    constexpr auto request = R"({{"id":910,"method":"blockchain.scripthash.get_mempool","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, scripthash_of(test::rival_low)));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(response.at("result").as_array().front().at("tx_hash").as_string(), encode_hash(test::rival_low.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_mempool__rivals_without_conflicts_optimistic__greatest)
+{
+    config_.server.electrum.conflicts = false;
+    config_.server.electrum.balance = database::pool_outcome::optimistic;
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    constexpr auto request = R"({{"id":911,"method":"blockchain.scripthash.get_mempool","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, scripthash_of(test::rival_low)));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(response.at("result").as_array().front().at("tx_hash").as_string(), encode_hash(test::rival_high.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_mempool__rivals_without_conflicts_expected__one)
+{
+    config_.server.electrum.conflicts = false;
+    config_.server.electrum.balance = database::pool_outcome::expected;
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    constexpr auto request = R"({{"id":912,"method":"blockchain.scripthash.get_mempool","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, scripthash_of(test::rival_low)));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 1u);
 }
 
 BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__confirmed_spent_in_pool__unconfirmed_negative)

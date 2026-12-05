@@ -47,7 +47,8 @@ void protocol_electrum::handle_mempool_get_fee_histogram(const code& ec,
         return;
     }
 
-    get_confirmable_fees(BIND(handle_fee_histogram, _1, _2, gate()));
+    get_confirmable_fees(options().conflicts,
+        BIND(handle_fee_histogram, _1, _2, gate()));
 }
 
 void protocol_electrum::handle_mempool_recent(const code& ec,
@@ -62,7 +63,8 @@ void protocol_electrum::handle_mempool_recent(const code& ec,
         return;
     }
 
-    get_confirmable_txs(BIND(handle_recent, _1, _2, gate()));
+    get_confirmable_txs(options().conflicts,
+        BIND(handle_recent, _1, _2, gate()));
 }
 
 void protocol_electrum::handle_mempool_get_info(const code& ec,
@@ -135,7 +137,8 @@ void protocol_electrum::handle_recent(const code& ec,
     const auto recent = std::make_shared<database::tx_links>(
         std::prev(links->cend(), count), links->cend());
 
-    get_pool_states(recent, BIND(handle_recent_states, _1, _2, recent, gate));
+    get_pool_states(recent, options().conflicts,
+        BIND(handle_recent_states, _1, _2, recent, gate));
 }
 
 void protocol_electrum::handle_recent_states(const code& ec,

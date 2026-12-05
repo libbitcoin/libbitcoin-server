@@ -1768,6 +1768,17 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.bitcoind.maximum_history),
         "The maximum number of address history entries, defaults to {}."
     )
+    (
+        "bitcoind.conflicts",
+        setting<bool>(&configured.server.bitcoind.conflicts),
+        "Present conflicting unconfirmed transactions together, defaults to {}."
+    )
+    (
+        "bitcoind.balance",
+        setting<server::balance_outcome>(&configured.server.bitcoind.balance),
+        ("The conflict outcome of balances, and of address results without conflicts (" +
+            server::balance_outcome::names() + "), defaults to {}.").c_str()
+    )
 
     /* [zmq] */
     (
@@ -1928,6 +1939,17 @@ options_metadata parser::load_settings() THROWS
         "The maximum number of address history entries, defaults to {}."
     )
     (
+        "btcd.conflicts",
+        setting<bool>(&configured.server.btcd.conflicts),
+        "Present conflicting unconfirmed transactions together, defaults to {}."
+    )
+    (
+        "btcd.balance",
+        setting<server::balance_outcome>(&configured.server.btcd.balance),
+        ("The conflict outcome of balances, and of address results without conflicts (" +
+            server::balance_outcome::names() + "), defaults to {}.").c_str()
+    )
+    (
         "btcd.host",
         setting<network::config::endpoints>(&configured.server.btcd.hosts),
         "The host name (http verification), multiple allowed, defaults to {} (disabled)."
@@ -2073,6 +2095,17 @@ options_metadata parser::load_settings() THROWS
         "electrum.maximum_history",
         setting<uint32_t>(&configured.server.electrum.maximum_history),
         "The maximum number of address history entries upon one subscription, defaults to {}."
+    )
+    (
+        "electrum.conflicts",
+        setting<bool>(&configured.server.electrum.conflicts),
+        "Present conflicting unconfirmed transactions together, defaults to {}."
+    )
+    (
+        "electrum.balance",
+        setting<server::balance_outcome>(&configured.server.electrum.balance),
+        ("The conflict outcome of balances, and of address results without conflicts (" +
+            server::balance_outcome::names() + "), defaults to {}.").c_str()
     )
     (
         "electrum.maximum_subscriptions",
@@ -2252,6 +2285,17 @@ options_metadata parser::load_settings() THROWS
         "The maximum number of address history entries upon one subscription, defaults to {}."
     )
     (
+        "sparrow.conflicts",
+        setting<bool>(&configured.server.sparrow.conflicts),
+        "Present conflicting unconfirmed transactions together, defaults to {}."
+    )
+    (
+        "sparrow.balance",
+        setting<server::balance_outcome>(&configured.server.sparrow.balance),
+        ("The conflict outcome of balances, and of address results without conflicts (" +
+            server::balance_outcome::names() + "), defaults to {}.").c_str()
+    )
+    (
         "sparrow.maximum_subscriptions",
         setting<uint32_t>(&configured.server.sparrow.maximum_subscriptions),
         "The maximum allowed address subscriptions per channel, defaults to {}."
@@ -2411,6 +2455,17 @@ options_metadata parser::load_settings() THROWS
         "esplora.maximum_history",
         setting<uint32_t>(&configured.server.esplora.maximum_history),
         "The maximum number of address history entries, defaults to {}."
+    )
+    (
+        "esplora.conflicts",
+        setting<bool>(&configured.server.esplora.conflicts),
+        "Present conflicting unconfirmed transactions together, defaults to {}."
+    )
+    (
+        "esplora.balance",
+        setting<server::balance_outcome>(&configured.server.esplora.balance),
+        ("The conflict outcome of balances, and of address results without conflicts (" +
+            server::balance_outcome::names() + "), defaults to {}.").c_str()
     )
     (
         "esplora.host",
@@ -3071,17 +3126,17 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "pool.cutoff_rate",
-        setting<double>(&configured.node.pool.cutoff_rate),
+        setting<double>(&configured.database.cutoff_rate),
         "Fee rate on space when resolving template conflicts, defaults to {}."
     )
     (
         "pool.maximum_outcomes",
-        setting<uint32_t>(&configured.node.pool.maximum_outcomes),
+        setting<uint32_t>(&configured.database.maximum_outcomes),
         "Maximum conflict outcomes evaluated to accept a transaction, defaults to {}."
     )
     (
         "pool.bytes_per_sigop",
-        setting<uint32_t>(&configured.node.pool.bytes_per_sigop),
+        setting<uint32_t>(&configured.database.bytes_per_sigop),
         "Virtual bytes charged per signature operation, defaults to {}."
     )
     (
@@ -3096,7 +3151,7 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "pool.maximum_chunk_depth",
-        setting<uint32_t>(&configured.node.pool.maximum_chunk_depth),
+        setting<uint32_t>(&configured.database.maximum_chunk_depth),
         "Maximum ancestor depth of a block template chunk, defaults to {}."
     )
     (

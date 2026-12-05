@@ -650,8 +650,9 @@ void protocol_bitcoind_blockchain::handle_get_tx_out(const code& ec,
             get_spender_txs(*links, output_link);
     }
 
-    get_stranded_states(links, BIND(complete_get_tx_out, _1, _2, output_link,
-        include_mempool, gate()));
+    get_stranded_states(links, options().conflicts,
+        BIND(complete_get_tx_out, _1, _2, output_link, include_mempool,
+            gate()));
 }
 
 void protocol_bitcoind_blockchain::complete_get_tx_out(const code& ec,
@@ -892,7 +893,8 @@ void protocol_bitcoind_blockchain::handle_save_mempool(const code& ec,
     rpc_interface::save_mempool) NOEXCEPT
 {
     if (stopped(ec)) return;
-    get_confirmable_txs(BIND(handle_save_mempool_txs, _1, _2, gate()));
+    get_confirmable_times(options().conflicts,
+        BIND(handle_save_mempool_times, _1, _2, gate()));
 }
 
 // Response defers to completion of utxo scan (see dispatch). Expansion may
@@ -1480,15 +1482,24 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
         return;
     }
 
+    const auto conflicts = options().conflicts;
+    const database::pool_outcome outcome{ options().balance };
     const auto links = to_shared<database::tx_links>();
     const auto pending = to_shared<pending_histories>();
+    const auto receipts = to_shared<database::pool_receipts>();
     for (const auto& script: derived)
     {
         auto& [history, unconfirmed] = pending->emplace_back();
         const auto key = sha256_hash(script.to_data(false));
-        if (const auto ec = query.get_unconfirmed_history(stopping_, history,
+        auto ec = query.get_unconfirmed_history(stopping_, history,
             unconfirmed, key, options().maximum_history,
-            database_settings().turbo))
+            database_settings().turbo);
+
+        if (!ec)
+            ec = get_receipts(*receipts, stopping_, key,
+                options().maximum_history, conflicts, outcome);
+
+        if (ec)
         {
             if (ec == database::error::depth_limited)
             {
@@ -1509,9 +1520,10 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
     }
 
     using watch_t = std::unordered_set<std::string>;
-    get_states(links, BIND(finish_get_descriptor_activity, _1, _2, pending,
-        std::make_shared<array_t>(std::move(activity)),
-        std::make_shared<watch_t>(std::move(watch)), gate));
+    get_outcome_states(links, receipts, conflicts, outcome,
+        BIND(finish_get_descriptor_activity, _1, _2, pending,
+            std::make_shared<array_t>(std::move(activity)),
+            std::make_shared<watch_t>(std::move(watch)), gate));
 }
 
 void protocol_bitcoind_blockchain::finish_get_descriptor_activity(
@@ -1806,19 +1818,13 @@ void protocol_bitcoind_blockchain::get_mempool_relatives(
         return;
     }
 
-    const auto link = to_mempool_tx(hash);
-    if (link.is_terminal())
-    {
-        send_error(error::bitcoind::invalid_address_or_key);
-        return;
-    }
-
     constexpr auto sequence = false;
+    const auto links = to_shared(archive().to_duplicates(hash));
     if (verbose)
-        get_relative_entries(link, ancestors,
+        get_relative_entries(links, ancestors, options().conflicts,
             BIND(handle_relative_entries, _1, _2, gate()));
     else
-        get_confirmable_relatives(link, ancestors,
+        get_confirmable_relatives(links, ancestors, options().conflicts,
             BIND(handle_raw_mempool, _1, _2, verbose, sequence, gate()));
 }
 
@@ -1839,6 +1845,12 @@ void protocol_bitcoind_blockchain::complete_relative_entries(const code& ec,
     if (ec == node::error::pooling_disabled)
     {
         send_error(error::bitcoind::client_mempool_disabled);
+        return;
+    }
+
+    if (ec == database::error::not_found)
+    {
+        send_error(error::bitcoind::invalid_address_or_key);
         return;
     }
 
@@ -1865,7 +1877,7 @@ void protocol_bitcoind_blockchain::handle_get_mempool_entry(const code& ec,
     }
 
     get_pool_entries(to_shared(archive().to_duplicates(hash)),
-        BIND(handle_mempool_entry, _1, _2, gate()));
+        options().conflicts, BIND(handle_mempool_entry, _1, _2, gate()));
 }
 
 void protocol_bitcoind_blockchain::handle_mempool_entry(const code& ec,
@@ -1917,8 +1929,9 @@ void protocol_bitcoind_blockchain::handle_get_mempool_info(const code& ec,
     if (stopped(ec)) return;
 
     const auto relay = node_settings().pool.minimum_fee_rate_();
-    get_confirmable_fees(BIND(handle_mempool_info, _1, _2, minimum_fee_rate(),
-        relay, relay, gate()));
+    get_confirmable_fees(options().conflicts,
+        BIND(handle_mempool_info, _1, _2, minimum_fee_rate(), relay, relay,
+            gate()));
 }
 
 void protocol_bitcoind_blockchain::handle_mempool_info(const code& ec,
@@ -1965,10 +1978,12 @@ void protocol_bitcoind_blockchain::handle_get_raw_mempool(const code& ec,
     }
 
     if (verbose)
-        get_confirmable_entries(BIND(handle_raw_entries, _1, _2, gate()));
+        get_confirmable_entries(options().conflicts,
+            BIND(handle_raw_entries, _1, _2, gate()));
     else
-        get_confirmable_txs(BIND(handle_raw_mempool, _1, _2, verbose,
-            mempool_sequence, gate()));
+        get_confirmable_txs(options().conflicts,
+            BIND(handle_raw_mempool, _1, _2, verbose, mempool_sequence,
+                gate()));
 }
 
 // An entry is serialized for each tx.
@@ -2004,6 +2019,12 @@ void protocol_bitcoind_blockchain::complete_raw_mempool(const code& ec,
         return;
     }
 
+    if (ec == database::error::not_found)
+    {
+        send_error(error::bitcoind::invalid_address_or_key);
+        return;
+    }
+
     system::json::value result{};
     if (ec || !raw_mempool(result, archive(), *links, sequence))
     {
@@ -2027,18 +2048,6 @@ void protocol_bitcoind_blockchain::do_get_raw_mempool(
     }
 
     POST(complete_value, value_t{ std::move(result) }, gate);
-}
-
-// A tx is in the mempool if a stored instance of it is pooled and confirmable.
-database::tx_link protocol_bitcoind_blockchain::to_mempool_tx(
-    const hash_digest& hash) const NOEXCEPT
-{
-    const auto& query = archive();
-    for (const auto& link: query.to_duplicates(hash))
-        if (query.is_pooled(link) && query.is_confirmable_tx(link))
-            return link;
-
-    return {};
 }
 
 // The spender index is complete, so mempool_only defaults to false.
@@ -2113,8 +2122,9 @@ void protocol_bitcoind_blockchain::handle_get_tx_spending_prevout(
     for (const auto& prevout: prevouts)
         get_spender_txs(*links, prevout);
 
-    get_stranded_states(links, BIND(complete_get_tx_spending_prevout, _1, _2,
-        to_shared(std::move(prevouts)), mempool_only, return_tx, gate()));
+    get_stranded_states(links, this->options().conflicts,
+        BIND(complete_get_tx_spending_prevout, _1, _2,
+            to_shared(std::move(prevouts)), mempool_only, return_tx, gate()));
 }
 
 void protocol_bitcoind_blockchain::complete_get_tx_spending_prevout(
@@ -2402,14 +2412,14 @@ void protocol_bitcoind_blockchain::complete_value(value_t& result,
 
 constexpr auto mempool_file = "mempool.dat";
 
-void protocol_bitcoind_blockchain::handle_save_mempool_txs(const code& ec,
-    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
+void protocol_bitcoind_blockchain::handle_save_mempool_times(const code& ec,
+    const node::pool_times_cptr& times, const gate_t::ptr& gate) NOEXCEPT
 {
-    PARALLEL(do_save_mempool, ec, links, gate);
+    PARALLEL(do_save_mempool, ec, times, gate);
 }
 
 void protocol_bitcoind_blockchain::do_save_mempool(const code& ec,
-    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
+    const node::pool_times_cptr& times, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
@@ -2420,7 +2430,7 @@ void protocol_bitcoind_blockchain::do_save_mempool(const code& ec,
     }
 
     data_chunk data{};
-    if (ec || !serialize_mempool(data, archive(), *links))
+    if (ec || !serialize_mempool(data, archive(), *times))
     {
         POST(fail, error::bitcoind::misc_error, gate);
         return;

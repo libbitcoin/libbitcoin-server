@@ -25,6 +25,7 @@ namespace libbitcoin {
 namespace server {
 
 using namespace system;
+using namespace std::placeholders;
 
 size_t protocol::get_pruned_height() const NOEXCEPT
 {
@@ -56,7 +57,7 @@ size_t protocol::get_active_height(const hash_digest& hash) const NOEXCEPT
         query.is_candidate_header(link) ? ctx.height : zero;
 }
 
-void protocol::get_states(const node::tx_links_cptr& links,
+void protocol::get_states(const node::tx_links_cptr& links, bool conflicts,
     node::pool_states_handler&& handler) NOEXCEPT
 {
     if (links->empty())
@@ -65,16 +66,80 @@ void protocol::get_states(const node::tx_links_cptr& links,
         return;
     }
 
-    get_pool_states(links,
-        [channel = channel_, handler = std::move(handler)](const code& ec,
-            const node::pool_states_cptr& states) NOEXCEPT
-        {
-            network::io::post(channel->service(),
-                std::bind(handler, ec, states));
-        });
+    // This is a shared instance multiply-derived from network::protocol.
+    const auto self = dynamic_cast<network::protocol&>(*this)
+        .shared_from_sibling<server::protocol, network::protocol>();
+
+    get_pool_states(links, conflicts,
+        std::bind(&protocol::handle_get_states, self, _1, _2,
+            std::move(handler)));
 }
 
 void protocol::get_stranded_states(const node::tx_links_cptr& links,
+    bool conflicts, node::pool_states_handler&& handler) NOEXCEPT
+{
+    if (links->empty())
+    {
+        handler(error::success, to_shared<database::pool_states>());
+        return;
+    }
+
+    // This is a shared instance multiply-derived from network::protocol.
+    const auto self = dynamic_cast<network::protocol&>(*this)
+        .shared_from_sibling<server::protocol, network::protocol>();
+
+    get_pool_states(links, conflicts,
+        std::bind(&protocol::handle_get_stranded_states, self, _1, _2,
+            std::move(handler)));
+}
+
+// private
+void protocol::handle_get_states(const code& ec,
+    const node::pool_states_cptr& states,
+    const node::pool_states_handler& handler) NOEXCEPT
+{
+    network::io::post(channel_->service(), std::bind(handler, ec, states));
+}
+
+// private
+void protocol::handle_get_stranded_states(const code& ec,
+    const node::pool_states_cptr& states,
+    const node::pool_states_handler& handler) NOEXCEPT
+{
+    network::io::post(channel_->strand(), std::bind(handler, ec, states));
+}
+
+code protocol::get_receipts(database::pool_receipts& out,
+    const std::atomic_bool& cancel, const hash_digest& key, size_t limit,
+    bool conflicts, database::pool_outcome outcome) const NOEXCEPT
+{
+    if (conflicts || outcome == database::pool_outcome::expected)
+        return error::success;
+
+    database::address_totals confirmed{};
+    database::pool_receipts receipts{};
+    if (const auto ec = archive().get_address_totals(cancel, confirmed,
+        receipts, key, limit))
+        return ec;
+
+    out.insert(out.end(), receipts.cbegin(), receipts.cend());
+    return error::success;
+}
+
+void protocol::get_presented_states(const node::tx_links_cptr& links,
+    const node::pool_receipts_cptr& receipts, bool conflicts,
+    database::pool_outcome outcome,
+    node::pool_states_handler&& handler) NOEXCEPT
+{
+    if (conflicts)
+        get_pool_states(links, conflicts, std::move(handler));
+    else
+        get_unconfirmed_states(links, receipts, outcome, std::move(handler));
+}
+
+void protocol::get_outcome_states(const node::tx_links_cptr& links,
+    const node::pool_receipts_cptr& receipts, bool conflicts,
+    database::pool_outcome outcome,
     node::pool_states_handler&& handler) NOEXCEPT
 {
     if (links->empty())
@@ -83,13 +148,36 @@ void protocol::get_stranded_states(const node::tx_links_cptr& links,
         return;
     }
 
-    get_pool_states(links,
-        [channel = channel_, handler = std::move(handler)](const code& ec,
-            const node::pool_states_cptr& states) NOEXCEPT
-        {
-            network::io::post(channel->strand(),
-                std::bind(handler, ec, states));
-        });
+    // This is a shared instance multiply-derived from network::protocol.
+    const auto self = dynamic_cast<network::protocol&>(*this)
+        .shared_from_sibling<server::protocol, network::protocol>();
+
+    get_presented_states(links, receipts, conflicts, outcome,
+        std::bind(&protocol::handle_get_states, self, _1, _2,
+            std::move(handler)));
+}
+
+void protocol::get_address_states(const node::tx_links_cptr& links,
+    const std::atomic_bool& cancel, const hash_digest& key, size_t limit,
+    bool conflicts, database::pool_outcome outcome,
+    node::pool_states_handler&& handler) NOEXCEPT
+{
+    if (links->empty())
+    {
+        handler(error::success, to_shared<database::pool_states>());
+        return;
+    }
+
+    const auto receipts = to_shared<database::pool_receipts>();
+    if (const auto ec = get_receipts(*receipts, cancel, key, limit, conflicts,
+        outcome))
+    {
+        handler(ec, {});
+        return;
+    }
+
+    get_outcome_states(links, receipts, conflicts, outcome,
+        std::move(handler));
 }
 
 } // namespace server

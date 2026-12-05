@@ -1057,7 +1057,7 @@ void protocol_bitcoind_transaction::handle_submit_package(const code& ec,
 
         if (exceeds_fee_rate(tx, *txs_ptr, maxfeerate, query))
         {
-            complete_package(error::max_fee_exceeded, index, txs_ptr, gate());
+            get_package_states(error::max_fee_exceeded, index, txs_ptr, gate());
             return;
         }
     }
@@ -1070,12 +1070,23 @@ void protocol_bitcoind_transaction::handle_package(const code& ec,
     size_t index, const chain::transactions_cptr& txs,
     const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(complete_package, ec, index, txs, gate);
+    POST(get_package_states, ec, index, txs, gate);
+}
+
+void protocol_bitcoind_transaction::get_package_states(const code& ec,
+    size_t index, const chain::transactions_cptr& txs,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    get_stranded_states(to_shared(package_links(archive(), ec, *txs)),
+        options().conflicts,
+        BIND(complete_package, _1, _2, ec, index, txs, gate));
 }
 
 void protocol_bitcoind_transaction::complete_package(const code& ec,
-    size_t index, const chain::transactions_cptr& txs,
-    const gate_t::ptr&) NOEXCEPT
+    const node::pool_states_cptr& states, const code& status, size_t index,
+    const chain::transactions_cptr& txs, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -1083,7 +1094,7 @@ void protocol_bitcoind_transaction::complete_package(const code& ec,
         return;
 
     system::json::object result{};
-    if (!package_result(result, archive(), ec, index, *txs))
+    if (ec || !package_result(result, archive(), status, index, *txs, *states))
     {
         send_error(error::bitcoind::internal_error);
         return;

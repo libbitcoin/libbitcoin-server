@@ -111,6 +111,7 @@ void protocol_electrum::handle_blockchain_outpoint_get_status(const code& ec,
 
     const auto pendings = to_shared<outpoint_pendings>();
     get_stranded_states(get_outpoint_history(*pendings, { hash, index }),
+        options().conflicts,
         BIND(complete_outpoint_get_status, _1, _2, pendings, gate()));
 }
 
@@ -183,6 +184,7 @@ void protocol_electrum::do_outpoint_subscribe(const point& prevout,
 
     const auto pendings = to_shared<outpoint_pendings>();
     get_pool_states(get_outpoint_history(*pendings, prevout),
+        options().conflicts,
         BIND(handle_outpoint_subscribe_states, _1, _2, pendings, gate));
 }
 
@@ -306,6 +308,7 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
+    constexpr auto conflicts = true;
     const auto links = to_shared<database::tx_links>();
     const auto pendings = to_shared<outpoint_pendings>();
     for (const auto& subscription: outpoint_subscriptions_)
@@ -318,7 +321,8 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
     }
 
     if (!pendings->empty())
-        get_pool_states(links, BIND(handle_outpoint_states, _1, _2, pendings));
+        get_pool_states(links, conflicts,
+            BIND(handle_outpoint_states, _1, _2, pendings));
 }
 
 void protocol_electrum::handle_outpoint_states(const code& ec,

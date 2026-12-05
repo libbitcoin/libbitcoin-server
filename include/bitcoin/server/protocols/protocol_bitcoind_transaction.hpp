@@ -140,8 +140,12 @@ protected:
     void handle_package(const code& ec, size_t index,
         const system::chain::transactions_cptr& txs,
         const gate_t::ptr& gate) NOEXCEPT;
-    void complete_package(const code& ec, size_t index,
+    void get_package_states(const code& ec, size_t index,
         const system::chain::transactions_cptr& txs,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_package(const code& ec,
+        const node::pool_states_cptr& states, const code& status,
+        size_t index, const system::chain::transactions_cptr& txs,
         const gate_t::ptr& gate) NOEXCEPT;
 
     void handle_abort_private_broadcast(const code& ec,

@@ -229,8 +229,6 @@ private:
     void complete_mempool_info(const code& ec,
         const node::fee_rates_cptr& rates, uint64_t minimum, uint64_t relay,
         uint64_t increment, const gate_t::ptr& gate) NOEXCEPT;
-    database::tx_link to_mempool_tx(
-        const system::hash_digest& hash) const NOEXCEPT;
     void complete_get_tx_out(const code& ec,
         const node::pool_states_cptr& states,
         const database::output_link& output_link, bool include_mempool,
@@ -263,9 +261,11 @@ private:
         const node::pool_entries_cptr& entries,
         const gate_t::ptr& gate) NOEXCEPT;
 
-    void handle_save_mempool_txs(const code& ec,
-        const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT;
-    void do_save_mempool(const code& ec, const node::tx_links_cptr& links,
+    void handle_save_mempool_times(const code& ec,
+        const node::pool_times_cptr& times,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void do_save_mempool(const code& ec,
+        const node::pool_times_cptr& times,
         const gate_t::ptr& gate) NOEXCEPT;
     void do_import_mempool(const std::string& filepath,
         const gate_t::ptr& gate) NOEXCEPT;

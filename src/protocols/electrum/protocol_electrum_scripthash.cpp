@@ -91,8 +91,7 @@ void protocol_electrum::do_get_balance(const hash_digest& hash,
     POST(complete_get_receipts, ec, confirmed, receipts, gate);
 }
 
-// Unconfirmed is the pool's change to confirmed, in the conflict outcome of
-// least value.
+// Unconfirmed is the pool's change to confirmed, in the balance outcome.
 void protocol_electrum::complete_get_receipts(const code& ec,
     uint64_t confirmed, const node::pool_receipts_cptr& receipts,
     const gate_t::ptr& gate) NOEXCEPT
@@ -105,16 +104,16 @@ void protocol_electrum::complete_get_receipts(const code& ec,
         return;
     }
 
-    get_unconfirmed_totals(receipts,
-        BIND(handle_get_totals, _1, _2, _3, confirmed, gate));
+    get_unconfirmed_totals(receipts, options().balance,
+        BIND(handle_get_totals, _1, _2, _3, _4, confirmed, gate));
 }
 
 void protocol_electrum::handle_get_totals(const code& ec,
-    const database::address_totals& worst, const database::address_totals&,
+    const database::address_totals& totals, size_t, size_t,
     uint64_t confirmed, const gate_t::ptr& gate) NOEXCEPT
 {
-    const auto unconfirmed = to_signed(worst.funded_value) -
-        to_signed(worst.spent_value);
+    const auto unconfirmed = to_signed(totals.funded_value) -
+        to_signed(totals.spent_value);
 
     POST(complete_get_balance, ec, confirmed, unconfirmed, gate);
 }
@@ -198,8 +197,9 @@ void protocol_electrum::do_get_history(const hash_digest& hash,
         return;
     }
 
-    get_states(unconfirmed, BIND(finish_get_history, _1, _2, histories,
-        unconfirmed, wrap, gate));
+    get_address_states(unconfirmed, stopping_, hash, options().maximum_history,
+        options().conflicts, options().balance,
+        BIND(finish_get_history, _1, _2, histories, unconfirmed, wrap, gate));
 }
 
 void protocol_electrum::finish_get_history(const code& ec,
@@ -290,8 +290,9 @@ void protocol_electrum::do_get_mempool(const hash_digest& hash,
         return;
     }
 
-    get_states(unconfirmed, BIND(finish_get_history, _1, _2, histories,
-        unconfirmed, wrap, gate));
+    get_address_states(unconfirmed, stopping_, hash, options().maximum_history,
+        options().conflicts, options().balance,
+        BIND(finish_get_history, _1, _2, histories, unconfirmed, wrap, gate));
 }
 
 // list_unspent
@@ -350,7 +351,9 @@ void protocol_electrum::do_list_unspent(const hash_digest& hash,
         return;
     }
 
-    get_states(to_shared(database::pending_output::to_txs(*pending)),
+    get_address_states(to_shared(database::pending_output::to_txs(*pending)),
+        stopping_, hash, options().maximum_history, options().conflicts,
+        options().balance,
         BIND(finish_list_unspent, _1, _2, unspents, pending, wrap, gate));
 }
 

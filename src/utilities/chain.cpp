@@ -153,21 +153,20 @@ constexpr size_t mempool_key_offset = sizeof(uint64_t) + one;
 constexpr size_t mempool_body_offset = mempool_key_offset + mempool_key_size;
 
 bool serialize_mempool(data_chunk& out, const node::query& query,
-    const database::tx_links& links) NOEXCEPT
+    const database::pool_times& times) NOEXCEPT
 {
     out.clear();
     write::bytes::data sink{ out };
     sink.write_8_bytes_little_endian(mempool_unobfuscated);
-    sink.write_8_bytes_little_endian(links.size());
-    for (const auto& link: links)
+    sink.write_8_bytes_little_endian(times.size());
+    for (const auto& pooled: times)
     {
-        uint32_t time{};
-        const auto tx = query.get_transaction(link, true);
-        if (!tx || !query.get_pooled_time(time, link))
+        const auto tx = query.get_transaction(pooled.tx, true);
+        if (!tx)
             return false;
 
         tx->to_data(sink, true);
-        sink.write_8_bytes_little_endian(time);
+        sink.write_8_bytes_little_endian(pooled.time);
         sink.write_8_bytes_little_endian(zero);
     }
 
