@@ -349,14 +349,13 @@ void protocol_admin::handle_get_metrics(const code& ec,
         return;
     }
 
-    const auto& measures = *metrics().get_meters();
-    if (!measures.enabled())
+    if (!metrics().get_meters()->enabled())
     {
         send_not_found();
         return;
     }
 
-    estimate_fees(zero, emplace_shared<estimates>());
+    estimate_fees(zero, emplace_shared<measures>());
 }
 
 // Event handlers.
@@ -552,30 +551,31 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
     };
 }
 
-// Each estimate is obtained in turn, and the metrics sent after the last.
+// Each estimate is obtained in turn, then the peer measures and pool totals,
+// and the metrics sent after the last.
 void protocol_admin::estimate_fees(size_t index,
-    const estimates_ptr& rates) NOEXCEPT
+    const measures_ptr& out) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (index == targets.size())
     {
-        send_metrics(*rates);
+        get_measures(BIND(handle_measures, _1, _2, _3, out));
         return;
     }
 
     estimate(targets.at(index), node::estimate_mode::basic,
-        BIND(handle_estimate, _1, _2, index, rates));
+        BIND(handle_estimate, _1, _2, index, out));
 }
 
 void protocol_admin::handle_estimate(const code& ec, uint64_t rate,
-    size_t index, const estimates_ptr& rates) NOEXCEPT
+    size_t index, const measures_ptr& out) NOEXCEPT
 {
-    POST(do_estimate, ec, rate, index, rates);
+    POST(do_estimate, ec, rate, index, out);
 }
 
 void protocol_admin::do_estimate(const code& ec, uint64_t rate, size_t index,
-    const estimates_ptr& rates) NOEXCEPT
+    const measures_ptr& out) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -583,22 +583,71 @@ void protocol_admin::do_estimate(const code& ec, uint64_t rate, size_t index,
         return;
 
     if (!ec)
-        rates->at(index) = rate;
+        out->rates.at(index) = rate;
 
-    estimate_fees(add1(index), rates);
+    estimate_fees(add1(index), out);
 }
 
-void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
+void protocol_admin::handle_measures(const code& ec, const peers_t& peers,
+    const totals_t& totals, const measures_ptr& out) NOEXCEPT
+{
+    POST(do_measures, ec, peers, totals, out);
+}
+
+void protocol_admin::do_measures(const code& ec, const peers_t& peers,
+    const totals_t& totals, const measures_ptr& out) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    out->peers = peers;
+    out->totals = totals;
+    get_tally(BIND(handle_tally, _1, _2, out));
+}
+
+void protocol_admin::handle_tally(const code& ec, const tally_t& tally,
+    const measures_ptr& out) NOEXCEPT
+{
+    POST(do_tally, ec, tally, out);
+}
+
+void protocol_admin::do_tally(const code& ec, const tally_t& tally,
+    const measures_ptr& out) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    out->tally = tally;
+    send_metrics(*out);
+}
+
+void protocol_admin::send_metrics(const measures& values) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     auto out = metrics().get_meters()->render();
-    render_peers(out);
+    render_peers(out, values.peers, values.totals);
     render_chain(out);
-    render_fees(out, rates);
+    render_fees(out, values.rates);
     render_store(out);
     render_services(out);
-    render_mining(out);
+    render_mining(out, values.tally);
     render_identity(out);
     render_process(out);
     render_system(out);
@@ -655,10 +704,9 @@ void protocol_admin::render_fees(std::string& out,
 }
 
 // Counters of closed channels plus the active channels of the last round.
-void protocol_admin::render_peers(std::string& out) const NOEXCEPT
+void protocol_admin::render_peers(std::string& out, const peers_t& peers,
+    const totals_t& totals) const NOEXCEPT
 {
-    const auto peers = metrics().get_peers();
-    const auto totals = metrics().get_totals();
     const auto& closed = totals.closed;
     const auto& names = messages::peer::registry::commands();
 
@@ -809,34 +857,22 @@ void protocol_admin::render_store(std::string& out) const NOEXCEPT
         query.get_space());
 }
 
-// Aggregates of the active rigs.
-void protocol_admin::render_mining(std::string& out) const NOEXCEPT
+// Totals of the mining pool since start, work in expected hashes.
+void protocol_admin::render_mining(std::string& out,
+    const tally_t& tally) const NOEXCEPT
 {
-    const auto view = mining();
-
-    double hashrate{};
-    uint64_t accepted{};
-    uint64_t rejected{};
-    uint64_t blocks{};
-    for (const auto& rig: view.rigs)
-    {
-        hashrate += rig.hashrate;
-        accepted = ceilinged_add(accepted, rig.accepted);
-        rejected = ceilinged_add(rejected, rig.rejected);
-        blocks = ceilinged_add(blocks, rig.blocks);
-    }
-
-    out += "# TYPE bs_mining_channels gauge\n";
-    out += std::format("bs_mining_channels {}\n", view.rigs.size());
-    out += "# TYPE bs_mining_hashrate gauge\n";
-    out += std::format("bs_mining_hashrate {}\n", hashrate);
-    out += "# TYPE bs_mining_shares gauge\n";
-    out += std::format("bs_mining_shares{{result=\"accepted\"}} {}\n",
-        accepted);
-    out += std::format("bs_mining_shares{{result=\"rejected\"}} {}\n",
-        rejected);
-    out += "# TYPE bs_mining_blocks gauge\n";
-    out += std::format("bs_mining_blocks {}\n", blocks);
+    out += "# TYPE bs_mining_rigs gauge\n";
+    out += std::format("bs_mining_rigs {}\n", tally.rigs);
+    out += "# TYPE bs_mining_shares_total counter\n";
+    out += std::format("bs_mining_shares_total{{result=\"accepted\"}} {}\n",
+        tally.accepted);
+    out += std::format("bs_mining_shares_total{{result=\"rejected\"}} {}\n",
+        tally.rejected);
+    out += "# TYPE bs_mining_work_total counter\n";
+    out += std::format("bs_mining_work_total {}\n",
+        tally.work.convert_to<double>());
+    out += "# TYPE bs_mining_blocks_total counter\n";
+    out += std::format("bs_mining_blocks_total {}\n", tally.blocks);
 }
 
 void protocol_admin::render_identity(std::string& out) const NOEXCEPT

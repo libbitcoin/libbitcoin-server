@@ -89,6 +89,10 @@ public:
     /// The node metrics collector.
     const node::chaser_metrics& metrics() const NOEXCEPT;
 
+    /// The peer measures and network totals last collected.
+    void get_measures(
+        node::chaser_metrics::measures_handler&& handler) const NOEXCEPT;
+
     /// The number of connected channels of the service.
     size_t connections(service value) const NOEXCEPT;
 

@@ -109,7 +109,20 @@ protected:
 private:
     using interest_t = network::logger::interest;
     using estimates = std::array<std::optional<uint64_t>, 4>;
-    using estimates_ptr = std::shared_ptr<estimates>;
+    using peers_t = node::chaser_metrics::peers;
+    using totals_t = node::chaser_metrics::totals;
+    using tally_t = node::mining_pool::tally;
+
+    // The measures of a metrics request, obtained in turn.
+    struct measures
+    {
+        estimates rates{};
+        peers_t peers{};
+        totals_t totals{};
+        tally_t tally{};
+    };
+
+    using measures_ptr = std::shared_ptr<measures>;
 
     // Confirmation targets of the fee estimates, in blocks.
     static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
@@ -118,21 +131,30 @@ private:
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
     mining_view mining() const NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
-    void render_peers(std::string& out) const NOEXCEPT;
+    void render_peers(std::string& out, const peers_t& peers,
+        const totals_t& totals) const NOEXCEPT;
     void render_chain(std::string& out) const NOEXCEPT;
     void render_store(std::string& out) const NOEXCEPT;
-    void render_mining(std::string& out) const NOEXCEPT;
+    void render_mining(std::string& out, const tally_t& tally) const NOEXCEPT;
     void render_identity(std::string& out) const NOEXCEPT;
     void render_process(std::string& out) const NOEXCEPT;
     void render_system(std::string& out) const NOEXCEPT;
     void render_services(std::string& out) const NOEXCEPT;
     void render_fees(std::string& out, const estimates& rates) const NOEXCEPT;
-    void estimate_fees(size_t index, const estimates_ptr& rates) NOEXCEPT;
+    void estimate_fees(size_t index, const measures_ptr& out) NOEXCEPT;
     void handle_estimate(const code& ec, uint64_t rate, size_t index,
-        const estimates_ptr& rates) NOEXCEPT;
+        const measures_ptr& out) NOEXCEPT;
     void do_estimate(const code& ec, uint64_t rate, size_t index,
-        const estimates_ptr& rates) NOEXCEPT;
-    void send_metrics(const estimates& rates) NOEXCEPT;
+        const measures_ptr& out) NOEXCEPT;
+    void handle_measures(const code& ec, const peers_t& peers,
+        const totals_t& totals, const measures_ptr& out) NOEXCEPT;
+    void do_measures(const code& ec, const peers_t& peers,
+        const totals_t& totals, const measures_ptr& out) NOEXCEPT;
+    void handle_tally(const code& ec, const tally_t& tally,
+        const measures_ptr& out) NOEXCEPT;
+    void do_tally(const code& ec, const tally_t& tally,
+        const measures_ptr& out) NOEXCEPT;
+    void send_metrics(const measures& values) NOEXCEPT;
 
     // These are thread safe.
     const interest_t::ptr log_interest_;

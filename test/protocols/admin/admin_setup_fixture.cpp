@@ -356,3 +356,39 @@ database::share_link admin_setup_fixture::add_share(
     row.header_fk = query_.to_confirmed(9).value;
     return query_.rig.set_share(worker, row);
 }
+
+bool admin_setup_fixture::mine()
+{
+    using pool = node::mining_pool;
+    const pool::work work{ 0x1d00ffff, query_.to_confirmed(9), false, false };
+
+    std::promise<database::rig_link> rig{};
+    server_.register_rig({ pool::service_t::stratum_v1,
+        pool::transport_t::tcp, network::config::address{ "1.2.3.4:5" },
+        "client" }, 4, [&](const code&, const database::rig_link& link,
+            const data_chunk&) NOEXCEPT
+        {
+            rig.set_value(link);
+        });
+
+    std::promise<database::worker_link> worker{};
+    server_.authorize_worker(rig.get_future().get(), "worker",
+        pool::address_kind::none, null_hash, [&](const code&,
+            const database::worker_link& link) NOEXCEPT
+        {
+            worker.set_value(link);
+        });
+
+    const auto link = worker.get_future().get();
+    server_.credit_share(link, true, work);
+    server_.credit_share(link, false, work);
+    server_.found_block(link, work);
+
+    std::promise<code> settled{};
+    server_.get_tally([&](const code& ec, const pool::tally&) NOEXCEPT
+    {
+        settled.set_value(ec);
+    });
+
+    return !settled.get_future().get();
+}

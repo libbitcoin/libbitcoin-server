@@ -577,7 +577,10 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
     BC_REQUIRE(text.find("# TYPE bs_messages_total counter\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_confirmed_height 9\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_store_bytes gauge\n") != std::string::npos);
-    BC_REQUIRE(text.find("bs_mining_channels 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_rigs gauge\nbs_mining_rigs 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_shares_total counter\nbs_mining_shares_total{result=\"accepted\"} 0\nbs_mining_shares_total{result=\"rejected\"} 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_work_total counter\nbs_mining_work_total 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_blocks_total counter\nbs_mining_blocks_total 0\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_fee_estimate gauge\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_connections{service=\"admin\"} 1\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_connections_limit gauge\nbs_connections_limit{service=\"admin\"} ") != std::string::npos);
@@ -589,6 +592,17 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
     BC_REQUIRE(text.find("bs_store_full 0\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE process_start_time_seconds gauge\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_system_cores gauge\n") != std::string::npos);
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__format_text__pool_totals_rendered)
+{
+    BC_REQUIRE(mine());
+    const auto text = get_text("/v1/metrics?format=text");
+    BC_REQUIRE(text.find("bs_mining_rigs 1\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_shares_total{result=\"accepted\"} 1\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_shares_total{result=\"rejected\"} 1\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_work_total 4295032833\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_blocks_total 1\n") != std::string::npos);
 }
 
 BC_AUTO_TEST_CASE(admin__metrics__prometheus_accept__ok)
