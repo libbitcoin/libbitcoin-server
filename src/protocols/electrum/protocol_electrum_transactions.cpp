@@ -276,6 +276,48 @@ void protocol_electrum::handle_blockchain_transaction_get(const code& ec,
         return;
     }
 
+    if (query.is_confirmed_tx(link))
+    {
+        send_transaction(link, verbose);
+        return;
+    }
+
+    get_stranded_states(to_shared(database::tx_links{ link.value }),
+        options().conflicts,
+        BIND(complete_transaction_get, _1, _2, link, verbose, gate()));
+}
+
+// An unconfirmed tx is served only as presented in address sets.
+void protocol_electrum::complete_transaction_get(const code& ec,
+    const node::pool_states_cptr& states, const database::tx_link& link,
+    bool verbose, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_code(error::electrum::daemon_error);
+        return;
+    }
+
+    if (!is_confirmable(*states, link))
+    {
+        send_code(error::electrum::daemon_error);
+        return;
+    }
+
+    send_transaction(link, verbose);
+}
+
+void protocol_electrum::send_transaction(const database::tx_link& link,
+    bool verbose) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    const auto& query = archive();
     system::json::value value{};
     if (!verbose)
     {

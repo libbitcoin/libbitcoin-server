@@ -346,6 +346,11 @@ protected:
         const node::pool_states_cptr& states,
         const gate_t::ptr& gate) NOEXCEPT;
 
+    void complete_transaction_get(const code& ec,
+        const node::pool_states_cptr& states, const database::tx_link& link,
+        bool verbose, const gate_t::ptr& gate) NOEXCEPT;
+    void send_transaction(const database::tx_link& link, bool verbose) NOEXCEPT;
+
     /// Notification event handlers.
     /// -----------------------------------------------------------------------
 
