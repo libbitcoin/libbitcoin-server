@@ -244,6 +244,49 @@ def pytest_addoption(parser):
              "server certificate must verify against (default: unverified)"
     )
 
+    # TLS options (test_tls.py)
+    parser.addoption(
+        "--tls-services",
+        action="store",
+        default="",
+        help="Secure bindings to test, comma separated "
+             "<service>@<host>:<port>, service one of native,esplora,admin,"
+             "bitcoind,btcd,electrum,sparrow (default: none, tests skip)"
+    )
+    parser.addoption(
+        "--tls-auth-service",
+        action="store",
+        default="",
+        help="A secure binding with cert_auth configured, "
+             "<service>@<host>:<port> (default: none, tests skip)"
+    )
+    parser.addoption(
+        "--tls-ca",
+        action="store",
+        default=None,
+        help="Certificate (.PEM) the server certificate must verify against "
+             "(default: unverified)"
+    )
+    parser.addoption(
+        "--tls-client-cert",
+        action="store",
+        default=None,
+        help="Client certificate (.PEM) trusted by the --tls-auth-service "
+             "cert_auth directory (default: none)"
+    )
+    parser.addoption(
+        "--tls-client-key",
+        action="store",
+        default=None,
+        help="Private key (.PEM) of --tls-client-cert (default: none)"
+    )
+    parser.addoption(
+        "--tls-openssl",
+        action="store",
+        default="openssl",
+        help="openssl executable for the s_client tests (default: openssl)"
+    )
+
     # Robustness options (test_robustness_*.py)
     parser.addoption(
         "--robust-services",
