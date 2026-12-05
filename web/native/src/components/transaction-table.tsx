@@ -95,7 +95,7 @@ export function TransactionTable({
           <tbody className="divide-accentSecondary/20 divide-y tabular-nums">
             {!rows && (
               <tr>
-                <td colSpan={7} className="text-textMuted px-4 py-6 text-center">
+                <td colSpan={timed ? 7 : 6} className="text-textMuted px-4 py-6 text-center">
                   {isError ? (
                     'Could not load transactions.'
                   ) : isLoading ? (
