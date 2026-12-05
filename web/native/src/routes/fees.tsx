@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { FeeChart } from '@/components/fee-chart';
+import { PoolStrand } from '@/components/pool-strand';
 import { Toggle } from '@/components/toggle';
 import type { EstimateMode } from '@/lib/api/client';
 import { errorStatus } from '@/lib/api/errors';
-import { useFees } from '@/lib/hooks/useBlockchainData';
+import { useFees, useUnconfirmedPool } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 
 const integer = new Intl.NumberFormat();
@@ -55,6 +56,7 @@ export function FeesPage() {
   usePageTitle('Fees');
   const [mode, setMode] = useState<EstimateMode>(loadMode);
   const { data: fees, isLoading, isError, error } = useFees();
+  const { data: pool } = useUnconfirmedPool();
 
   const onMode = (next: EstimateMode) => {
     setMode(next);
@@ -85,43 +87,45 @@ export function FeesPage() {
 
       {fees && (
         <>
-          <section className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+          <section className="border-accent/30 bg-surface/80 grid gap-4 rounded-xl border p-6 text-sm sm:grid-cols-2 lg:grid-cols-4">
             {TARGETS.map(([target, label]) => {
               const value = fees.estimates?.[mode]?.[target];
               return (
-                <Card
+                <Item
                   key={target}
                   label={label}
                   value={typeof value === 'number' ? `${rate.format(value)} sat/vB` : '—'}
                 />
               );
             })}
+            <Item label="Transactions" value={integer.format(fees.count)} />
+            <Item label="Virtual size" value={`${integer.format(fees.virtual)} vB`} />
+            <Item label="Fees" value={`${integer.format(fees.fee)} sat`} />
           </section>
           {fees.estimates === null && (
             <p className="text-textMuted text-sm">The node has no estimates until its pool opens.</p>
           )}
 
-          <section className="grid gap-4 sm:grid-cols-3">
-            <Card label="Transactions" value={integer.format(fees.count)} />
-            <Card label="Virtual size" value={`${integer.format(fees.virtual)} vB`} />
-            <Card label="Fees" value={`${integer.format(fees.fee)} sat`} />
-          </section>
-
           <section className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
-            <h2 className="text-accent mb-3 text-lg font-semibold">Pool by fee rate (sat/vB)</h2>
+            <h2 className="text-accent text-lg font-semibold">Pool by fee rate</h2>
+            <p className="text-textMuted mb-3 text-sm">
+              Fee rate in sat/vB (log) over the virtual size of the pool, highest first, with a dashed line where each block of space fills.
+            </p>
             <FeeChart histogram={fees.histogram} />
           </section>
         </>
       )}
+
+      {pool && pool.txs.length > 0 && <PoolStrand txs={pool.txs} hashes={pool.hashes} />}
     </div>
   );
 }
 
-function Card({ label, value }: { label: string; value: string }) {
+function Item({ label, value }: { label: string; value: string }) {
   return (
-    <div className="border-accent/30 bg-surface/80 rounded-2xl border p-4">
-      <p className="text-accentSecondary text-xs tracking-wide uppercase">{label}</p>
-      <p className="text-textPrimary mt-1 text-2xl font-semibold tabular-nums">{value}</p>
+    <div>
+      <p className="text-textMuted text-xs tracking-wide uppercase">{label}</p>
+      <p className="text-textPrimary mt-1 font-medium tabular-nums">{value}</p>
     </div>
   );
 }
