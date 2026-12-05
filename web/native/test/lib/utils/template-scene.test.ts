@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { mixColor, parseHexColor } from '@/lib/utils/template-scene';
+import { squarify, type Rect } from '@/lib/utils/pool-template';
+import { mixColor, parseHexColor, stripOrder, tileStrips } from '@/lib/utils/template-scene';
 import {
   loadHeightMode,
   loadSectionExpanded,
@@ -92,4 +93,120 @@ test('template_settings__save_height_mode__fee__loads_fee', () => {
   const storage = memoryStorage();
   saveHeightMode('fee', storage);
   expect(loadHeightMode(storage)).toBe('fee');
+});
+
+const areas = (count: number, seed: number) =>
+  Array.from({ length: count }, (_, index) => 1 + ((index * 7919 + seed * 104_729) % 97) ** 2 / 40);
+
+// Whether the segment from the eye to a point crosses the inside of a rect.
+function crosses(eye: [number, number], point: [number, number], rect: Rect): boolean {
+  let enter = 0;
+  let leave = 1;
+  const clip = (from: number, to: number, low: number, high: number) => {
+    const span = to - from;
+    if (Math.abs(span) < 1e-12) return from > low && from < high;
+    const first = (low - from) / span;
+    const second = (high - from) / span;
+    enter = Math.max(enter, Math.min(first, second));
+    leave = Math.min(leave, Math.max(first, second));
+    return true;
+  };
+  const within =
+    clip(eye[0], point[0], rect.x, rect.x + rect.width) &&
+    clip(eye[1], point[1], rect.y, rect.y + rect.height);
+  return within && leave - enter > 1e-6;
+}
+
+// The pairs of tiles drawn in the wrong order: one drawn before another
+// that it hides part of, seen from the eye.
+function misdrawn(count: number, seed: number, eye: [number, number]): number {
+  const total = areas(count, seed).reduce((sum, area) => sum + area, 0);
+  const rects = squarify(
+    areas(count, seed).map((area) => (area * 160) / total),
+    16,
+    10
+  );
+  const order = new Uint32Array(count);
+  stripOrder(rects, tileStrips(rects), eye[0], eye[1], order);
+  let wrong = 0;
+  order.forEach((front, drawn) => {
+    order.subarray(drawn + 1).forEach((back) => {
+      const rect = rects[back];
+      const center: [number, number] = [rect.x + rect.width / 2, rect.y + rect.height / 2];
+      if (crosses(eye, center, rects[front])) wrong += 1;
+    });
+  });
+  return wrong;
+}
+
+test('template_scene__tile_strips__column_then_band__split_at_their_ends', () => {
+  const rects = [
+    { x: 0, y: 0, width: 2, height: 3 },
+    { x: 0, y: 3, width: 2, height: 1 },
+    { x: 2, y: 0, width: 1, height: 4 },
+  ];
+  expect(tileStrips(rects)).toEqual([
+    { start: 0, end: 2, column: true, split: 2 },
+    { start: 2, end: 3, column: true, split: 3 },
+  ]);
+});
+
+test('template_scene__tile_strips__single_tile_above_the_rest__band', () => {
+  const rects = [
+    { x: 0, y: 0, width: 4, height: 1 },
+    { x: 0, y: 1, width: 2, height: 3 },
+    { x: 2, y: 1, width: 2, height: 3 },
+  ];
+  expect(tileStrips(rects)).toEqual([
+    { start: 0, end: 1, column: false, split: 1 },
+    { start: 1, end: 3, column: false, split: 4 },
+  ]);
+});
+
+test('template_scene__strip_order__eye_beyond_column__column_first', () => {
+  const rects = [
+    { x: 0, y: 0, width: 1, height: 1 },
+    { x: 0, y: 1, width: 1, height: 1 },
+    { x: 1, y: 0, width: 1, height: 2 },
+  ];
+  const order = new Uint32Array(3);
+  stripOrder(rects, tileStrips(rects), 5, 5, order);
+  expect([...order]).toEqual([0, 1, 2]);
+});
+
+test('template_scene__strip_order__eye_before_column__column_last', () => {
+  const rects = [
+    { x: 0, y: 0, width: 1, height: 1 },
+    { x: 0, y: 1, width: 1, height: 1 },
+    { x: 1, y: 0, width: 1, height: 2 },
+  ];
+  const order = new Uint32Array(3);
+  stripOrder(rects, tileStrips(rects), -5, -5, order);
+  expect([...order]).toEqual([2, 1, 0]);
+});
+
+test('template_scene__strip_order__offset_and_base__applied', () => {
+  const rects = [{ x: 0, y: 0, width: 1, height: 1 }];
+  const order = new Uint32Array(3);
+  expect(stripOrder(rects, tileStrips(rects), 0, 0, order, 2, 7)).toBe(3);
+  expect([...order]).toEqual([0, 0, 7]);
+});
+
+test('template_scene__strip_order__eye_at_corners__no_tile_drawn_before_one_it_hides', () => {
+  expect(misdrawn(300, 1, [-9, -7])).toBe(0);
+  expect(misdrawn(300, 2, [25, -7])).toBe(0);
+  expect(misdrawn(300, 3, [25, 17])).toBe(0);
+  expect(misdrawn(300, 4, [-9, 17])).toBe(0);
+});
+
+test('template_scene__strip_order__eye_over_tiles__no_tile_drawn_before_one_it_hides', () => {
+  expect(misdrawn(300, 5, [8, 5])).toBe(0);
+  expect(misdrawn(300, 6, [3.3, 8.1])).toBe(0);
+  expect(misdrawn(300, 7, [12.7, 1.9])).toBe(0);
+});
+
+test('template_scene__strip_order__eye_beside_tiles__no_tile_drawn_before_one_it_hides', () => {
+  expect(misdrawn(300, 8, [8, -6])).toBe(0);
+  expect(misdrawn(300, 9, [-6, 5])).toBe(0);
+  expect(misdrawn(300, 10, [30, 4])).toBe(0);
 });
