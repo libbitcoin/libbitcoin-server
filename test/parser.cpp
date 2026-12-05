@@ -208,7 +208,7 @@ BC_AUTO_TEST_CASE(parser__parse__public_signet__public_defaults)
     BC_REQUIRE(instance.parse(3, argv, error));
     BC_REQUIRE_EQUAL(instance.configured.bitcoin.milestone.height(), 321295u);
     BC_REQUIRE(instance.configured.bitcoin.minimum_work != system::null_hash);
-    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 4u);
+    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 3u);
     BC_REQUIRE_EQUAL(instance.configured.node.currency_window_minutes, 1440u);
 }
 
