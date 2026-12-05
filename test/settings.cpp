@@ -153,8 +153,6 @@ BC_AUTO_TEST_CASE(server__admin_server__defaults__expected)
 
     // native_server
     BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
-    BC_REQUIRE(server.conflicts);
-    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::pessimistic);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);
 }
 
@@ -201,8 +199,6 @@ BC_AUTO_TEST_CASE(server__native_server__defaults__expected)
 
     // native_server
     BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
-    BC_REQUIRE(server.conflicts);
-    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::pessimistic);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);
 }
 
@@ -243,8 +239,8 @@ BC_AUTO_TEST_CASE(server__bitcoind_server__defaults__expected)
     BC_REQUIRE(!server.enable_utxo);
     BC_REQUIRE(!server.trust_blocks);
     BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
-    BC_REQUIRE(server.conflicts);
-    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::pessimistic);
+    BC_REQUIRE(!server.conflicts);
+    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::expected);
 }
 
 BC_AUTO_TEST_CASE(server__bitcoind_server__initialize_context_defaults__success)
@@ -670,8 +666,8 @@ BC_AUTO_TEST_CASE(server__esplora_server__defaults__expected)
 
     BC_REQUIRE_EQUAL(server.name, "esplora");
     BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
-    BC_REQUIRE(server.conflicts);
-    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::pessimistic);
+    BC_REQUIRE(!server.conflicts);
+    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::expected);
     BC_REQUIRE_EQUAL(server.protocol_version, 30000u);
 }
 
@@ -737,8 +733,8 @@ BC_AUTO_TEST_CASE(server__electrum_server__defaults__expected)
     // electrum_server
     BC_REQUIRE_EQUAL(server.maximum_headers, 10u * 2016u);
     BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
-    BC_REQUIRE(server.conflicts);
-    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::pessimistic);
+    BC_REQUIRE(!server.conflicts);
+    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::expected);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);
     BC_REQUIRE_EQUAL(server.protocol_minimum, version(1, 4, 0, 0));
     BC_REQUIRE_EQUAL(server.protocol_maximum, version(1, 7, 0, 0));

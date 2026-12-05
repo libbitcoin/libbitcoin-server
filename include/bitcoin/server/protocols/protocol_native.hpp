@@ -169,8 +169,8 @@ protected:
         uint8_t version, uint8_t media,
         const system::hash_cptr& hash) NOEXCEPT;
     void handle_get_tx_details(const code& ec, interface::tx_details,
-        uint8_t version, uint8_t media,
-        const system::hash_cptr& hash) NOEXCEPT;
+        uint8_t version, uint8_t media, const system::hash_cptr& hash,
+        bool conflicts) NOEXCEPT;
     void handle_get_tx_subscribe(const code& ec, interface::tx_subscribe,
         uint8_t version, uint8_t media, bool stop) NOEXCEPT;
     void handle_post_tx_broadcast(const code& ec, interface::tx_broadcast,
@@ -213,20 +213,22 @@ protected:
         const system::hash_cptr& hash, uint32_t index, bool stop) NOEXCEPT;
 
     void handle_get_address(const code& ec, interface::address,
-        uint8_t version, uint8_t media,
-        const system::hash_cptr& hash, bool turbo) NOEXCEPT;
+        uint8_t version, uint8_t media, const system::hash_cptr& hash,
+        bool turbo, bool conflicts, uint8_t balance) NOEXCEPT;
     void handle_get_address_confirmed(const code& ec,
         interface::address_confirmed, uint8_t version, uint8_t media,
         const system::hash_cptr& hash, bool turbo) NOEXCEPT;
     void handle_get_address_unconfirmed(const code& ec,
         interface::address_unconfirmed, uint8_t version, uint8_t media,
-        const system::hash_cptr& hash, bool turbo) NOEXCEPT;
+        const system::hash_cptr& hash, bool turbo, bool conflicts,
+        uint8_t balance) NOEXCEPT;
     void handle_get_address_balance(const code& ec,
         interface::address_balance, uint8_t version, uint8_t media,
         const system::hash_cptr& hash, bool turbo) NOEXCEPT;
     void handle_get_address_subscribe(const code& ec,
         interface::address_subscribe, uint8_t version, uint8_t media,
-        const system::hash_cptr& hash, bool turbo, bool stop) NOEXCEPT;
+        const system::hash_cptr& hash, bool turbo, bool conflicts,
+        uint8_t balance, bool stop) NOEXCEPT;
 
     void handle_get_template(const code& ec, interface::template_,
         uint8_t version, uint8_t media, uint32_t height) NOEXCEPT;
@@ -239,7 +241,7 @@ protected:
         interface::template_subscribe, uint8_t version, uint8_t media,
         bool stop) NOEXCEPT;
     void handle_get_fees(const code& ec, interface::fees,
-        uint8_t version, uint8_t media) NOEXCEPT;
+        uint8_t version, uint8_t media, bool conflicts) NOEXCEPT;
 
     void handle_get_headers(const code& ec, interface::headers,
         uint8_t version, uint8_t media) NOEXCEPT;
@@ -262,10 +264,11 @@ protected:
         interface::txs_confirmed_details, uint8_t version,
         uint8_t media) NOEXCEPT;
     void handle_get_txs_unconfirmed(const code& ec,
-        interface::txs_unconfirmed, uint8_t version, uint8_t media) NOEXCEPT;
+        interface::txs_unconfirmed, uint8_t version, uint8_t media,
+        bool conflicts) NOEXCEPT;
     void handle_get_txs_unconfirmed_details(const code& ec,
-        interface::txs_unconfirmed_details, uint8_t version,
-        uint8_t media) NOEXCEPT;
+        interface::txs_unconfirmed_details, uint8_t version, uint8_t media,
+        bool conflicts) NOEXCEPT;
 
 protected:
     using media_type = network::http::media_type;
@@ -334,11 +337,13 @@ private:
     // Completion handlers (for asynchronous query).
     // ------------------------------------------------------------------------
 
-    void do_get_address(uint8_t media, bool turbo,
-        const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
+    void do_get_address(uint8_t media, bool turbo, bool conflicts,
+        database::pool_outcome outcome, const system::hash_cptr& hash,
+        const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_confirmed(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_unconfirmed(uint8_t media, bool turbo,
+        bool conflicts, database::pool_outcome outcome,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void finish_get_address(const code& ec,
         const node::pool_states_cptr& states, uint8_t media,
@@ -385,7 +390,8 @@ private:
         const std::shared_ptr<system::json::object>& details,
         const gate_t::ptr& gate) NOEXCEPT;
 
-    void get_txs_unconfirmed(bool details, uint8_t media) NOEXCEPT;
+    void get_txs_unconfirmed(bool details, uint8_t media,
+        bool conflicts) NOEXCEPT;
     void handle_txs_unconfirmed(const code& ec,
         const node::tx_links_cptr& links, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;

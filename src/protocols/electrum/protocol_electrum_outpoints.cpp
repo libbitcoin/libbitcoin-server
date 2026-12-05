@@ -308,6 +308,7 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
+    constexpr auto conflicts = true;
     const auto links = to_shared<database::tx_links>();
     const auto pendings = to_shared<outpoint_pendings>();
     for (const auto& subscription: outpoint_subscriptions_)
@@ -320,7 +321,7 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
     }
 
     if (!pendings->empty())
-        get_pool_states(links, options().conflicts,
+        get_pool_states(links, conflicts,
             BIND(handle_outpoint_states, _1, _2, pendings));
 }
 

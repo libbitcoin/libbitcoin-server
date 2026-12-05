@@ -95,7 +95,7 @@ void protocol_native::start() NOEXCEPT
     // Transaction methods.
     SUBSCRIBE_NATIVE(handle_get_tx, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_NATIVE(handle_get_tx_header, _1, _2, _3, _4, _5);
-    SUBSCRIBE_NATIVE(handle_get_tx_details, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_get_tx_details, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_NATIVE(handle_get_tx_subscribe, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_post_tx_broadcast, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_post_tx_test, _1, _2, _3, _4, _5);
@@ -115,18 +115,18 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_output_subscribe, _1, _2, _3, _4, _5, _6, _7);
 
     // Address methods.
-    SUBSCRIBE_NATIVE(handle_get_address, _1, _2, _3, _4, _5, _6);
+    SUBSCRIBE_NATIVE(handle_get_address, _1, _2, _3, _4, _5, _6, _7, _8);
     SUBSCRIBE_NATIVE(handle_get_address_confirmed, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_address_unconfirmed, _1, _2, _3, _4, _5, _6);
+    SUBSCRIBE_NATIVE(handle_get_address_unconfirmed, _1, _2, _3, _4, _5, _6, _7, _8);
     SUBSCRIBE_NATIVE(handle_get_address_balance, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_address_subscribe, _1, _2, _3, _4, _5, _6, _7);
+    SUBSCRIBE_NATIVE(handle_get_address_subscribe, _1, _2, _3, _4, _5, _6, _7, _8, _9);
 
     // Fee methods.
     SUBSCRIBE_NATIVE(handle_get_template, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_template_txs, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_template_txs_details, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_template_subscribe, _1, _2, _3, _4, _5);
-    SUBSCRIBE_NATIVE(handle_get_fees, _1, _2, _3, _4);
+    SUBSCRIBE_NATIVE(handle_get_fees, _1, _2, _3, _4, _5);
 
     // Header methods.
     SUBSCRIBE_NATIVE(handle_get_headers, _1, _2, _3, _4);
@@ -139,8 +139,8 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_txs_details, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_confirmed, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_confirmed_details, _1, _2, _3, _4);
-    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed, _1, _2, _3, _4);
-    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed_details, _1, _2, _3, _4);
+    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed_details, _1, _2, _3, _4, _5);
     protocol_html::start();
 }
 

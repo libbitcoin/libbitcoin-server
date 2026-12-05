@@ -201,10 +201,10 @@ public:
         uint32_t maximum_history{ 1'000'000 };
 
         /// Present each confirmable tx, conflicting txs together.
-        bool conflicts{ true };
+        bool conflicts{ false };
 
         /// Conflict outcome of balances, and of address sets if not conflicts.
-        balance_outcome balance{ database::pool_outcome::pessimistic };
+        balance_outcome balance{ database::pool_outcome::expected };
 
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
@@ -422,10 +422,10 @@ public:
         uint32_t maximum_history{ 1'000'000 };
 
         /// Present each confirmable tx, conflicting txs together.
-        bool conflicts{ true };
+        bool conflicts{ false };
 
         /// Conflict outcome of balances, and of address sets if not conflicts.
-        balance_outcome balance{ database::pool_outcome::pessimistic };
+        balance_outcome balance{ database::pool_outcome::expected };
     };
 
     /// html (http/s) document server settings (has directory/default).
@@ -518,12 +518,6 @@ public:
         /// Maximum number of address history entries upon one index walk.
         uint32_t maximum_history{ 1'000'000 };
 
-        /// Present each confirmable tx, conflicting txs together.
-        bool conflicts{ true };
-
-        /// Conflict outcome of balances, and of address sets if not conflicts.
-        balance_outcome balance{ database::pool_outcome::pessimistic };
-
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
     };
@@ -556,10 +550,10 @@ public:
         uint32_t maximum_history{ 1'000'000 };
 
         /// Present each confirmable tx, conflicting txs together.
-        bool conflicts{ true };
+        bool conflicts{ false };
 
         /// Conflict outcome of balances, and of address sets if not conflicts.
-        balance_outcome balance{ database::pool_outcome::pessimistic };
+        balance_outcome balance{ database::pool_outcome::expected };
     };
 
     struct BCS_API btcd_server

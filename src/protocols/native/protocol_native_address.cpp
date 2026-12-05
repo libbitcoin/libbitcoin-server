@@ -37,7 +37,8 @@ BC_PUSH_WARNING(NO_INCOMPLETE_SWITCH)
 // ----------------------------------------------------------------------------
 
 void protocol_native::handle_get_address(const code& ec, interface::address,
-    uint8_t, uint8_t media, const hash_cptr& hash, bool turbo) NOEXCEPT
+    uint8_t, uint8_t media, const hash_cptr& hash, bool turbo, bool conflicts,
+    uint8_t balance) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -50,12 +51,14 @@ void protocol_native::handle_get_address(const code& ec, interface::address,
         return;
     }
 
-    PARALLEL(do_get_address, media, turbo && turbo_, hash, gate());
+    PARALLEL(do_get_address, media, turbo && turbo_, conflicts,
+        static_cast<database::pool_outcome>(balance), hash, gate());
 }
 
 // private
-void protocol_native::do_get_address(uint8_t media, bool turbo,
-    const hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT
+void protocol_native::do_get_address(uint8_t media, bool turbo, bool conflicts,
+    database::pool_outcome outcome, const hash_cptr& hash,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
@@ -69,8 +72,7 @@ void protocol_native::do_get_address(uint8_t media, bool turbo,
     }
 
     get_address_states(to_shared(database::pending_output::to_txs(*pending)),
-        stopping_, *hash, options().maximum_history, options().conflicts,
-        options().balance,
+        stopping_, *hash, options().maximum_history, conflicts, outcome,
         BIND(finish_get_address, _1, _2, media, set, pending, gate));
 }
 
@@ -173,7 +175,8 @@ void protocol_native::do_get_address_confirmed(uint8_t media, bool turbo,
 
 void protocol_native::handle_get_address_unconfirmed(const code& ec,
     interface::address_unconfirmed, uint8_t, uint8_t media,
-    const hash_cptr& hash, bool turbo) NOEXCEPT
+    const hash_cptr& hash, bool turbo, bool conflicts,
+    uint8_t balance) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -186,12 +189,14 @@ void protocol_native::handle_get_address_unconfirmed(const code& ec,
         return;
     }
 
-    PARALLEL(do_get_address_unconfirmed, media, turbo && turbo_, hash, gate());
+    PARALLEL(do_get_address_unconfirmed, media, turbo && turbo_, conflicts,
+        static_cast<database::pool_outcome>(balance), hash, gate());
 }
 
 // private
 void protocol_native::do_get_address_unconfirmed(uint8_t media, bool turbo,
-    const hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT
+    bool conflicts, database::pool_outcome outcome, const hash_cptr& hash,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
@@ -205,8 +210,7 @@ void protocol_native::do_get_address_unconfirmed(uint8_t media, bool turbo,
     }
 
     get_address_states(to_shared(database::pending_output::to_txs(*pending)),
-        stopping_, *hash, options().maximum_history, options().conflicts,
-        options().balance,
+        stopping_, *hash, options().maximum_history, conflicts, outcome,
         BIND(finish_get_address, _1, _2, media, set, pending, gate));
 }
 
@@ -283,7 +287,8 @@ void protocol_native::complete_get_address_balance(const code& ec,
 
 void protocol_native::handle_get_address_subscribe(const code& ec,
     interface::address_subscribe, uint8_t version, uint8_t media,
-    const system::hash_cptr& hash, bool turbo, bool stop) NOEXCEPT
+    const system::hash_cptr& hash, bool turbo, bool conflicts,
+    uint8_t balance, bool stop) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -315,7 +320,8 @@ void protocol_native::handle_get_address_subscribe(const code& ec,
 
     address_subscriptions_.insert(*hash);
     address_subscribe_.store(static_cast<media_type>(media), relaxed);
-    handle_get_address(ec, {}, version, media, hash, turbo);
+    handle_get_address(ec, {}, version, media, hash, turbo, conflicts,
+        balance);
 }
 
 // notify

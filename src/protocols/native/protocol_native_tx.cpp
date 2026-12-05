@@ -123,8 +123,8 @@ void protocol_native::handle_get_tx_header(const code& ec,
 }
 
 void protocol_native::handle_get_tx_details(const code& ec,
-    interface::tx_details, uint8_t, uint8_t media,
-    const hash_cptr& hash) NOEXCEPT
+    interface::tx_details, uint8_t, uint8_t media, const hash_cptr& hash,
+    bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
@@ -195,8 +195,7 @@ void protocol_native::handle_get_tx_details(const code& ec,
 
     const auto details = std::make_shared<system::json::object>(
         std::move(object));
-    get_stranded_states(to_shared(database::tx_links{ link.value }),
-        options().conflicts,
+    get_stranded_states(to_shared(database::tx_links{ link.value }), conflicts,
         BIND(complete_get_tx_details, _1, _2, link, details, gate()));
 }
 
@@ -624,31 +623,33 @@ void protocol_native::handle_get_txs_confirmed_details(const code& ec,
 }
 
 void protocol_native::handle_get_txs_unconfirmed(const code& ec,
-    interface::txs_unconfirmed, uint8_t, uint8_t media) NOEXCEPT
+    interface::txs_unconfirmed, uint8_t, uint8_t media,
+    bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
 
-    get_txs_unconfirmed(false, media);
+    get_txs_unconfirmed(false, media, conflicts);
 }
 
 void protocol_native::handle_get_txs_unconfirmed_details(const code& ec,
-    interface::txs_unconfirmed_details, uint8_t, uint8_t media) NOEXCEPT
+    interface::txs_unconfirmed_details, uint8_t, uint8_t media,
+    bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
 
-    get_txs_unconfirmed(true, media);
+    get_txs_unconfirmed(true, media, conflicts);
 }
 
-void protocol_native::get_txs_unconfirmed(bool details,
-    uint8_t media) NOEXCEPT
+void protocol_native::get_txs_unconfirmed(bool details, uint8_t media,
+    bool conflicts) NOEXCEPT
 {
     if (details)
-        get_confirmable_times(options().conflicts,
+        get_confirmable_times(conflicts,
             BIND(handle_txs_unconfirmed_times, _1, _2, media, gate()));
     else
-        get_confirmable_txs(options().conflicts,
+        get_confirmable_txs(conflicts,
             BIND(handle_txs_unconfirmed, _1, _2, media, gate()));
 }
 
@@ -744,7 +745,7 @@ void protocol_native::complete_get_txs_unconfirmed(const code& ec,
 }
 
 void protocol_native::handle_get_fees(const code& ec, interface::fees,
-    uint8_t, uint8_t media) NOEXCEPT
+    uint8_t, uint8_t media, bool conflicts) NOEXCEPT
 {
     if (stopped(ec))
         return;
@@ -755,8 +756,7 @@ void protocol_native::handle_get_fees(const code& ec, interface::fees,
         return;
     }
 
-    get_confirmable_fees(options().conflicts,
-        BIND(handle_fees, _1, _2, gate()));
+    get_confirmable_fees(conflicts, BIND(handle_fees, _1, _2, gate()));
 }
 
 void protocol_native::handle_fees(const code& ec,

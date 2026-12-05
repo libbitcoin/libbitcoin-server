@@ -1495,17 +1495,6 @@ options_metadata parser::load_settings() THROWS
         "The maximum number of address history entries, defaults to {}."
     )
     (
-        "admin.conflicts",
-        setting<bool>(&configured.server.admin.conflicts),
-        "Present conflicting unconfirmed transactions together, defaults to {}."
-    )
-    (
-        "admin.balance",
-        setting<server::balance_outcome>(&configured.server.admin.balance),
-        ("The conflict outcome of balances, and of address results without conflicts (" +
-            server::balance_outcome::names() + "), defaults to {}.").c_str()
-    )
-    (
         "admin.maximum_subscriptions",
         setting<uint32_t>(&configured.server.admin.maximum_subscriptions),
         "The maximum address subscriptions per connection, defaults to {}."
@@ -1636,17 +1625,6 @@ options_metadata parser::load_settings() THROWS
         "native.maximum_history",
         setting<uint32_t>(&configured.server.native.maximum_history),
         "The maximum number of address history entries, defaults to {}."
-    )
-    (
-        "native.conflicts",
-        setting<bool>(&configured.server.native.conflicts),
-        "Present conflicting unconfirmed transactions together, defaults to {}."
-    )
-    (
-        "native.balance",
-        setting<server::balance_outcome>(&configured.server.native.balance),
-        ("The conflict outcome of balances, and of address results without conflicts (" +
-            server::balance_outcome::names() + "), defaults to {}.").c_str()
     )
     (
         "native.maximum_subscriptions",

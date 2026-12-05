@@ -282,8 +282,10 @@ static std::string rivaled_scripthash() NOEXCEPT
     return encode_base16(sha256_hash(output.script().to_data(false)));
 }
 
-BC_AUTO_TEST_CASE(esplora__address__rival_receipts__mempool_stats_of_least)
+BC_AUTO_TEST_CASE(esplora__address__rival_receipts_pessimistic__mempool_stats_of_least)
 {
+    config_.server.esplora.conflicts = true;
+    config_.server.esplora.balance = database::pool_outcome::pessimistic;
     const auto response = get_json("/scripthash/" + rival_scripthash());
     BC_REQUIRE(response.is_object());
 
@@ -300,6 +302,7 @@ BC_AUTO_TEST_CASE(esplora__address__rival_receipts__mempool_stats_of_least)
 
 BC_AUTO_TEST_CASE(esplora__address__rival_receipts_optimistic__mempool_stats_of_greatest)
 {
+    config_.server.esplora.conflicts = true;
     config_.server.esplora.balance = database::pool_outcome::optimistic;
     const auto response = get_json("/scripthash/" + rival_scripthash());
     BC_REQUIRE(response.is_object());
@@ -313,6 +316,7 @@ BC_AUTO_TEST_CASE(esplora__address__rival_receipts_optimistic__mempool_stats_of_
 BC_AUTO_TEST_CASE(esplora__address__rival_receipts_without_conflicts__mempool_tx_count_of_outcome)
 {
     config_.server.esplora.conflicts = false;
+    config_.server.esplora.balance = database::pool_outcome::pessimistic;
     const auto response = get_json("/scripthash/" + rival_scripthash());
     BC_REQUIRE(response.is_object());
 
@@ -323,6 +327,7 @@ BC_AUTO_TEST_CASE(esplora__address__rival_receipts_without_conflicts__mempool_tx
 
 BC_AUTO_TEST_CASE(esplora__address_txs_mempool__rivals_with_conflicts__both)
 {
+    config_.server.esplora.conflicts = true;
     const auto response = get_json("/scripthash/" + rival_scripthash() + "/txs/mempool");
     BC_REQUIRE(response.is_array());
     BC_REQUIRE_EQUAL(response.as_array().size(), 2u);

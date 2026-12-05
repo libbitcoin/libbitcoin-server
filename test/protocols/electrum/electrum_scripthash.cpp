@@ -523,8 +523,9 @@ static std::string scripthash_of(const system::chain::transaction& tx) NOEXCEPT
     return encode_hash(sha256_hash(output.script().to_data(false)));
 }
 
-BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts__unconfirmed_least)
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts_pessimistic__unconfirmed_least)
 {
+    config_.server.electrum.balance = database::pool_outcome::pessimistic;
     BC_REQUIRE(handshake(electrum::version::v1_1));
 
     constexpr auto request = R"({{"id":906,"method":"blockchain.scripthash.get_balance","params":["{}"]}})" "\n";
@@ -549,6 +550,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_balance__rival_receipts_op
 
 BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_mempool__rivals_with_conflicts__both)
 {
+    config_.server.electrum.conflicts = true;
     BC_REQUIRE(handshake(electrum::version::v1_1));
 
     constexpr auto request = R"({{"id":909,"method":"blockchain.scripthash.get_mempool","params":["{}"]}})" "\n";
@@ -560,6 +562,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_mempool__rivals_with_confl
 BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_get_mempool__rivals_without_conflicts_pessimistic__least)
 {
     config_.server.electrum.conflicts = false;
+    config_.server.electrum.balance = database::pool_outcome::pessimistic;
     BC_REQUIRE(handshake(electrum::version::v1_1));
 
     constexpr auto request = R"({{"id":910,"method":"blockchain.scripthash.get_mempool","params":["{}"]}})" "\n";

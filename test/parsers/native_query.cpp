@@ -241,6 +241,86 @@ BC_AUTO_TEST_CASE(parsers__native_query__turbo_true__true)
     BC_REQUIRE(params.find(native::token::turbo) == params.end());
 }
 
+BC_AUTO_TEST_CASE(parsers__native_query__conflicts_false__true)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::application_json };
+    BC_REQUIRE(native_query(out, "/?conflicts=false", accepts));
+
+    const auto& params = std::get<object_t>(out.params.value());
+    const auto it = params.find(native::token::conflicts);
+    BC_REQUIRE(it != params.end());
+    BC_REQUIRE(std::holds_alternative<bool>(it->second.value()));
+    BC_REQUIRE(!std::get<bool>(it->second.value()));
+}
+
+BC_AUTO_TEST_CASE(parsers__native_query__conflicts_true__true)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::application_json };
+    BC_REQUIRE(native_query(out, "/?conflicts=true", accepts));
+
+    const auto& params = std::get<object_t>(out.params.value());
+    BC_REQUIRE(params.find(native::token::conflicts) == params.end());
+}
+
+BC_AUTO_TEST_CASE(parsers__native_query__conflicts_invalid__false)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::application_json };
+    BC_REQUIRE(!native_query(out, "/?conflicts=maybe", accepts));
+}
+
+BC_AUTO_TEST_CASE(parsers__native_query__balance_pessimistic__true)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::application_json };
+    BC_REQUIRE(native_query(out, "/?balance=pessimistic", accepts));
+
+    const auto& params = std::get<object_t>(out.params.value());
+    const auto it = params.find(native::token::balance);
+    BC_REQUIRE(it != params.end());
+    BC_REQUIRE(std::holds_alternative<uint8_t>(it->second.value()));
+    BC_REQUIRE_EQUAL(std::get<uint8_t>(it->second.value()), to_value(database::pool_outcome::pessimistic));
+}
+
+BC_AUTO_TEST_CASE(parsers__native_query__balance_optimistic__true)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::application_json };
+    BC_REQUIRE(native_query(out, "/?balance=optimistic", accepts));
+
+    const auto& params = std::get<object_t>(out.params.value());
+    const auto it = params.find(native::token::balance);
+    BC_REQUIRE(it != params.end());
+    BC_REQUIRE(std::holds_alternative<uint8_t>(it->second.value()));
+    BC_REQUIRE_EQUAL(std::get<uint8_t>(it->second.value()), to_value(database::pool_outcome::optimistic));
+}
+
+BC_AUTO_TEST_CASE(parsers__native_query__balance_expected__true)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::application_json };
+    BC_REQUIRE(native_query(out, "/?balance=expected", accepts));
+
+    const auto& params = std::get<object_t>(out.params.value());
+    BC_REQUIRE(params.find(native::token::balance) == params.end());
+}
+
+BC_AUTO_TEST_CASE(parsers__native_query__balance_invalid__false)
+{
+    request_t out{};
+    out.params = object_t{};
+    const media_types accepts{ media_type::application_json };
+    BC_REQUIRE(!native_query(out, "/?balance=all", accepts));
+}
+
 
 
 
