@@ -5,21 +5,16 @@ const LEFT = 64;
 const RIGHT = 12;
 const TOP = 20;
 const BOTTOM = 28;
-const GAP = 2;
+const LABEL = 56;
 
 // The virtual size of a block, in vbytes.
 const BLOCK = 1_000_000;
 
+// The lowest rate drawn, in sat/vB, so a zero rate has a height.
+const FLOOR = 0.1;
+
 const integer = new Intl.NumberFormat();
 const rate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-
-// A round step of about a third of the value, for the gridlines.
-function step(maximum: number): number {
-  const rough = maximum / 3;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const scaled = rough / power;
-  return (scaled <= 1 ? 1 : scaled <= 2 ? 2 : scaled <= 5 ? 5 : 10) * power;
-}
 
 function axisSize(size: number): string {
   if (size >= 1_000_000) return `${rate.format(size / 1_000_000)} MvB`;
@@ -27,8 +22,8 @@ function axisSize(size: number): string {
   return `${integer.format(size)} vB`;
 }
 
-// The pool by fee rate, highest first: a bar per rate bin of its virtual size,
-// with a line where each block of space fills.
+// The pool by fee rate, highest first: a step for each rate bin, as wide as
+// its virtual size and as high as its rate (log), with a line at each block.
 export function FeeChart({ histogram }: { histogram: ReadonlyArray<readonly [number, number]> }) {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -47,38 +42,41 @@ export function FeeChart({ histogram }: { histogram: ReadonlyArray<readonly [num
   }, []);
 
   const count = histogram.length;
-  const peak = Math.max(0, ...histogram.map(([, size]) => size));
-  const unit = peak > 0 ? step(peak) : 1;
-  const top = Math.max(unit, Math.ceil((peak * 1.05) / unit) * unit);
-  const plot = Math.max(0, width - LEFT - RIGHT);
-  const slot = count > 0 ? plot / count : 0;
-  const bar = Math.max(1, slot - GAP);
-  const y = (size: number) => TOP + (1 - size / top) * (HEIGHT - TOP - BOTTOM);
-  const base = y(0);
-  const grid = Array.from({ length: Math.round(top / unit) + 1 }, (_, index) => index * unit);
-
   const totals: number[] = [];
   histogram.forEach(([, size], index) => {
     totals.push((totals[index - 1] ?? 0) + size);
   });
 
-  // Each block boundary falls within the bin whose running total crosses it.
-  const blocks: Array<{ block: number; x: number }> = [];
-  for (let block = 1; block * BLOCK < (totals.at(-1) ?? 0); block += 1) {
-    const index = totals.findIndex((total) => total >= block * BLOCK);
-    const before = totals[index - 1] ?? 0;
-    const within = (block * BLOCK - before) / histogram[index][1];
-    blocks.push({ block, x: LEFT + (index + within) * slot });
-  }
+  const total = totals.at(-1) ?? 0;
+  const peak = Math.max(FLOOR, ...histogram.map(([binRate]) => binRate));
+  const low = Math.floor(Math.log10(FLOOR));
+  const high = Math.max(low + 1, Math.ceil(Math.log10(peak)));
+  const plot = Math.max(0, width - LEFT - RIGHT);
+  const x = (size: number) => LEFT + (total > 0 ? (size / total) * plot : 0);
+  const y = (value: number) =>
+    TOP + ((high - Math.log10(Math.max(FLOOR, value))) / (high - low)) * (HEIGHT - TOP - BOTTOM);
+  const base = HEIGHT - BOTTOM;
+  const grid = Array.from({ length: high - low + 1 }, (_, index) => 10 ** (low + index));
 
-  const labeled = Math.max(1, Math.ceil(count / Math.max(1, Math.floor(plot / 72))));
+  let shown = -Infinity;
+  const blocks = Array.from({ length: Math.ceil(total / BLOCK) - 1 }, (_, index) => {
+    const at = x((index + 1) * BLOCK);
+    const named = at - shown >= LABEL && at + LABEL <= width;
+    if (named) shown = at;
+    return { block: index + 1, x: at, named };
+  });
+
   const hovered = hover === null ? undefined : histogram.at(hover);
+  const first = hover === null ? 0 : Math.floor((totals[hover - 1] ?? 0) / BLOCK) + 1;
+  const last = hover === null ? 0 : Math.max(first, Math.ceil(totals[hover] / BLOCK));
+  const within = first === last ? `Block ${String(first)}` : `Blocks ${String(first)}–${String(last)}`;
 
   const onMove = (event: PointerEvent<SVGSVGElement>) => {
-    if (count === 0 || slot <= 0) return;
+    if (count === 0 || plot <= 0) return;
     const bounds = event.currentTarget.getBoundingClientRect();
-    const index = Math.floor((event.clientX - bounds.left - LEFT) / slot);
-    setHover(index >= 0 && index < count ? index : null);
+    const size = ((event.clientX - bounds.left - LEFT) / plot) * total;
+    const index = size < 0 || size > total ? -1 : totals.findIndex((sum) => sum >= size);
+    setHover(index >= 0 ? index : null);
   };
 
   return (
@@ -88,7 +86,7 @@ export function FeeChart({ histogram }: { histogram: ReadonlyArray<readonly [num
           width={width}
           height={HEIGHT}
           role="img"
-          aria-label={`Pool virtual size by fee rate, ${integer.format(count)} bins, ${axisSize(totals.at(-1) ?? 0)} in all.`}
+          aria-label={`Pool virtual size by fee rate, ${integer.format(count)} bins, ${axisSize(total)} in all.`}
           className="block touch-none select-none"
           onPointerMove={onMove}
           onPointerDown={onMove}
@@ -96,73 +94,74 @@ export function FeeChart({ histogram }: { histogram: ReadonlyArray<readonly [num
             setHover(null);
           }}
         >
-          {grid.map((size) => (
-            <g key={size}>
+          {grid.map((value) => (
+            <g key={value}>
               <line
                 x1={LEFT}
                 x2={width - RIGHT}
-                y1={y(size)}
-                y2={y(size)}
+                y1={y(value)}
+                y2={y(value)}
                 className="stroke-textMuted"
-                strokeOpacity={size === 0 ? 0.35 : 0.12}
+                strokeOpacity={0.12}
                 strokeWidth={1}
               />
               <text
                 x={LEFT - 8}
-                y={y(size)}
+                y={y(value)}
                 textAnchor="end"
                 dominantBaseline="middle"
                 className="fill-textMuted text-[11px] tabular-nums"
               >
-                {axisSize(size)}
+                {rate.format(value)}
               </text>
             </g>
           ))}
+          <line x1={LEFT} x2={width - RIGHT} y1={base} y2={base} className="stroke-textMuted" strokeOpacity={0.35} />
           {histogram.map(([binRate, size], index) => (
             <rect
               key={index}
-              x={LEFT + index * slot + GAP / 2}
-              y={y(size)}
-              width={bar}
-              height={Math.max(0, base - y(size))}
-              rx={Math.min(2, bar / 2)}
+              x={x(totals[index] - size)}
+              y={y(binRate)}
+              width={Math.max(0.5, x(totals[index]) - x(totals[index] - size))}
+              height={Math.max(0, base - y(binRate))}
               className="fill-accent"
               fillOpacity={hover === index ? 1 : 0.75}
-            >
-              <title>{`${rate.format(binRate)} sat/vB · ${integer.format(size)} vB`}</title>
-            </rect>
+            />
           ))}
-          {histogram.map(([binRate], index) =>
-            index % labeled === 0 ? (
-              <text
-                key={index}
-                x={LEFT + index * slot + slot / 2}
-                y={HEIGHT - 8}
-                textAnchor="middle"
-                className="fill-textMuted text-[11px] tabular-nums"
-              >
-                {rate.format(binRate)}
-              </text>
-            ) : null
-          )}
-          {blocks.map(({ block, x }) => (
+          {blocks.map(({ block, x: at, named }) => (
             <g key={block} pointerEvents="none">
-              <line x1={x} x2={x} y1={TOP - 6} y2={base} className="stroke-accentSecondary" strokeDasharray="3 3" />
-              <text x={x + 4} y={TOP - 8} className="fill-accentSecondary text-[11px]">
-                {`Block ${String(block)}`}
-              </text>
+              <line
+                x1={at}
+                x2={at}
+                y1={named ? TOP - 6 : TOP}
+                y2={base}
+                className="stroke-accentSecondary"
+                strokeDasharray="3 3"
+              />
+              {named && (
+                <text x={at + 4} y={TOP - 8} className="fill-accentSecondary text-[11px]">
+                  {`Block ${String(block)}`}
+                </text>
+              )}
             </g>
           ))}
+          <text x={LEFT} y={HEIGHT - 8} className="fill-textMuted text-[11px] tabular-nums">
+            0
+          </text>
+          <text x={width - RIGHT} y={HEIGHT - 8} textAnchor="end" className="fill-textMuted text-[11px] tabular-nums">
+            {axisSize(total)}
+          </text>
         </svg>
       )}
       {hovered && hover !== null && (
         <div
           className="border-accent/40 bg-surface text-textPrimary pointer-events-none absolute top-2 rounded-md border px-2 py-1 text-xs tabular-nums shadow-lg"
-          style={{ left: Math.min(Math.max(LEFT + hover * slot + slot, LEFT), Math.max(LEFT, width - 170)) }}
+          style={{ left: Math.min(Math.max(x(totals[hover]) + 8, LEFT), Math.max(LEFT, width - 170)) }}
         >
           <p className="font-medium">{`${rate.format(hovered[0])} sat/vB`}</p>
           <p className="text-textMuted">{`${integer.format(hovered[1])} vB`}</p>
           <p className="text-textMuted">{`${axisSize(totals[hover])} at or above`}</p>
+          <p className="text-accentSecondary">{within}</p>
         </div>
       )}
       {count === 0 && <p className="text-textMuted py-10 text-center text-sm">The pool is empty.</p>}
