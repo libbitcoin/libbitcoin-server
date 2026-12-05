@@ -371,7 +371,14 @@ export const EVENT_DEFINITIONS = [
     category: 'peers',
     valueKind: 'reason',
   },
-  { id: 46, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
+  {
+    id: 46,
+    name: 'pool_compaction_usecs',
+    label: 'Pool compaction',
+    category: 'pool',
+    valueKind: 'microseconds',
+  },
+  { id: 47, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
 ] as const satisfies readonly EventDefinition[];
 
 // JavaScript Date supports at most 100,000,000 days from the Unix epoch.

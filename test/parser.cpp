@@ -208,7 +208,7 @@ BC_AUTO_TEST_CASE(parser__parse__public_signet__public_defaults)
     BC_REQUIRE(instance.parse(3, argv, error));
     BC_REQUIRE_EQUAL(instance.configured.bitcoin.milestone.height(), 321295u);
     BC_REQUIRE(instance.configured.bitcoin.minimum_work != system::null_hash);
-    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 4u);
+    BC_REQUIRE_EQUAL(instance.configured.network.outbound.seeds.size(), 3u);
     BC_REQUIRE_EQUAL(instance.configured.node.currency_window_minutes, 1440u);
 }
 
@@ -401,7 +401,7 @@ BC_AUTO_TEST_CASE(parser__parse__balance_unknown__false)
 
 BC_AUTO_TEST_CASE(parser__parse__pool_section__database_and_node_configured)
 {
-    const auto config = write_config("[pool]\ncutoff_rate = 0.00001\nmaximum_outcomes = 8\nbytes_per_sigop = 10\nmaximum_chunk_depth = 5\nminimum_fee_rate = 0.00002\n");
+    const auto config = write_config("[pool]\ncutoff_rate = 0.00001\nmaximum_outcomes = 8\nbytes_per_sigop = 10\nmaximum_chunk_depth = 5\ncompact_ratio = 20\nminimum_fee_rate = 0.00002\n");
     const char* argv[]{ "bs", "-n", "regtest", "-c", config.c_str() };
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
@@ -410,6 +410,7 @@ BC_AUTO_TEST_CASE(parser__parse__pool_section__database_and_node_configured)
     BC_REQUIRE_EQUAL(instance.configured.database.maximum_outcomes, 8u);
     BC_REQUIRE_EQUAL(instance.configured.database.bytes_per_sigop, 10u);
     BC_REQUIRE_EQUAL(instance.configured.database.maximum_chunk_depth, 5u);
+    BC_REQUIRE_EQUAL(instance.configured.database.compact_ratio, 20u);
     BC_REQUIRE_EQUAL(instance.configured.node.pool.minimum_fee_rate, 0.00002);
 }
 
