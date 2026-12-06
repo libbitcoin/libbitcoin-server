@@ -563,6 +563,26 @@ BC_AUTO_TEST_CASE(bitcoind_rest__spenttxouts_json__block13__prevouts_per_tx)
 
 BC_AUTO_TEST_SUITE_END()
 
+BC_FIXTURE_TEST_SUITE(bitcoind_rest_rival_tests, bitcoind_rival_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rest__tx_bin__rival_chosen__expected)
+{
+    BC_REQUIRE_EQUAL(rest_data("/rest/tx/" + encode_hash(test::rival_low.hash(false)) + ".bin"), test::rival_low.to_data(true));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rest__tx_json__rival_unchosen__not_found)
+{
+    BC_REQUIRE_EQUAL(rest_status("/rest/tx/" + encode_hash(test::rival_high.hash(false)) + ".json"), status::not_found);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rest__tx_json__unpooled__not_found)
+{
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE_EQUAL(rest_status("/rest/tx/" + encode_hash(test::mock_block10.transactions_ptr()->front()->hash(false)) + ".json"), status::not_found);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 BC_FIXTURE_TEST_SUITE(bitcoind_rest_host_tests, bitcoind_hosted_setup_fixture)
 
 BC_AUTO_TEST_CASE(bitcoind_rest__disallowed_host__bad_request)

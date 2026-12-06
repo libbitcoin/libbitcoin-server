@@ -15,9 +15,10 @@ endpoint suite against mainnet (its reference data is mainnet). Regtest has no
 public peers, so one node mines the blocks (by submitblock) and a second syncs
 them from the first.
 Defaults to mainnet:10000, testnet3:2000, testnet4:2000, testnet5:1000,
-signet:2000 and regtest:200.
+signet:2000 and regtest:200. The fault tests (tools/fault_tests.py) then run.
 
-Requires python3, and pytest, requests and websocket-client for the tests.
+Requires python3, and pytest, requests and websocket-client for the tests,
+and gdb and passwordless sudo for the fault tests.
 """
 
 import argparse
@@ -381,6 +382,11 @@ def main():
                 failed.append(network)
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+    faults = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+        "fault_tests.py")
+    if subprocess.run([sys.executable, faults, options.bs]).returncode:
+        failed.append("faults")
 
     if failed:
         sys.exit("Failed: {}".format(", ".join(failed)))

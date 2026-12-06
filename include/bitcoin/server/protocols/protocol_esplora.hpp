@@ -260,6 +260,13 @@ private:
     bool to_outspend(system::json::object& out,
         const system::hash_digest& hash, uint32_t index,
         const database::pool_states& states) NOEXCEPT;
+    void send_tx(const database::tx_link& link, uint8_t media) NOEXCEPT;
+    void complete_get_tx(const code& ec, const node::pool_states_cptr& states,
+        const database::tx_link& link, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_tx_status(const code& ec,
+        const node::pool_states_cptr& states, const database::tx_link& link,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_tx_outspend(const code& ec,
         const node::pool_states_cptr& states, const system::hash_cptr& hash,
         uint32_t index, const gate_t::ptr& gate) NOEXCEPT;

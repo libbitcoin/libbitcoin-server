@@ -248,12 +248,57 @@ void protocol_bitcoind_rest::handle_get_tx(const code& ec,
         return;
     }
 
-    constexpr auto witness = true;
     const auto& query = archive();
     const auto link = query.to_tx(*hash);
-    const auto tx = query.is_pruned(link) ? nullptr :
-        query.get_transaction(link, witness);
+    if (link.is_terminal() || query.is_pruned(link))
+    {
+        send_not_found();
+        return;
+    }
 
+    if (query.is_confirmed_tx(link))
+    {
+        send_tx(link, media);
+        return;
+    }
+
+    const database::pool_outcome outcome{ options().balance };
+    get_stranded_states(to_shared(database::tx_links{ link.value }),
+        presented(options().conflicts, outcome),
+        BIND(complete_get_tx, _1, _2, link, media, gate()));
+}
+
+// An unconfirmed tx is served only as presented in address sets.
+void protocol_bitcoind_rest::complete_get_tx(const code& ec,
+    const node::pool_states_cptr& states, const database::tx_link& link,
+    uint8_t media, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
+    if (!is_confirmable(*states, link))
+    {
+        send_not_found();
+        return;
+    }
+
+    send_tx(link, media);
+}
+
+void protocol_bitcoind_rest::send_tx(const database::tx_link& link,
+    uint8_t media) NOEXCEPT
+{
+    constexpr auto witness = true;
+    const auto& query = archive();
+    const auto tx = query.get_transaction(link, witness);
     if (!tx)
     {
         send_not_found();

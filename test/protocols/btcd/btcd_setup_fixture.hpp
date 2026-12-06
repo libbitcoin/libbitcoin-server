@@ -113,6 +113,18 @@ struct btcd_ten_block_setup_fixture
     }
 };
 
+struct btcd_rival_setup_fixture
+  : btcd_setup_fixture
+{
+    inline btcd_rival_setup_fixture()
+      : btcd_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_rival_address_store(query);
+        })
+    {
+    }
+};
+
 // Configured with unscoped credential -- for tests that exercise in-band
 // 'authenticate' call itself (success, wrong-password rejection, calling
 // another method before authenticating).

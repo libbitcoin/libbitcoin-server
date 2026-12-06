@@ -1085,10 +1085,15 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__reorganized_notify_
     REQUIRE_NO_THROW_TRUE(response1.at("result").is_string());
     BC_REQUIRE_EQUAL(response1.at("result").as_string(), expected_confirmed);
 
-    // Reorg resets accumulator and clears cursor; following organized event
-    // re-folds unchanged history and must reproduce same status.
+    query_.pop_confirmed(); // 12
     notify(node::chases::reorganized{ 0 });
     notify(node::chases::organized{ 0 });
+
+    const auto expected_reorganized = encode_base16(sha256_hash
+    (
+        encode_hash(hash10) + ":10:" +
+        encode_hash(hash11) + ":11:"
+    ));
 
     const auto notification = receive();
     REQUIRE_NO_THROW_TRUE(notification.at("method").is_string());
@@ -1099,7 +1104,35 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__reorganized_notify_
     BC_REQUIRE_EQUAL(params.size(), 2u);
     BC_REQUIRE(params.at(0).is_string());
     BC_REQUIRE(params.at(1).is_string());
-    BC_REQUIRE_EQUAL(params.at(1).as_string(), expected_confirmed);
+    BC_REQUIRE_EQUAL(params.at(1).as_string(), expected_reorganized);
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__reorganized_to_empty__null_notify)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
+    const auto expected_confirmed = encode_base16(sha256_hash(encode_hash(hash10) + ":10:"));
+
+    constexpr auto request = R"({{"id":1101,"method":"blockchain.scripthash.subscribe","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, found_scripthash));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_string());
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), expected_confirmed);
+
+    query_.pop_confirmed(); // 10
+    notify(node::chases::reorganized{ 0 });
+    notify(node::chases::organized{ 0 });
+
+    const auto notification = receive();
+    REQUIRE_NO_THROW_TRUE(notification.at("method").is_string());
+    REQUIRE_NO_THROW_TRUE(notification.at("params").is_array());
+    BC_REQUIRE_EQUAL(notification.at("method").as_string(), "blockchain.scripthash.subscribe");
+
+    const auto& params = notification.at("params").as_array();
+    BC_REQUIRE_EQUAL(params.size(), 2u);
+    BC_REQUIRE(params.at(1).is_null());
 }
 
 BC_AUTO_TEST_SUITE_END()

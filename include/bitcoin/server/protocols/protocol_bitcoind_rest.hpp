@@ -93,7 +93,13 @@ protected:
     /// Send text with a trailing newline.
     void send_text(std::string&& text) NOEXCEPT;
 
+    /// Send the tx in the media.
+    void send_tx(const database::tx_link& link, uint8_t media) NOEXCEPT;
+
     /// Completion handlers.
+    void complete_get_tx(const code& ec, const node::pool_states_cptr& states,
+        const database::tx_link& link, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_utxos(const code& ec,
         const node::pool_states_cptr& states, uint8_t media,
         const std::shared_ptr<database::output_links>& outputs, bool mempool,

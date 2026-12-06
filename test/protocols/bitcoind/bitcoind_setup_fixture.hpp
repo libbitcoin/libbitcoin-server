@@ -286,6 +286,18 @@ struct bitcoind_witness_setup_fixture
     }
 };
 
+struct bitcoind_rival_setup_fixture
+    : bitcoind_setup_fixture
+{
+    inline bitcoind_rival_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_rival_address_store(query);
+        })
+    {
+    }
+};
+
 struct bitcoind_unassociated_setup_fixture
     : bitcoind_setup_fixture
 {

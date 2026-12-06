@@ -374,6 +374,69 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__one_spender__expected
     BC_REQUIRE_EQUAL(history.at("spender_txhash").as_string(), encode_hash(hash10));
 }
 
+BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__spender_reorganized__funder_only_notify)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_7));
+
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+
+    const auto hash1 = encode_hash(test::block1.transactions_ptr()->at(0)->hash(false));
+    constexpr auto request = R"({{"id":1107,"method":"blockchain.outpoint.subscribe","params":["{}",0]}})" "\n";
+    const auto response = get(std::format(request, hash1));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").at("spender_height").is_int64());
+    BC_REQUIRE_EQUAL(response.at("result").at("spender_height").as_int64(), 10);
+
+    query_.pop_confirmed(); // 10
+    notify(node::chases::reorganized{ 0 });
+    notify(node::chases::organized{ 0 });
+
+    const auto notification = receive();
+    REQUIRE_NO_THROW_TRUE(notification.at("method").is_string());
+    REQUIRE_NO_THROW_TRUE(notification.at("params").is_array());
+    BC_REQUIRE_EQUAL(notification.at("method").as_string(), "blockchain.outpoint.subscribe");
+
+    const auto& params = notification.at("params").as_array();
+    BC_REQUIRE_EQUAL(params.size(), 3u);
+    BC_REQUIRE_EQUAL(params.at(0).as_string(), hash1);
+
+    const auto& history = params.at(2).as_object();
+    REQUIRE_NO_THROW_TRUE(history.at("funder_height").is_int64());
+    BC_REQUIRE_EQUAL(history.at("funder_height").as_int64(), 1);
+    BC_REQUIRE(!history.contains("spender_txhash"));
+    BC_REQUIRE(!history.contains("spender_height"));
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__funder_reorganized__not_found_notify)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_7));
+
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+
+    const auto hash10 = encode_hash(test::mock_block10.transactions_ptr()->at(1)->hash(false));
+    constexpr auto request = R"({{"id":1107,"method":"blockchain.outpoint.subscribe","params":["{}",0]}})" "\n";
+    const auto response = get(std::format(request, hash10));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").at("funder_height").is_int64());
+    BC_REQUIRE_EQUAL(response.at("result").at("funder_height").as_int64(), 10);
+
+    query_.pop_confirmed(); // 10
+    notify(node::chases::reorganized{ 0 });
+    notify(node::chases::organized{ 0 });
+
+    const auto notification = receive();
+    REQUIRE_NO_THROW_TRUE(notification.at("method").is_string());
+    REQUIRE_NO_THROW_TRUE(notification.at("params").is_array());
+    BC_REQUIRE_EQUAL(notification.at("method").as_string(), "blockchain.outpoint.subscribe");
+
+    const auto& params = notification.at("params").as_array();
+    BC_REQUIRE_EQUAL(params.size(), 3u);
+    BC_REQUIRE_EQUAL(params.at(0).as_string(), hash10);
+    BC_REQUIRE(params.at(2).as_object().empty());
+}
+
 BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__two_spenders__confirmed_spender)
 {
     BC_REQUIRE(handshake(electrum::version::v1_7));
@@ -417,6 +480,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__two_spenders__confirm
 
 BC_AUTO_TEST_CASE(electrum__blockchain_outpoint_subscribe__not_found_progressive__expected_notifications)
 {
+    config_.server.electrum.conflicts = true;
     BC_REQUIRE(handshake(electrum::version::v1_7));
 
     // Pop blocks 9-1 from default fixture.

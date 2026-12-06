@@ -308,7 +308,6 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    constexpr auto conflicts = true;
     const auto links = to_shared<database::tx_links>();
     const auto pendings = to_shared<outpoint_pendings>();
     for (const auto& subscription: outpoint_subscriptions_)
@@ -321,7 +320,7 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
     }
 
     if (!pendings->empty())
-        get_pool_states(links, conflicts,
+        get_pool_states(links, options().conflicts,
             BIND(handle_outpoint_states, _1, _2, pendings));
 }
 
@@ -357,7 +356,13 @@ void protocol_electrum::finish_outpoint(const code& ec,
         outpoint_subscription out{};
         if (!set_outpoint_history(out, pending, *states))
         {
-            LOGV("Electrum outpoint not found.");
+            // Outpoint no longer found, send not found once.
+            if (sub.outpoint.valid())
+            {
+                POST(outpoint_notify, std::make_unique<object_t>(), prevout);
+            }
+
+            sub = std::move(out);
             continue;
         }
 
@@ -365,9 +370,11 @@ void protocol_electrum::finish_outpoint(const code& ec,
         if (sub == out) continue;
 
         const auto height = out.outpoint.tx.height();
-        if (!sub.outpoint.valid() || height != sub.outpoint.tx.height())
+        if (!sub.outpoint.valid() || height != sub.outpoint.tx.height() ||
+            is_lost(sub.spenders, out.spenders))
         {
-            // Outpoint found or changed height, send all current spenders.
+            // Outpoint found, changed height or lost a spender, send all
+            // current spenders.
             if (out.spenders.empty())
             {
                 POST(outpoint_notify, make_status(height), prevout);
@@ -442,6 +449,20 @@ object_t protocol_electrum::to_outpoint_status(
     return sub.spenders.empty() ?
         to_outpoint_status(output_height) :
         to_outpoint_status(output_height, sub.spenders.front());
+}
+
+// private/static
+// True if any tx of from is absent from to (at any height).
+bool protocol_electrum::is_lost(const histories& from,
+    const histories& to) NOEXCEPT
+{
+    return std::any_of(from.begin(), from.end(), [&](const history& left)
+    {
+        return std::none_of(to.begin(), to.end(), [&](const history& right)
+        {
+            return left.tx.hash() == right.tx.hash();
+        });
+    });
 }
 
 // protected

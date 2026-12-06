@@ -48,6 +48,13 @@ static bool is_amount(double value) NOEXCEPT
     return to_units(units, value, btc_decimal_places);
 }
 
+enum verbosity : size_t
+{
+    hexadecimal = 0,
+    json_object = 1,
+    json_verbose = 2
+};
+
 constexpr auto decode_failed =
     "TX decode failed. Make sure the tx has at least one input.";
 constexpr auto inputs_missing = "Inputs missing or spent";
@@ -266,7 +273,7 @@ void protocol_bitcoind_transaction::handle_get_raw_transaction(const code& ec,
     }
 
     constexpr auto witness = true;
-    auto& query = archive();
+    const auto& query = archive();
     const auto link = query.to_tx(hash);
     size_t size{};
     if (query.is_pruned(link) || !query.get_tx_size(size, link, witness))
@@ -274,13 +281,6 @@ void protocol_bitcoind_transaction::handle_get_raw_transaction(const code& ec,
         send_error(error::bitcoind::invalid_address_or_key, txid);
         return;
     }
-
-    enum verbosity : size_t
-    {
-        hexadecimal = 0,
-        json_object = 1,
-        json_verbose = 2
-    };
 
     int64_t requested{};
     if (!to_integer(requested, verbose))
@@ -292,6 +292,51 @@ void protocol_bitcoind_transaction::handle_get_raw_transaction(const code& ec,
     // bitcoind clamps out of range verbosity.
     const auto level = limit<size_t>(requested, verbosity::json_verbose);
 
+    if (query.is_confirmed_tx(link))
+    {
+        send_raw_transaction(link, txid, level, size);
+        return;
+    }
+
+    const database::pool_outcome outcome{ options().balance };
+    get_stranded_states(to_shared(database::tx_links{ link.value }),
+        presented(options().conflicts, outcome),
+        BIND(complete_get_raw_transaction, _1, _2, link, txid, level, size,
+            gate()));
+}
+
+// An unconfirmed tx is served only as presented in address sets.
+void protocol_bitcoind_transaction::complete_get_raw_transaction(
+    const code& ec, const node::pool_states_cptr& states,
+    const database::tx_link& link, const std::string& txid, size_t level,
+    size_t size, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_error(error::bitcoind::internal_error);
+        return;
+    }
+
+    if (!is_confirmable(*states, link))
+    {
+        send_error(error::bitcoind::invalid_address_or_key, txid);
+        return;
+    }
+
+    send_raw_transaction(link, txid, level, size);
+}
+
+void protocol_bitcoind_transaction::send_raw_transaction(
+    const database::tx_link& link, const std::string& txid, size_t level,
+    size_t size) NOEXCEPT
+{
+    constexpr auto witness = true;
+    auto& query = archive();
     if (level == verbosity::hexadecimal)
     {
         if (!send_hex(two * size, [&query, link](const data_slab& out) NOEXCEPT

@@ -326,25 +326,89 @@ static std::string tx4() NOEXCEPT
     return encode_hash(test::tx4.hash(false));
 }
 
-BC_AUTO_TEST_CASE(esplora__tx_status__unconfirmed__not_confirmed)
+BC_AUTO_TEST_CASE(esplora__tx_status__unpooled__not_found)
 {
-    const auto response = get_json("/tx/" + tx4() + "/status");
-    BC_REQUIRE(response.is_object());
-    BC_REQUIRE_EQUAL(response.as_object().size(), 1u);
-    BC_REQUIRE(!response.as_object().at("confirmed").as_bool());
+    BC_REQUIRE_EQUAL(get_status("/tx/" + tx4() + "/status"), http::status::not_found);
 }
 
-BC_AUTO_TEST_CASE(esplora__tx__unconfirmed__status_not_confirmed)
+BC_AUTO_TEST_CASE(esplora__tx__unpooled__not_found)
 {
-    const auto response = get_json("/tx/" + tx4());
-    BC_REQUIRE(response.is_object());
-    BC_REQUIRE_EQUAL(response.as_object().at("txid").as_string(), tx4());
-    BC_REQUIRE(!response.as_object().at("status").as_object().at("confirmed").as_bool());
+    BC_REQUIRE_EQUAL(get_status("/tx/" + tx4()), http::status::not_found);
 }
 
 BC_AUTO_TEST_CASE(esplora__tx_merkle_proof__unconfirmed__not_found)
 {
     BC_REQUIRE_EQUAL(get_status("/tx/" + tx4() + "/merkle-proof"), http::status::not_found);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// pooled tx
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(esplora_pooled_tests, esplora_pooled_address_setup_fixture)
+
+static std::string pooled_tx() NOEXCEPT
+{
+    return encode_hash(test::mock_block11.transactions_ptr()->front()->hash(false));
+}
+
+BC_AUTO_TEST_CASE(esplora__tx_status__pooled__not_confirmed)
+{
+    const auto response = get_json("/tx/" + pooled_tx() + "/status");
+    BC_REQUIRE(response.is_object());
+    BC_REQUIRE_EQUAL(response.as_object().size(), 1u);
+    BC_REQUIRE(!response.as_object().at("confirmed").as_bool());
+}
+
+BC_AUTO_TEST_CASE(esplora__tx__pooled__status_not_confirmed)
+{
+    const auto response = get_json("/tx/" + pooled_tx());
+    BC_REQUIRE(response.is_object());
+    BC_REQUIRE_EQUAL(response.as_object().at("txid").as_string(), pooled_tx());
+    BC_REQUIRE(!response.as_object().at("status").as_object().at("confirmed").as_bool());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// rival tx
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(esplora_rival_tests, esplora_rival_address_setup_fixture)
+
+BC_AUTO_TEST_CASE(esplora__tx__rivals_without_conflicts__chosen_ok)
+{
+    config_.server.esplora.conflicts = false;
+    config_.server.esplora.balance = database::pool_outcome::expected;
+    BC_REQUIRE_EQUAL(get_status("/tx/" + encode_hash(test::rival_low.hash(false))), http::status::ok);
+}
+
+BC_AUTO_TEST_CASE(esplora__tx__rivals_without_conflicts__unchosen_not_found)
+{
+    config_.server.esplora.conflicts = false;
+    config_.server.esplora.balance = database::pool_outcome::expected;
+    BC_REQUIRE_EQUAL(get_status("/tx/" + encode_hash(test::rival_high.hash(false))), http::status::not_found);
+}
+
+BC_AUTO_TEST_CASE(esplora__tx_status__rivals_without_conflicts__unchosen_not_found)
+{
+    config_.server.esplora.conflicts = false;
+    config_.server.esplora.balance = database::pool_outcome::expected;
+    BC_REQUIRE_EQUAL(get_status("/tx/" + encode_hash(test::rival_high.hash(false)) + "/status"), http::status::not_found);
+}
+
+BC_AUTO_TEST_CASE(esplora__tx__rivals_pessimistic__unchosen_ok)
+{
+    config_.server.esplora.conflicts = false;
+    config_.server.esplora.balance = database::pool_outcome::pessimistic;
+    BC_REQUIRE_EQUAL(get_status("/tx/" + encode_hash(test::rival_high.hash(false))), http::status::ok);
+}
+
+BC_AUTO_TEST_CASE(esplora__tx_status__rivals_optimistic__unchosen_ok)
+{
+    config_.server.esplora.conflicts = false;
+    config_.server.esplora.balance = database::pool_outcome::optimistic;
+    BC_REQUIRE_EQUAL(get_status("/tx/" + encode_hash(test::rival_high.hash(false)) + "/status"), http::status::ok);
 }
 
 BC_AUTO_TEST_SUITE_END()
