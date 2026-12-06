@@ -130,6 +130,13 @@ protected:
         const system::chain::transactions_cptr& txs, double maxfeerate,
         const gate_t::ptr& gate) NOEXCEPT;
 
+    void complete_get_raw_transaction(const code& ec,
+        const node::pool_states_cptr& states, const database::tx_link& link,
+        const std::string& txid, size_t level, size_t size,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void send_raw_transaction(const database::tx_link& link,
+        const std::string& txid, size_t level, size_t size) NOEXCEPT;
+
     void handle_submit_tx(const code& ec, size_t link,
         const system::chain::transaction::cptr& tx,
         const gate_t::ptr& gate) NOEXCEPT;

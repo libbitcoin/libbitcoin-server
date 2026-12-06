@@ -197,6 +197,47 @@ void protocol_esplora::handle_get_tx(const code& ec, interface::tx,
         return;
     }
 
+    if (query.is_confirmed_tx(link))
+    {
+        send_tx(link, media);
+        return;
+    }
+
+    const database::pool_outcome outcome{ options().balance };
+    get_stranded_states(to_shared(database::tx_links{ link.value }),
+        presented(options().conflicts, outcome),
+        BIND(complete_get_tx, _1, _2, link, media, gate()));
+}
+
+// An unconfirmed tx is served only as presented in address sets.
+void protocol_esplora::complete_get_tx(const code& ec,
+    const node::pool_states_cptr& states, const database::tx_link& link,
+    uint8_t media, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
+    if (!is_confirmable(*states, link))
+    {
+        send_not_found();
+        return;
+    }
+
+    send_tx(link, media);
+}
+
+void protocol_esplora::send_tx(const database::tx_link& link,
+    uint8_t media) NOEXCEPT
+{
+    const auto& query = archive();
     if (media == json)
     {
         object out{};
@@ -242,8 +283,43 @@ void protocol_esplora::handle_get_tx_status(const code& ec,
         return;
     }
 
-    const auto link = archive().to_tx(*hash);
+    const auto& query = archive();
+    const auto link = query.to_tx(*hash);
     if (link.is_terminal())
+    {
+        send_not_found();
+        return;
+    }
+
+    if (query.is_confirmed_tx(link))
+    {
+        send_json(to_status(link));
+        return;
+    }
+
+    const database::pool_outcome outcome{ options().balance };
+    get_stranded_states(to_shared(database::tx_links{ link.value }),
+        presented(options().conflicts, outcome),
+        BIND(complete_get_tx_status, _1, _2, link, gate()));
+}
+
+// An unconfirmed tx is reported only as presented in address sets.
+void protocol_esplora::complete_get_tx_status(const code& ec,
+    const node::pool_states_cptr& states, const database::tx_link& link,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
+    if (!is_confirmable(*states, link))
     {
         send_not_found();
         return;

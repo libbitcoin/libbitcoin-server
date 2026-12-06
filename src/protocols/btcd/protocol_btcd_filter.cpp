@@ -37,6 +37,7 @@ namespace server {
 using namespace system;
 using namespace network;
 using namespace network::rpc;
+using namespace std::placeholders;
 constexpr auto relaxed = std::memory_order_relaxed;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
@@ -1163,14 +1164,49 @@ void protocol_btcd::do_disconnected(node::header_t link_value) NOEXCEPT
     POST_BTCD(notify_disconnected, header, height);
 }
 
-// Notifications are posted in btcd order: accepted, relevant, redeeming, then
-// received.
+// Without conflicts a tx that is not the expected choice is not published.
 void protocol_btcd::do_transaction(node::transaction_t link_value) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    constexpr auto witness = true;
     const database::tx_link link{ link_value };
+    if (btcd_options().conflicts)
+    {
+        publish_transaction(link);
+        return;
+    }
+
+    constexpr auto conflicts = false;
+    get_pool_states(to_shared(database::tx_links{ link.value }), conflicts,
+        BIND(handle_transaction_states, _1, _2, link));
+}
+
+void protocol_btcd::handle_transaction_states(const code& ec,
+    const node::pool_states_cptr& states,
+    const database::tx_link& link) NOEXCEPT
+{
+    POST_NOTIFY(finish_transaction, ec, states, link);
+}
+
+void protocol_btcd::finish_transaction(const code& ec,
+    const node::pool_states_cptr& states,
+    const database::tx_link& link) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    if (ec || stopping_ || !is_confirmable(*states, link))
+        return;
+
+    publish_transaction(link);
+}
+
+// Notifications are posted in btcd order: accepted, relevant, redeeming, then
+// received.
+void protocol_btcd::publish_transaction(const database::tx_link& link) NOEXCEPT
+{
+    BC_ASSERT(notification_strand_.running_in_this_thread());
+
+    constexpr auto witness = true;
     const auto& query = archive();
     const auto tx = query.get_transaction(link, witness);
     if (!tx)

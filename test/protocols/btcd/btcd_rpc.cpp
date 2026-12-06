@@ -535,6 +535,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__stopnotifynewtransactions__subscribed__null_result)
 
 BC_AUTO_TEST_CASE(btcd_rpc__txaccepted__transaction__delivered)
 {
+    config_.server.btcd.conflicts = true;
     rpc("notifynewtransactions", "[false]");
 
     const auto& tx = *test::block1.transactions_ptr()->front();
@@ -552,6 +553,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__txaccepted__transaction__delivered)
 
 BC_AUTO_TEST_CASE(btcd_rpc__txacceptedverbose__transaction__delivered)
 {
+    config_.server.btcd.conflicts = true;
     rpc("notifynewtransactions", "[true]");
 
     const auto& tx = *test::block1.transactions_ptr()->front();
@@ -981,6 +983,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__notified_outpoint_spent__delivered_once
 
 BC_AUTO_TEST_CASE(btcd_rpc__recvtx__pool_address_match__no_block_details)
 {
+    config_.server.btcd.conflicts = true;
     rpc("notifyreceived", std::format(R"([["{}"]])", found_address));
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
 
@@ -996,6 +999,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__recvtx__pool_address_match__no_block_details)
 
 BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__pool_outpoint_spent__no_block_details)
 {
+    config_.server.btcd.conflicts = true;
     constexpr auto request = R"([[{{"hash":"{}","index":0}}]])";
     rpc("notifyspent", std::format(request, coinbase_txid(test::block1)));
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
@@ -1012,6 +1016,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__pool_outpoint_spent__no_block_details)
 
 BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__pool_then_confirmed__delivered_twice)
 {
+    config_.server.btcd.conflicts = true;
     constexpr auto request = R"([[{{"hash":"{}","index":0}}]])";
     rpc("notifyspent", std::format(request, coinbase_txid(test::block1)));
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
@@ -1032,6 +1037,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__redeemingtx__pool_then_confirmed__delivered_twice)
 
 BC_AUTO_TEST_CASE(btcd_rpc__relevanttxaccepted__pool_address_match__delivered)
 {
+    config_.server.btcd.conflicts = true;
     rpc("loadtxfilter", std::format(R"([true,["{}"],[]])", found_address));
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
 
@@ -1047,6 +1053,7 @@ BC_AUTO_TEST_CASE(btcd_rpc__relevanttxaccepted__pool_address_match__delivered)
 
 BC_AUTO_TEST_CASE(btcd_rpc__relevanttxaccepted__pool_outpoint_spent__delivered)
 {
+    config_.server.btcd.conflicts = true;
     constexpr auto request = R"([true,[],[{{"hash":"{}","index":0}}]])";
     rpc("loadtxfilter", std::format(request, coinbase_txid(test::block1)));
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
@@ -1770,6 +1777,38 @@ BC_AUTO_TEST_CASE(btcd_rpc__blockdisconnected__dangling_link__not_delivered)
     const auto disconnected = receive_notification();
     BC_REQUIRE_EQUAL(as_text(disconnected.at("method")), "blockdisconnected");
     BC_REQUIRE_EQUAL(as_text(disconnected.at("params").as_array()[0]), block9);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// Rivals
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(btcd_rival_tests, btcd_rival_setup_fixture)
+
+BC_AUTO_TEST_CASE(btcd_rpc__txaccepted__rivals_without_conflicts__chosen_only)
+{
+    config_.server.btcd.conflicts = false;
+    rpc("notifynewtransactions", "[false]");
+
+    notify(node::chases::transaction{ query_.to_tx(test::rival_high.hash(false)).value });
+    notify(node::chases::transaction{ query_.to_tx(test::rival_low.hash(false)).value });
+
+    const auto accepted = receive_notification();
+    BC_REQUIRE_EQUAL(as_text(accepted.at("method")), "txaccepted");
+    BC_REQUIRE_EQUAL(as_text(accepted.at("params").as_array()[0]), encode_hash(test::rival_low.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__txaccepted__rivals_with_conflicts__unchosen_delivered)
+{
+    config_.server.btcd.conflicts = true;
+    rpc("notifynewtransactions", "[false]");
+
+    notify(node::chases::transaction{ query_.to_tx(test::rival_high.hash(false)).value });
+
+    const auto accepted = receive_notification();
+    BC_REQUIRE_EQUAL(as_text(accepted.at("method")), "txaccepted");
+    BC_REQUIRE_EQUAL(as_text(accepted.at("params").as_array()[0]), encode_hash(test::rival_high.hash(false)));
 }
 
 BC_AUTO_TEST_SUITE_END()

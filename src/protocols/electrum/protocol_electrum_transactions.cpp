@@ -282,8 +282,9 @@ void protocol_electrum::handle_blockchain_transaction_get(const code& ec,
         return;
     }
 
+    const database::pool_outcome outcome{ options().balance };
     get_stranded_states(to_shared(database::tx_links{ link.value }),
-        options().conflicts,
+        presented(options().conflicts, outcome),
         BIND(complete_transaction_get, _1, _2, link, verbose, gate()));
 }
 

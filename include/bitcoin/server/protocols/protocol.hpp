@@ -195,6 +195,13 @@ public:
         size_t limit, bool conflicts, database::pool_outcome outcome,
         node::pool_states_handler&& handler) NOEXCEPT;
 
+    /// Conflicts of states that present each rival to some address set.
+    static constexpr bool presented(bool conflicts,
+        database::pool_outcome outcome) NOEXCEPT
+    {
+        return conflicts || outcome != database::pool_outcome::expected;
+    }
+
     /// The tx is confirmable by states.
     static inline bool is_confirmable(const database::pool_states& states,
         const database::tx_link& link) NOEXCEPT

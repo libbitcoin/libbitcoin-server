@@ -273,6 +273,8 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getrawtransaction__spend_verbose__prevout)
 {
     BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
     BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block11.hash()), true));
 
     const auto txid = test::mock_block11.transactions_ptr()->front()->hash(false);
     const auto response = rpc("getrawtransaction", hash_param(txid, "2"));
@@ -4507,6 +4509,29 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__missing_prevouts__interna
 BC_AUTO_TEST_CASE(bitcoind_rpc__gettxoutsetinfo__missing_prevouts__internal_error)
 {
     BC_REQUIRE(has_code(rpc("gettxoutsetinfo"), -32603));
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// rival
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(bitcoind_rival_tests, bitcoind_rival_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getrawtransaction__rival_chosen__hex)
+{
+    BC_REQUIRE_EQUAL(as_text(rpc("getrawtransaction", hash_param(test::rival_low.hash(false), "0")).at("result")), encode_base16(test::rival_low.to_data(true)));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getrawtransaction__rival_unchosen__invalid_address_or_key)
+{
+    BC_REQUIRE(has_code(rpc("getrawtransaction", hash_param(test::rival_high.hash(false), "0")), -5));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getrawtransaction__unpooled__invalid_address_or_key)
+{
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(has_code(rpc("getrawtransaction", hash_param(test::mock_block10.transactions_ptr()->front()->hash(false), "1")), -5));
 }
 
 BC_AUTO_TEST_SUITE_END()

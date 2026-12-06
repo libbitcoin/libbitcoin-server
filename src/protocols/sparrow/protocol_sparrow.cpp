@@ -338,9 +338,8 @@ void protocol_sparrow::scan_silent(silent_subscription& subscription,
         cut.stop, cut.time))
         return;
 
-    constexpr auto conflicts = true;
     subscription.cursor = last;
-    get_pool_states(unconfirmed, conflicts,
+    get_pool_states(unconfirmed, options().conflicts,
         BIND(handle_silent_states, _1, _2, matches, unconfirmed,
             std::make_shared<const object_t>(subscription.subscription),
             initial));

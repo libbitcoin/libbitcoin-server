@@ -290,6 +290,13 @@ protected:
     void do_connected(node::header_t link) NOEXCEPT;
     void do_disconnected(node::header_t link) NOEXCEPT;
     void do_transaction(node::transaction_t link) NOEXCEPT;
+    void handle_transaction_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const database::tx_link& link) NOEXCEPT;
+    void finish_transaction(const code& ec,
+        const node::pool_states_cptr& states,
+        const database::tx_link& link) NOEXCEPT;
+    void publish_transaction(const database::tx_link& link) NOEXCEPT;
     void notify_connected(const header_cptr& header, size_t height,
         const array_ptr& txs, const legacy_ptr& received,
         const legacy_ptr& redeemed) NOEXCEPT;

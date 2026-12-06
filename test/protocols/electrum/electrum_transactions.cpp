@@ -976,6 +976,18 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__rivals_without_conflicts
     BC_REQUIRE_EQUAL(get_error(std::format(request, encode_hash(test::rival_high.hash(false)))), rival_daemon_error.value());
 }
 
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__rivals_pessimistic__unchosen_served)
+{
+    config_.server.electrum.conflicts = false;
+    config_.server.electrum.balance = database::pool_outcome::pessimistic;
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    constexpr auto request = R"({{"id":5004,"method":"blockchain.transaction.get","params":["{}",false]}})" "\n";
+    const auto response = get(std::format(request, encode_hash(test::rival_high.hash(false))));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), encode_base16(test::rival_high.to_data(true)));
+}
+
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(electrum_transactions_pruned_tests, electrum_pruned_setup_fixture)

@@ -488,6 +488,8 @@ private:
         const history& history) NOEXCEPT;
     static object_t to_outpoint_status(
         const outpoint_subscription& sub) NOEXCEPT;
+    static bool is_lost(const histories& from,
+        const histories& to) NOEXCEPT;
     std::unique_ptr<object_t> make_status(
         size_t output_height) const NOEXCEPT;
     std::unique_ptr<object_t> make_status(size_t output_height,
