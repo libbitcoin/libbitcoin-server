@@ -33,6 +33,27 @@ static const chain::script found{ chain::script::to_pay_key_hash_pattern({ 0x02 
 static const auto bogus_script = encode_base16(bogus.to_data(false));
 static const auto found_script = encode_base16(found.to_data(false));
 
+// Pays the found script, rivals test::rival_low at a lower fee.
+static const chain::transaction rival_found
+{
+    0x01,
+    chain::inputs
+    {
+        chain::input
+        {
+            chain::point{ test::block5.transactions_ptr()->front()->hash(false), 0x00 },
+            chain::script{},
+            chain::witness{},
+            0x07
+        }
+    },
+    chain::outputs
+    {
+        chain::output{ 0x05, found }
+    },
+    0x00
+};
+
 BC_FIXTURE_TEST_SUITE(electrum_tests, electrum_ten_block_setup_fixture)
 
 // blockchain.address.subscribe
@@ -569,6 +590,69 @@ BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__transaction_notify_
     BC_REQUIRE(params.at(1).is_string());
     BC_REQUIRE_EQUAL(params.at(0).as_string(), found_scripthash);
     BC_REQUIRE_EQUAL(params.at(1).as_string(), expected_rooted11);
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__unconfirmed_loses_conflict__null_notify)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    BC_REQUIRE(query_.set(rival_found));
+    BC_REQUIRE(test::pool_tx(query_, rival_found, config_.bitcoin));
+    const auto expected_rooted = encode_base16(sha256_hash(encode_hash(rival_found.hash(false)) + ":0:"));
+
+    constexpr auto request = R"({{"id":1101,"method":"blockchain.scripthash.subscribe","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, found_scripthash));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_string());
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), expected_rooted);
+
+    BC_REQUIRE(query_.set(test::rival_low));
+    BC_REQUIRE(test::pool_tx(query_, test::rival_low, config_.bitcoin));
+    notify(node::chases::transaction{ query_.to_tx(test::rival_low.hash(false)).value });
+
+    const auto notification = receive();
+    REQUIRE_NO_THROW_TRUE(notification.at("method").is_string());
+    REQUIRE_NO_THROW_TRUE(notification.at("params").is_array());
+    BC_REQUIRE_EQUAL(notification.at("method").as_string(), "blockchain.scripthash.subscribe");
+
+    const auto& params = notification.at("params").as_array();
+    BC_REQUIRE_EQUAL(params.size(), 2u);
+    BC_REQUIRE(params.at(0).is_string());
+    BC_REQUIRE_EQUAL(params.at(0).as_string(), found_scripthash);
+    BC_REQUIRE(params.at(1).is_null());
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__confirmed_and_unconfirmed_loses_conflict__confirmed_notify)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_1));
+
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    BC_REQUIRE(query_.set(rival_found));
+    BC_REQUIRE(test::pool_tx(query_, rival_found, config_.bitcoin));
+    const auto hash10 = test::mock_block10.transactions_ptr()->at(1)->hash(false);
+    const auto expected_confirmed = encode_base16(sha256_hash(encode_hash(hash10) + ":10:"));
+    const auto expected_rooted = encode_base16(sha256_hash(encode_hash(hash10) + ":10:" + encode_hash(rival_found.hash(false)) + ":0:"));
+
+    constexpr auto request = R"({{"id":1101,"method":"blockchain.scripthash.subscribe","params":["{}"]}})" "\n";
+    const auto response = get(std::format(request, found_scripthash));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_string());
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), expected_rooted);
+
+    BC_REQUIRE(query_.set(test::rival_low));
+    BC_REQUIRE(test::pool_tx(query_, test::rival_low, config_.bitcoin));
+    notify(node::chases::transaction{ query_.to_tx(test::rival_low.hash(false)).value });
+
+    const auto notification = receive();
+    REQUIRE_NO_THROW_TRUE(notification.at("method").is_string());
+    REQUIRE_NO_THROW_TRUE(notification.at("params").is_array());
+    BC_REQUIRE_EQUAL(notification.at("method").as_string(), "blockchain.scripthash.subscribe");
+
+    const auto& params = notification.at("params").as_array();
+    BC_REQUIRE_EQUAL(params.size(), 2u);
+    BC_REQUIRE(params.at(0).is_string());
+    BC_REQUIRE(params.at(1).is_string());
+    BC_REQUIRE_EQUAL(params.at(0).as_string(), found_scripthash);
+    BC_REQUIRE_EQUAL(params.at(1).as_string(), expected_confirmed);
 }
 
 BC_AUTO_TEST_CASE(electrum__blockchain_scripthash_subscribe__history_exceeds_maximum__excessive_history)

@@ -594,6 +594,29 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_id_from_pos__fractional_posit
     BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), invalid_argument.value());
 }
 
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__unconfirmed_block_tx__daemon_error)
+{
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    const auto tx_hash = encode_hash(test::mock_block10.transactions_ptr()->at(1)->hash(false));
+    constexpr auto request = R"({{"id":97,"method":"blockchain.transaction.get","params":["{}",false]}})" "\n";
+    BC_REQUIRE_EQUAL(get_error(std::format(request, tx_hash)), daemon_error.value());
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__confirmed_block_tx__expected)
+{
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    const auto& tx = *test::mock_block10.transactions_ptr()->at(1);
+    constexpr auto request = R"({{"id":98,"method":"blockchain.transaction.get","params":["{}",false]}})" "\n";
+    const auto response = get(std::format(request, encode_hash(tx.hash(false))));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), encode_base16(tx.to_data(true)));
+}
+
 BC_AUTO_TEST_SUITE_END()
 
 // broadcast
@@ -898,6 +921,59 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get_merkle__unassociated__dae
     constexpr auto request = R"({{"id":4000,"method":"blockchain.transaction.get_merkle","params":["{}",3]}})" "\n";
     const auto result = get_error(std::format(request, hash));
     BC_REQUIRE_EQUAL(result, daemon_error.value());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// rival transactions
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(electrum_rival_transaction_tests, electrum_rival_address_setup_fixture)
+
+using namespace system;
+static const code rival_daemon_error{ server::error::electrum::daemon_error };
+
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__rivals_with_conflicts__both)
+{
+    config_.server.electrum.conflicts = true;
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    constexpr auto request = R"({{"id":5000,"method":"blockchain.transaction.get","params":["{}",false]}})" "\n";
+    const auto low = get(std::format(request, encode_hash(test::rival_low.hash(false))));
+    const auto high = get(std::format(request, encode_hash(test::rival_high.hash(false))));
+    BC_REQUIRE_MESSAGE(low.is_object() && low.as_object().contains("result"), serialize(low));
+    BC_REQUIRE_MESSAGE(high.is_object() && high.as_object().contains("result"), serialize(high));
+    BC_REQUIRE_EQUAL(low.at("result").as_string(), encode_base16(test::rival_low.to_data(true)));
+    BC_REQUIRE_EQUAL(high.at("result").as_string(), encode_base16(test::rival_high.to_data(true)));
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__rivals_without_conflicts__chosen_expected)
+{
+    config_.server.electrum.conflicts = false;
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    constexpr auto request = R"({{"id":5001,"method":"blockchain.transaction.get","params":["{}",false]}})" "\n";
+    const auto response = get(std::format(request, encode_hash(test::rival_low.hash(false))));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), encode_base16(test::rival_low.to_data(true)));
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__rivals_without_conflicts__unchosen_daemon_error)
+{
+    config_.server.electrum.conflicts = false;
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    constexpr auto request = R"({{"id":5002,"method":"blockchain.transaction.get","params":["{}",false]}})" "\n";
+    BC_REQUIRE_EQUAL(get_error(std::format(request, encode_hash(test::rival_high.hash(false)))), rival_daemon_error.value());
+}
+
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__rivals_without_conflicts_verbose__unchosen_daemon_error)
+{
+    config_.server.electrum.conflicts = false;
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    constexpr auto request = R"({{"id":5003,"method":"blockchain.transaction.get","params":["{}",true]}})" "\n";
+    BC_REQUIRE_EQUAL(get_error(std::format(request, encode_hash(test::rival_high.hash(false)))), rival_daemon_error.value());
 }
 
 BC_AUTO_TEST_SUITE_END()
