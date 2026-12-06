@@ -2774,7 +2774,7 @@ options_metadata parser::load_settings() THROWS
     (
         "stratum_sl.ipc",
         setting<std::vector<std::string>>(&configured.server.stratum_sl.ipcs),
-        "Unix domain socket path (or @abstract name) to bind, multiple allowed, defaults to {} (disabled)."
+        "Unix domain socket path (or @abstract name on Linux) to bind, multiple allowed, defaults to {} (disabled)."
     )
     (
         "stratum_sl.safe",
