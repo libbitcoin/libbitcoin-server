@@ -228,6 +228,7 @@ void protocol_electrum::do_reorganized(node::header_t) NOEXCEPT
         sub.accumulator.reset();
         sub.status = {};
         sub.cursor = {};
+        sub.confirmed = false;
     }
 }
 

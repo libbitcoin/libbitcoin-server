@@ -242,6 +242,7 @@ protected:
         hash_digest status{};
         midstate accumulator{};
         uint64_t id{};
+        bool confirmed{};
     };
 
     // History of a subscription not confirmed, pending pool state of its txs.

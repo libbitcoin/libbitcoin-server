@@ -409,15 +409,16 @@ code protocol_electrum::get_scripthash_history(address_pending& out,
     for (const auto& item: confirmed)
         write_status(sub.accumulator, item);
 
+    sub.confirmed = sub.confirmed || !confirmed.empty();
     out.key = hash;
     out.id = sub.id;
-    out.confirmed = !confirmed.empty();
+    out.confirmed = sub.confirmed;
     out.accumulator = sub.accumulator;
     return error::success;
 }
 
 // protected
-// Status is unchanged if there is no new confirmed and no confirmable history.
+// Status is null if there is neither confirmed nor confirmable history.
 bool protocol_electrum::set_scripthash_status(address_subscription& sub,
     address_pending& pending, const database::pool_states& states) NOEXCEPT
 {
@@ -426,7 +427,10 @@ bool protocol_electrum::set_scripthash_status(address_subscription& sub,
         return false;
 
     if (!pending.confirmed && pending.history.empty())
+    {
+        sub.status = null_hash;
         return true;
+    }
 
     for (const auto& item: pending.history)
         write_status(pending.accumulator, item);
