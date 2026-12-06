@@ -724,8 +724,8 @@ jobs:
       - name: Retrieve artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
+          pattern: "{bs,selector}-*"
           path: artifacts
-          pattern: "{bs,selector,symbols}-*"
 
       - name: Log in to Azure
         if: ${{ vars.AZURE_CLIENT_ID != '' }}
@@ -1028,7 +1028,7 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           if-no-files-found: error
-          name: server-${{ github.event.inputs.tag-server }}-signed-artifacts
+          name: server-${{ github.event.inputs.tag-server }}-release-artifacts
           path: artifacts/*/*
           retention-days: 1
 
@@ -1054,14 +1054,20 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download signed artifacts
+      - name: Download release artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          name: server-${{ github.event.inputs.tag-server }}-signed-artifacts
-          path: signed-release
+          name: server-${{ github.event.inputs.tag-server }}-release-artifacts
+          path: release
+
+      - name: Download symbols
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: "symbols-*"
+          path: release
 
       - name: Inventory results
-        working-directory: signed-release
+        working-directory: release
         shell: bash
         run: |
           ls -lahR
@@ -1076,7 +1082,7 @@ jobs:
           prerelease: true
           overwrite_files: false
           files: |
-            signed-release/*/*
+            release/*/*
           body: |
             **libbitcoin-server [${{ github.event.inputs.tag-server }}](https://github.com/${{ github.repository_owner }}/libbitcoin-server/tree/${{ github.event.inputs.tag-server }})**
 
@@ -1086,4 +1092,4 @@ jobs:
             - ${{ github.repository_owner }}/libbitcoin-node [${{ github.event.inputs.tag-node }}](https://github.com/${{ github.repository_owner }}/libbitcoin-node/tree/${{ github.event.inputs.tag-node }})
             - ${{ github.repository_owner }}/libbitcoin-server [${{ github.event.inputs.tag-server }}](https://github.com/${{ github.repository_owner }}/libbitcoin-server/tree/${{ github.event.inputs.tag-server }})
             - ${{ github.repository_owner }}/libbitcoin-system [${{ github.event.inputs.tag-system }}](https://github.com/${{ github.repository_owner }}/libbitcoin-system/tree/${{ github.event.inputs.tag-system }})
-            ${{ vars.PUBLIC_KEY != '' && format('\nSigned with:\n{0}', vars.PUBLIC_KEY) || '' }}
+            ${{ vars.PUBLIC_KEY != '' && format(fromJSON('"\nSigned with:\n{0}"'), vars.PUBLIC_KEY) || '' }}
