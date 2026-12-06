@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bandTiles, blockOf, paintOrder, projectBlocks } from '@/lib/utils/block-line';
+import { bandTiles, blockOf, lineWindow, paintOrder, projectBlocks, runEnds } from '@/lib/utils/block-line';
 
 const tx = (virtual: number, fee: number) => ({ virtual, fee, cluster: 0 });
 
@@ -53,15 +53,23 @@ test('block_line__project_blocks__count__limited', () => {
 
 test('block_line__band_tiles__full_block__covers_face', () => {
   const block = blockOf([tx(200, 0), tx(60, 600), tx(40, 40)]);
-  const tiles = bandTiles(block, 10, 100);
+  const tiles = bandTiles(block, 10, 10, 100);
   const area = tiles.reduce((sum, tile) => sum + tile.rect.width * tile.rect.height, 0);
   expect(area).toBeCloseTo(100, 9);
 });
 
 test('block_line__band_tiles__half_block__half_face', () => {
   const block = blockOf([tx(200, 0), tx(50, 500)]);
-  const tiles = bandTiles(block, 10, 100);
+  const tiles = bandTiles(block, 10, 10, 100);
   expect(tiles[0].rect.width * tiles[0].rect.height).toBeCloseTo(50, 9);
+});
+
+test('block_line__band_tiles__rectangle__within_face', () => {
+  const block = blockOf([tx(200, 0), tx(60, 600), tx(40, 40)]);
+  const tiles = bandTiles(block, 1, 0.625, 100);
+  const area = tiles.reduce((sum, tile) => sum + tile.rect.width * tile.rect.height, 0);
+  expect(area).toBeCloseTo(0.625, 9);
+  expect(Math.max(...tiles.map((tile) => tile.rect.y + tile.rect.height))).toBeLessThanOrEqual(0.625 + 1e-9);
 });
 
 test('block_line__paint_order__row__right_first', () => {
@@ -87,4 +95,28 @@ test('block_line__paint_order__treemap__each_after_those_behind', () => {
     { x: 1, y: 1, width: 1, height: 1 },
   ];
   expect(paintOrder(rects)).toEqual([1, 2, 0]);
+});
+
+test('block_line__line_window__start__first_slots', () => {
+  expect(lineWindow(100, 0, 300, 100, 30)).toEqual({ highest: 100, lowest: 97 });
+});
+
+test('block_line__line_window__scrolled__slots_in_view', () => {
+  expect(lineWindow(100, 1_050, 300, 100, 30)).toEqual({ highest: 90, lowest: 86 });
+});
+
+test('block_line__line_window__past_genesis__lowest_zero', () => {
+  expect(lineWindow(5, 400, 1_000, 100, 30)).toEqual({ highest: 2, lowest: 0 });
+});
+
+test('block_line__run_ends__within_run__one_end', () => {
+  expect(runEnds(13, 20, 12)).toEqual([23]);
+});
+
+test('block_line__run_ends__across_runs__each_end', () => {
+  expect(runEnds(0, 24, 12)).toEqual([11, 23, 35]);
+});
+
+test('block_line__run_ends__none__empty', () => {
+  expect(runEnds(30, 20, 12)).toEqual([]);
 });

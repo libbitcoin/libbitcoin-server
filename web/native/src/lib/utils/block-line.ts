@@ -126,7 +126,32 @@ export function projectBlocks(
   return blocks.map((parts) => toBlock(parts));
 }
 
-/** A band's tile on a platform of the given side, a full block covering it. */
+/**
+ * The heights of the slots in view on a line of slots at a pitch, the
+ * highest height at its start: a line scrolled to a position, in a view of
+ * a width. The gap is that of the divide, which some of the slots are past.
+ */
+export function lineWindow(
+  first: number,
+  position: number,
+  width: number,
+  pitch: number,
+  gap: number
+): { highest: number; lowest: number } {
+  const nearest = Math.max(0, Math.floor((position - gap) / pitch));
+  const farthest = Math.ceil((position + width) / pitch);
+  return { highest: first - nearest, lowest: Math.max(0, first - farthest) };
+}
+
+/** The last heights of the runs of a length, aligned to it, that cover heights. */
+export function runEnds(lowest: number, highest: number, length: number): number[] {
+  const ends: number[] = [];
+  for (let run = Math.floor(lowest / length); run * length <= highest; run += 1)
+    ends.push(run * length + length - 1);
+  return ends;
+}
+
+/** A band's tile on a platform of the given width and depth, a full block covering it. */
 export interface BandTile {
   band: RateBand;
   rect: Rect;
@@ -134,15 +159,16 @@ export interface BandTile {
 
 export function bandTiles(
   block: LineBlock,
-  side: number,
+  width: number,
+  depth: number,
   capacity = BLOCK_VIRTUAL_SIZE
 ): BandTile[] {
   // A block over the capacity (rounded sizes) still fits its platform.
-  const scale = (side * side) / Math.max(capacity, block.size);
+  const scale = (width * depth) / Math.max(capacity, block.size);
   const rects = squarify(
     block.bands.map((band) => band.size * scale),
-    side,
-    side
+    width,
+    depth
   );
   return block.bands.map((band, index) => ({ band, rect: rects[index] }));
 }

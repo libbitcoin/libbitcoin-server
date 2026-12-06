@@ -290,13 +290,19 @@ export interface BlockchainClient {
   getUnconfirmedTransactionHashes(): Promise<string[]>;
   getUnconfirmedTransactionDetails(): Promise<TemplateTransaction[]>;
   getBlocksBefore(height: number, limit?: number): Promise<BlockSummary[]>;
+  /** As getBlocksBefore, of the headers alone: without the tx count and size. */
+  getHeadersBefore(height: number, limit?: number): Promise<BlockSummary[]>;
   getBlockHeader(hashOrHeight: string): Promise<BlockHeaderDetail>;
   /** Query a specific block hash so a height lookup cannot switch blocks mid-request. */
   getBlockValidation(hash: string): Promise<BlockValidation>;
   getBlockStats(hashOrHeight: string): Promise<BlockStats>;
   getBlockTransactions(hashOrHeight: string, startIndex?: number): Promise<TransactionSummary[]>;
   /** Txs of the block in block order, with their clusters within the block. */
-  getBlockTransactionDetails(block: BlockReference): Promise<TemplateTransaction[]>;
+  /** A read no longer wanted is ended by the signal. */
+  getBlockTransactionDetails(
+    block: BlockReference,
+    signal?: AbortSignal
+  ): Promise<TemplateTransaction[]>;
   getBlockTransactionHashes(block: BlockReference): Promise<string[]>;
   /** Hash of the candidate block at height. */
   getCandidateBlockHash(height: number): Promise<string>;

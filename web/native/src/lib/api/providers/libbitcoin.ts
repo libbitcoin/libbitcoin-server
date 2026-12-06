@@ -403,7 +403,7 @@ async function tryFetchJson<T>(baseUrl: string, path: string, turbo?: boolean): 
   }
 }
 
-async function fetchBytes(baseUrl: string, path: string): Promise<Uint8Array> {
+async function fetchBytes(baseUrl: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
   const controller = new AbortController();
   let timeout: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_resolve, reject) => {
@@ -418,7 +418,7 @@ async function fetchBytes(baseUrl: string, path: string): Promise<Uint8Array> {
   try {
     const request = (async () => {
       const response = await fetch(`${baseUrl}${path}`, {
-        signal: controller.signal,
+        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
         headers: { Accept: 'application/octet-stream' },
       });
       if (!response.ok) {
@@ -737,6 +737,14 @@ async function fetchBlockSummaries(baseUrl: string, heights: number[]): Promise<
       ...toBlockSummary(header, state?.count),
       size: getHeaderContextMaximalSize(state),
     };
+  });
+}
+
+// Summaries of the headers alone, so without the tx count and size.
+async function fetchHeaderSummaries(baseUrl: string, heights: number[]): Promise<BlockSummary[]> {
+  return mapWithConcurrency(heights, REQUEST_CONCURRENCY, async (h) => {
+    const path = `/v1/block/confirmed/${String(h)}/header?format=json`;
+    return toBlockSummary(await fetchJson<BlockHeaderResponse>(baseUrl, path));
   });
 }
 
@@ -1494,6 +1502,11 @@ export function createLibbitcoinClient({
       return fetchBlockSummaries(baseUrl, heights);
     },
 
+    async getHeadersBefore(height: number, limit = 10): Promise<BlockSummary[]> {
+      const heights = Array.from({ length: limit }, (_, idx) => height - idx).filter((h) => h >= 0);
+      return fetchHeaderSummaries(baseUrl, heights);
+    },
+
     async getBlockHeader(hashOrHeight: string): Promise<BlockHeaderDetail> {
       const { path, height } = await resolveBlockPath(baseUrl, hashOrHeight);
       const tipPromise =
@@ -1638,10 +1651,13 @@ export function createLibbitcoinClient({
       return rawTxs.map((tx, idx) => toRow(tx, details[idx]));
     },
 
-    async getBlockTransactionDetails(block: BlockReference): Promise<TemplateTransaction[]> {
+    async getBlockTransactionDetails(
+      block: BlockReference,
+      signal?: AbortSignal
+    ): Promise<TemplateTransaction[]> {
       const id = encodeURIComponent(block.id);
       const path = `/v1/block/${block.chain}/${id}/txs/details?format=data`;
-      return toDetails(await fetchBytes(baseUrl, path));
+      return toDetails(await fetchBytes(baseUrl, path, signal));
     },
 
     async getCandidateBlockHash(height: number): Promise<string> {

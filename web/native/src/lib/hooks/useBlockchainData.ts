@@ -314,8 +314,9 @@ export function useBlockTransactionDetails(hash: string, options?: { enabled?: b
 
 const blockTransactionDetails = (hash: string) => ({
   queryKey: ['block', hash, 'txs', 'details'],
-  queryFn: (client: BlockchainClient) =>
-    client.getBlockTransactionDetails({ chain: 'hash', id: hash }),
+  // The read ends with its last use, as that of a block scrolled out of view.
+  queryFn: (client: BlockchainClient, context: { signal: AbortSignal }) =>
+    client.getBlockTransactionDetails({ chain: 'hash', id: hash }, context.signal),
   staleTime: Infinity,
 });
 
@@ -330,11 +331,28 @@ export function useBlocksTransactionDetails(hashes: readonly string[]) {
       const { queryKey, queryFn, staleTime } = blockTransactionDetails(hash);
       return {
         queryKey: [getBlockchainQueryScope(client), ...queryKey],
-        queryFn: () => queryFn(client),
+        queryFn: (context: { signal: AbortSignal }) => queryFn(client, context),
         staleTime,
       };
     }),
     combine: detailsData,
+  });
+}
+
+const summariesData = (results: UseQueryResult<BlockSummary[]>[]) =>
+  results.flatMap((result) => result.data ?? []);
+
+// The confirmed headers of each run of the given length, ending at the given
+// heights, where read. A run is kept, so is to end below any reorganization.
+export function useBlockRuns(ends: readonly number[], length: number) {
+  const client = useBlockchainClient();
+  return useQueries({
+    queries: ends.map((end) => ({
+      queryKey: [getBlockchainQueryScope(client), 'headers', 'before', { height: end, limit: length }],
+      queryFn: () => client.getHeadersBefore(end, length),
+      staleTime: Infinity,
+    })),
+    combine: summariesData,
   });
 }
 
