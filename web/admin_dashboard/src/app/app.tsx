@@ -237,7 +237,7 @@ export function App() {
           />
         )}
         {view === 'mining' && <Mining metrics={metrics} explorer={explorer} />}
-        {view === 'metrics' && <Metrics adminUrl={endpoints.adminUrl} />}
+        {view === 'metrics' && <Metrics metrics={metrics} />}
       </main>
 
       <SyncStatusNotifier

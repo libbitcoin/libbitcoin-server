@@ -274,6 +274,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-contract.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-metrics.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\browser-notifications.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>

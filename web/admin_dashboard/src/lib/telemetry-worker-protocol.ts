@@ -5,6 +5,7 @@ import type { EventQuery, EventWindow } from './event-window';
 import type { NativeFees } from './native-contract';
 import type { NativeLiveState } from './native-client';
 import type { AdminMiningFrame } from './admin-contract';
+import type { AdminMetricsState } from './admin-metrics';
 
 export type TelemetryCommand =
   | {
@@ -46,6 +47,7 @@ export interface MetricsUpdate {
 }
 
 export type TelemetryResponse =
+  | { type: 'admin-metrics'; generation: number; state: AdminMetricsState }
   | {
       type: 'events';
       generation: number;

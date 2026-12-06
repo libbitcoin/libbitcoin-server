@@ -10,11 +10,12 @@ import {
   isAdminLogFrame,
 } from './admin-contract';
 import { POOL_STALE_AFTER_MS, type NativeFees, type NativeFeesSnapshot } from './native-contract';
+import { AdminMetricsTracker, ADMIN_METRICS_STALE_MS } from './admin-metrics';
+import type { MetricFamily } from './prometheus';
 import { SyncFillTracker, type SyncFill } from './sync-fill';
 import {
   MiningMetricsTracker,
   type MiningChannelOption,
-  type MiningPoints,
 } from './mining-metrics';
 import {
   NATIVE_TOP_SIGNAL_ID,
@@ -283,6 +284,8 @@ export class LiveMetricsStore {
   #frameTime: number | null = null;
   #poolSnapshot: MetricsSnapshot['poolSnapshot'] = null;
   #mining = new MiningMetricsTracker();
+  #adminMetrics = new AdminMetricsTracker();
+  #adminMetricsAt: number | null = null;
   #sequence = 0;
   #syncFill = new SyncFillTracker();
   #publishTimer: ReturnType<typeof setTimeout> | null = null;
@@ -382,15 +385,23 @@ export class LiveMetricsStore {
   }
 
   recordMining(frame: AdminMiningFrame, receivedAt = this.#now()): void {
-    this.#recordMiningPoints(this.#mining.record(frame, receivedAt), receivedAt);
+    this.#recordPoints(this.#mining.record(frame, receivedAt), receivedAt);
+  }
+
+  recordAdminMetrics(families: readonly MetricFamily[] | null, receivedAt = this.#now()): void {
+    if (!Number.isFinite(receivedAt) || receivedAt < this.#sessionStartedAt ||
+        this.#now() - receivedAt >= ADMIN_METRICS_STALE_MS ||
+        (this.#adminMetricsAt !== null && receivedAt <= this.#adminMetricsAt)) return;
+    this.#adminMetricsAt = receivedAt;
+    this.#recordPoints(this.#adminMetrics.record(families, receivedAt), receivedAt);
   }
 
   disconnectMining(): void {
     const time = this.#now();
-    this.#recordMiningPoints(this.#mining.disconnect(time), time);
+    this.#recordPoints(this.#mining.disconnect(time), time);
   }
 
-  #recordMiningPoints(points: MiningPoints, time: number): void {
+  #recordPoints(points: ReadonlyMap<string, number | null>, time: number): void {
     if (points.size === 0) return;
     for (const [id, value] of points) {
       if (value !== null && Number.isFinite(value)) {
@@ -447,6 +458,8 @@ export class LiveMetricsStore {
     this.#lastEventAt = null;
     this.#poolSnapshot = null;
     this.#mining = new MiningMetricsTracker();
+    this.#adminMetrics = new AdminMetricsTracker();
+    this.#adminMetricsAt = null;
     this.#sequence = 0;
     this.#syncFill.reset();
     this.#ensureBucket(this.#sessionStartedAt);

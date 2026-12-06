@@ -154,6 +154,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\index.css" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-client.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-contract.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-metrics.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\browser-notifications.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-config.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\chart-data.ts" />

@@ -4,8 +4,9 @@ import {
   eventValueInMilliseconds,
   getEventDefinition,
 } from './admin-contract';
+import { ADMIN_METRIC_SIGNALS, type AdminMetricId } from './admin-metrics';
 
-type SignalSource = 'event' | 'log' | 'native' | 'pool' | 'mining';
+type SignalSource = 'event' | 'log' | 'native' | 'pool' | 'mining' | 'metrics';
 type SignalPayloadKind =
   | 'height'
   | 'duration'
@@ -14,6 +15,7 @@ type SignalPayloadKind =
   | 'unknown'
   | 'transactions'
   | 'vbytes'
+  | 'bytes'
   | 'satoshis'
   | 'hashes-per-second'
   | 'shares-per-minute'
@@ -28,6 +30,7 @@ export type SignalUnit =
   | 'count'
   | 'transactions'
   | 'vbytes'
+  | 'bytes'
   | 'satoshis'
   | 'hashes-per-second'
   | 'shares-per-minute'
@@ -57,7 +60,7 @@ export interface MeasureDefinition {
 export interface SignalDefinition {
   id: string;
   source: SignalSource;
-  sourceId: number | 'top' | 'count' | 'virtual' | 'fee' | MiningMetric;
+  sourceId: number | 'top' | 'count' | 'virtual' | 'fee' | MiningMetric | AdminMetricId;
   name: string;
   label: string;
   category: string;
@@ -338,6 +341,16 @@ function createEventSignal(event: number): SignalDefinition {
 }
 
 const declaredSignals: SignalDefinition[] = [
+  ...ADMIN_METRIC_SIGNALS.map((signal): SignalDefinition => ({
+    ...signal,
+    source: 'metrics',
+    sourceId: signal.id,
+    name: signal.id,
+    category: 'node resources',
+    allowedMeasures: gaugeMeasures,
+    defaultMeasure: 'payload-latest',
+    description: `${signal.description} Sampled from the admin metrics endpoint; enable metrics in the node configuration.`,
+  })),
   ...MINING_SIGNALS.map((signal): SignalDefinition => ({
     id: signal.id,
     source: 'mining',
@@ -421,6 +434,7 @@ export function getMeasureDefinition(
             ? 'sat-per-vbyte'
             : signal.payloadKind === 'transactions' ||
                 signal.payloadKind === 'vbytes' ||
+                signal.payloadKind === 'bytes' ||
                 signal.payloadKind === 'satoshis' ||
                 signal.payloadKind === 'hashes-per-second' ||
                 signal.payloadKind === 'shares-per-minute' ||

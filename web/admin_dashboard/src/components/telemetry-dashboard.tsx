@@ -62,9 +62,16 @@ function formatSatoshisAxis(value: number): string {
   return formatScaled(value, 'sat');
 }
 
+function formatBytesAxis(value: number): string {
+  return formatScaled(value, 'B');
+}
+
 // Stable formatter identities let live updates reuse the existing plot.
 function formatterForUnit(unit: SignalUnit): (value: number) => string {
   switch (unit) {
+    case 'bytes': {
+      return formatBytesAxis;
+    }
     case 'hashes-per-second': {
       return axisRate;
     }
@@ -85,7 +92,7 @@ function formatterForUnit(unit: SignalUnit): (value: number) => string {
 }
 
 function suffixForUnit(unit: SignalUnit): string {
-  return unit === 'vbytes' || unit === 'satoshis' || unit === 'hashes-per-second'
+  return unit === 'bytes' || unit === 'vbytes' || unit === 'satoshis' || unit === 'hashes-per-second'
     ? ''
     : unitSuffix(unit);
 }
@@ -273,19 +280,19 @@ function TelemetryChartCard({
   const [pausedSnapshot, setPausedSnapshot] = useState<MetricsSnapshot | null>(null);
   const [resetVersion, setResetVersion] = useState(0);
   const sourceSnapshot = pausedSnapshot ?? metrics;
-  const miningClock =
+  const liveClock =
     isTimeSeriesChart(chart) &&
-    chart.series.some((item) => getSignalDefinition(item.signalId).source === 'mining')
+    chart.series.some((item) => ['mining', 'metrics'].includes(getSignalDefinition(item.signalId).source))
       ? (pausedSnapshot?.now ?? now)
       : undefined;
   const selected = useMemo(
     () =>
       isTimeSeriesChart(chart)
-        ? miningClock === undefined
+        ? liveClock === undefined
           ? selectChartData(sourceSnapshot, chart)
-          : selectChartData(sourceSnapshot, chart, miningClock)
+          : selectChartData(sourceSnapshot, chart, liveClock)
         : null,
-    [chart, sourceSnapshot, miningClock]
+    [chart, sourceSnapshot, liveClock]
   );
   const series = useMemo<ChartSeries[]>(
     () =>
@@ -410,6 +417,16 @@ function TelemetryChartCard({
       {isTimeSeriesChart(chart) && chart.series.some((item) => item.signalId === 'event:10') && (
         <p className="text-textMuted px-5 pb-3 text-[11px]">
           Archival includes compact-block recovery; rejected and duplicate submissions are excluded.
+        </p>
+      )}
+      {isTimeSeriesChart(chart) && chart.series.some((item) => item.signalId === 'metrics:cpu') && (
+        <p className="text-textMuted px-5 pb-3 text-[11px]">
+          Process CPU · 100% is one fully used logical core; multiple cores can exceed 100%.
+        </p>
+      )}
+      {isTimeSeriesChart(chart) && chart.series.some((item) => getSignalDefinition(item.signalId).source === 'metrics') && (
+        <p className="text-textMuted px-5 pb-3 text-[11px]">
+          Sampled every five seconds. Missing data leaves a gap; check the Metrics view if unavailable.
         </p>
       )}
       {selected && selected.unobservedLabels.length > 0 && selected.hasObservedData && (
