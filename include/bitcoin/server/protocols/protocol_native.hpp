@@ -92,8 +92,8 @@ protected:
         const network::http::request& request) NOEXCEPT override;
     virtual void send_rejected(const code& reason) NOEXCEPT;
 
-    /// Account descriptors presented by the configuration.
-    virtual const std::vector<std::string>& accounts() const NOEXCEPT;
+    /// True if the configuration presents the admin section.
+    virtual bool administrative() const NOEXCEPT;
 
 
     /// Event handlers.

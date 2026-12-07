@@ -30,7 +30,7 @@ const accountSchema = z.object({
 });
 
 const configurationSchema = z.object({
-  wallet: z.object({ accounts: z.array(z.string()) }),
+  admin: z.object({ accounts: z.array(z.string()) }),
 });
 
 export type WalletTx = z.infer<typeof txSchema>;
@@ -78,7 +78,7 @@ export function parseFrame(text: string): WalletFrame {
     if (account.success) return { kind: 'account', account: account.data };
 
     const configuration = configurationSchema.safeParse(value);
-    if (configuration.success) return { kind: 'accounts', accounts: configuration.data.wallet.accounts };
+    if (configuration.success) return { kind: 'accounts', accounts: configuration.data.admin.accounts };
   } catch {
     // Error responses are text.
   }

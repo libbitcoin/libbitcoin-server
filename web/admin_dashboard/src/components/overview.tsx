@@ -6,6 +6,7 @@ import {
   formatElapsed,
   formatInteger,
   formatRate,
+  formatCapacity,
   formatTimestamp,
 } from '@/lib/format';
 import { detectNodeActivity, type MetricsSnapshot } from '@/lib/live-metrics';
@@ -14,6 +15,7 @@ import { eventSignalId } from '@/lib/signal-catalog';
 import { type ChainSync, SYNC_PROGRESS_HIDE_THRESHOLD_BLOCKS } from '@/lib/sync-status';
 import type { NativeTelemetry } from '@/lib/use-telemetry';
 import { averageRate, nextBlockRate } from '@/lib/pool-rates';
+import type { AdminHost } from '@/lib/admin-metrics';
 import type { NativeFees } from '@/lib/native-contract';
 import { MetricItem } from './metric-item';
 
@@ -47,6 +49,7 @@ interface OverviewProps {
   adminStatus: ConnectionStatus;
   endpoints: EndpointConfiguration;
   explorer: string | undefined;
+  host: AdminHost | null;
   metrics: MetricsSnapshot;
   native: NativeTelemetry;
   sync: ChainSync | null;
@@ -61,7 +64,7 @@ const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 14, label: 'Block reorganized' },
 ];
 
-export function Overview({ adminStatus, endpoints, explorer, metrics, native, sync, onMetrics }: OverviewProps) {
+export function Overview({ adminStatus, endpoints, explorer, host, metrics, native, sync, onMetrics }: OverviewProps) {
   const configuration = native.configuration;
   const pooling = configuration?.network?.relay === true && sync?.blocksRemaining === 0;
   const activity = detectNodeActivity(metrics, 10, pooling);
@@ -178,7 +181,7 @@ export function Overview({ adminStatus, endpoints, explorer, metrics, native, sy
         />
       </dl>
 
-      <TelemetryDashboard metrics={metrics} />
+      <TelemetryDashboard metrics={metrics} host={host} />
 
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="border-accent/30 bg-surface/80 overflow-hidden rounded-2xl border">
@@ -219,6 +222,17 @@ export function Overview({ adminStatus, endpoints, explorer, metrics, native, sy
           </header>
           {configuration ? (
             <div className="space-y-4 p-5 text-sm">
+              {host && (
+                <ConfigGroup title="Host">
+                  <Values
+                    items={[
+                      ['Logical cores', formatInteger(host.cores)],
+                      ['Physical memory', formatCapacity(host.memory, true)],
+                      ['Database volume', host.disk === null ? 'Unknown' : formatCapacity(host.disk, false)],
+                    ]}
+                  />
+                </ConfigGroup>
+              )}
               <ConfigGroup title="Store configuration">
                 <Flags
                   items={[

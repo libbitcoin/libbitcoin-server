@@ -34,6 +34,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
 
     const auto& object = response.as_object();
     BC_REQUIRE_EQUAL(object.size(), 6u);
+    BC_REQUIRE(!object.contains("admin"));
     BC_REQUIRE(object.at("server").as_object().empty());
 
     const auto& store = object.at("store").as_object();
@@ -54,7 +55,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE(node.at("privacy").as_bool());
 
     const auto& wallet = object.at("wallet").as_object();
-    BC_REQUIRE_EQUAL(wallet.size(), 8u);
+    BC_REQUIRE_EQUAL(wallet.size(), 7u);
     BC_REQUIRE_EQUAL(wallet.at("p2kh").as_int64(), 0x00);
     BC_REQUIRE_EQUAL(wallet.at("p2sh").as_int64(), 0x05);
     BC_REQUIRE_EQUAL(wallet.at("wif").as_int64(), 0x80);
@@ -62,7 +63,6 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE_EQUAL(wallet.at("silent").as_string(), "sp");
     BC_REQUIRE_EQUAL(wallet.at("hd_private").as_int64(), 0x0488ade4);
     BC_REQUIRE_EQUAL(wallet.at("hd_public").as_int64(), 0x0488b21e);
-    BC_REQUIRE(wallet.at("accounts").as_array().empty());
 
     const auto& network = object.at("network").as_object();
     BC_REQUIRE_EQUAL(network.size(), 10u);

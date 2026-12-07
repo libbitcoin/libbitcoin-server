@@ -218,7 +218,8 @@ export class TelemetryWorkerRuntime {
     native.start();
     for (const socket of this.#sockets) socket.start();
     this.#stopMetrics = pollAdminMetrics(endpoint, (state) => {
-      this.#metrics.recordAdminMetrics(state.status === 'ready' ? state.families : null, state.time);
+      const ready = state.status === 'ready';
+      this.#metrics.recordAdminMetrics(ready ? state.families : null, state.time, ready ? state.host : null);
       this.send({ type: 'admin-metrics', generation: this.#generation, state });
     });
   }

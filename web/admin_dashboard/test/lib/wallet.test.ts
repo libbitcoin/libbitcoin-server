@@ -42,7 +42,7 @@ test('wallet__parse_frame__account__account', () => {
 });
 
 test('wallet__parse_frame__configuration__accounts', () => {
-  expect(parseFrame('{"node":{},"wallet":{"p2kh":0,"accounts":["pk(a)"]}}')).toEqual({ kind: 'accounts', accounts: ['pk(a)'] });
+  expect(parseFrame('{"node":{},"admin":{"cores":2,"accounts":["pk(a)"]}}')).toEqual({ kind: 'accounts', accounts: ['pk(a)'] });
 });
 
 test('wallet__parse_frame__hash__touched', () => {
@@ -137,7 +137,7 @@ test('wallet__subscribe_wallet__configured_and_touched__accounts_subscribed', ()
   };
   const stop = subscribeWallet(socket, (frame) => frames.push(frame));
   channel?.onOpen?.({ send: (text: string) => sent.push(text) } as unknown as WebSocket);
-  channel?.onMessage('{"wallet":{"accounts":["pk(a)"]}}');
+  channel?.onMessage('{"admin":{"accounts":["pk(a)"]}}');
   channel?.onMessage('"00ff"');
   stop();
   expect([sent, frames, channel]).toEqual([

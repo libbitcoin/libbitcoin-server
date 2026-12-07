@@ -99,7 +99,7 @@ void protocol_native::handle_get_configuration(const code& ec,
         uint64_t{ services.stratum_sl.miner_outputs });
     advertise("stratum_sl", services.stratum_sl, std::move(local));
 
-    send_json(json::object
+    json::object model
     {
         { "store", json::object
             {
@@ -128,8 +128,7 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "witness", wallet.witness_prefix },
                 { "silent", wallet.silent_prefix },
                 { "hd_private", wallet.hd_private_prefix },
-                { "hd_public", wallet.hd_public_prefix },
-                { "accounts", json::value_from(accounts()) }
+                { "hd_public", wallet.hd_public_prefix }
             }
         },
         { "network", json::object
@@ -179,13 +178,30 @@ void protocol_native::handle_get_configuration(const code& ec,
             }
         },
         { "server", std::move(server) }
-    });
+    };
+
+    if (administrative())
+    {
+        uint64_t capacity{};
+        const auto disk = database::file::capacity(capacity,
+            database_settings().path) ? json::value(capacity) :
+            json::value(nullptr);
+
+        model.emplace("admin", json::object
+        {
+            { "accounts", json::value_from(wallet.accounts) },
+            { "cores", database::cores() },
+            { "memory", database::physical_memory() },
+            { "disk", disk }
+        });
+    }
+
+    send_json(std::move(model));
 }
 
-const std::vector<std::string>& protocol_native::accounts() const NOEXCEPT
+bool protocol_native::administrative() const NOEXCEPT
 {
-    static const std::vector<std::string> none{};
-    return none;
+    return false;
 }
 
 BC_POP_WARNING()

@@ -68,8 +68,8 @@ protected:
     void dispatch_websocket(
         const network::http::request& request) NOEXCEPT override;
 
-    /// Account descriptors presented by the configuration.
-    const std::vector<std::string>& accounts() const NOEXCEPT override;
+    /// True if the configuration presents the admin section.
+    bool administrative() const NOEXCEPT override;
 
     /// Event handlers.
     /// -----------------------------------------------------------------------

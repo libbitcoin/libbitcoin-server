@@ -70,9 +70,9 @@ void protocol_admin::stopping(const code& ec) NOEXCEPT
     protocol_native::stopping(ec);
 }
 
-const std::vector<std::string>& protocol_admin::accounts() const NOEXCEPT
+bool protocol_admin::administrative() const NOEXCEPT
 {
-    return server_settings().wallet.accounts;
+    return true;
 }
 
 // Dispatch.

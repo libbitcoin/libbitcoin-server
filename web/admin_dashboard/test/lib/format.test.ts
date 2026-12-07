@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatElapsed, formatIsoTimestamp } from '@/lib/format';
+import { formatCapacity, formatElapsed, formatIsoTimestamp } from '@/lib/format';
 
 test('format__format_elapsed__negative__zero_seconds', () => {
   expect(formatElapsed(-5_000)).toBe('0s');
@@ -27,4 +27,20 @@ test('format__format_iso_timestamp__epoch__iso', () => {
 
 test('format__format_iso_timestamp__not_finite__undefined', () => {
   expect(formatIsoTimestamp(Number.NaN)).toBeUndefined();
+});
+
+test('format__format_capacity__binary_memory__whole_gigabytes', () => {
+  expect(formatCapacity(34_359_738_368, true)).toBe('32 GB');
+});
+
+test('format__format_capacity__drive_within_percent__nominal_terabyte', () => {
+  expect(formatCapacity(998_873_493_504, false)).toBe('1 TB');
+});
+
+test('format__format_capacity__drive_below_percent__gigabytes', () => {
+  expect(formatCapacity(960_197_124_096, false)).toBe('960 GB');
+});
+
+test('format__format_capacity__drive_over_unit__terabytes', () => {
+  expect(formatCapacity(2_000_398_934_016, false)).toBe('2 TB');
 });

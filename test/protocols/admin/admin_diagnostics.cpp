@@ -144,6 +144,17 @@ BC_AUTO_TEST_CASE(admin__native_configuration__json__object)
     BC_REQUIRE(response.as_object().contains("node"));
 }
 
+BC_AUTO_TEST_CASE(admin__native_configuration__json__admin)
+{
+    const auto response = get_json("/v1/configuration?format=json");
+    const auto& admin = response.at("admin").as_object();
+    BC_REQUIRE_EQUAL(admin.size(), 4u);
+    BC_REQUIRE(admin.at("accounts").as_array().empty());
+    BC_REQUIRE_EQUAL(admin.at("cores").to_number<uint64_t>(), database::cores());
+    BC_REQUIRE_EQUAL(admin.at("memory").to_number<uint64_t>(), database::physical_memory());
+    BC_REQUIRE(admin.at("disk").is_number());
+}
+
 BC_AUTO_TEST_CASE(admin__native_top__default__not_acceptable)
 {
     BC_REQUIRE(get_status("/v1/top") == status::not_acceptable);

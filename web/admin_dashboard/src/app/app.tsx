@@ -63,6 +63,8 @@ export function App() {
     logFilter
   );
   const native = useNativeTelemetry(endpoints.nativeUrl, metrics, now);
+  const adminMetrics = useSyncExternalStore(metrics.subscribeAdminMetrics, metrics.getAdminMetrics);
+  const host = adminMetrics.status === 'ready' ? adminMetrics.host : null;
   const explorer = explorerUrl(native.configuration);
   const network = native.configuration
     ? `${coinOf(native.configuration.forks)} ${native.configuration.node.network}`
@@ -200,6 +202,7 @@ export function App() {
           <Overview
             adminStatus={adminStatus}
             endpoints={endpoints}
+            host={host}
             explorer={explorer}
             metrics={snapshot}
             native={native}
