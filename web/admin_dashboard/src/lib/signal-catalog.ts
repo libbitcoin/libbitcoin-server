@@ -231,14 +231,6 @@ export const MINING_SIGNALS = [
     description:
       'Change in rejected shares between snapshots, expressed per minute. Missing intervals and counter resets are gaps.',
   },
-  {
-    field: 'rejection-percent',
-    id: 'mining:rejection-percent',
-    label: 'Share rejection rate',
-    payloadKind: 'percent',
-    description:
-      'Rejected shares as a percentage of accepted plus rejected shares between snapshots. Intervals without shares are gaps.',
-  },
 ] as const;
 
 export type MiningMetric = (typeof MINING_SIGNALS)[number]['field'];

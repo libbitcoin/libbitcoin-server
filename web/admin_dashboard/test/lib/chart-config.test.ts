@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { CHART_COLORS, chartSignals, createChartFromTemplate, parseChartDefinitions } from '@/lib/chart-config';
 
-function version1Chart(id: string, signalIds: readonly string[]) {
+function version1Chart(id: string, signalIds: readonly string[], measure = 'occurrence-rate') {
   return {
     id,
     title: id,
@@ -11,7 +11,7 @@ function version1Chart(id: string, signalIds: readonly string[]) {
     series: signalIds.map((signalId, index) => ({
       id: `${id}-${String(index)}`,
       signalId,
-      measure: 'occurrence-rate',
+      measure,
       color: CHART_COLORS[0],
     })),
   };
@@ -35,6 +35,11 @@ test('version 1 layout renumbers events and drops removed ones', () => {
 test('version 2 layout is not renumbered', () => {
   const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['event:10'])] });
   expect(signalIds(charts)).toEqual([['event:10']]);
+});
+
+test('removed signals are dropped from a version 2 layout', () => {
+  const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['mining:accepted', 'mining:rejection-percent'], 'payload-latest'), version1Chart('removed', ['mining:rejection-percent'], 'payload-latest')] });
+  expect(signalIds(charts)).toEqual([['mining:accepted']]);
 });
 
 test('chart signals ignore series order and match a template copy', () => {

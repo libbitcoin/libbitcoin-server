@@ -606,7 +606,11 @@ const VERSION_1_EVENTS: readonly (number | null)[] = [
   43,
 ];
 
-function migrateSignal(signalId: unknown): unknown {
+const REMOVED_SIGNALS: ReadonlySet<unknown> = new Set(['mining:rejection-percent']);
+
+function migrateSignal(signalId: unknown, version: unknown): unknown {
+  if (REMOVED_SIGNALS.has(signalId)) return null;
+  if (version !== 1) return signalId;
   const match = typeof signalId === 'string' ? /^event:(\d+)$/u.exec(signalId) : null;
   if (!match) return signalId;
   const event = VERSION_1_EVENTS[Number(match[1])];
@@ -615,13 +619,14 @@ function migrateSignal(signalId: unknown): unknown {
 
 function migrateLayout(value: unknown): unknown {
   const layout = value as { version?: unknown; charts?: unknown } | null;
-  if (layout?.version !== 1 || !Array.isArray(layout.charts)) return value;
+  const version = layout?.version;
+  if ((version !== 1 && version !== LAYOUT_VERSION) || !Array.isArray(layout?.charts)) return value;
 
   const charts = (layout.charts as unknown[]).flatMap((chart) => {
     const { series: items } = chart as { series?: unknown };
     if (!Array.isArray(items)) return [chart];
     const series = (items as Array<{ signalId?: unknown }>).flatMap((item) => {
-      const signalId = migrateSignal(item.signalId);
+      const signalId = migrateSignal(item.signalId, version);
       return signalId === null ? [] : [{ ...item, signalId }];
     });
     return series.length === 0 ? [] : [{ ...(chart as object), series }];
