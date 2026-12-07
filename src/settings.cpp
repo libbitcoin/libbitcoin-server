@@ -102,9 +102,12 @@ settings::settings(system::chain::selection context,
     admin("admin", admin_pages),
     native("native", native_pages)
 {
-    // Admin is enabled by default, for the local machine only.
-    admin.connections = 10;
+    // Admin and native are enabled by default, for the local machine only.
+    admin.connections = 100;
     admin.binds.emplace_back(system::ip::ipv4::loopback(), 0_u16);
+    native.connections = 100;
+    native.binds.emplace_back(system::ip::ipv4::loopback(), 0_u16);
+    native.advertise.emplace_back("http", "localhost", 0_u16);
 
     // Admin may accumulate a large amount of log backlog.
     admin.maximum_backlog = 1024 * network::megabyte;

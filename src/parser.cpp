@@ -1509,7 +1509,7 @@ options_metadata parser::load_settings() THROWS
     (
         "native.bind",
         setting<network::config::authorities>(&configured.server.native.binds),
-        "IP address to bind, multiple allowed, defaults to {} (disabled)."
+        "IP address to bind, multiple allowed, defaults to {} (loopback)."
     )
     (
         "native.safe",
@@ -1539,7 +1539,7 @@ options_metadata parser::load_settings() THROWS
     (
         "native.advertise",
         setting<system::config::urls>(&configured.server.native.advertise),
-        "The public [http|https://]host[:port] url, ws on its port, multiple allowed, defaults to {} (none)."
+        "The public [http|https://]host[:port] url, ws on its port, multiple allowed, defaults to {}."
     )
     (
         "native.credential",
