@@ -457,6 +457,11 @@ private:
         const fees_ptr& fees, const gate_t::ptr& gate) NOEXCEPT;
     void complete_estimate_fees(const code& ec, uint64_t rate, size_t index,
         const fees_ptr& fees, const gate_t::ptr& gate) NOEXCEPT;
+    void handle_projection(const code& ec, const node::pool_blocks_cptr& blocks,
+        const fees_ptr& fees, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_projection(const code& ec,
+        const node::pool_blocks_cptr& blocks, const fees_ptr& fees,
+        const gate_t::ptr& gate) NOEXCEPT;
 
     void complete_get_tx_details(const code& ec,
         const node::pool_states_cptr& states, const database::tx_link& link,

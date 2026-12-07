@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FeeChart } from '@/components/fee-chart';
 import { PoolStrand } from '@/components/pool-strand';
 import { Toggle } from '@/components/toggle';
@@ -45,6 +45,14 @@ function saveMode(mode: EstimateMode) {
   }
 }
 
+// The bins of the projected blocks in turn, and where each block ends.
+function project(blocks?: ReadonlyArray<ReadonlyArray<readonly [number, number]>> | null) {
+  if (!blocks || blocks.length === 0) return undefined;
+  let size = 0;
+  const ends = blocks.map((bins) => (size += bins.reduce((sum, [, bin]) => sum + bin, 0)));
+  return { histogram: blocks.flat(), ends };
+}
+
 function unavailable(error: unknown): string {
   const status = errorStatus(error);
   if (status === 501) return 'Relay is disabled, so the node keeps no pool.';
@@ -57,6 +65,7 @@ export function FeesPage() {
   const [mode, setMode] = useState<EstimateMode>(loadMode);
   const { data: fees, isLoading, isError, error } = useFees();
   const { data: pool } = useUnconfirmedPool();
+  const projection = useMemo(() => project(fees?.projection), [fees?.projection]);
 
   const onMode = (next: EstimateMode) => {
     setMode(next);
@@ -72,9 +81,6 @@ export function FeesPage() {
           </h1>
           <p className="text-textMuted text-sm">The fee rates of the pool, and the rates it projects to confirm.</p>
         </div>
-        <div className="text-sm">
-          <Toggle label="Estimate mode" options={MODES} value={mode} onChange={onMode} />
-        </div>
       </header>
 
       {isError && (
@@ -87,20 +93,25 @@ export function FeesPage() {
 
       {fees && (
         <>
-          <section className="border-accent/30 bg-surface/80 grid gap-4 rounded-xl border p-6 text-sm sm:grid-cols-2 lg:grid-cols-4">
-            {TARGETS.map(([target, label]) => {
-              const value = fees.estimates?.[mode]?.[target];
-              return (
-                <Item
-                  key={target}
-                  label={label}
-                  value={typeof value === 'number' ? `${rate.format(value)} sat/vB` : '—'}
-                />
-              );
-            })}
-            <Item label="Transactions" value={integer.format(fees.count)} />
-            <Item label="Virtual size" value={`${integer.format(fees.virtual)} vB`} />
-            <Item label="Fees" value={`${integer.format(fees.fee)} sat`} />
+          <section className="border-accent/30 bg-surface/80 space-y-8 rounded-xl border p-6 text-sm">
+            <header className="flex justify-end">
+              <Toggle label="Estimate mode" options={MODES} value={mode} onChange={onMode} />
+            </header>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {TARGETS.map(([target, label]) => {
+                const value = fees.estimates?.[mode]?.[target];
+                return (
+                  <Item
+                    key={target}
+                    label={label}
+                    value={typeof value === 'number' ? `${rate.format(value)} sat/vB` : '—'}
+                  />
+                );
+              })}
+              <Item label="Transactions" value={integer.format(fees.count)} />
+              <Item label="Virtual size" value={`${integer.format(fees.virtual)} vB`} />
+              <Item label="Fees" value={`${integer.format(fees.fee)} sat`} />
+            </div>
           </section>
           {fees.estimates === null && (
             <p className="text-textMuted text-sm">The node has no estimates until its pool opens.</p>
@@ -109,9 +120,11 @@ export function FeesPage() {
           <section className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
             <h2 className="text-accent text-lg font-semibold">Pool by fee rate</h2>
             <p className="text-textMuted mb-3 text-sm">
-              Fee rate in sat/vB (log) over the virtual size of the pool, highest first, with a dashed line where each block of space fills.
+              {projection
+                ? 'The rate each chunk of the pool is selected at in sat/vB (log), over its size, as the coming blocks are projected, with a dashed line where each block ends.'
+                : 'Fee rate in sat/vB (log) over the virtual size of the pool, highest first, with a dashed line where each block of space fills.'}
             </p>
-            <FeeChart histogram={fees.histogram} />
+            <FeeChart histogram={projection?.histogram ?? fees.histogram} ends={projection?.ends} />
           </section>
         </>
       )}

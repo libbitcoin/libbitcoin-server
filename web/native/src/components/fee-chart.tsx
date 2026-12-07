@@ -22,9 +22,15 @@ function axisSize(size: number): string {
   return `${integer.format(size)} vB`;
 }
 
+interface FeeChartProps {
+  histogram: ReadonlyArray<readonly [number, number]>;
+  // Where each block ends in the histogram's size, otherwise each block of space.
+  ends?: readonly number[];
+}
+
 // The pool by fee rate, highest first: a step for each rate bin, as wide as
 // its virtual size and as high as its rate (log), with a line at each block.
-export function FeeChart({ histogram }: { histogram: ReadonlyArray<readonly [number, number]> }) {
+export function FeeChart({ histogram, ends }: FeeChartProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<number | null>(null);
@@ -58,17 +64,25 @@ export function FeeChart({ histogram }: { histogram: ReadonlyArray<readonly [num
   const base = HEIGHT - BOTTOM;
   const grid = Array.from({ length: high - low + 1 }, (_, index) => 10 ** (low + index));
 
+  const bounds = ends ?? Array.from({ length: Math.ceil(total / BLOCK) }, (_, index) => (index + 1) * BLOCK);
+  const blockOf = (size: number) => {
+    const index = bounds.findIndex((end) => end >= size);
+    return (index < 0 ? bounds.length : index) + 1;
+  };
+
   let shown = -Infinity;
-  const blocks = Array.from({ length: Math.ceil(total / BLOCK) - 1 }, (_, index) => {
-    const at = x((index + 1) * BLOCK);
-    const named = at - shown >= LABEL && at + LABEL <= width;
-    if (named) shown = at;
-    return { block: index + 1, x: at, named };
-  });
+  const blocks = bounds
+    .filter((end) => end < total)
+    .map((end, index) => {
+      const at = x(end);
+      const named = at - shown >= LABEL && at + LABEL <= width;
+      if (named) shown = at;
+      return { block: index + 1, x: at, named };
+    });
 
   const hovered = hover === null ? undefined : histogram.at(hover);
-  const first = hover === null ? 0 : Math.floor((totals[hover - 1] ?? 0) / BLOCK) + 1;
-  const last = hover === null ? 0 : Math.max(first, Math.ceil(totals[hover] / BLOCK));
+  const first = hover === null ? 0 : blockOf((totals[hover - 1] ?? 0) + 1);
+  const last = hover === null ? 0 : Math.max(first, blockOf(totals[hover]));
   const within = first === last ? `Block ${String(first)}` : `Blocks ${String(first)}–${String(last)}`;
 
   const onMove = (event: PointerEvent<SVGSVGElement>) => {

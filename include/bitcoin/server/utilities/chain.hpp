@@ -50,6 +50,10 @@ struct fee_summary
 BCS_API fee_summary to_fee_summary(database::fee_rates rates,
     size_t bin) NOEXCEPT;
 
+/// Histogram of the chunks taken by each projected block, as to_fee_histogram.
+BCS_API std::vector<fee_histogram> to_projection_histograms(
+    const node::pool_blocks& blocks, size_t bin) NOEXCEPT;
+
 /// Fee histogram with bins growing by a tenth, partial omitted (electrumx).
 BCS_API fee_histogram to_compact_fee_histogram(
     const database::fee_rates& rates, size_t bin) NOEXCEPT;

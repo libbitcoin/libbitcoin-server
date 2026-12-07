@@ -318,7 +318,7 @@ function TelemetryChartCard({
             <p className="text-textMuted mt-1 text-xs">
               {isTimeSeriesChart(chart) && selected
                 ? `${unitLabel(selected.unit)} · ${rangeLabels[chart.range]} · ${chart.visualization}`
-                : 'Virtual size by fee-rate group · latest snapshot'}
+                : 'Virtual size by minimum fee rate per group (sat/vB) · latest snapshot'}
               {chart.scale === 'compressed' ? ' · log scale' : ''}
               {pausedSnapshot ? ' · paused' : ''}
             </p>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BlockLine } from '@/components/block-line';
 import { BlockMinerValue } from '@/components/miner-value';
 import { Spinner } from '@/components/spinner';
 import { Toggle } from '@/components/toggle';
@@ -133,6 +134,8 @@ export function BlocksPage() {
           />
         </div>
       </header>
+
+      {!unconfirmed && <BlockLine />}
 
       {isError && <p className="text-accentSecondary text-sm">Could not load blocks.</p>}
       {isLoading && <Spinner label="Loading blocks…" />}

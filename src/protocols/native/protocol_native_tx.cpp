@@ -32,6 +32,9 @@ using namespace std::placeholders;
 // The vsize of a fee histogram bin (electrs).
 constexpr size_t histogram_bin = 50'000;
 
+// The vsize of a projected block histogram bin.
+constexpr size_t projection_bin = 20'000;
+
 // Fee estimates, by mode and confirmation target in blocks.
 using mode_t = node::estimate_mode;
 constexpr std::array<std::pair<mode_t, std::string_view>, 4> estimate_modes
@@ -802,7 +805,8 @@ void protocol_native::complete_get_fees(const code& ec,
         { "virtual", summary.vsize },
         { "fee", summary.fee },
         { "histogram", system::json::value_from(summary.histogram) },
-        { "estimates", std::move(estimates) }
+        { "estimates", std::move(estimates) },
+        { "projection", nullptr }
     });
 
     estimate_fees(zero, fees, gate);
@@ -816,7 +820,8 @@ void protocol_native::estimate_fees(size_t index, const fees_ptr& fees,
 
     if (index == estimate_count)
     {
-        send_json(std::move(*fees));
+        get_projection(estimate_targets.back(),
+            BIND(handle_projection, _1, _2, fees, gate));
         return;
     }
 
@@ -865,6 +870,42 @@ void protocol_native::complete_estimate_fees(const code& ec, uint64_t rate,
         estimates[std::to_string(target)] = to_floating(rate) / 1'000.0;
 
     estimate_fees(add1(index), fees, gate);
+}
+
+void protocol_native::handle_projection(const code& ec,
+    const node::pool_blocks_cptr& blocks, const fees_ptr& fees,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_projection, ec, blocks, fees, gate);
+}
+
+// Rates are sat per virtual byte and sizes chargeable virtual bytes.
+void protocol_native::complete_projection(const code& ec,
+    const node::pool_blocks_cptr& blocks, const fees_ptr& fees,
+    const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec == node::error::estimate_disabled ||
+        ec == node::error::estimate_premature)
+    {
+        send_json(std::move(*fees));
+        return;
+    }
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
+    (*fees)["projection"] = system::json::value_from(
+        to_projection_histograms(*blocks, projection_bin));
+
+    send_json(std::move(*fees));
 }
 
 BC_POP_WARNING()

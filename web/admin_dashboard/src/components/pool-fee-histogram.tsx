@@ -121,6 +121,7 @@ function HistogramPlot({
     const theme = getComputedStyle(container);
     const barColor = chartColor(color, theme);
     const font = `12px ${theme.fontFamily}`;
+    const label = document.createElement('span');
     const data: uPlot.AlignedData = [
       binsReference.current.map((_, index) => index),
       binsReference.current.map((bin) => bin.virtualSize),
@@ -130,7 +131,14 @@ function HistogramPlot({
       height: 280,
       padding: [12, 12, 0, 0],
       cursor: { drag: { x: false, y: false } },
-      legend: { show: true, live: true },
+      hooks: {
+        setCursor: [
+          (chart) => {
+            placeValueLabel(chart, label, binsReference.current);
+          },
+        ],
+      },
+      legend: { show: false },
       scales: {
         x: { time: false, range: () => [-0.5, binsReference.current.length - 0.5] },
         y: {
@@ -171,25 +179,21 @@ function HistogramPlot({
         },
       ],
       series: [
+        {},
         {
-          label: 'Min rate',
-          value: (_self, value: number | null) => {
-            const bin = value === null ? undefined : binsReference.current[value];
-            return bin ? `${formatFeeRate(bin.minimumRate)} sat/vB` : '—';
-          },
-        },
-        {
-          label: 'Virtual size',
           stroke: barColor,
           fill: `${barColor}90`,
           width: 1,
           points: { show: false },
           paths: uPlot.paths.bars?.({ size: [0.85, 48] }),
-          value: (_self, value: number | null) => (value === null ? '—' : formatVirtualSize(value)),
         },
       ],
     };
     const chart = new uPlot(options, data, container);
+    label.className =
+      'pointer-events-none absolute z-20 hidden whitespace-nowrap text-xs font-semibold';
+    label.style.color = barColor;
+    chart.over.appendChild(label);
     chartReference.current = chart;
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width;
@@ -210,7 +214,25 @@ function HistogramPlot({
     >
       <p className="text-textMuted mb-2 text-xs">Virtual size (vB)</p>
       <div ref={containerReference} className="text-textMuted min-w-0 overflow-hidden" />
-      <p className="text-textMuted text-center text-xs">Minimum fee rate per group (sat/vB)</p>
     </div>
   );
+}
+
+function placeValueLabel(chart: uPlot, label: HTMLSpanElement, bins: readonly FeeHistogramBin[]) {
+  const { idx, left } = chart.cursor;
+  const bin = idx == null ? undefined : bins.at(idx);
+  if (left == null || left < 0 || idx == null || !bin) {
+    label.classList.add('hidden');
+    return;
+  }
+
+  const x = chart.valToPos(idx, 'x');
+  const flip = x > chart.over.clientWidth - 160;
+  const size = formatVirtualSize(bin.virtualSize);
+  const rate = formatFeeRate(bin.minimumRate);
+  label.textContent = `${size} at ${rate} sat/vB`;
+  label.style.left = `${String(flip ? x - 8 : x + 8)}px`;
+  label.style.top = `${String(chart.valToPos(bin.virtualSize, 'y'))}px`;
+  label.style.transform = `translate(${flip ? '-100%' : '0'}, -100%)`;
+  label.classList.remove('hidden');
 }
