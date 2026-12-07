@@ -8,6 +8,7 @@ import {
   MAX_CHART_TITLE_LENGTH,
   TEMPLATE_CATEGORIES,
   chartAxisUnit,
+  chartSignals,
   chartValidationError,
   createChartFromTemplate,
   createCustomChart,
@@ -31,6 +32,8 @@ interface ChartEditorProps {
   mode: 'add' | 'edit';
   onCancel: () => void;
   onSave: (chart: DashboardChartDefinition) => void;
+  onAddAll?: (charts: DashboardChartDefinition[]) => void;
+  charts?: readonly DashboardChartDefinition[];
   miningChannels?: readonly MiningChannelOption[];
 }
 
@@ -76,8 +79,12 @@ export function ChartEditor({
   mode,
   onCancel,
   onSave,
+  onAddAll,
+  charts = [],
   miningChannels = [],
 }: ChartEditorProps) {
+  const added = useMemo(() => new Set(charts.map(chartSignals)), [charts]);
+  const isAdded = (template: (typeof CHART_TEMPLATES)[number]) => added.has(chartSignals(template.chart));
   const [draft, setDraft] = useState(() => cloneChart(chart));
   const validationError = chartValidationError(draft);
   const axisUnit = chartAxisUnit(draft);
@@ -196,32 +203,51 @@ export function ChartEditor({
         {mode === 'add' && (
           <div className="px-4 py-3">
             <div className="space-y-3">
-              {TEMPLATE_CATEGORIES.map((category) => (
-                <section key={category}>
-                  <h3 className="text-textMuted mb-1 text-xs font-medium">{category}</h3>
-                  <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
-                    {CHART_TEMPLATES.filter((template) => template.category === category).map(
-                      (template) => (
+              {TEMPLATE_CATEGORIES.map((category) => {
+                const templates = CHART_TEMPLATES.filter((template) => template.category === category);
+                const missing = templates.filter((template) => !isAdded(template));
+                return (
+                  <section key={category}>
+                    <div className="mb-1 flex items-center justify-between">
+                      <h3 className="text-textMuted text-xs font-medium">{category}</h3>
+                      {onAddAll && (
+                        <button
+                          type="button"
+                          disabled={missing.length === 0}
+                          onClick={() => {
+                            onAddAll(missing.map((template) => createChartFromTemplate(template.id)));
+                          }}
+                          className="text-accent hover:text-textPrimary text-xs disabled:cursor-default disabled:opacity-40"
+                        >
+                          Add all
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
+                      {templates.map((template) => (
                         <button
                           key={template.id}
                           type="button"
                           onClick={() => {
                             onSave(createChartFromTemplate(template.id));
                           }}
-                          className="border-accent/30 bg-background hover:border-accent flex flex-col justify-start rounded-md border px-2.5 py-2 text-left"
+                          className={`hover:border-accent flex flex-col justify-start rounded-md border px-2.5 py-2 text-left ${
+                            isAdded(template) ? 'border-accent bg-accent/10' : 'border-accent/30 bg-background'
+                          }`}
                         >
-                          <span className="text-textPrimary block text-sm font-medium">
+                          <span className="text-textPrimary flex items-baseline justify-between gap-2 text-sm font-medium">
                             {template.label}
+                            {isAdded(template) && <span className="text-accent text-xs font-normal">Added</span>}
                           </span>
                           <span className="text-textMuted mt-0.5 block text-xs leading-4">
                             {template.description}
                           </span>
                         </button>
-                      )
-                    )}
-                  </div>
-                </section>
-              ))}
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
               <section>
                 <h3 className="text-textMuted mb-1 text-xs font-medium">Custom</h3>
                 <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-5">

@@ -129,6 +129,11 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
     setEditor(null);
   }
 
+  function addCharts(added: DashboardChartDefinition[]) {
+    setCharts((current) => [...added.slice(0, Math.max(0, MAX_CHARTS - current.length)), ...current]);
+    setEditor(null);
+  }
+
   function moveChart(index: number, offset: -1 | 1) {
     setCharts((current) => {
       const target = index + offset;
@@ -253,10 +258,12 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
           chart={editor.chart}
           mode={editor.mode}
           miningChannels={metrics.miningChannels}
+          charts={charts}
           onCancel={() => {
             setEditor(null);
           }}
           onSave={saveEditedChart}
+          onAddAll={addCharts}
         />
       )}
     </section>

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CHART_COLORS, parseChartDefinitions } from '@/lib/chart-config';
+import { CHART_COLORS, chartSignals, createChartFromTemplate, parseChartDefinitions } from '@/lib/chart-config';
 
 function version1Chart(id: string, signalIds: readonly string[]) {
   return {
@@ -35,4 +35,10 @@ test('version 1 layout renumbers events and drops removed ones', () => {
 test('version 2 layout is not renumbered', () => {
   const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['event:10'])] });
   expect(signalIds(charts)).toEqual([['event:10']]);
+});
+
+test('chart signals ignore series order and match a template copy', () => {
+  const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('a', ['event:3', 'event:0']), version1Chart('b', ['event:0', 'event:3'])] });
+  expect(new Set(charts?.map(chartSignals)).size).toBe(1);
+  expect(chartSignals(createChartFromTemplate('top-latency'))).toBe(chartSignals(createChartFromTemplate('top-latency')));
 });

@@ -529,6 +529,13 @@ export function defaultChartDefinitions(): DashboardChartDefinition[] {
   ].map((chart) => cloneChart(chart));
 }
 
+/** The signals a chart captures, as a key independent of series order. */
+export function chartSignals(chart: DashboardChartDefinition): string {
+  if (!isTimeSeriesChart(chart)) return chart.visualization;
+  const keys = chart.series.map((item) => `${item.signalId}@${item.channel ?? ''}`);
+  return [...new Set(keys)].sort().join(',');
+}
+
 export function createChartFromTemplate(templateId: string): DashboardChartDefinition {
   const template = CHART_TEMPLATES.find((item) => item.id === templateId);
   return cloneChart(template?.chart ?? syncPipeline, true);
