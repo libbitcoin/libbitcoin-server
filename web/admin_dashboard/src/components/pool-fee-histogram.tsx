@@ -11,7 +11,7 @@ import {
   formatVirtualSize,
   type FeeHistogramBin,
 } from '@/lib/fee-histogram';
-import { formatInteger, formatScaled, formatTimestamp } from '@/lib/format';
+import { formatInteger, formatScaled } from '@/lib/format';
 import { POOL_STALE_AFTER_MS, type NativeFeesSnapshot } from '@/lib/native-contract';
 
 interface PoolFeeHistogramProps {
@@ -47,10 +47,6 @@ export function PoolFeeHistogram({ snapshot, now, color, scale }: PoolFeeHistogr
       ) : (
         <>
           <HistogramPlot bins={bins} color={color} scale={scale} />
-          <p className="text-textMuted text-xs">
-            Each bar is a fee-rate group, labeled by its minimum rate. Bar height is virtual size,
-            not transaction count. Groups are spaced evenly.
-          </p>
           <details className="border-accentSecondary/20 rounded-md border text-xs">
             <summary className="text-textMuted hover:text-accent cursor-pointer px-3 py-2">
               View {formatInteger(bins.length)} fee-rate {bins.length === 1 ? 'group' : 'groups'}
@@ -80,13 +76,6 @@ export function PoolFeeHistogram({ snapshot, now, color, scale }: PoolFeeHistogr
             </div>
           </details>
         </>
-      )}
-      {snapshot && (
-        <p className="text-textMuted text-xs">
-          {stale ? 'Last snapshot' : 'Snapshot'} {formatTimestamp(snapshot.receivedAt)}
-          {!stale &&
-            ` · ${formatInteger(snapshot.data.count)} transactions · ${formatVirtualSize(snapshot.data.virtual)}`}
-        </p>
       )}
     </div>
   );

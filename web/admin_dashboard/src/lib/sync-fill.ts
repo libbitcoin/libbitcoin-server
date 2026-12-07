@@ -22,7 +22,6 @@ const HEADER_ORGANIZED = eventId('header_organized');
 const HEADER_REORGANIZED = eventId('header_reorganized');
 const BLOCK_ARCHIVED = eventId('block_archived');
 const BLOCK_VALIDATED = eventId('block_validated');
-const VALIDATE_BYPASSED = eventId('validate_bypassed');
 const BLOCK_ORGANIZED = eventId('block_organized');
 const BLOCK_REORGANIZED = eventId('block_reorganized');
 
@@ -81,7 +80,7 @@ export class SyncFillTracker {
       this.#headers = Math.max(this.#headers, height);
     } else if (event === BLOCK_ARCHIVED) {
       this.#archived.add(height);
-    } else if (event === BLOCK_VALIDATED || event === VALIDATE_BYPASSED) {
+    } else if (event === BLOCK_VALIDATED) {
       this.#validated.add(height);
     } else if (event === HEADER_ORGANIZED) {
       this.#candidate = { height, receivedAt };

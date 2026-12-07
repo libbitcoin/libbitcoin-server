@@ -332,7 +332,7 @@ function createEventSignal(event: number): SignalDefinition {
     allowedMeasures: measuresForPayload(payloadKind),
     defaultMeasure: defaultMeasureForPayload(payloadKind),
     description:
-      event === 10
+      event === 7
         ? 'Newly archived transactions, including compact-block recovery. Occurrences measure archival, not all received transactions. Fee rate is normalized to sat/vB.'
         : payloadKind === 'unknown'
           ? 'Payload semantics are unknown; occurrence measurements are safe.'
@@ -340,30 +340,25 @@ function createEventSignal(event: number): SignalDefinition {
   };
 }
 
-const declaredSignals: SignalDefinition[] = [
-  ...ADMIN_METRIC_SIGNALS.map((signal): SignalDefinition => ({
+const POOL_STORAGE_SIGNAL_ID: AdminMetricId = 'metrics:pool-storage';
+
+function metricSignal(
+  signal: (typeof ADMIN_METRIC_SIGNALS)[number],
+  category: string
+): SignalDefinition {
+  return {
     ...signal,
     source: 'metrics',
     sourceId: signal.id,
     name: signal.id,
-    category: 'node resources',
+    category,
     allowedMeasures: gaugeMeasures,
     defaultMeasure: 'payload-latest',
-    description: `${signal.description} Sampled from the admin metrics endpoint; enable metrics in the node configuration.`,
-  })),
-  ...MINING_SIGNALS.map((signal): SignalDefinition => ({
-    id: signal.id,
-    source: 'mining',
-    sourceId: signal.field,
-    name: signal.field,
-    label: signal.label,
-    category: 'mining telemetry',
-    payloadKind: signal.payloadKind,
-    allowedMeasures: gaugeMeasures,
-    defaultMeasure: 'payload-latest',
-    description: signal.description,
-  })),
-  ...POOL_SIGNALS.map((signal): SignalDefinition => ({
+  };
+}
+
+function poolSignal(signal: (typeof POOL_SIGNALS)[number]): SignalDefinition {
+  return {
     id: signal.id,
     source: 'pool',
     sourceId: signal.field,
@@ -374,15 +369,42 @@ const declaredSignals: SignalDefinition[] = [
     allowedMeasures: gaugeMeasures,
     defaultMeasure: 'payload-latest',
     description: signal.description,
+  };
+}
+
+const poolStorageSignal = ADMIN_METRIC_SIGNALS.filter(
+  (signal) => signal.id === POOL_STORAGE_SIGNAL_ID
+).map((signal) => metricSignal(signal, 'pool'));
+
+const declaredSignals: SignalDefinition[] = [
+  ...ADMIN_METRIC_SIGNALS.filter((signal) => signal.id !== POOL_STORAGE_SIGNAL_ID).map((signal) =>
+    metricSignal(signal, 'node resources')
+  ),
+  ...MINING_SIGNALS.map((signal): SignalDefinition => ({
+    id: signal.id,
+    source: 'mining',
+    sourceId: signal.field,
+    name: signal.field,
+    label: signal.label,
+    category: 'mining',
+    payloadKind: signal.payloadKind,
+    allowedMeasures: gaugeMeasures,
+    defaultMeasure: 'payload-latest',
+    description: signal.description,
   })),
-  ...EVENT_DEFINITIONS.map((definition) => createEventSignal(definition.id)),
+  ...POOL_SIGNALS.flatMap((signal) =>
+    signal.id === 'pool:vsize' ? [...poolStorageSignal, poolSignal(signal)] : [poolSignal(signal)]
+  ),
+  ...EVENT_DEFINITIONS.filter((definition) => definition.name !== 'unknown').map((definition) =>
+    createEventSignal(definition.id)
+  ),
   {
     id: NATIVE_TOP_SIGNAL_ID,
     source: 'native',
     sourceId: 'top',
     name: 'canonical_top',
     label: 'Current top',
-    category: 'native',
+    category: 'chain',
     payloadKind: 'height',
     allowedMeasures: ['payload-latest', 'payload-maximum', 'payload-change-rate'],
     defaultMeasure: 'payload-latest',

@@ -58,10 +58,10 @@ interface OverviewProps {
 const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 0, label: 'Header archived' },
   { event: 3, label: 'Block archived' },
-  { event: 5, label: 'Block validated' },
-  { event: 6, label: 'Block confirmed' },
-  { event: 13, label: 'Block organized' },
-  { event: 14, label: 'Block reorganized' },
+  { event: 4, label: 'Block validated' },
+  { event: 5, label: 'Block confirmed' },
+  { event: 8, label: 'Block organized' },
+  { event: 9, label: 'Block reorganized' },
 ];
 
 export function Overview({ adminStatus, endpoints, explorer, host, metrics, native, sync, onMetrics }: OverviewProps) {

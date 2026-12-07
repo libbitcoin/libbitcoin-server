@@ -6,6 +6,7 @@ import {
   CHART_TYPES,
   MAX_CHART_SERIES,
   MAX_CHART_TITLE_LENGTH,
+  TEMPLATE_CATEGORIES,
   chartAxisUnit,
   chartValidationError,
   createChartFromTemplate,
@@ -169,7 +170,7 @@ export function ChartEditor({
         aria-labelledby="chart-editor-title"
         className="border-accent/30 bg-surface/95 max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl border shadow-2xl shadow-black/60"
       >
-        <header className="border-accent/20 flex items-start justify-between border-b p-5">
+        <header className="border-accent/20 flex items-center justify-between border-b px-4 py-3">
           <div>
             <h2 id="chart-editor-title" className="text-accent text-xl font-semibold">
               {mode === 'add' ? 'Add chart' : 'Edit chart'}
@@ -186,307 +187,320 @@ export function ChartEditor({
         </header>
 
         {mode === 'add' && (
-          <div className="border-accentSecondary/20 border-b p-5">
-            <p className="text-accentSecondary mb-3 text-xs tracking-wide uppercase">
-              Start from a template
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-              {CHART_TEMPLATES.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  onClick={() => {
-                    setDraft(createChartFromTemplate(template.id));
-                  }}
-                  className="border-accent/30 bg-background hover:border-accent rounded-md border p-3 text-left"
-                >
-                  <span className="text-textPrimary block text-sm font-medium">
-                    {template.label}
-                  </span>
-                  <span className="text-textMuted mt-1 block text-xs leading-4">
-                    {template.description}
-                  </span>
-                </button>
+          <div className="px-4 py-3">
+            <div className="space-y-3">
+              {TEMPLATE_CATEGORIES.map((category) => (
+                <section key={category}>
+                  <h3 className="text-textMuted mb-1 text-xs font-medium">{category}</h3>
+                  <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
+                    {CHART_TEMPLATES.filter((template) => template.category === category).map(
+                      (template) => (
+                        <button
+                          key={template.id}
+                          type="button"
+                          onClick={() => {
+                            onSave(createChartFromTemplate(template.id));
+                          }}
+                          className="border-accent/30 bg-background hover:border-accent flex flex-col justify-start rounded-md border px-2.5 py-2 text-left"
+                        >
+                          <span className="text-textPrimary block text-sm font-medium">
+                            {template.label}
+                          </span>
+                          <span className="text-textMuted mt-0.5 block text-xs leading-4">
+                            {template.description}
+                          </span>
+                        </button>
+                      )
+                    )}
+                  </div>
+                </section>
               ))}
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft(createCustomChart());
-                }}
-                className="border-accent/30 bg-background hover:border-accent rounded-md border p-3 text-left"
-              >
-                <span className="text-textPrimary block text-sm font-medium">Custom</span>
-                <span className="text-textMuted mt-1 block text-xs leading-4">
-                  Begin with one editable series.
-                </span>
-              </button>
+              <section>
+                <h3 className="text-textMuted mb-1 text-xs font-medium">Custom</h3>
+                <div className="grid gap-1.5 sm:grid-cols-3 lg:grid-cols-5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSave(createCustomChart());
+                    }}
+                    className="border-accent/30 bg-background hover:border-accent flex flex-col justify-start rounded-md border px-2.5 py-2 text-left"
+                  >
+                    <span className="text-textPrimary block text-sm font-medium">Custom</span>
+                    <span className="text-textMuted mt-0.5 block text-xs leading-4">
+                      Begin with one editable series.
+                    </span>
+                  </button>
+                </div>
+              </section>
             </div>
           </div>
         )}
 
-        <form onSubmit={submit} className="space-y-6 p-5">
-          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_11rem_11rem]">
-            <label className="space-y-2">
-              <span className="text-sm font-medium">Chart title</span>
-              <input
-                value={draft.title}
-                maxLength={MAX_CHART_TITLE_LENGTH}
-                onChange={(event) => {
-                  setDraft((current) => ({ ...current, title: event.target.value }));
-                }}
-                className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-3 py-2 text-sm focus:ring-0"
-              />
-            </label>
-            {isTimeSeriesChart(draft) ? (
-              <>
-                <label className="space-y-2">
-                  <span className="text-sm font-medium">Chart type</span>
-                  <select
-                    value={draft.visualization}
-                    onChange={(event) => {
-                      updateTimeSeries((current) => ({
-                        ...current,
-                        visualization: event.target.value as ChartType,
-                      }));
-                    }}
-                    className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-3 py-2 text-sm focus:ring-0"
-                  >
-                    {CHART_TYPES.map((chartType) => (
-                      <option
-                        key={chartType}
-                        value={chartType}
-                        disabled={!compatibleChartTypes.has(chartType)}
-                      >
-                        {typeLabels[chartType]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-2">
-                  <span className="text-sm font-medium">Time range</span>
-                  <select
-                    value={draft.range}
-                    onChange={(event) => {
-                      updateTimeSeries((current) => ({
-                        ...current,
-                        range: Number(event.target.value) as ChartDefinition['range'],
-                      }));
-                    }}
-                    className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-3 py-2 text-sm focus:ring-0"
-                  >
-                    {CHART_RANGES.map((range) => (
-                      <option key={range} value={range}>
-                        {rangeLabels[range]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            ) : (
+        {mode === 'edit' && (
+          <form onSubmit={submit} className="space-y-6 p-5">
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_11rem_11rem]">
               <label className="space-y-2">
-                <span className="text-sm font-medium">Bar color</span>
+                <span className="text-sm font-medium">Chart title</span>
                 <input
-                  type="color"
-                  value={draft.color}
+                  value={draft.title}
+                  maxLength={MAX_CHART_TITLE_LENGTH}
                   onChange={(event) => {
-                    const color = event.target.value;
-                    setDraft((current) =>
-                      isTimeSeriesChart(current) ? current : { ...current, color }
-                    );
+                    setDraft((current) => ({ ...current, title: event.target.value }));
                   }}
-                  className="border-accent/40 bg-background h-10 w-full rounded-md border p-1"
+                  className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-3 py-2 text-sm focus:ring-0"
                 />
               </label>
-            )}
-          </div>
-
-          {isTimeSeriesChart(draft) ? (
-            <section className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h3 className="text-accent text-lg font-semibold">Series</h3>
-                  <p className="text-textMuted mt-1 text-xs">
-                    One chart uses one axis unit
-                    {axisUnit === null ? '.' : `: ${unitLabel(axisUnit)}.`}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={addSeries}
-                  disabled={draft.series.length >= MAX_CHART_SERIES}
-                  className="border-accent/40 text-accent hover:border-accent hover:text-accentSecondary disabled:text-textMuted rounded-md border px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  Add series
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                {draft.series.map((item, index) => {
-                  const signal = getSignalDefinition(item.signalId);
-                  const measure = getMeasureDefinition(signal, item.measure);
-                  return (
-                    <article
-                      key={item.id}
-                      className="border-accentSecondary/20 bg-accent/5 grid gap-3 rounded-xl border p-4 lg:grid-cols-[minmax(12rem,1.2fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_3.5rem_auto]"
+              {isTimeSeriesChart(draft) ? (
+                <>
+                  <label className="space-y-2">
+                    <span className="text-sm font-medium">Chart type</span>
+                    <select
+                      value={draft.visualization}
+                      onChange={(event) => {
+                        updateTimeSeries((current) => ({
+                          ...current,
+                          visualization: event.target.value as ChartType,
+                        }));
+                      }}
+                      className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-3 py-2 text-sm focus:ring-0"
                     >
-                      {signal.source === 'mining' && (
-                        <div className="space-y-2 lg:col-span-full">
-                          <label className="block space-y-1.5">
-                            <span className="text-textMuted text-xs">Mining channel</span>
-                            <select
-                              aria-label={`Mining channel ${String(index + 1)}`}
-                              value={item.channel ?? ''}
-                              onChange={(event) => {
-                                replaceSeries(index, {
-                                  ...item,
-                                  channel: event.target.value || undefined,
-                                });
-                              }}
-                              className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
-                            >
-                              <option value="">Fleet (all channels)</option>
-                              {item.channel !== undefined &&
-                                !miningChannels.some((channel) => channel.id === item.channel) && (
-                                  <option value={item.channel}>
-                                    Unavailable channel · {item.channel}
-                                  </option>
-                                )}
-                              {miningChannels.map((channel) => (
-                                <option key={channel.id} value={channel.id}>
-                                  {channel.label}
-                                  {channel.active ? '' : ' (disconnected)'}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <p className="text-textMuted text-xs">
-                            {signal.description}
-                            {signal.id !== 'mining:hashrate' &&
-                              ' Fleet share rates have a gap when channels change.'}
-                          </p>
-                        </div>
-                      )}
-                      <label className="space-y-1.5">
-                        <span className="text-textMuted text-xs">Signal {String(index + 1)}</span>
-                        <select
-                          aria-label={`Signal ${String(index + 1)}`}
-                          value={item.signalId}
-                          onChange={(event) => {
-                            selectSignal(index, event.target.value);
-                          }}
-                          className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
+                      {CHART_TYPES.map((chartType) => (
+                        <option
+                          key={chartType}
+                          value={chartType}
+                          disabled={!compatibleChartTypes.has(chartType)}
                         >
-                          {signalGroups.map(([category, signals]) => (
-                            <optgroup key={category} label={category}>
-                              {signals.map((option) => (
-                                <option key={option.id} value={option.id}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-textMuted text-xs">Measurement</span>
-                        <select
-                          aria-label={`Measurement ${String(index + 1)}`}
-                          value={item.measure}
-                          onChange={(event) => {
-                            replaceSeries(index, {
-                              ...item,
-                              measure: event.target.value as SignalMeasure,
-                            });
-                          }}
-                          className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
-                          title={measure.description}
-                        >
-                          {signal.allowedMeasures.map((measureId) => (
-                            <option key={measureId} value={measureId}>
-                              {getMeasureDefinition(signal, measureId).label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-textMuted text-xs">Display label</span>
-                        <input
-                          aria-label={`Display label ${String(index + 1)}`}
-                          value={item.label ?? ''}
-                          onChange={(event) => {
-                            replaceSeries(index, {
-                              ...item,
-                              label: event.target.value || undefined,
-                            });
-                          }}
-                          placeholder={signal.label}
-                          className="border-accent/40 bg-background text-textPrimary placeholder:text-textMuted/50 focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
-                        />
-                      </label>
-                      <label className="space-y-1.5">
-                        <span className="text-textMuted text-xs">Color</span>
-                        <input
-                          aria-label={`Series color ${String(index + 1)}`}
-                          type="color"
-                          value={item.color}
-                          onChange={(event) => {
-                            replaceSeries(index, { ...item, color: event.target.value });
-                          }}
-                          className="border-accent/40 bg-background h-10 w-full rounded-md border p-1"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateTimeSeries((current) => ({
-                            ...current,
-                            series: current.series.filter(
-                              (_series, itemIndex) => itemIndex !== index
-                            ),
-                          }));
-                        }}
-                        disabled={draft.series.length === 1}
-                        aria-label={`Remove series ${String(index + 1)}`}
-                        className="text-textMuted self-end rounded-md px-3 py-2 text-sm hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-30"
+                          {typeLabels[chartType]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="space-y-2">
+                    <span className="text-sm font-medium">Time range</span>
+                    <select
+                      value={draft.range}
+                      onChange={(event) => {
+                        updateTimeSeries((current) => ({
+                          ...current,
+                          range: Number(event.target.value) as ChartDefinition['range'],
+                        }));
+                      }}
+                      className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-3 py-2 text-sm focus:ring-0"
+                    >
+                      {CHART_RANGES.map((range) => (
+                        <option key={range} value={range}>
+                          {rangeLabels[range]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              ) : (
+                <label className="space-y-2">
+                  <span className="text-sm font-medium">Bar color</span>
+                  <input
+                    type="color"
+                    value={draft.color}
+                    onChange={(event) => {
+                      const color = event.target.value;
+                      setDraft((current) =>
+                        isTimeSeriesChart(current) ? current : { ...current, color }
+                      );
+                    }}
+                    className="border-accent/40 bg-background h-10 w-full rounded-md border p-1"
+                  />
+                </label>
+              )}
+            </div>
+
+            {isTimeSeriesChart(draft) ? (
+              <section className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-accent text-lg font-semibold">Series</h3>
+                    <p className="text-textMuted mt-1 text-xs">
+                      One chart uses one axis unit
+                      {axisUnit === null ? '.' : `: ${unitLabel(axisUnit)}.`}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={addSeries}
+                    disabled={draft.series.length >= MAX_CHART_SERIES}
+                    className="border-accent/40 text-accent hover:border-accent hover:text-accentSecondary disabled:text-textMuted rounded-md border px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Add series
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {draft.series.map((item, index) => {
+                    const signal = getSignalDefinition(item.signalId);
+                    const measure = getMeasureDefinition(signal, item.measure);
+                    return (
+                      <article
+                        key={item.id}
+                        className="border-accentSecondary/20 bg-accent/5 grid gap-3 rounded-xl border p-4 lg:grid-cols-[minmax(12rem,1.2fr)_minmax(11rem,1fr)_minmax(9rem,0.8fr)_3.5rem_auto]"
                       >
-                        Remove
-                      </button>
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          ) : (
-            <p className="text-textMuted text-sm">
-              Shows the latest transaction-pool fee distribution, refreshed every five seconds. Each
-              bar shows the virtual size of one fee-rate group, labeled by its minimum fee rate in
-              sat/vB.
-            </p>
-          )}
+                        {signal.source === 'mining' && (
+                          <div className="space-y-2 lg:col-span-full">
+                            <label className="block space-y-1.5">
+                              <span className="text-textMuted text-xs">Mining channel</span>
+                              <select
+                                aria-label={`Mining channel ${String(index + 1)}`}
+                                value={item.channel ?? ''}
+                                onChange={(event) => {
+                                  replaceSeries(index, {
+                                    ...item,
+                                    channel: event.target.value || undefined,
+                                  });
+                                }}
+                                className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
+                              >
+                                <option value="">Fleet (all channels)</option>
+                                {item.channel !== undefined &&
+                                  !miningChannels.some((channel) => channel.id === item.channel) && (
+                                    <option value={item.channel}>
+                                      Unavailable channel · {item.channel}
+                                    </option>
+                                  )}
+                                {miningChannels.map((channel) => (
+                                  <option key={channel.id} value={channel.id}>
+                                    {channel.label}
+                                    {channel.active ? '' : ' (disconnected)'}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <p className="text-textMuted text-xs">
+                              {signal.description}
+                              {signal.id !== 'mining:hashrate' &&
+                                ' Fleet share rates have a gap when channels change.'}
+                            </p>
+                          </div>
+                        )}
+                        <label className="space-y-1.5">
+                          <span className="text-textMuted text-xs">Signal {String(index + 1)}</span>
+                          <select
+                            aria-label={`Signal ${String(index + 1)}`}
+                            value={item.signalId}
+                            onChange={(event) => {
+                              selectSignal(index, event.target.value);
+                            }}
+                            className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
+                          >
+                            {signalGroups.map(([category, signals]) => (
+                              <optgroup key={category} label={category}>
+                                {signals.map((option) => (
+                                  <option key={option.id} value={option.id}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </optgroup>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1.5">
+                          <span className="text-textMuted text-xs">Measurement</span>
+                          <select
+                            aria-label={`Measurement ${String(index + 1)}`}
+                            value={item.measure}
+                            onChange={(event) => {
+                              replaceSeries(index, {
+                                ...item,
+                                measure: event.target.value as SignalMeasure,
+                              });
+                            }}
+                            className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
+                            title={measure.description}
+                          >
+                            {signal.allowedMeasures.map((measureId) => (
+                              <option key={measureId} value={measureId}>
+                                {getMeasureDefinition(signal, measureId).label}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="space-y-1.5">
+                          <span className="text-textMuted text-xs">Display label</span>
+                          <input
+                            aria-label={`Display label ${String(index + 1)}`}
+                            value={item.label ?? ''}
+                            onChange={(event) => {
+                              replaceSeries(index, {
+                                ...item,
+                                label: event.target.value || undefined,
+                              });
+                            }}
+                            placeholder={signal.label}
+                            className="border-accent/40 bg-background text-textPrimary placeholder:text-textMuted/50 focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
+                          />
+                        </label>
+                        <label className="space-y-1.5">
+                          <span className="text-textMuted text-xs">Color</span>
+                          <input
+                            aria-label={`Series color ${String(index + 1)}`}
+                            type="color"
+                            value={item.color}
+                            onChange={(event) => {
+                              replaceSeries(index, { ...item, color: event.target.value });
+                            }}
+                            className="border-accent/40 bg-background h-10 w-full rounded-md border p-1"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateTimeSeries((current) => ({
+                              ...current,
+                              series: current.series.filter(
+                                (_series, itemIndex) => itemIndex !== index
+                              ),
+                            }));
+                          }}
+                          disabled={draft.series.length === 1}
+                          aria-label={`Remove series ${String(index + 1)}`}
+                          className="text-textMuted self-end rounded-md px-3 py-2 text-sm hover:text-red-300 disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          Remove
+                        </button>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            ) : (
+              <p className="text-textMuted text-sm">
+                Shows the latest transaction-pool fee distribution, refreshed every five seconds. Each
+                bar shows the virtual size of one fee-rate group, labeled by its minimum fee rate in
+                sat/vB.
+              </p>
+            )}
 
-          {validationError && (
-            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
-              {validationError}
-            </p>
-          )}
+            {validationError && (
+              <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-200">
+                {validationError}
+              </p>
+            )}
 
-          <div className="border-accentSecondary/20 flex justify-end gap-2 border-t pt-4">
-            <button
-              type="button"
-              onClick={onCancel}
-              className="border-accent/40 text-textPrimary hover:border-accent hover:text-accent rounded-md border px-4 py-1.5 text-sm"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={validationError !== null}
-              className="border-accent bg-accent/20 text-accent hover:bg-accent/30 rounded-md border px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {mode === 'add' ? 'Add chart' : 'Save changes'}
-            </button>
-          </div>
-        </form>
+            <div className="border-accentSecondary/20 flex justify-end gap-2 border-t pt-4">
+              <button
+                type="button"
+                onClick={onCancel}
+                className="border-accent/40 text-textPrimary hover:border-accent hover:text-accent rounded-md border px-4 py-1.5 text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={validationError !== null}
+                className="border-accent bg-accent/20 text-accent hover:bg-accent/30 rounded-md border px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Save changes
+              </button>
+            </div>
+          </form>
+        )}
       </section>
     </div>
   );

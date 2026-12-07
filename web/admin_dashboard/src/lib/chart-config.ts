@@ -76,9 +76,11 @@ const poolHistogramSchema = z
 
 const dashboardChartSchema = z.union([chartDefinitionSchema, poolHistogramSchema]);
 
+export const LAYOUT_VERSION = 2;
+
 const chartLayoutSchema = z
   .object({
-    version: z.literal(1),
+    version: z.literal(LAYOUT_VERSION),
     charts: z.array(dashboardChartSchema).max(MAX_CHARTS),
   })
   .strict();
@@ -92,8 +94,14 @@ export function isTimeSeriesChart(chart: DashboardChartDefinition): chart is Cha
   return chart.visualization !== 'histogram';
 }
 
+/** Template groups, in display order. */
+export const TEMPLATE_CATEGORIES = ['Chain', 'Pool', 'Mining', 'Host', 'Node'] as const;
+
+export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
+
 export interface ChartTemplate {
   id: string;
+  category: TemplateCategory;
   label: string;
   description: string;
   chart: DashboardChartDefinition;
@@ -108,8 +116,8 @@ const syncPipeline: ChartDefinition = {
   series: [
     series('sync-header', eventSignalId(0), 'occurrence-rate', CHART_COLORS[3]),
     series('sync-archive', eventSignalId(3), 'occurrence-rate', CHART_COLORS[0]),
-    series('sync-validate', eventSignalId(5), 'occurrence-rate', CHART_COLORS[1]),
-    series('sync-confirm', eventSignalId(6), 'occurrence-rate', CHART_COLORS[2]),
+    series('sync-validate', eventSignalId(4), 'occurrence-rate', CHART_COLORS[1]),
+    series('sync-confirm', eventSignalId(5), 'occurrence-rate', CHART_COLORS[2]),
   ],
 };
 
@@ -121,8 +129,8 @@ const chainProgress: ChartDefinition = {
   range: 900,
   series: [
     series('progress-top', NATIVE_TOP_SIGNAL_ID, 'payload-latest', CHART_COLORS[0]),
-    series('progress-organized', eventSignalId(13), 'payload-latest', CHART_COLORS[2]),
-    series('progress-confirmed', eventSignalId(6), 'payload-latest', CHART_COLORS[1]),
+    series('progress-organized', eventSignalId(8), 'payload-latest', CHART_COLORS[2]),
+    series('progress-confirmed', eventSignalId(5), 'payload-latest', CHART_COLORS[1]),
   ],
 };
 
@@ -151,27 +159,23 @@ const poolVirtualSize: ChartDefinition = {
 
 const transactionArchiveRate: ChartDefinition = {
   id: 'default-transaction-archive-rate',
-  title: 'Transactions archived / second',
+  title: 'Transactions archived',
   visualization: 'line',
   scale: 'linear',
   range: 900,
-  series: [series('tx-archived', eventSignalId(10), 'occurrence-rate', CHART_COLORS[2])],
+  series: [series('tx-archived', eventSignalId(7), 'occurrence-rate', CHART_COLORS[2])],
 };
 
 const blockLifecycle: ChartDefinition = {
   id: 'default-block-lifecycle',
-  title: 'Block lifecycle detail',
+  title: 'Block lifecycle',
   visualization: 'line',
   scale: 'compressed',
   range: 300,
   series: [
     series('lifecycle-header-organized', eventSignalId(1), 'occurrence-rate', CHART_COLORS[3]),
-    series('lifecycle-buffered', eventSignalId(4), 'occurrence-rate', CHART_COLORS[0]),
-    series('lifecycle-validate-bypassed', eventSignalId(8), 'occurrence-rate', CHART_COLORS[1]),
-    series('lifecycle-confirm-bypassed', eventSignalId(9), 'occurrence-rate', CHART_COLORS[2]),
-    series('lifecycle-organized', eventSignalId(13), 'occurrence-rate', CHART_COLORS[6]),
-    series('lifecycle-tx-archived', eventSignalId(10), 'occurrence-rate', CHART_COLORS[7]),
-    series('lifecycle-tx-validated', eventSignalId(11), 'occurrence-rate', CHART_COLORS[5]),
+    series('lifecycle-organized', eventSignalId(8), 'occurrence-rate', CHART_COLORS[6]),
+    series('lifecycle-tx-archived', eventSignalId(7), 'occurrence-rate', CHART_COLORS[7]),
   ],
 };
 
@@ -183,13 +187,11 @@ const chainEvents: ChartDefinition = {
   range: 900,
   series: [
     series('events-header-reorganized', eventSignalId(2), 'occurrence-count', CHART_COLORS[3]),
-    series('events-block-reorganized', eventSignalId(14), 'occurrence-count', CHART_COLORS[2]),
-    series('events-unconfirmable', eventSignalId(7), 'occurrence-count', CHART_COLORS[4]),
-    series('events-tx-invalidated', eventSignalId(12), 'occurrence-count', CHART_COLORS[5]),
-    series('events-tx-dropped', eventSignalId(41), 'occurrence-count', CHART_COLORS[0]),
-    series('events-tx-refused', eventSignalId(42), 'occurrence-count', CHART_COLORS[1]),
-    series('events-tx-unserved', eventSignalId(43), 'occurrence-count', CHART_COLORS[7]),
-    series('events-template-issued', eventSignalId(15), 'occurrence-count', CHART_COLORS[6]),
+    series('events-block-reorganized', eventSignalId(9), 'occurrence-count', CHART_COLORS[2]),
+    series('events-unconfirmable', eventSignalId(6), 'occurrence-count', CHART_COLORS[4]),
+    series('events-tx-dropped', eventSignalId(38), 'occurrence-count', CHART_COLORS[0]),
+    series('events-tx-refused', eventSignalId(36), 'occurrence-count', CHART_COLORS[1]),
+    series('events-tx-unserved', eventSignalId(37), 'occurrence-count', CHART_COLORS[7]),
   ],
 };
 
@@ -200,8 +202,8 @@ const topLatency: ChartDefinition = {
   scale: 'compressed',
   range: 3600,
   series: [
-    series('top-header', eventSignalId(28), 'payload-average', CHART_COLORS[0]),
-    series('top-validate', eventSignalId(27), 'payload-average', CHART_COLORS[1]),
+    series('top-header', eventSignalId(23), 'payload-average', CHART_COLORS[0]),
+    series('top-validate', eventSignalId(22), 'payload-average', CHART_COLORS[1]),
   ],
 };
 
@@ -212,10 +214,10 @@ const poolAdmission: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('admission-submit', eventSignalId(30), 'payload-average', CHART_COLORS[0]),
-    series('admission-coverage', eventSignalId(31), 'payload-average', CHART_COLORS[1]),
-    series('admission-connect', eventSignalId(32), 'payload-average', CHART_COLORS[2]),
-    series('admission-admit', eventSignalId(33), 'payload-average', CHART_COLORS[3]),
+    series('admission-submit', eventSignalId(25), 'payload-average', CHART_COLORS[0]),
+    series('admission-coverage', eventSignalId(26), 'payload-average', CHART_COLORS[1]),
+    series('admission-connect', eventSignalId(27), 'payload-average', CHART_COLORS[2]),
+    series('admission-admit', eventSignalId(28), 'payload-average', CHART_COLORS[3]),
   ],
 };
 
@@ -226,13 +228,13 @@ const poolBlocks: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('pool-block-in', eventSignalId(35), 'payload-maximum', CHART_COLORS[2]),
-    series('pool-block-out', eventSignalId(36), 'payload-maximum', CHART_COLORS[4]),
-    series('pool-compact', eventSignalId(34), 'payload-maximum', CHART_COLORS[1]),
-    series('pool-context', eventSignalId(37), 'payload-maximum', CHART_COLORS[3]),
-    series('pool-template', eventSignalId(38), 'payload-maximum', CHART_COLORS[6]),
-    series('pool-project', eventSignalId(39), 'payload-maximum', CHART_COLORS[0]),
-    series('pool-list', eventSignalId(40), 'payload-maximum', CHART_COLORS[5]),
+    series('pool-block-in', eventSignalId(30), 'payload-maximum', CHART_COLORS[2]),
+    series('pool-block-out', eventSignalId(31), 'payload-maximum', CHART_COLORS[4]),
+    series('pool-compact', eventSignalId(29), 'payload-maximum', CHART_COLORS[1]),
+    series('pool-context', eventSignalId(32), 'payload-maximum', CHART_COLORS[3]),
+    series('pool-template', eventSignalId(33), 'payload-maximum', CHART_COLORS[6]),
+    series('pool-project', eventSignalId(34), 'payload-maximum', CHART_COLORS[0]),
+    series('pool-list', eventSignalId(35), 'payload-maximum', CHART_COLORS[5]),
   ],
 };
 
@@ -242,7 +244,7 @@ const poolRows: ChartDefinition = {
   visualization: 'step',
   scale: 'linear',
   range: 900,
-  series: [series('pool-rows', eventSignalId(29), 'payload-latest', CHART_COLORS[5])],
+  series: [series('pool-rows', eventSignalId(24), 'payload-latest', CHART_COLORS[5])],
 };
 
 const servingLatency: ChartDefinition = {
@@ -252,11 +254,11 @@ const servingLatency: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('serve-block', eventSignalId(19), 'payload-average', CHART_COLORS[0]),
-    series('serve-ancestry', eventSignalId(20), 'payload-average', CHART_COLORS[1]),
-    series('serve-filter', eventSignalId(21), 'payload-average', CHART_COLORS[2]),
-    series('serve-filter-hashes', eventSignalId(22), 'payload-average', CHART_COLORS[3]),
-    series('serve-filter-checkpoints', eventSignalId(23), 'payload-average', CHART_COLORS[4]),
+    series('serve-block', eventSignalId(14), 'payload-average', CHART_COLORS[0]),
+    series('serve-ancestry', eventSignalId(15), 'payload-average', CHART_COLORS[1]),
+    series('serve-filter', eventSignalId(16), 'payload-average', CHART_COLORS[2]),
+    series('serve-filter-hashes', eventSignalId(17), 'payload-average', CHART_COLORS[3]),
+    series('serve-filter-checkpoints', eventSignalId(18), 'payload-average', CHART_COLORS[4]),
   ],
 };
 
@@ -267,9 +269,9 @@ const signatureBatches: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('batch-ecdsa', eventSignalId(24), 'payload-average', CHART_COLORS[0]),
-    series('batch-schnorr', eventSignalId(25), 'payload-average', CHART_COLORS[1]),
-    series('batch-silent', eventSignalId(26), 'payload-average', CHART_COLORS[2]),
+    series('batch-ecdsa', eventSignalId(19), 'payload-average', CHART_COLORS[0]),
+    series('batch-schnorr', eventSignalId(20), 'payload-average', CHART_COLORS[1]),
+    series('batch-silent', eventSignalId(21), 'payload-average', CHART_COLORS[2]),
   ],
 };
 
@@ -280,9 +282,9 @@ const storeOperations: ChartDefinition = {
   scale: 'compressed',
   range: 3600,
   series: [
-    series('store-snapshot', eventSignalId(16), 'payload-maximum', CHART_COLORS[0]),
-    series('store-prune', eventSignalId(17), 'payload-maximum', CHART_COLORS[1]),
-    series('store-reload', eventSignalId(18), 'payload-maximum', CHART_COLORS[2]),
+    series('store-snapshot', eventSignalId(11), 'payload-maximum', CHART_COLORS[0]),
+    series('store-prune', eventSignalId(12), 'payload-maximum', CHART_COLORS[1]),
+    series('store-reload', eventSignalId(13), 'payload-maximum', CHART_COLORS[2]),
   ],
 };
 
@@ -317,11 +319,12 @@ const miningShares: ChartDefinition = {
 export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   ...[
     ['process-cpu', 'Process CPU usage', 'metrics:cpu'],
-    ['process-memory', 'Process memory (resident)', 'metrics:resident'],
+    ['process-memory', 'Process memory', 'metrics:resident'],
     ['disk-free', 'Free disk space', 'metrics:disk-free'],
-    ['pool-storage', 'Transaction pool storage size', 'metrics:pool-storage'],
+    ['pool-storage', 'Pool byte size', 'metrics:pool-storage'],
   ].map(([id, label, signalId]): ChartTemplate => ({
     id,
+    category: 'Host',
     label,
     description: getSignalDefinition(signalId).description,
     chart: {
@@ -335,20 +338,23 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   })),
   {
     id: 'mining-hashrate',
+    category: 'Mining',
     label: 'Fleet hash rate',
     description: 'Combined hash rate, or compare individual channels.',
     chart: fleetHashrate,
   },
   {
     id: 'mining-shares',
+    category: 'Mining',
     label: 'Mining share rates',
-    description: 'Accepted and rejected shares per minute, calculated between snapshots.',
+    description: 'Accepted and rejected shares per minute.',
     chart: miningShares,
   },
   {
     id: 'mining-rejections',
+    category: 'Mining',
     label: 'Share rejection percentage',
-    description: 'Percentage of shares rejected between snapshots.',
+    description: 'Percent of shares rejected.',
     chart: {
       ...fleetHashrate,
       id: 'template-mining-rejections',
@@ -361,112 +367,127 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   },
   {
     id: 'pool-fee-histogram',
+    category: 'Pool',
     label: 'Pool fee distribution',
     description: 'Current pool virtual size grouped by fee rate.',
     chart: poolHistogram,
   },
   {
     id: 'sync-pipeline',
+    category: 'Chain',
     label: 'Sync pipeline',
     description: 'Header and block lifecycle throughput.',
     chart: syncPipeline,
   },
   {
     id: 'chain-progress',
+    category: 'Chain',
     label: 'Chain progress',
     description: 'Canonical, organized, and confirmed heights.',
     chart: chainProgress,
   },
   {
     id: 'pool-transactions',
+    category: 'Pool',
     label: 'Pool transactions',
-    description: 'Current pool transaction count, sampled every five seconds.',
+    description: 'Current pool transaction count.',
     chart: poolTransactions,
   },
   {
     id: 'transaction-archive-rate',
+    category: 'Chain',
     label: 'Transaction archive rate',
-    description: 'Newly archived transactions per second, including compact-block recovery.',
+    description: 'Newly archived transactions per second.',
     chart: transactionArchiveRate,
   },
   {
     id: 'pool-virtual-size',
+    category: 'Pool',
     label: 'Pool virtual size',
     description: 'Current pool virtual size in vbytes.',
     chart: poolVirtualSize,
   },
   {
     id: 'pool-fees',
+    category: 'Pool',
     label: 'Pool total fees',
     description: 'Total fees currently in the pool, in satoshis.',
     chart: poolTotalFees,
   },
   {
     id: 'block-lifecycle',
-    label: 'Block lifecycle detail',
-    description: 'Rates of the header, block and transaction events not in the sync pipeline.',
+    category: 'Chain',
+    label: 'Block lifecycle',
+    description: 'Other header, block and transaction rates.',
     chart: blockLifecycle,
   },
   {
     id: 'chain-events',
+    category: 'Chain',
     label: 'Chain and peer events',
-    description:
-      'Reorganizations, unconfirmable blocks, invalid transactions, peer drops, refused and unserved transactions, and issued templates.',
+    description: 'Reorganizations, rejections and drops.',
     chart: chainEvents,
   },
   {
     id: 'top-latency',
+    category: 'Chain',
     label: 'Top latency',
-    description: 'Candidate header to confirmed top, and block validation, in milliseconds.',
+    description: 'Time to confirmed top and block validation.',
     chart: topLatency,
   },
   {
     id: 'pool-admission',
+    category: 'Pool',
     label: 'Pool admission',
-    description: 'Per transaction set: submit, coverage, script connect and index write.',
+    description: 'Transaction set admission stage times.',
     chart: poolAdmission,
   },
   {
     id: 'pool-blocks',
+    category: 'Pool',
     label: 'Pool block and template handling',
-    description:
-      'Per block and template: organize, reorganize, compact fill, context sweep, template, projection and listing.',
+    description: 'Block and template stage times.',
     chart: poolBlocks,
   },
   {
     id: 'pool-rows',
+    category: 'Pool',
     label: 'Pool rows',
     description: 'Pool table rows at each organized block.',
     chart: poolRows,
   },
   {
     id: 'serving-latency',
+    category: 'Node',
     label: 'Serving latency',
-    description: 'Time to serve blocks, ancestry, filters, filter hashes and filter checkpoints.',
+    description: 'Time to serve blocks, ancestry and filters.',
     chart: servingLatency,
   },
   {
     id: 'signature-batches',
+    category: 'Node',
     label: 'Signature batches',
     description: 'ECDSA and Schnorr batch verification and silent payment scan times.',
     chart: signatureBatches,
   },
   {
     id: 'store-operations',
+    category: 'Node',
     label: 'Store operations',
     description: 'Snapshot, prune and reload times.',
     chart: storeOperations,
   },
   {
     id: 'transaction-fee-rate',
-    label: 'Archived transaction fee rate',
+    category: 'Chain',
+    label: 'New transaction fee rate',
     description: 'Average fee rate of newly archived transactions, in sat/vB.',
     chart: {
       ...transactionArchiveRate,
       id: 'template-tx-fees',
-      title: 'Archived transaction fee rate',
+      title: 'New transaction fee rate',
       scale: 'compressed',
-      series: [series('tx-fee-rate', eventSignalId(10), 'payload-average', CHART_COLORS[0])],
+      series: [series('tx-fee-rate', eventSignalId(7), 'payload-average', CHART_COLORS[0])],
     },
   },
 ];
@@ -585,8 +606,40 @@ export function chartValidationError(chart: DashboardChartDefinition): string | 
   return null;
 }
 
+const VERSION_1_EVENTS: readonly (number | null)[] = [
+  0, 1, 2, 3, null, 4, 5, 6, null, null, 7, null,
+  null, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
+  19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30,
+  31, 32, 33, 34, 35, 38, 36, 37, 39, 40, 41, 42,
+  43,
+];
+
+function migrateSignal(signalId: unknown): unknown {
+  const match = typeof signalId === 'string' ? /^event:(\d+)$/u.exec(signalId) : null;
+  if (!match) return signalId;
+  const event = VERSION_1_EVENTS[Number(match[1])];
+  return event === undefined || event === null ? null : eventSignalId(event);
+}
+
+function migrateLayout(value: unknown): unknown {
+  const layout = value as { version?: unknown; charts?: unknown } | null;
+  if (layout?.version !== 1 || !Array.isArray(layout.charts)) return value;
+
+  const charts = (layout.charts as unknown[]).flatMap((chart) => {
+    const { series: items } = chart as { series?: unknown };
+    if (!Array.isArray(items)) return [chart];
+    const series = (items as Array<{ signalId?: unknown }>).flatMap((item) => {
+      const signalId = migrateSignal(item.signalId);
+      return signalId === null ? [] : [{ ...item, signalId }];
+    });
+    return series.length === 0 ? [] : [{ ...(chart as object), series }];
+  });
+
+  return { version: LAYOUT_VERSION, charts };
+}
+
 export function parseChartDefinitions(value: unknown): DashboardChartDefinition[] | null {
-  const parsed = chartLayoutSchema.safeParse(value);
+  const parsed = chartLayoutSchema.safeParse(migrateLayout(value));
   if (!parsed.success) return null;
   if (new Set(parsed.data.charts.map((chart) => chart.id)).size !== parsed.data.charts.length) {
     return null;
@@ -631,7 +684,7 @@ export function saveChartDefinitions(
   storage: Storage | null = browserStorage()
 ): void {
   try {
-    const layout = { version: 1, charts };
+    const layout = { version: LAYOUT_VERSION, charts };
     if (!parseChartDefinitions(layout)) return;
     storage?.setItem(STORAGE_KEY, JSON.stringify(layout));
   } catch {

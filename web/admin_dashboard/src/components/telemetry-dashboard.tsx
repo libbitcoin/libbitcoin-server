@@ -431,31 +431,6 @@ function TelemetryChartCard({
           )
         )}
       </div>
-      {chart.scale === 'compressed' && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Log Y axis · labels and hover values show original measurements.
-        </p>
-      )}
-      {isTimeSeriesChart(chart) && chart.series.some((item) => item.signalId === 'event:10') && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Archival includes compact-block recovery; rejected and duplicate submissions are excluded.
-        </p>
-      )}
-      {isTimeSeriesChart(chart) && chart.series.some((item) => item.signalId === 'metrics:cpu') && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Process CPU · 100% is every logical core of the host fully used.
-        </p>
-      )}
-      {isTimeSeriesChart(chart) && chart.series.some((item) => getSignalDefinition(item.signalId).source === 'metrics') && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Sampled every five seconds. Missing data leaves a gap; check the Metrics view if unavailable.
-        </p>
-      )}
-      {selected && selected.unobservedLabels.length > 0 && selected.hasObservedData && (
-        <footer className="border-accent/10 text-textMuted border-t px-5 py-2 text-[11px]">
-          Not observed this session: {selected.unobservedLabels.join(', ')}
-        </footer>
-      )}
     </article>
   );
 }
