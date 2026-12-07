@@ -209,7 +209,7 @@ const topLatency: ChartDefinition = {
 
 const poolAdmission: ChartDefinition = {
   id: 'default-pool-admission',
-  title: 'Pool admission',
+  title: 'Pool transaction performance',
   visualization: 'line',
   scale: 'compressed',
   range: 900,
@@ -223,7 +223,7 @@ const poolAdmission: ChartDefinition = {
 
 const poolBlocks: ChartDefinition = {
   id: 'default-pool-blocks',
-  title: 'Pool block and template handling',
+  title: 'Pool block performance',
   visualization: 'line',
   scale: 'compressed',
   range: 900,
@@ -438,14 +438,14 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   {
     id: 'pool-admission',
     category: 'Pool',
-    label: 'Pool admission',
+    label: 'Pool transaction performance',
     description: 'Transaction set admission stage times.',
     chart: poolAdmission,
   },
   {
     id: 'pool-blocks',
     category: 'Pool',
-    label: 'Pool block and template handling',
+    label: 'Pool block performance',
     description: 'Block and template stage times.',
     chart: poolBlocks,
   },
