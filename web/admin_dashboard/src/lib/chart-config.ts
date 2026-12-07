@@ -346,24 +346,9 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   {
     id: 'mining-shares',
     category: 'Mining',
-    label: 'Mining share rates',
+    label: 'Mining shares',
     description: 'Accepted and rejected shares per minute.',
     chart: miningShares,
-  },
-  {
-    id: 'mining-rejections',
-    category: 'Mining',
-    label: 'Share rejection rate',
-    description: 'Percent of shares rejected.',
-    chart: {
-      ...fleetHashrate,
-      id: 'template-mining-rejections',
-      title: 'Share rejection rate',
-      visualization: 'step',
-      series: [
-        series('mining-percent', 'mining:rejection-percent', 'payload-latest', CHART_COLORS[4]),
-      ],
-    },
   },
   {
     id: 'pool-fee-histogram',
