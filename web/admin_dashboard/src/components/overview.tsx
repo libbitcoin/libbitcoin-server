@@ -417,8 +417,8 @@ function Values({
 }) {
   const described = items.some((item) => item.length > 2);
   const columns = described
-    ? 'grid-cols-[10rem_max-content_auto]'
-    : 'grid-cols-[10rem_max-content]';
+    ? 'grid-cols-[minmax(0,10rem)_max-content_auto]'
+    : 'grid-cols-[minmax(0,10rem)_max-content]';
   return (
     <dl className={`grid ${columns} items-baseline gap-x-4 gap-y-1`}>
       {items.map(([label, value, meaning]) => (

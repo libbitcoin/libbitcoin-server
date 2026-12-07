@@ -148,7 +148,7 @@ export function App() {
               </span>
             </div>
 
-            <nav className="text-textMuted order-3 flex w-full items-center gap-3 text-sm md:order-2 md:w-auto">
+            <nav className="text-textMuted order-3 flex w-full flex-wrap items-center gap-1 text-sm sm:gap-3 md:order-2 md:w-auto">
               {navigation.map((item) => (
                 <button
                   key={item.id}

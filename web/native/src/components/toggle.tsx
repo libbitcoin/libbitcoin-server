@@ -13,7 +13,7 @@ export function Toggle<Value extends string>({
   disabled?: boolean;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex">
+    <div role="group" aria-label={label} className="flex flex-wrap">
       {options.map((option, index) => (
         <button
           key={option.id}
