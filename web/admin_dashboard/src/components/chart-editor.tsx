@@ -64,6 +64,13 @@ function groupedSignals() {
 
 const signalGroups = groupedSignals();
 
+function signalOptionLabel(signal: (typeof SIGNAL_DEFINITIONS)[number]): string {
+  const measure = signal.allowedMeasures.find((item) => item.startsWith('payload-'));
+  if (measure === undefined) return signal.label;
+  const unit = getMeasureDefinition(signal, measure).unit;
+  return `${signal.label} (${unit === 'count' ? 'count' : unitLabel(unit)})`;
+}
+
 export function ChartEditor({
   chart,
   mode,
@@ -393,7 +400,7 @@ export function ChartEditor({
                               <optgroup key={category} label={category}>
                                 {signals.map((option) => (
                                   <option key={option.id} value={option.id}>
-                                    {option.label}
+                                    {signalOptionLabel(option)}
                                   </option>
                                 ))}
                               </optgroup>
