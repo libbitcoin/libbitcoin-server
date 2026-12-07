@@ -308,11 +308,11 @@ const fleetHashrate: ChartDefinition = {
 const miningShares: ChartDefinition = {
   ...fleetHashrate,
   id: 'default-mining-shares',
-  title: 'Mining shares',
+  title: 'Fleet share rate',
   visualization: 'step',
   series: [
-    series('mining-accepted', 'mining:accepted', 'payload-latest', CHART_COLORS[2]),
-    series('mining-rejected', 'mining:rejected', 'payload-latest', CHART_COLORS[4]),
+    { ...series('mining-accepted', 'mining:accepted', 'payload-latest', CHART_COLORS[2]), label: 'Accept rate' },
+    { ...series('mining-rejected', 'mining:rejected', 'payload-latest', CHART_COLORS[4]), label: 'Reject rate' },
   ],
 };
 
@@ -346,7 +346,7 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   {
     id: 'mining-shares',
     category: 'Mining',
-    label: 'Mining shares',
+    label: 'Fleet share rate',
     description: 'Accepted and rejected shares per minute.',
     chart: miningShares,
   },
