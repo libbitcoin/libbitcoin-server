@@ -290,8 +290,8 @@ function groupedBarPaths(seriesIndex: number, seriesCount: number) {
 
 function groupedBarLayout(chart: uPlot, seriesCount: number) {
   const columnWidth = minimumPositiveSpacing(chart.data[0]);
-  const maximumGroupWidth = Math.abs(chart.posToVal(48, 'x') - chart.posToVal(0, 'x'));
-  const groupWidth = Math.min(columnWidth * 0.72, maximumGroupWidth);
+  const pixels = (width: number) => Math.abs(chart.posToVal(width, 'x') - chart.posToVal(0, 'x'));
+  const groupWidth = Math.min(Math.max(columnWidth * 0.72, pixels(8)), pixels(48));
 
   return {
     groupWidth,

@@ -198,7 +198,7 @@ const chainEvents: ChartDefinition = {
 const topLatency: ChartDefinition = {
   id: 'default-top-latency',
   title: 'Top latency',
-  visualization: 'line',
+  visualization: 'bar',
   scale: 'compressed',
   range: 3600,
   series: [
