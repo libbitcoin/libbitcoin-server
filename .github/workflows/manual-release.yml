@@ -135,8 +135,8 @@ jobs:
           - basename: bs-linux-x64
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             linkflags: -static-libstdc++ -static-libgcc
@@ -146,8 +146,8 @@ jobs:
           - basename: bs-linux-x64-sse41
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-sse41=ON
@@ -158,8 +158,8 @@ jobs:
           - basename: bs-linux-x64-shani
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-shani=ON
@@ -170,8 +170,8 @@ jobs:
           - basename: bs-linux-x64-avx2
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-avx2=ON
@@ -182,8 +182,8 @@ jobs:
           - basename: bs-linux-x64-avx2-shani
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-avx2=ON -Denable-shani=ON
@@ -194,8 +194,8 @@ jobs:
           - basename: bs-linux-x64-avxifma
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-avxifma=ON
@@ -206,8 +206,8 @@ jobs:
           - basename: bs-linux-x64-avx512
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-avx512=ON
@@ -218,8 +218,8 @@ jobs:
           - basename: bs-linux-x64-avx512-shani
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-avx512=ON -Denable-shani=ON
@@ -230,8 +230,8 @@ jobs:
           - basename: bs-linux-x64-avx512-avxifma
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-avx512=ON -Denable-avxifma=ON
@@ -242,8 +242,8 @@ jobs:
           - basename: bs-linux-x64-avx512ifma
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-avx512ifma=ON
@@ -255,8 +255,8 @@ jobs:
           - basename: bs-linux-arm64
             host: aarch64-linux-gnu
             toolchain: aarch64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             linkflags: -static-libstdc++ -static-libgcc
@@ -266,8 +266,8 @@ jobs:
           - basename: bs-linux-arm64-sha2
             host: aarch64-linux-gnu
             toolchain: aarch64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-sha2=ON
@@ -278,8 +278,8 @@ jobs:
           - basename: bs-linux-arm64-sha3
             host: aarch64-linux-gnu
             toolchain: aarch64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-server
             program: bs
             options: -Denable-sha3=ON
@@ -291,8 +291,8 @@ jobs:
           - basename: bs-macos-x64
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -303,8 +303,8 @@ jobs:
           - basename: bs-macos-x64-sse41
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -316,8 +316,8 @@ jobs:
           - basename: bs-macos-x64-shani
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -329,8 +329,8 @@ jobs:
           - basename: bs-macos-x64-avx2
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -342,8 +342,8 @@ jobs:
           - basename: bs-macos-x64-avx2-shani
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -355,8 +355,8 @@ jobs:
           - basename: bs-macos-x64-avxifma
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -368,8 +368,8 @@ jobs:
           - basename: bs-macos-x64-avx512
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -381,8 +381,8 @@ jobs:
           - basename: bs-macos-x64-avx512-shani
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -394,8 +394,8 @@ jobs:
           - basename: bs-macos-x64-avx512-avxifma
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -407,8 +407,8 @@ jobs:
           - basename: bs-macos-x64-avx512ifma
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -421,8 +421,8 @@ jobs:
           - basename: bs-macos-arm64
             host: arm64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -433,8 +433,8 @@ jobs:
           - basename: bs-macos-arm64-sha2
             host: arm64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -446,8 +446,8 @@ jobs:
           - basename: bs-macos-arm64-sha3
             host: arm64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-server
@@ -460,8 +460,8 @@ jobs:
           - basename: bs-windows-x64
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -471,8 +471,8 @@ jobs:
           - basename: bs-windows-x64-sse41
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -483,8 +483,8 @@ jobs:
           - basename: bs-windows-x64-shani
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -495,8 +495,8 @@ jobs:
           - basename: bs-windows-x64-avx2
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -507,8 +507,8 @@ jobs:
           - basename: bs-windows-x64-avx2-shani
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -519,8 +519,8 @@ jobs:
           - basename: bs-windows-x64-avxifma
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -531,8 +531,8 @@ jobs:
           - basename: bs-windows-x64-avx512
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -543,8 +543,8 @@ jobs:
           - basename: bs-windows-x64-avx512-shani
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -555,8 +555,8 @@ jobs:
           - basename: bs-windows-x64-avx512-avxifma
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -567,8 +567,8 @@ jobs:
           - basename: bs-windows-x64-avx512ifma
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -580,8 +580,8 @@ jobs:
           - basename: bs-windows-arm64
             host: aarch64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -591,8 +591,8 @@ jobs:
           - basename: bs-windows-arm64-sha2
             host: aarch64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -603,8 +603,8 @@ jobs:
           - basename: bs-windows-arm64-sha3
             host: aarch64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-server
             program: bs
@@ -616,8 +616,8 @@ jobs:
           - basename: selector-linux-x64
             host: x86_64-linux-gnu
             toolchain: x86_64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-system
             program: selector
             linkflags: -static-libstdc++ -static-libgcc
@@ -626,8 +626,8 @@ jobs:
           - basename: selector-linux-arm64
             host: aarch64-linux-gnu
             toolchain: aarch64-linux-gnu
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04-arm
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04-arm
             project: libbitcoin-system
             program: selector
             linkflags: -static-libstdc++ -static-libgcc
@@ -636,8 +636,8 @@ jobs:
           - basename: selector-macos-x64
             host: x86_64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-system
@@ -647,8 +647,8 @@ jobs:
           - basename: selector-macos-arm64
             host: arm64-apple-darwin
             toolchain: darwin
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: apple
             deployment-target: "13.3"
             project: libbitcoin-system
@@ -658,8 +658,8 @@ jobs:
           - basename: selector-windows-x64
             host: x86_64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-system
             program: selector
@@ -668,8 +668,8 @@ jobs:
           - basename: selector-windows-arm64
             host: aarch64-pc-windows-msvc
             toolchain: windows
-            image-a: ubuntu-24.04
-            image-b: ubuntu-24.04
+            image-principle: ubuntu-24.04
+            image-cross-verify: ubuntu-24.04
             sdk: windows
             project: libbitcoin-system
             program: selector
@@ -680,8 +680,8 @@ jobs:
       basename:               ${{ matrix.basename }}
       host:                   ${{ matrix.host }}
       toolchain:              ${{ matrix.toolchain }}
-      image-a:                ${{ matrix.image-a }}
-      image-b:                ${{ matrix.image-b }}
+      image-principle:        ${{ matrix.image-principle }}
+      image-cross-verify:     ${{ matrix.image-cross-verify }}
       flags:                  ${{ matrix.flags }}
       linkflags:              ${{ matrix.linkflags }}
       options:                ${{ matrix.options }}
