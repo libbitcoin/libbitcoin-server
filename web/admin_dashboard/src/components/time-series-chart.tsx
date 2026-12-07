@@ -171,7 +171,10 @@ export function TimeSeriesChart({
                 : item.fill,
             width: item.width ?? 2,
             paths,
-            points: { show: visualization === 'line' ? (item.points ?? false) : false },
+            points:
+              visualization === 'line' || visualization === 'step'
+                ? { show: true, filter: item.points ? null : isolatedPoints }
+                : { show: false },
           };
         }),
       ],
@@ -229,6 +232,16 @@ export function TimeSeriesChart({
       )}
     </div>
   );
+}
+
+function isolatedPoints(chart: uPlot, seriesIndex: number): number[] {
+  const values = chart.data[seriesIndex] ?? [];
+  const isolated: number[] = [];
+  for (let index = 0; index < values.length; index++) {
+    const empty = (at: number) => values[at] === null || values[at] === undefined;
+    if (!empty(index) && empty(index - 1) && empty(index + 1)) isolated.push(index);
+  }
+  return isolated;
 }
 
 function placeValueLabels(chart: uPlot, labels: readonly HTMLSpanElement[], formatter: (value: number) => string) {

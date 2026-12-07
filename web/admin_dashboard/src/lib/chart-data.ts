@@ -146,7 +146,7 @@ function selectSeriesValues(
             : signal.source === 'metrics' ? ADMIN_METRICS_STALE_MS : MINING_STALE_AFTER_MS;
           return previous && at - previous.time < staleAfter ? previous.value : null;
         }
-        return signal.payloadKind === 'height' ? (previous?.value ?? null) : null;
+        return previous?.value ?? null;
       }
       case 'payload-change-rate': {
         if (stat?.last === null || stat?.last === undefined || stat.lastAt === null) return null;
