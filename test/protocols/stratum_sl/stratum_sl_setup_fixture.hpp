@@ -315,4 +315,27 @@ struct stratum_sl_open_regtest_setup_fixture
     }
 };
 
+/// Regtest genesis store, open mode with a configured coinbase tag.
+struct stratum_sl_tagged_open_regtest_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_tagged_open_regtest_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            using namespace system::chain;
+            const system::settings regtest{ selection::regtest };
+            return query.initialize(regtest.genesis_block);
+        }, [](configuration& config)
+        {
+            using namespace system::chain;
+            config.bitcoin = system::settings{ selection::regtest };
+            config.server.wallet = { selection::regtest };
+            config.server.stratum_sl.coinbase_tag = "/pool/";
+            config.server.stratum_sl.graffiti_budget = 8;
+            config.server.stratum_sl.miner_outputs = 4;
+        })
+    {
+    }
+};
+
 #endif

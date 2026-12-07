@@ -730,4 +730,29 @@ BC_FIXTURE_TEST_CASE(stratum_sl__open__mined_block__miner_paid_confirmed, stratu
     BC_REQUIRE_EQUAL(hash, mined.second);
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__open__coinbase_tag__template_graffiti_confirmed, stratum_sl_tagged_open_regtest_setup_fixture)
+{
+    const auto session = start();
+    BC_REQUIRE(session.job);
+    const auto& job = *session.job;
+    BC_REQUIRE_EQUAL(job.script_sig_head, coinbase_head(job.height));
+    BC_REQUIRE_EQUAL(job.template_graffiti, to_chunk("/pool/"));
+
+    auto share = to_share(session, 0, 3);
+    share.miner_graffiti = to_chunk("/miner/");
+    share.miner_vout_count = 1;
+    share.miner_vouts = to_payout(job.unallocated_sats, 0x09);
+    const auto mined = mine(session, share);
+    share.nonce = mined.first;
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto top = confirmed(1);
+    const auto hash = query_.get_top_confirmed_hash();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::accepted);
+    BC_REQUIRE(response->block_found);
+    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(hash, mined.second);
+}
+
 BC_AUTO_TEST_SUITE_END()

@@ -39,6 +39,10 @@ constexpr size_t coinbase_witness_size = 2u + 1u + 1u + system::hash_size;
 constexpr size_t coinbase_commitment_size = sizeof(uint64_t) + 1u + 2u +
     sizeof(uint32_t) + system::hash_size;
 
+/// Largest size of a coinbase input script head: bip34 height push and
+/// sigop shield push.
+constexpr size_t coinbase_head_size = 1u + sizeof(uint32_t) + 2u;
+
 /// Size of a coinbase input script, the bip34 height at its largest followed
 /// by the tag and extranonce each pushed by size (an empty tag is omitted).
 BCS_API size_t coinbase_script_size(size_t tag, size_t extranonce) NOEXCEPT;
@@ -51,13 +55,9 @@ BCS_API size_t coinbase_weight(size_t script, size_t payout) NOEXCEPT;
 BCS_API system::data_chunk coinbase_prefix(size_t height,
     const std::string& tag, size_t extranonce) NOEXCEPT;
 
-/// Coinbase input script of the bip34 height and tag, ending in a push longer
+/// Coinbase input script of the bip34 height, ending in a push longer
 /// than the remaining script, so that no following byte is an operation.
-BCS_API system::data_chunk coinbase_head(size_t height,
-    const std::string& tag) NOEXCEPT;
-
-/// Size of a coinbase input script head, the bip34 height at its largest.
-BCS_API size_t coinbase_head_size(size_t tag) NOEXCEPT;
+BCS_API system::data_chunk coinbase_head(size_t height) NOEXCEPT;
 
 /// Witness commitment output serialized (bip141).
 BCS_API system::data_chunk coinbase_commitment(

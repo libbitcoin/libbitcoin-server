@@ -96,6 +96,7 @@ private:
     {
         uint32_t version{};
         system::data_chunk head{};
+        system::data_chunk graffiti{};
         uint8_t script_size{};
         uint32_t sequence{};
         size_t outputs{};
