@@ -233,20 +233,20 @@ protected:
         const system::hash_cptr& hash, bool turbo, bool conflicts,
         uint8_t balance, bool stop) NOEXCEPT;
 
-    void handle_get_wallet(const code& ec, interface::wallet,
+    void handle_get_account(const code& ec, interface::account,
         uint8_t version, uint8_t media, const std::string& descriptor,
         uint32_t gap) NOEXCEPT;
-    void handle_get_wallet_confirmed(const code& ec,
-        interface::wallet_confirmed, uint8_t version, uint8_t media,
+    void handle_get_account_confirmed(const code& ec,
+        interface::account_confirmed, uint8_t version, uint8_t media,
         const std::string& descriptor, uint32_t gap) NOEXCEPT;
-    void handle_get_wallet_unconfirmed(const code& ec,
-        interface::wallet_unconfirmed, uint8_t version, uint8_t media,
+    void handle_get_account_unconfirmed(const code& ec,
+        interface::account_unconfirmed, uint8_t version, uint8_t media,
         const std::string& descriptor, uint32_t gap) NOEXCEPT;
-    void handle_get_wallet_balance(const code& ec,
-        interface::wallet_balance, uint8_t version, uint8_t media,
+    void handle_get_account_balance(const code& ec,
+        interface::account_balance, uint8_t version, uint8_t media,
         const std::string& descriptor, uint32_t gap) NOEXCEPT;
-    void handle_get_wallet_subscribe(const code& ec,
-        interface::wallet_subscribe, uint8_t version, uint8_t media,
+    void handle_get_account_subscribe(const code& ec,
+        interface::account_subscribe, uint8_t version, uint8_t media,
         const std::string& descriptor, uint32_t gap, bool stop) NOEXCEPT;
 
     void handle_get_template(const code& ec, interface::template_,
@@ -307,14 +307,14 @@ private:
     static constexpr uint8_t data = to_value(media_type::application_octet_stream);
 
     enum class template_view : uint8_t { summary, txs, details };
-    enum class wallet_view : uint8_t
+    enum class account_view : uint8_t
     {
         all, confirmed, unconfirmed, balance, subscribe, unsubscribe
     };
 
-    struct wallet_state
+    struct account_state
     {
-        wallet_state(const std::string& expression, uint32_t gap,
+        account_state(const std::string& expression, uint32_t gap,
             const system::wallet::context& context) NOEXCEPT;
         bool is_valid() const NOEXCEPT;
 
@@ -325,11 +325,11 @@ private:
         std::vector<watched_tx> txs{};
     };
 
-    using wallet_ptr = std::shared_ptr<wallet_state>;
+    using account_ptr = std::shared_ptr<account_state>;
     using branch_ptr = std::shared_ptr<watched_branch>;
     using hashes_ptr = std::shared_ptr<system::hashes>;
 
-    struct wallet_subscription
+    struct account_subscription
     {
         watched_branch branch{};
         uint32_t gap{};
@@ -409,27 +409,31 @@ private:
     void complete_get_address_balance(const code& ec, uint8_t media,
         const uint64_t balance, const gate_t::ptr& gate) NOEXCEPT;
 
-    void get_wallet_view(uint8_t media, const std::string& descriptor,
-        uint32_t gap, wallet_view view) NOEXCEPT;
-    void do_get_wallet(uint8_t media, const wallet_ptr& wallet,
-        wallet_view view, const gate_t::ptr& gate) NOEXCEPT;
-    void handle_wallet_states(const code& ec,
+    void get_account_view(uint8_t media, const std::string& descriptor,
+        uint32_t gap, account_view view) NOEXCEPT;
+    void do_get_account(uint8_t media, const account_ptr& state,
+        account_view view, const gate_t::ptr& gate) NOEXCEPT;
+    void handle_account_states(const code& ec,
         const node::pool_states_cptr& states, uint8_t media,
-        const wallet_ptr& wallet, wallet_view view,
+        const account_ptr& state, account_view view,
         const gate_t::ptr& gate) NOEXCEPT;
-    void complete_get_wallet(const code& ec, uint8_t media,
-        const wallet_ptr& wallet, wallet_view view,
+    void complete_get_account(const code& ec, uint8_t media,
+        const account_ptr& state, account_view view,
         const gate_t::ptr& gate) NOEXCEPT;
 
     void hold_address(const system::hash_digest& key) NOEXCEPT;
     void release_address(const system::hash_digest& key) NOEXCEPT;
-    bool subscribe_wallet(const wallet_state& wallet, uint8_t media) NOEXCEPT;
-    void unsubscribe_wallet(const std::string& name) NOEXCEPT;
-    void advance_wallets(const database::address_touches& touches) NOEXCEPT;
-    void expand_wallet(const std::string& name, uint32_t next) NOEXCEPT;
-    void do_expand_wallet(const std::string& name, const branch_ptr& delta,
+    void hold_touches() NOEXCEPT;
+    database::address_touches release_touches() NOEXCEPT;
+    void replay_touches(const database::address_touches& touches,
+        const watched_branch& branch) NOEXCEPT;
+    bool subscribe_account(const account_state& state, uint8_t media) NOEXCEPT;
+    void unsubscribe_account(const std::string& name) NOEXCEPT;
+    void advance_accounts(const database::address_touches& touches) NOEXCEPT;
+    void expand_account(const std::string& name, uint32_t next) NOEXCEPT;
+    void do_expand_account(const std::string& name, const branch_ptr& delta,
         uint32_t gap) NOEXCEPT;
-    void complete_expand_wallet(const code& ec, const std::string& name,
+    void complete_expand_account(const code& ec, const std::string& name,
         const branch_ptr& delta, const hashes_ptr& found) NOEXCEPT;
 
     void get_template_view(uint32_t height, template_view view,
@@ -551,7 +555,9 @@ private:
     // These are protected by strand.
     std::unordered_set<system::hash_digest> address_subscriptions_{};
     std::unordered_map<system::hash_digest, size_t> address_holders_{};
-    std::unordered_map<std::string, wallet_subscription> wallets_{};
+    std::unordered_map<std::string, account_subscription> accounts_{};
+    database::address_touches held_touches_{};
+    size_t touch_holders_{};
     dispatcher dispatcher_{};
 };
 

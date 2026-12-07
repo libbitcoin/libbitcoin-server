@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include <bitcoin/server/serializers/native_wallet.hpp>
+#include <bitcoin/server/serializers/native_account.hpp>
 
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/utilities/address.hpp>
@@ -28,7 +28,7 @@ using namespace system;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
-json::value wallet_json(const std::string& descriptor, size_t height,
+json::value account_json(const std::string& descriptor, size_t height,
     const watched_account& account, const std::vector<watched_tx>& txs,
     uint8_t p2kh, uint8_t p2sh, const std::string& witness) NOEXCEPT
 {
@@ -46,8 +46,8 @@ json::value wallet_json(const std::string& descriptor, size_t height,
         branches.push_back(json::object
         {
             { "descriptor", branch.descriptor.encoded() },
-            { "next", branch.next },
-            { "address", address(branch.descriptor.scripts(branch.next)) },
+            { "next_index", branch.next },
+            { "next_address", address(branch.descriptor.scripts(branch.next)) },
             { "used", branch.used.size() }
         });
     }
@@ -61,7 +61,8 @@ json::value wallet_json(const std::string& descriptor, size_t height,
             outputs.push_back(json::object
             {
                 { "index", output.index },
-                { "value", output.value }
+                { "value", output.value },
+                { "address", encode_hash(output.key) }
             });
         }
 
@@ -72,7 +73,8 @@ json::value wallet_json(const std::string& descriptor, size_t height,
             {
                 { "hash", encode_hash(input.prevout.hash()) },
                 { "index", input.prevout.index() },
-                { "value", input.value }
+                { "value", input.value },
+                { "address", encode_hash(input.key) }
             });
         }
 

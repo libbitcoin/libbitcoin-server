@@ -17,8 +17,8 @@ const txSchema = z.object({
 
 const branchSchema = z.object({
   descriptor: z.string(),
-  next: z.number(),
-  address: z.string().nullable(),
+  next_index: z.number(),
+  next_address: z.string().nullable(),
   used: z.number(),
 });
 
@@ -64,8 +64,52 @@ const COINBASE_MATURITY = 100;
 export const CONFIGURATION_TARGET = '/v1/configuration?format=json';
 
 // The native subscription target of an account descriptor.
+const ORDER_KEY = 'libbitcoinAdminDashboardWalletOrder';
+
+function browserStorage(): Storage | null {
+  try {
+    const window_ = (globalThis as unknown as { window?: Window }).window;
+    return window_?.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The account order last arranged in this browser. */
+export function loadOrder(storage: Storage | null = browserStorage()): string[] {
+  try {
+    const parsed: unknown = JSON.parse(storage?.getItem(ORDER_KEY) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveOrder(order: readonly string[], storage: Storage | null = browserStorage()): void {
+  try {
+    storage?.setItem(ORDER_KEY, JSON.stringify(order));
+  } catch {
+    // The order is a convenience, the wallet works without it.
+  }
+}
+
+/** The configured accounts in an arranged order, those not yet arranged first. */
+export function orderAccounts(configured: readonly string[], order: readonly string[]): string[] {
+  const arranged = order.filter((descriptor) => configured.includes(descriptor));
+  return [...configured.filter((descriptor) => !arranged.includes(descriptor)), ...arranged];
+}
+
+/** The items with the one at an index swapped with its neighbor at an offset. */
+export function moveItem<Type>(items: readonly Type[], index: number, offset: -1 | 1): Type[] {
+  const target = index + offset;
+  if (target < 0 || target >= items.length) return [...items];
+  const next = [...items];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
 export function walletTarget(descriptor: string): string {
-  return `/v1/wallet/${encodeURIComponent(descriptor)}/subscribe?format=json`;
+  return `/v1/account/${encodeURIComponent(descriptor)}/subscribe?format=json`;
 }
 
 // A frame as configured accounts, an account, a touched tx or an error.

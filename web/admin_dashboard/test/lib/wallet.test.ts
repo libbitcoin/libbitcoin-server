@@ -3,6 +3,8 @@ import {
   CONFIGURATION_TARGET,
   coinUnit,
   formatBitcoin,
+  moveItem,
+  orderAccounts,
   parseFrame,
   subscribeWallet,
   walletBalance,
@@ -34,7 +36,7 @@ const account = (descriptor: string, txs: WalletTx[]): WalletAccount => ({
 const coin = (hash: string, value: number) => ({ hash, index: 0, value });
 
 test('wallet__wallet_target__descriptor__encoded_subscribe', () => {
-  expect(walletTarget('wpkh(x/0/*)')).toBe('/v1/wallet/wpkh(x%2F0%2F*)/subscribe?format=json');
+  expect(walletTarget('wpkh(x/0/*)')).toBe('/v1/account/wpkh(x%2F0%2F*)/subscribe?format=json');
 });
 
 test('wallet__parse_frame__account__account', () => {
@@ -145,4 +147,16 @@ test('wallet__subscribe_wallet__configured_and_touched__accounts_subscribed', ()
     [{ kind: 'accounts', accounts: ['pk(a)'] }, { kind: 'touched' }],
     undefined,
   ]);
+});
+
+test('wallet__order_accounts__new__first', () => {
+  expect(orderAccounts(['a', 'b', 'c'], ['c', 'a'])).toEqual(['b', 'c', 'a']);
+});
+
+test('wallet__order_accounts__removed__dropped', () => {
+  expect(orderAccounts(['a'], ['b', 'a'])).toEqual(['a']);
+});
+
+test('wallet__move_item__down__swapped', () => {
+  expect(moveItem(['a', 'b', 'c'], 0, 1)).toEqual(['b', 'a', 'c']);
 });

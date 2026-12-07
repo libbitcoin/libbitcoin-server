@@ -125,7 +125,7 @@
 #include <bitcoin/server/serializers/bitcoind_json.hpp>
 #include <bitcoin/server/serializers/bitcoind_psbt.hpp>
 #include <bitcoin/server/serializers/btcd_json.hpp>
-#include <bitcoin/server/serializers/native_wallet.hpp>
+#include <bitcoin/server/serializers/native_account.hpp>
 #include <bitcoin/server/serializers/serializers.hpp>
 #include <bitcoin/server/sessions/session.hpp>
 #include <bitcoin/server/sessions/session_handshake.hpp>

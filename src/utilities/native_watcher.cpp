@@ -173,8 +173,12 @@ bool get_watched_tx(watched_tx& out, const node::query& query,
         const auto& point = input->point();
         const auto prevout = query.get_output(query.to_tx(point.hash()),
             point.index());
-        if (prevout && keys.contains(prevout->script().hash()))
-            out.inputs.emplace_back(point, prevout->value());
+        if (!prevout)
+            continue;
+
+        const auto key = prevout->script().hash();
+        if (keys.contains(key))
+            out.inputs.emplace_back(point, prevout->value(), key);
     }
 
     return true;

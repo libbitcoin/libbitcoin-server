@@ -15,8 +15,8 @@ const txSchema = z.object({
 
 const branchSchema = z.object({
   descriptor: z.string(),
-  next: z.number(),
-  address: z.string().nullable(),
+  next_index: z.number(),
+  next_address: z.string().nullable(),
   used: z.number(),
 });
 
@@ -87,8 +87,27 @@ export function saveAccounts(accounts: readonly string[], storage: Storage | nul
 }
 
 // The native subscription target of an account descriptor.
+/** The descriptor of an account path below /v1/account/, its view aside. */
+export function linkedDescriptor(path: string): string {
+  return path.replace(/\/(confirmed|unconfirmed|balance|subscribe)$/, '');
+}
+
+/** The items with the one at an index swapped with its neighbor at an offset. */
+export function moveItem<Type>(items: readonly Type[], index: number, offset: -1 | 1): Type[] {
+  const target = index + offset;
+  if (target < 0 || target >= items.length) return [...items];
+  const next = [...items];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
+}
+
+/** Whether two descriptors are the same account, a checksum aside. */
+export function sameAccount(left: string, right: string): boolean {
+  return left.split('#')[0] === right.split('#')[0];
+}
+
 export function walletTarget(descriptor: string): string {
-  return `/v1/wallet/${encodeURIComponent(descriptor)}/subscribe?format=json`;
+  return `/v1/account/${encodeURIComponent(descriptor)}/subscribe?format=json`;
 }
 
 // A frame as an account, a touched tx or an error.

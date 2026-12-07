@@ -171,7 +171,7 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
                 return error::invalid_subcomponent;
         }
     }
-    else if (target == "wallet")
+    else if (target == "account")
     {
         if (segment == segments.size())
             return error::missing_component;
@@ -180,7 +180,7 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
         if (!uri.decode(std::string{ clean }))
             return error::invalid_component;
 
-        constexpr std::string_view prefix{ "/wallet/" };
+        constexpr std::string_view prefix{ "/account/" };
         const auto decoded = uri.path();
         const auto text = std::string_view{ decoded }.substr(
             decoded.find(prefix) + prefix.size());
@@ -192,15 +192,15 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
         params["descriptor"] = std::string{ text.substr(zero, end) };
         const auto view = text.substr(end);
         if (view.empty())
-            method = "wallet";
+            method = "account";
         else if (view == "/confirmed")
-            method = "wallet_confirmed";
+            method = "account_confirmed";
         else if (view == "/unconfirmed")
-            method = "wallet_unconfirmed";
+            method = "account_unconfirmed";
         else if (view == "/balance")
-            method = "wallet_balance";
+            method = "account_balance";
         else if (view == "/subscribe")
-            method = "wallet_subscribe";
+            method = "account_subscribe";
         else
             return error::invalid_subcomponent;
 

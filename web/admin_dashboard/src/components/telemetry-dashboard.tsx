@@ -122,7 +122,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
   function saveEditedChart(chart: DashboardChartDefinition) {
     setCharts((current) => {
       if (editor?.mode === 'add') {
-        return current.length >= MAX_CHARTS ? current : [...current, chart];
+        return current.length >= MAX_CHARTS ? current : [chart, ...current];
       }
       return current.map((item) => (item.id === chart.id ? chart : item));
     });
@@ -230,7 +230,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
               }}
               onDuplicate={() => {
                 setCharts((current) =>
-                  current.length >= MAX_CHARTS ? current : [...current, duplicateChart(chart)]
+                  current.length >= MAX_CHARTS ? current : [duplicateChart(chart), ...current]
                 );
               }}
               onEdit={() => {

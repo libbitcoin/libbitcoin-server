@@ -77,11 +77,11 @@ struct native_methods
         method<"address_balance", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "turbo" },
         method<"address_subscribe", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<true>, optional<to_value(database::pool_outcome::expected)>, optional<false>>{ "version", "media", "hash", "turbo", "conflicts", "balance", "stop" },
 
-        method<"wallet", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"wallet_confirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"wallet_unconfirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"wallet_balance", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"wallet_subscribe", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<false>>{ "version", "media", "descriptor", "gap", "stop" },
+        method<"account", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_confirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_unconfirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_balance", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_subscribe", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<false>>{ "version", "media", "descriptor", "gap", "stop" },
 
         method<"template", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },
         method<"template_txs", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },
@@ -156,11 +156,11 @@ struct native_methods
     using address_balance = at<37>;
     using address_subscribe = at<38>;
 
-    using wallet = at<39>;
-    using wallet_confirmed = at<40>;
-    using wallet_unconfirmed = at<41>;
-    using wallet_balance = at<42>;
-    using wallet_subscribe = at<43>;
+    using account = at<39>;
+    using account_confirmed = at<40>;
+    using account_unconfirmed = at<41>;
+    using account_balance = at<42>;
+    using account_subscribe = at<43>;
 
     using template_ = at<44>;
     using template_txs = at<45>;
@@ -271,11 +271,11 @@ struct native_methods
 
 /// ---------------------------------------------------------------------------
 
-/// /v1/wallet/[descriptor] {all}
-/// /v1/wallet/[descriptor]/confirmed {all confirmed}
-/// /v1/wallet/[descriptor]/unconfirmed {all unconfirmed}
-/// /v1/wallet/[descriptor]/balance {confirmed}
-/// /v1/wallet/[descriptor]/subscribe {hash of touched tx}
+/// /v1/account/[descriptor] {all}
+/// /v1/account/[descriptor]/confirmed {all confirmed}
+/// /v1/account/[descriptor]/unconfirmed {all unconfirmed}
+/// /v1/account/[descriptor]/balance {confirmed}
+/// /v1/account/[descriptor]/subscribe {hash of touched tx}
 
 /// ---------------------------------------------------------------------------
 

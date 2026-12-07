@@ -201,6 +201,9 @@
     <ClCompile Include="..\..\..\..\test\protocols\fixture\rpc_setup_fixture.cpp">
       <Filter>src\protocols\fixture</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\test\protocols\native\native_account.cpp">
+      <Filter>src\protocols\native</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\native\native_address.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
@@ -220,9 +223,6 @@
       <Filter>src\protocols\native</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\native\native_tx.cpp">
-      <Filter>src\protocols\native</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\..\..\test\protocols\native\native_wallet.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\sparrow\sparrow.cpp">

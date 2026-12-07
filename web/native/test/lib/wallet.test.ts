@@ -2,8 +2,11 @@ import { expect, test } from 'vitest';
 import {
   coinUnit,
   formatCoins,
+  linkedDescriptor,
   loadAccounts,
+  moveItem,
   parseFrame,
+  sameAccount,
   saveAccounts,
   walletBalance,
   walletEntries,
@@ -55,7 +58,7 @@ function memoryStorage(): Storage {
 }
 
 test('wallet__wallet_target__descriptor__encoded_subscribe', () => {
-  expect(walletTarget('wpkh(x/0/*)')).toBe('/v1/wallet/wpkh(x%2F0%2F*)/subscribe?format=json');
+  expect(walletTarget('wpkh(x/0/*)')).toBe('/v1/account/wpkh(x%2F0%2F*)/subscribe?format=json');
 });
 
 test('wallet__wallet_socket_url__https__wss_root', () => {
@@ -116,4 +119,28 @@ test('wallet__wallet_balance__conflicting__least_value', () => {
     tx({ hash: 'b', outputs: [{ index: 0, value: 4 }], inputs: [coin('c', 10)] }),
   ], 9);
   expect(walletBalance(entries)).toEqual({ confirmed: 0, immature: 0, pending: -6 });
+});
+
+test('wallet__same_account__checksum_aside__true', () => {
+  expect(sameAccount('wpkh(x/0/*)#abcdefgh', 'wpkh(x/0/*)')).toBe(true);
+});
+
+test('wallet__same_account__distinct__false', () => {
+  expect(sameAccount('wpkh(x/0/*)', 'wpkh(x/1/*)')).toBe(false);
+});
+
+test('wallet__linked_descriptor__view__removed', () => {
+  expect(linkedDescriptor('addr(2NCrZwNpmJs6G9bVpVmaFbBjC5EAJbWjLQk)/balance')).toBe('addr(2NCrZwNpmJs6G9bVpVmaFbBjC5EAJbWjLQk)');
+});
+
+test('wallet__linked_descriptor__ranged__unchanged', () => {
+  expect(linkedDescriptor('wpkh(xpub/0/*)')).toBe('wpkh(xpub/0/*)');
+});
+
+test('wallet__move_item__up__swapped', () => {
+  expect(moveItem(['a', 'b', 'c'], 1, -1)).toEqual(['b', 'a', 'c']);
+});
+
+test('wallet__move_item__past_end__unchanged', () => {
+  expect(moveItem(['a', 'b'], 1, 1)).toEqual(['a', 'b']);
 });

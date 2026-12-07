@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import QRCode from 'react-qr-code';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { toWebSocketUrl } from '@/lib/endpoints';
@@ -6,6 +6,10 @@ import { formatInteger } from '@/lib/format';
 import { ReconnectingWebSocket, type ConnectionPhase } from '@/lib/reconnecting-websocket';
 import {
   formatBitcoin,
+  loadOrder,
+  moveItem,
+  orderAccounts,
+  saveOrder,
   subscribeWallet,
   walletBalance,
   walletEntries,
@@ -19,11 +23,12 @@ const CARD = 'border-accent/30 bg-surface/80 rounded-2xl border p-5';
 
 // The watch-only accounts of the server configuration, scanned by the node
 // from their public descriptors and kept current while open.
-export function Wallet({ adminUrl, unit }: { adminUrl: string; unit: string }) {
+export function Wallet({ adminUrl, unit, explorer }: { adminUrl: string; unit: string; explorer?: string }) {
   const [phase, setPhase] = useState<ConnectionPhase>('idle');
   const [configured, setConfigured] = useState<string[]>();
   const [accounts, setAccounts] = useState<Record<string, WalletAccount>>({});
   const [error, setError] = useState<string>();
+  const [order, setOrder] = useState(loadOrder);
 
   useEffect(() => {
     const socket = new ReconnectingWebSocket({ url: toWebSocketUrl(adminUrl) });
@@ -47,7 +52,12 @@ export function Wallet({ adminUrl, unit }: { adminUrl: string; unit: string }) {
     };
   }, [adminUrl]);
 
-  const opened = (configured ?? []).flatMap((descriptor) => accounts[descriptor] ?? []);
+  const shown = orderAccounts(configured ?? [], order);
+  const arrange = (index: number, offset: -1 | 1) => {
+    const next = moveItem(shown, index, offset);
+    saveOrder(next);
+    setOrder(next);
+  };
   const live = phase === 'connected' && configured !== undefined;
 
   return (
@@ -79,88 +89,186 @@ export function Wallet({ adminUrl, unit }: { adminUrl: string; unit: string }) {
         </p>
       )}
 
-      {opened.length > 0 && <WalletView accounts={opened} unit={unit} />}
+      {shown.map((descriptor, index) => (
+        <AccountCard
+          key={descriptor}
+          descriptor={descriptor}
+          account={accounts[descriptor]}
+          unit={unit}
+          explorer={explorer}
+          onMoveEarlier={
+            index > 0
+              ? () => {
+                  arrange(index, -1);
+                }
+              : undefined
+          }
+          onMoveLater={
+            index < shown.length - 1
+              ? () => {
+                  arrange(index, 1);
+                }
+              : undefined
+          }
+        />
+      ))}
     </div>
   );
 }
 
-function WalletView({ accounts, unit }: { accounts: readonly WalletAccount[]; unit: string }) {
-  const height = Math.max(...accounts.map((account) => account.height));
-  const entries = walletEntries(walletTxs(accounts), height);
+// An account path on the advertised native site.
+const accountUrl = (explorer: string, descriptor: string) => `${explorer}/v1/account/${encodeURIComponent(descriptor)}`;
+
+// An account of the configuration: its descriptor linked to its json, its
+// balance linked to its page and its qr code to its receive address, all on
+// the advertised native site, and its txs.
+function AccountCard({
+  descriptor,
+  account,
+  unit,
+  explorer,
+  onMoveEarlier,
+  onMoveLater,
+}: {
+  descriptor: string;
+  account?: WalletAccount;
+  unit: string;
+  explorer?: string;
+  onMoveEarlier?: () => void;
+  onMoveLater?: () => void;
+}) {
+  const entries = account ? walletEntries(walletTxs([account]), account.height) : [];
   const balance = walletBalance(entries);
-  const receive = accounts[0]?.branches[0]?.address ?? null;
+  const receive = account?.branches[0]?.next_address ?? null;
+  const page = explorer ? accountUrl(explorer, descriptor) : undefined;
 
   return (
-    <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
-        <section className={CARD} aria-label="Balance">
-          <p className="text-textMuted text-sm">Balance</p>
-          <p className="text-textPrimary text-3xl font-semibold tabular-nums">
-            {formatBitcoin(balance.confirmed + balance.immature)}{' '}
-            <span className="text-textMuted text-base font-normal">{unit}</span>
-          </p>
-          <div className="text-textMuted mt-2 space-y-0.5 text-sm tabular-nums">
-            {balance.pending !== 0 && (
-              <p>
-                {balance.pending > 0 ? '+' : ''}
-                {formatBitcoin(balance.pending)} pending
+    <section className={`${CARD} space-y-5`} aria-label={descriptor}>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-2 font-mono text-xs">
+          <h2 className="text-textPrimary min-w-0 break-all">
+            <Linked href={page && `${page}?format=json`} className="hover:text-accent" title="Account json">
+              {descriptor}
+            </Linked>
+          </h2>
+          <CopyButton text={descriptor} />
+        </div>
+        <div className="flex gap-1 text-xs">
+          <CardAction label="Move account up" onClick={onMoveEarlier}>
+            ↑
+          </CardAction>
+          <CardAction label="Move account down" onClick={onMoveLater}>
+            ↓
+          </CardAction>
+        </div>
+      </header>
+
+      {account === undefined ? (
+        <p className="text-textMuted text-sm">Scanning…</p>
+      ) : (
+        <>
+          <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <div aria-label="Balance">
+              <p className="text-textMuted text-sm">Balance</p>
+              <p className="text-accent text-3xl font-semibold tabular-nums">
+                <Linked href={page} className="hover:text-accentSecondary" title="Account page">
+                  {formatBitcoin(balance.confirmed + balance.immature)}
+                </Linked>{' '}
+                <span className="text-textMuted text-base font-normal">{unit}</span>
               </p>
-            )}
-            {balance.immature !== 0 && <p>{formatBitcoin(balance.immature)} unspendable (immature coinbase)</p>}
-          </div>
-        </section>
-        {receive && (
-          <div
-            className="border-accent/30 bg-surface/60 w-40 place-self-start rounded-xl border p-4 shadow-sm"
-            title={receive}
-          >
-            <QRCode
-              value={receive}
-              size={128}
-              style={{ height: 'auto', maxWidth: '100%', width: '100%' }}
-              bgColor="transparent"
-              fgColor="var(--theme-accent)"
-              level="Q"
-            />
-          </div>
-        )}
-      </div>
-
-      <details className={CARD}>
-        <summary className="text-textMuted cursor-pointer text-sm">Accounts</summary>
-        <dl className="mt-4 space-y-6 text-sm">
-          {accounts.map((account) => (
-            <div key={account.descriptor} className="space-y-2">
-              <dt className="flex items-start gap-2 font-mono text-xs">
-                <span className="text-textPrimary min-w-0 break-all">{account.descriptor}</span>
-                <CopyButton text={account.descriptor} />
-              </dt>
-              {account.branches.map((branch, index) => (
-                <dd key={index} className="text-textMuted flex items-start gap-2 pl-4 font-mono text-xs">
-                  <span className="min-w-0 break-all">{branch.descriptor}</span>
-                  <span className="shrink-0">· {formatInteger(branch.used)} used</span>
-                </dd>
-              ))}
+              <div className="text-textMuted mt-2 space-y-0.5 text-sm tabular-nums">
+                {balance.pending !== 0 && (
+                  <p>
+                    {balance.pending > 0 ? '+' : ''}
+                    {formatBitcoin(balance.pending)} pending
+                  </p>
+                )}
+                {balance.immature !== 0 && <p>{formatBitcoin(balance.immature)} unspendable (immature coinbase)</p>}
+              </div>
+              <ul className="text-textMuted mt-3 space-y-0.5 font-mono text-xs">
+                {account.branches.map((branch, index) => (
+                  <li key={index} className="break-all">
+                    {branch.descriptor} · {formatInteger(branch.used)} used
+                  </li>
+                ))}
+              </ul>
             </div>
-          ))}
-        </dl>
-      </details>
+            {receive && (
+              <Linked
+                href={explorer && `${explorer}/v1/address/${encodeURIComponent(receive)}`}
+                className="border-accent/30 bg-surface/60 block w-40 place-self-start rounded-xl border p-4 shadow-sm"
+                title={receive}
+              >
+                <QRCode
+                  value={receive}
+                  size={128}
+                  style={{ height: 'auto', maxWidth: '100%', width: '100%' }}
+                  bgColor="transparent"
+                  fgColor="var(--theme-accent)"
+                  level="Q"
+                />
+              </Linked>
+            )}
+          </div>
 
-      <section className={CARD} aria-labelledby="wallet-transactions">
-        <h2 id="wallet-transactions" className="text-accent mb-3 text-lg font-semibold">
-          Transactions
-        </h2>
-        {entries.length === 0 ? (
-          <p className="text-textMuted text-sm">No transactions yet.</p>
-        ) : (
-          <ul className="divide-accent/10 divide-y">
-            {entries.map((entry) => (
-              <TransactionRow key={entry.tx.hash} entry={entry} unit={unit} />
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+          <div>
+            <h3 className="text-accent mb-3 text-lg font-semibold">Transactions</h3>
+            {entries.length === 0 ? (
+              <p className="text-textMuted text-sm">No transactions yet.</p>
+            ) : (
+              <ul className="divide-accent/10 divide-y">
+                {entries.map((entry) => (
+                  <TransactionRow key={entry.tx.hash} entry={entry} unit={unit} />
+                ))}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+// A link to the native site where it is advertised, else the content alone.
+function Linked({
+  href,
+  className,
+  title,
+  children,
+}: {
+  href?: string;
+  className: string;
+  title: string;
+  children: ReactNode;
+}) {
+  if (!href) return <span title={title}>{children}</span>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={className} title={title}>
+      {children}
+    </a>
+  );
+}
+
+function CardAction({
+  label,
+  children,
+  onClick,
+}: {
+  label: string;
+  children: ReactNode;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      disabled={onClick === undefined}
+      className="text-textMuted hover:text-accent hover:bg-accentSecondary/10 rounded-md px-2 py-1.5 disabled:cursor-not-allowed disabled:opacity-30"
+    >
+      {children}
+    </button>
   );
 }
 

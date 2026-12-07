@@ -478,6 +478,9 @@
     <None Include="..\..\..\..\web\native\src\app\shell.tsx">
       <Filter>web\native\src\app</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\components\block-line.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\components\block-size-bar.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
@@ -634,6 +637,9 @@
     <None Include="..\..\..\..\web\native\src\lib\utils\address.ts">
       <Filter>web\native\src\lib\utils</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\lib\utils\block-line.ts">
+      <Filter>web\native\src\lib\utils</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\lib\utils\clipboard.ts">
       <Filter>web\native\src\lib\utils</Filter>
     </None>
@@ -702,6 +708,9 @@
     </None>
     <None Include="..\..\..\..\web\native\src\main.tsx">
       <Filter>web\native\src</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\routes\account.tsx">
+      <Filter>web\native\src\routes</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\routes\address.tsx">
       <Filter>web\native\src\routes</Filter>
@@ -791,6 +800,9 @@
       <Filter>web\native\test\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts">
+      <Filter>web\native\test\lib\utils</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\utils\block-line.test.ts">
       <Filter>web\native\test\lib\utils</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\utils\coinbase.test.ts">

@@ -27,12 +27,12 @@ namespace http = network::http;
 
 BC_FIXTURE_TEST_SUITE(native_tests, native_ten_block_setup_fixture)
 
-// wallet
+// account
 // ----------------------------------------------------------------------------
 
-BC_AUTO_TEST_CASE(native__wallet__used_key__coinbase_tx)
+BC_AUTO_TEST_CASE(native__account__used_key__coinbase_tx)
 {
-    const auto response = get_json("/v1/wallet/" BLOCK1_PK "?format=json");
+    const auto response = get_json("/v1/account/" BLOCK1_PK "?format=json");
     const auto& txs = response.at("txs");
     BC_REQUIRE_EQUAL(response.at("descriptor").as_string(), "pk(0496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858ee)");
     BC_REQUIRE_EQUAL(response.at("height").to_number<uint64_t>(), 9u);
@@ -40,72 +40,73 @@ BC_AUTO_TEST_CASE(native__wallet__used_key__coinbase_tx)
     BC_REQUIRE_EQUAL(txs.at(0).at("height").to_number<uint64_t>(), 1u);
     BC_REQUIRE(txs.at(0).at("coinbase").as_bool());
     BC_REQUIRE_EQUAL(txs.at(0).at("outputs").at(0).at("value").to_number<uint64_t>(), 5'000'000'000u);
+    BC_REQUIRE_EQUAL(txs.at(0).at("outputs").at(0).at("address").as_string(), "cc0d7111befe9f24f1824c797e837c5cff2f8773901ccb9aca0372a2a6c48d34");
     BC_REQUIRE(txs.at(0).at("inputs").as_array().empty());
-    BC_REQUIRE_EQUAL(response.at("branches").at(0).at("next").to_number<uint32_t>(), 1u);
+    BC_REQUIRE_EQUAL(response.at("branches").at(0).at("next_index").to_number<uint32_t>(), 1u);
     BC_REQUIRE_EQUAL(response.at("branches").at(0).at("used").to_number<uint64_t>(), 1u);
 }
 
-BC_AUTO_TEST_CASE(native__wallet__unused_ranged__one_branch)
+BC_AUTO_TEST_CASE(native__account__unused_ranged__one_branch)
 {
-    const auto response = get_json("/v1/wallet/wpkh(" XPUB_A "/0/*)?format=json");
+    const auto response = get_json("/v1/account/wpkh(" XPUB_A "/0/*)?format=json");
     BC_REQUIRE_EQUAL(response.at("branches").as_array().size(), 1u);
     BC_REQUIRE(response.at("txs").as_array().empty());
 }
 
-BC_AUTO_TEST_CASE(native__wallet__invalid_descriptor__bad_request)
+BC_AUTO_TEST_CASE(native__account__invalid_descriptor__bad_request)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/wallet/wpkh(" XPUB_A "/0/*/*)?format=json"), http::status::bad_request);
+    BC_REQUIRE_EQUAL(get_status("/v1/account/wpkh(" XPUB_A "/0/*/*)?format=json"), http::status::bad_request);
 }
 
-BC_AUTO_TEST_CASE(native__wallet__unbalanced__bad_request)
+BC_AUTO_TEST_CASE(native__account__unbalanced__bad_request)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/wallet/wpkh(" XPUB_A "/0/*?format=json"), http::status::bad_request);
+    BC_REQUIRE_EQUAL(get_status("/v1/account/wpkh(" XPUB_A "/0/*?format=json"), http::status::bad_request);
 }
 
-BC_AUTO_TEST_CASE(native__wallet__text__not_acceptable)
+BC_AUTO_TEST_CASE(native__account__text__not_acceptable)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/wallet/" BLOCK1_PK "?format=text"), http::status::not_acceptable);
+    BC_REQUIRE_EQUAL(get_status("/v1/account/" BLOCK1_PK "?format=text"), http::status::not_acceptable);
 }
 
-BC_AUTO_TEST_CASE(native__wallet__invalid_view__bad_request)
+BC_AUTO_TEST_CASE(native__account__invalid_view__bad_request)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/wallet/" BLOCK1_PK "/bogus?format=json"), http::status::bad_request);
+    BC_REQUIRE_EQUAL(get_status("/v1/account/" BLOCK1_PK "/bogus?format=json"), http::status::bad_request);
 }
 
 // wallet/confirmed, wallet/unconfirmed
 // ----------------------------------------------------------------------------
 
-BC_AUTO_TEST_CASE(native__wallet_confirmed__used_key__coinbase_tx)
+BC_AUTO_TEST_CASE(native__account_confirmed__used_key__coinbase_tx)
 {
-    BC_REQUIRE_EQUAL(get_json("/v1/wallet/" BLOCK1_PK "/confirmed?format=json").at("txs").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(get_json("/v1/account/" BLOCK1_PK "/confirmed?format=json").at("txs").as_array().size(), 1u);
 }
 
-BC_AUTO_TEST_CASE(native__wallet_unconfirmed__used_key__empty)
+BC_AUTO_TEST_CASE(native__account_unconfirmed__used_key__empty)
 {
-    BC_REQUIRE(get_json("/v1/wallet/" BLOCK1_PK "/unconfirmed?format=json").at("txs").as_array().empty());
+    BC_REQUIRE(get_json("/v1/account/" BLOCK1_PK "/unconfirmed?format=json").at("txs").as_array().empty());
 }
 
 // wallet/balance
 // ----------------------------------------------------------------------------
 
-BC_AUTO_TEST_CASE(native__wallet_balance__used_key__coinbase_value)
+BC_AUTO_TEST_CASE(native__account_balance__used_key__coinbase_value)
 {
-    BC_REQUIRE_EQUAL(get_json("/v1/wallet/" BLOCK1_PK "/balance?format=json").to_number<uint64_t>(), 5'000'000'000u);
+    BC_REQUIRE_EQUAL(get_json("/v1/account/" BLOCK1_PK "/balance?format=json").to_number<uint64_t>(), 5'000'000'000u);
 }
 
 // wallet/subscribe
 // ----------------------------------------------------------------------------
 
-BC_AUTO_TEST_CASE(native__ws_wallet_subscribe__used_key__wallet)
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__used_key__account)
 {
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE_EQUAL(ws_get_json("/v1/wallet/" BLOCK1_PK "/subscribe?format=json").at("txs").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/account/" BLOCK1_PK "/subscribe?format=json").at("txs").as_array().size(), 1u);
 }
 
-BC_AUTO_TEST_CASE(native__ws_wallet_subscribe__stop__empty)
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__stop__empty)
 {
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE(ws_get_text("/v1/wallet/" BLOCK1_PK "/subscribe?stop=true").empty());
+    BC_REQUIRE(ws_get_text("/v1/account/" BLOCK1_PK "/subscribe?stop=true").empty());
 }
 
 BC_AUTO_TEST_SUITE_END()

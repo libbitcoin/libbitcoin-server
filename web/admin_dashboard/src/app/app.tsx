@@ -246,7 +246,7 @@ export function App() {
           />
         )}
         {view === 'mining' && <Mining metrics={metrics} explorer={explorer} />}
-        {view === 'wallet' && <Wallet adminUrl={endpoints.adminUrl} unit={unit} />}
+        {view === 'wallet' && <Wallet adminUrl={endpoints.adminUrl} unit={unit} explorer={explorer} />}
         {view === 'metrics' && <Metrics metrics={metrics} />}
       </main>
 

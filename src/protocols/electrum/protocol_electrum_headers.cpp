@@ -371,6 +371,8 @@ void protocol_electrum::handle_blockchain_headers_subscribe(const code& ec,
         return;
     }
 
+    subscribed_header_.store(true, relaxed);
+
     size_t top{};
     const auto& query = archive();
     const auto link = query.to_top_confirmed();
@@ -417,7 +419,6 @@ void protocol_electrum::handle_blockchain_headers_subscribe(const code& ec,
         object["block_height"] = top;
     }
 
-    subscribed_header_.store(true, relaxed);
     send_result(std::move(value));
 }
 

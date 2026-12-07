@@ -174,7 +174,8 @@ void protocol_electrum::do_outpoint_subscribe(const point& prevout,
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    if (outpoint_subscriptions_.size() >= options().maximum_subscriptions)
+    if (!outpoint_subscriptions_.contains(prevout) &&
+        outpoint_subscriptions_.size() >= options().maximum_subscriptions)
     {
         POST(complete_outpoint_subscribe,
             error::electrum::excessive_resource_usage, outpoint_subscription{},
@@ -182,42 +183,48 @@ void protocol_electrum::do_outpoint_subscribe(const point& prevout,
         return;
     }
 
+    const auto added = outpoint_subscriptions_.try_emplace(prevout).second;
+    subscribed_outpoint_.store(true, relaxed);
+
     const auto pendings = to_shared<outpoint_pendings>();
     get_pool_states(get_outpoint_history(*pendings, prevout),
         options().conflicts,
-        BIND(handle_outpoint_subscribe_states, _1, _2, pendings, gate));
+        BIND(handle_outpoint_subscribe_states, _1, _2, pendings, added, gate));
 }
 
 void protocol_electrum::handle_outpoint_subscribe_states(const code& ec,
     const node::pool_states_cptr& states,
-    const outpoint_pendings_ptr& pendings, const gate_t::ptr& gate) NOEXCEPT
+    const outpoint_pendings_ptr& pendings, bool added,
+    const gate_t::ptr& gate) NOEXCEPT
 {
-    POST_NOTIFY(finish_outpoint_subscribe, ec, states, pendings, gate);
+    POST_NOTIFY(finish_outpoint_subscribe, ec, states, pendings, added, gate);
 }
 
 void protocol_electrum::finish_outpoint_subscribe(const code& ec,
     const node::pool_states_cptr& states,
-    const outpoint_pendings_ptr& pendings, const gate_t::ptr& gate) NOEXCEPT
+    const outpoint_pendings_ptr& pendings, bool added,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
-    auto result = ec;
     outpoint_subscription sub{};
     auto& pending = pendings->front();
-    if (!result)
+    const auto at = outpoint_subscriptions_.find(pending.prevout);
+    if (!ec)
     {
-        result = error::electrum::excessive_resource_usage;
-        if (outpoint_subscriptions_.size() < options().maximum_subscriptions)
-        {
-            result = error::success;
-            set_outpoint_history(sub, pending, *states);
-            outpoint_subscriptions_.emplace(pending.prevout, sub);
-            subscribed_outpoint_.store(true, relaxed);
-        }
+        set_outpoint_history(sub, pending, *states);
+        if (at != outpoint_subscriptions_.end())
+            at->second = sub;
+    }
+    else if (added && at != outpoint_subscriptions_.end())
+    {
+        outpoint_subscriptions_.erase(at);
+        if (outpoint_subscriptions_.empty())
+            subscribed_outpoint_.store(false, relaxed);
     }
 
     // All current subscribers are cached and forwarded.
-    POST(complete_outpoint_subscribe, result, std::move(sub), pending.prevout,
+    POST(complete_outpoint_subscribe, ec, std::move(sub), pending.prevout,
         gate);
 }
 

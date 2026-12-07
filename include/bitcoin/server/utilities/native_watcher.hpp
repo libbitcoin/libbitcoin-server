@@ -78,6 +78,7 @@ struct watched_input
 {
     system::chain::point prevout{};
     uint64_t value{};
+    system::hash_digest key{};
 };
 
 /// A tx funding or spending watched scripts, with its confirmation if any.

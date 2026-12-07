@@ -354,6 +354,10 @@ void protocol_native::notify_address(
     if (stopped() || media == media_type::unknown)
         return;
 
+    if (!is_zero(touch_holders_))
+        held_touches_.insert(held_touches_.end(), touches.cbegin(),
+            touches.cend());
+
     const auto subscribed = [this](const hash_digest& key) NOEXCEPT
     {
         return address_holders_.contains(key);
@@ -363,7 +367,7 @@ void protocol_native::notify_address(
         if (std::any_of(keys.cbegin(), keys.cend(), subscribed))
             notify_touch(media, hash);
 
-    advance_wallets(touches);
+    advance_accounts(touches);
 }
 
 void protocol_native::notify_touch(media_type media,

@@ -120,13 +120,13 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/esplora/protocol_esplora_mempool.cpp \
     ${srcdir}/../../src/protocols/esplora/protocol_esplora_transaction.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native.cpp \
+    ${srcdir}/../../src/protocols/native/protocol_native_account.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_address.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_block.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_configuration.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_input.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_output.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_tx.cpp \
-    ${srcdir}/../../src/protocols/native/protocol_native_wallet.cpp \
     ${srcdir}/../../src/protocols/sparrow/protocol_sparrow.cpp \
     ${srcdir}/../../src/protocols/stratum_sl/protocol_stratum_sl.cpp \
     ${srcdir}/../../src/protocols/stratum_v1/protocol_stratum_v1.cpp \
@@ -141,7 +141,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/serializers/bitcoind_json.cpp \
     ${srcdir}/../../src/serializers/bitcoind_psbt.cpp \
     ${srcdir}/../../src/serializers/btcd_json.cpp \
-    ${srcdir}/../../src/serializers/native_wallet.cpp \
+    ${srcdir}/../../src/serializers/native_account.cpp \
     ${srcdir}/../../src/sessions/session.cpp \
     ${srcdir}/../../src/utilities/address.cpp \
     ${srcdir}/../../src/utilities/bitcoind_combine.cpp \
@@ -334,7 +334,7 @@ include_bitcoin_server_serializers_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_json.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_psbt.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/btcd_json.hpp \
-    ${srcdir}/../../include/bitcoin/server/serializers/native_wallet.hpp \
+    ${srcdir}/../../include/bitcoin/server/serializers/native_account.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/serializers.hpp
 
 include_bitcoin_server_sessionsdir = \
@@ -432,6 +432,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/esplora/esplora_websocket.cpp \
     ${srcdir}/../../test/protocols/fixture/rpc_client.cpp \
     ${srcdir}/../../test/protocols/fixture/rpc_setup_fixture.cpp \
+    ${srcdir}/../../test/protocols/native/native_account.cpp \
     ${srcdir}/../../test/protocols/native/native_address.cpp \
     ${srcdir}/../../test/protocols/native/native_block.cpp \
     ${srcdir}/../../test/protocols/native/native_configuration.cpp \
@@ -439,7 +440,6 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/native/native_output.cpp \
     ${srcdir}/../../test/protocols/native/native_setup_fixture.cpp \
     ${srcdir}/../../test/protocols/native/native_tx.cpp \
-    ${srcdir}/../../test/protocols/native/native_wallet.cpp \
     ${srcdir}/../../test/protocols/sparrow/sparrow.cpp \
     ${srcdir}/../../test/protocols/stratum_sl/stratum_sl.cpp \
     ${srcdir}/../../test/protocols/stratum_sl/stratum_sl_setup_fixture.cpp \

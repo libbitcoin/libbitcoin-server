@@ -288,6 +288,9 @@
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_account.cpp">
+      <Filter>src\protocols\native</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_address.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
@@ -304,9 +307,6 @@
       <Filter>src\protocols\native</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_tx.cpp">
-      <Filter>src\protocols\native</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_wallet.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\protocol.cpp">
@@ -360,7 +360,7 @@
     <ClCompile Include="..\..\..\..\src\serializers\btcd_json.cpp">
       <Filter>src\serializers</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\src\serializers\native_wallet.cpp">
+    <ClCompile Include="..\..\..\..\src\serializers\native_account.cpp">
       <Filter>src\serializers</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\server_node.cpp">
@@ -740,7 +740,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\btcd_json.hpp">
       <Filter>include\bitcoin\server\serializers</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\native_wallet.hpp">
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\native_account.hpp">
       <Filter>include\bitcoin\server\serializers</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\serializers.hpp">

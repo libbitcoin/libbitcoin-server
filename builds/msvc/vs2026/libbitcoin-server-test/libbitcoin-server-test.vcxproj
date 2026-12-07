@@ -140,6 +140,7 @@
     <ClCompile Include="..\..\..\..\test\protocols\esplora\esplora_websocket.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\fixture\rpc_client.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\fixture\rpc_setup_fixture.cpp" />
+    <ClCompile Include="..\..\..\..\test\protocols\native\native_account.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_address.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_block.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_configuration.cpp" />
@@ -147,7 +148,6 @@
     <ClCompile Include="..\..\..\..\test\protocols\native\native_output.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_setup_fixture.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_tx.cpp" />
-    <ClCompile Include="..\..\..\..\test\protocols\native\native_wallet.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\sparrow\sparrow.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\stratum_sl\stratum_sl.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\stratum_sl\stratum_sl_setup_fixture.cpp" />
