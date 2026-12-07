@@ -94,7 +94,7 @@ export function FeesPage() {
       {fees && (
         <>
           <section className="border-accent/30 bg-surface/80 space-y-8 rounded-xl border p-6 text-sm">
-            <header className="flex justify-end">
+            <header className="flex justify-start">
               <Toggle label="Estimate mode" options={MODES} value={mode} onChange={onMode} />
             </header>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Spinner } from '@/components/spinner';
 import { useBlockchainClient, type BlockReference } from '@/lib/api/client';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import {
@@ -95,5 +96,9 @@ export function BlockTransactionRedirect() {
   }, [chain, client, id, index, navigate, pathname, position]);
 
   if (error) return <Unresolved title="Could not load block transaction" error={error} />;
-  return <div className="text-textMuted py-10 text-sm">Loading transaction...</div>;
+  return (
+    <div className="py-10">
+      <Spinner label="Loading transaction…" />
+    </div>
+  );
 }

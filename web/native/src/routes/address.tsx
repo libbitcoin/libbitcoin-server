@@ -24,6 +24,7 @@ import { AddressQRCode } from '@/components/qr-code';
 import { HashText } from '@/components/hash-text';
 import { CopyButton } from '@/components/copy-button';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
+import { Spinner } from '@/components/spinner';
 import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import {
   addressPath,
@@ -286,7 +287,7 @@ export function AddressPage() {
                 {utxosLoading && (
                   <tr>
                     <td colSpan={4} className="text-textMuted px-4 py-6 text-center">
-                      Loading unspent outputs…
+                      <Spinner label="Loading unspent outputs…" />
                     </td>
                   </tr>
                 )}
@@ -411,7 +412,7 @@ export function AddressPage() {
                 {initialTransactionsLoading && activity.length === 0 && (
                   <tr>
                     <td colSpan={3} className="text-textMuted px-4 py-6 text-center">
-                      Loading transactions…
+                      <Spinner label="Loading transactions…" />
                     </td>
                   </tr>
                 )}
