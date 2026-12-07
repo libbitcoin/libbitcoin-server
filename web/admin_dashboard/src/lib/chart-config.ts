@@ -173,9 +173,9 @@ const blockLifecycle: ChartDefinition = {
   scale: 'compressed',
   range: 300,
   series: [
+    series('lifecycle-tx-archived', eventSignalId(7), 'occurrence-rate', CHART_COLORS[7]),
     series('lifecycle-header-organized', eventSignalId(1), 'occurrence-rate', CHART_COLORS[3]),
     series('lifecycle-organized', eventSignalId(8), 'occurrence-rate', CHART_COLORS[6]),
-    series('lifecycle-tx-archived', eventSignalId(7), 'occurrence-rate', CHART_COLORS[7]),
   ],
 };
 
