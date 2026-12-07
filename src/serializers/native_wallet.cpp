@@ -1,0 +1,106 @@
+/**
+ * Copyright (c) 2011-2026 libbitcoin developers
+ *
+ * This file is part of libbitcoin.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#include <bitcoin/server/serializers/native_wallet.hpp>
+
+#include <bitcoin/server/define.hpp>
+#include <bitcoin/server/utilities/address.hpp>
+
+namespace libbitcoin {
+namespace server {
+
+using namespace system;
+
+BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
+
+json::value wallet_json(const std::string& descriptor, size_t height,
+    const watched_account& account, const std::vector<watched_tx>& txs,
+    uint8_t p2kh, uint8_t p2sh, const std::string& witness) NOEXCEPT
+{
+    const auto address = [&](const chain::scripts& scripts) NOEXCEPT
+    {
+        const auto text = scripts.empty() ? std::string{} :
+            to_address(scripts.front(), p2kh, p2sh, witness);
+
+        return text.empty() ? json::value{} : json::value(text);
+    };
+
+    json::array branches{};
+    for (const auto& branch: account.branches)
+    {
+        branches.push_back(json::object
+        {
+            { "descriptor", branch.descriptor.encoded() },
+            { "next", branch.next },
+            { "address", address(branch.descriptor.scripts(branch.next)) },
+            { "used", branch.used.size() }
+        });
+    }
+
+    json::array transactions{};
+    for (const auto& tx: txs)
+    {
+        json::array outputs{};
+        for (const auto& output: tx.outputs)
+        {
+            outputs.push_back(json::object
+            {
+                { "index", output.index },
+                { "value", output.value }
+            });
+        }
+
+        json::array inputs{};
+        for (const auto& input: tx.inputs)
+        {
+            inputs.push_back(json::object
+            {
+                { "hash", encode_hash(input.prevout.hash()) },
+                { "index", input.prevout.index() },
+                { "value", input.value }
+            });
+        }
+
+        const auto tx_height = tx.height.has_value() ?
+            json::value(tx.height.value()) : json::value{};
+
+        transactions.push_back(json::object
+        {
+            { "hash", encode_hash(tx.hash) },
+            { "height", tx_height },
+            { "position", tx.position },
+            { "time", tx.time },
+            { "coinbase", tx.coinbase },
+            { "outputs", std::move(outputs) },
+            { "inputs", std::move(inputs) }
+        });
+    }
+
+    return json::object
+    {
+        { "descriptor", descriptor },
+        { "height", height },
+        { "branches", std::move(branches) },
+        { "txs", std::move(transactions) }
+    };
+}
+
+BC_POP_WARNING()
+
+} // namespace server
+} // namespace libbitcoin

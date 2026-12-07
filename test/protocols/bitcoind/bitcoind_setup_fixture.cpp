@@ -118,6 +118,13 @@ system::json::value bitcoind_setup_fixture::rpc(std::string_view method,
     return client_.post(body_of(method, params), "/", true);
 }
 
+system::json::value bitcoind_setup_fixture::wallet_rpc(std::string_view name,
+    std::string_view method, std::string_view params)
+{
+    const auto target = "/wallet/" + std::string{ name };
+    return client_.post(body_of(method, params), target, true);
+}
+
 system::json::value bitcoind_setup_fixture::tcp_rpc(std::string_view method,
     std::string_view params)
 {

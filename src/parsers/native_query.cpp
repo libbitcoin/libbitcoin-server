@@ -40,6 +40,13 @@ inline bool is_false(const std::string& value) NOEXCEPT
     return value == native::token::false_;
 }
 
+template <typename Number>
+static bool to_number(Number& out, const std::string_view& token) NOEXCEPT
+{
+    return !token.empty() && is_ascii_numeric(token) && (is_one(token.size()) ||
+        token.front() != '0') && deserialize(out, token);
+}
+
 inline void set_media(rpc::object_t& params, media_type media) NOEXCEPT
 {
     params["media"] = to_value(media);
@@ -121,6 +128,16 @@ bool native_query(rpc::request_t& out, const std::string& target,
         else if (balance->second != token::balances::expected)
             return false;
     }
+
+    if (const auto gap = query.find(token::gap); gap != query.cend())
+    {
+        uint32_t value{};
+        if (!to_number(value, gap->second))
+            return false;
+
+        params[token::gap] = value;
+    }
+
 
     const auto format = query[token::format];
 

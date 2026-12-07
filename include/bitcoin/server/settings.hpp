@@ -490,6 +490,9 @@ public:
         uint32_t hd_private_prefix;
         uint32_t hd_public_prefix;
 
+        /// Account descriptors of the admin wallet.
+        std::vector<std::string> accounts{};
+
         /// The configured prefixes as a wallet context.
         system::wallet::context to_context() const NOEXCEPT;
     };

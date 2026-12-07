@@ -13,6 +13,7 @@ import {
   investigationsPath,
   isAddressPath,
   transactionsPath,
+  walletPath,
 } from '@/lib/utils/routes';
 
 export function AppShell() {
@@ -76,6 +77,16 @@ export function AppShell() {
                 }
               >
                 Transactions
+              </NavLink>
+              <NavLink
+                to={walletPath()}
+                className={({ isActive }) =>
+                  `text-textMuted hover:text-accent rounded-md px-3 py-1 transition ${
+                    isActive ? 'bg-accentSecondary/20 text-accent' : ''
+                  }`
+                }
+              >
+                Wallet
               </NavLink>
               <NavLink
                 to={investigationsPath()}

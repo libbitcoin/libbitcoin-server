@@ -58,42 +58,42 @@ void protocol_bitcoind_wallet::start() NOEXCEPT
     SUBSCRIBE_BITCOIND(handle_add_hd_key, _1, _2);
     SUBSCRIBE_BITCOIND(handle_backup_wallet, _1, _2);
     SUBSCRIBE_BITCOIND(handle_bump_fee, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_create_wallet, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_create_wallet, _1, _2, _3, _4, _5, _6, _7, _8, _9, _10);
     SUBSCRIBE_BITCOIND(handle_create_wallet_descriptor, _1, _2);
     SUBSCRIBE_BITCOIND(handle_derive_hd_key, _1, _2);
     SUBSCRIBE_BITCOIND(handle_encrypt_wallet, _1, _2);
     SUBSCRIBE_BITCOIND(handle_export_watchonly_wallet, _1, _2);
     SUBSCRIBE_BITCOIND(handle_get_addresses_by_label, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_get_address_info, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_get_balance, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_get_address_info, _1, _2, _3);
+    SUBSCRIBE_BITCOIND(handle_get_balance, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_BITCOIND(handle_get_balances, _1, _2);
     SUBSCRIBE_BITCOIND(handle_get_hd_keys, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_get_new_address, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_get_raw_change_address, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_get_new_address, _1, _2, _3, _4);
+    SUBSCRIBE_BITCOIND(handle_get_raw_change_address, _1, _2, _3);
     SUBSCRIBE_BITCOIND(handle_get_received_by_address, _1, _2);
     SUBSCRIBE_BITCOIND(handle_get_received_by_label, _1, _2);
     SUBSCRIBE_BITCOIND(handle_get_transaction, _1, _2);
     SUBSCRIBE_BITCOIND(handle_get_wallet_info, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_import_descriptors, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_import_descriptors, _1, _2, _3);
     SUBSCRIBE_BITCOIND(handle_import_pruned_funds, _1, _2);
     SUBSCRIBE_BITCOIND(handle_keypool_refill, _1, _2);
     SUBSCRIBE_BITCOIND(handle_list_address_groupings, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_list_descriptors, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_list_descriptors, _1, _2, _3);
     SUBSCRIBE_BITCOIND(handle_list_labels, _1, _2);
     SUBSCRIBE_BITCOIND(handle_list_lock_unspent, _1, _2);
     SUBSCRIBE_BITCOIND(handle_list_received_by_address, _1, _2);
     SUBSCRIBE_BITCOIND(handle_list_received_by_label, _1, _2);
     SUBSCRIBE_BITCOIND(handle_list_since_block, _1, _2);
     SUBSCRIBE_BITCOIND(handle_list_transactions, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_list_unspent, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_list_unspent, _1, _2, _3, _4, _5, _6, _7);
     SUBSCRIBE_BITCOIND(handle_list_wallet_dir, _1, _2);
     SUBSCRIBE_BITCOIND(handle_list_wallets, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_load_wallet, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_load_wallet, _1, _2, _3, _4);
     SUBSCRIBE_BITCOIND(handle_lock_unspent, _1, _2);
     SUBSCRIBE_BITCOIND(handle_migrate_wallet, _1, _2);
     SUBSCRIBE_BITCOIND(handle_psbt_bump_fee, _1, _2);
     SUBSCRIBE_BITCOIND(handle_remove_pruned_funds, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_rescan_block_chain, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_rescan_block_chain, _1, _2, _3, _4);
     SUBSCRIBE_BITCOIND(handle_restore_wallet, _1, _2);
     SUBSCRIBE_BITCOIND(handle_wallet_send, _1, _2);
     SUBSCRIBE_BITCOIND(handle_send_all, _1, _2);
@@ -104,7 +104,7 @@ void protocol_bitcoind_wallet::start() NOEXCEPT
     SUBSCRIBE_BITCOIND(handle_sign_message, _1, _2);
     SUBSCRIBE_BITCOIND(handle_sign_raw_transaction_with_wallet, _1, _2);
     SUBSCRIBE_BITCOIND(handle_simulate_raw_transaction, _1, _2);
-    SUBSCRIBE_BITCOIND(handle_unload_wallet, _1, _2);
+    SUBSCRIBE_BITCOIND(handle_unload_wallet, _1, _2, _3, _4);
     SUBSCRIBE_BITCOIND(handle_wallet_create_funded_psbt, _1, _2);
     SUBSCRIBE_BITCOIND(handle_wallet_display_address, _1, _2);
     SUBSCRIBE_BITCOIND(handle_wallet_lock, _1, _2);
@@ -152,13 +152,6 @@ void protocol_bitcoind_wallet::handle_bump_fee(const code& ec,
     send_error(error::bitcoind::method_not_found);
 }
 
-void protocol_bitcoind_wallet::handle_create_wallet(const code& ec,
-    rpc_interface::create_wallet) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
 void protocol_bitcoind_wallet::handle_create_wallet_descriptor(const code& ec,
     rpc_interface::create_wallet_descriptor) NOEXCEPT
 {
@@ -194,43 +187,8 @@ void protocol_bitcoind_wallet::handle_get_addresses_by_label(const code& ec,
     send_error(error::bitcoind::method_not_found);
 }
 
-void protocol_bitcoind_wallet::handle_get_address_info(const code& ec,
-    rpc_interface::get_address_info) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_get_balance(const code& ec,
-    rpc_interface::get_balance) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_get_balances(const code& ec,
-    rpc_interface::get_balances) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
 void protocol_bitcoind_wallet::handle_get_hd_keys(const code& ec,
     rpc_interface::get_hd_keys) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_get_new_address(const code& ec,
-    rpc_interface::get_new_address) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_get_raw_change_address(const code& ec,
-    rpc_interface::get_raw_change_address) NOEXCEPT
 {
     if (stopped(ec)) return;
     send_error(error::bitcoind::method_not_found);
@@ -257,20 +215,6 @@ void protocol_bitcoind_wallet::handle_get_transaction(const code& ec,
     send_error(error::bitcoind::method_not_found);
 }
 
-void protocol_bitcoind_wallet::handle_get_wallet_info(const code& ec,
-    rpc_interface::get_wallet_info) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_import_descriptors(const code& ec,
-    rpc_interface::import_descriptors) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
 void protocol_bitcoind_wallet::handle_import_pruned_funds(const code& ec,
     rpc_interface::import_pruned_funds) NOEXCEPT
 {
@@ -287,13 +231,6 @@ void protocol_bitcoind_wallet::handle_keypool_refill(const code& ec,
 
 void protocol_bitcoind_wallet::handle_list_address_groupings(const code& ec,
     rpc_interface::list_address_groupings) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_list_descriptors(const code& ec,
-    rpc_interface::list_descriptors) NOEXCEPT
 {
     if (stopped(ec)) return;
     send_error(error::bitcoind::method_not_found);
@@ -341,34 +278,6 @@ void protocol_bitcoind_wallet::handle_list_transactions(const code& ec,
     send_error(error::bitcoind::method_not_found);
 }
 
-void protocol_bitcoind_wallet::handle_list_unspent(const code& ec,
-    rpc_interface::list_unspent) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_list_wallet_dir(const code& ec,
-    rpc_interface::list_wallet_dir) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_list_wallets(const code& ec,
-    rpc_interface::list_wallets) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_load_wallet(const code& ec,
-    rpc_interface::load_wallet) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
 void protocol_bitcoind_wallet::handle_lock_unspent(const code& ec,
     rpc_interface::lock_unspent) NOEXCEPT
 {
@@ -392,13 +301,6 @@ void protocol_bitcoind_wallet::handle_psbt_bump_fee(const code& ec,
 
 void protocol_bitcoind_wallet::handle_remove_pruned_funds(const code& ec,
     rpc_interface::remove_pruned_funds) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_rescan_block_chain(const code& ec,
-    rpc_interface::rescan_block_chain) NOEXCEPT
 {
     if (stopped(ec)) return;
     send_error(error::bitcoind::method_not_found);
@@ -469,13 +371,6 @@ void protocol_bitcoind_wallet::handle_sign_raw_transaction_with_wallet(
 
 void protocol_bitcoind_wallet::handle_simulate_raw_transaction(const code& ec,
     rpc_interface::simulate_raw_transaction) NOEXCEPT
-{
-    if (stopped(ec)) return;
-    send_error(error::bitcoind::method_not_found);
-}
-
-void protocol_bitcoind_wallet::handle_unload_wallet(const code& ec,
-    rpc_interface::unload_wallet) NOEXCEPT
 {
     if (stopped(ec)) return;
     send_error(error::bitcoind::method_not_found);

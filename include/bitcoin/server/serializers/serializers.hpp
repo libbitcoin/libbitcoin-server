@@ -23,8 +23,10 @@
 #include <bitcoin/server/serializers/bitcoind_coin.hpp>
 #include <bitcoin/server/serializers/bitcoind_data.hpp>
 #include <bitcoin/server/serializers/bitcoind_deployments.hpp>
+#include <bitcoin/server/serializers/bitcoind_descriptor.hpp>
 #include <bitcoin/server/serializers/bitcoind_json.hpp>
 #include <bitcoin/server/serializers/bitcoind_psbt.hpp>
 #include <bitcoin/server/serializers/btcd_json.hpp>
+#include <bitcoin/server/serializers/native_wallet.hpp>
 
 #endif

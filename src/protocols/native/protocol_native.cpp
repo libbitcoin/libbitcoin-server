@@ -121,6 +121,13 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_address_balance, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_NATIVE(handle_get_address_subscribe, _1, _2, _3, _4, _5, _6, _7, _8, _9);
 
+    // Wallet methods.
+    SUBSCRIBE_NATIVE(handle_get_wallet, _1, _2, _3, _4, _5, _6);
+    SUBSCRIBE_NATIVE(handle_get_wallet_confirmed, _1, _2, _3, _4, _5, _6);
+    SUBSCRIBE_NATIVE(handle_get_wallet_unconfirmed, _1, _2, _3, _4, _5, _6);
+    SUBSCRIBE_NATIVE(handle_get_wallet_balance, _1, _2, _3, _4, _5, _6);
+    SUBSCRIBE_NATIVE(handle_get_wallet_subscribe, _1, _2, _3, _4, _5, _6, _7);
+
     // Fee methods.
     SUBSCRIBE_NATIVE(handle_get_template, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_template_txs, _1, _2, _3, _4, _5);

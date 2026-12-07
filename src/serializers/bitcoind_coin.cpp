@@ -20,6 +20,7 @@
 
 #include <unordered_map>
 #include <bitcoin/server/define.hpp>
+#include <bitcoin/server/serializers/bitcoind_descriptor.hpp>
 #include <bitcoin/server/serializers/bitcoind_json.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
 

@@ -20,6 +20,7 @@
 
 #include <unordered_set>
 #include <bitcoin/server/define.hpp>
+#include <bitcoin/server/serializers/bitcoind_descriptor.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {

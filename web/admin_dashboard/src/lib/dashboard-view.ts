@@ -1,5 +1,5 @@
 // The views of the dashboard, the overview being the default.
-const VIEWS = ['overview', 'logs', 'events', 'mining', 'metrics'] as const;
+const VIEWS = ['overview', 'logs', 'events', 'mining', 'wallet', 'metrics'] as const;
 
 export type DashboardView = (typeof VIEWS)[number];
 

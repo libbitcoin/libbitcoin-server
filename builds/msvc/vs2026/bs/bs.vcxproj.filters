@@ -265,6 +265,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\time-series-chart.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\wallet.tsx">
+      <Filter>web\admin_dashboard\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\index.css">
       <Filter>web\admin_dashboard\src</Filter>
     </None>
@@ -382,6 +385,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet-prefixes.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\worker-metrics-store.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
@@ -431,6 +437,9 @@
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.json">
@@ -688,6 +697,9 @@
     <None Include="..\..\..\..\web\native\src\lib\utils\template-slide.ts">
       <Filter>web\native\src\lib\utils</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\lib\wallet.ts">
+      <Filter>web\native\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\main.tsx">
       <Filter>web\native\src</Filter>
     </None>
@@ -731,6 +743,9 @@
       <Filter>web\native\src\routes</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\routes\transactions.tsx">
+      <Filter>web\native\src\routes</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\routes\wallet.tsx">
       <Filter>web\native\src\routes</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\routes\web-miner.tsx">
@@ -819,6 +834,9 @@
     </None>
     <None Include="..\..\..\..\web\native\test\lib\utils\template-slide.test.ts">
       <Filter>web\native\test\lib\utils</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\wallet.test.ts">
+      <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\tsconfig.json">
       <Filter>web\native</Filter>

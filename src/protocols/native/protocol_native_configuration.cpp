@@ -128,7 +128,8 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "witness", wallet.witness_prefix },
                 { "silent", wallet.silent_prefix },
                 { "hd_private", wallet.hd_private_prefix },
-                { "hd_public", wallet.hd_public_prefix }
+                { "hd_public", wallet.hd_public_prefix },
+                { "accounts", json::value_from(accounts()) }
             }
         },
         { "network", json::object
@@ -179,6 +180,12 @@ void protocol_native::handle_get_configuration(const code& ec,
         },
         { "server", std::move(server) }
     });
+}
+
+const std::vector<std::string>& protocol_native::accounts() const NOEXCEPT
+{
+    static const std::vector<std::string> none{};
+    return none;
 }
 
 BC_POP_WARNING()

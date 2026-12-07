@@ -193,24 +193,29 @@ export function AddressPage() {
           </p>
         </div>
       ) : null}
-      <header className="space-y-3">
-        <p className="text-accentSecondary text-sm tracking-wide uppercase">Address</p>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-2">
-            <h1 tabIndex={-1} className="text-accent text-2xl font-semibold break-all">
-              {addressValue || '—'}
-            </h1>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-accentSecondary text-sm tracking-wide uppercase">Address</p>
+          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+            {addressValue.length > 8 ? `${addressValue.slice(0, 8)}…` : addressValue || '—'}
+          </h1>
+        </div>
+        <div className="flex min-w-0 flex-col items-end gap-3">
+          <div className="flex items-center gap-2">
+            <p className="text-textPrimary font-mono text-xs break-all">{addressValue || '—'}</p>
             {addressValue.trim() && <CopyButton value={addressValue} label="Copy address" />}
           </div>
-          {data && (
-            <SaveBookmarkButton
-              target={{
-                kind: 'address',
-                address: canonicalLibbitcoinHash ?? queryAddressKey,
-                displayAddress: inferAddressType(addressValue) ? addressValue : undefined,
-              }}
-            />
-          )}
+          <div className="flex min-h-[2.375rem] items-center">
+            {data && (
+              <SaveBookmarkButton
+                target={{
+                  kind: 'address',
+                  address: canonicalLibbitcoinHash ?? queryAddressKey,
+                  displayAddress: inferAddressType(addressValue) ? addressValue : undefined,
+                }}
+              />
+            )}
+          </div>
         </div>
       </header>
 

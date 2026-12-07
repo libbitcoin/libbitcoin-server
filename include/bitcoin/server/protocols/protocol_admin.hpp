@@ -68,6 +68,9 @@ protected:
     void dispatch_websocket(
         const network::http::request& request) NOEXCEPT override;
 
+    /// Account descriptors presented by the configuration.
+    const std::vector<std::string>& accounts() const NOEXCEPT override;
+
     /// Event handlers.
     /// -----------------------------------------------------------------------
 

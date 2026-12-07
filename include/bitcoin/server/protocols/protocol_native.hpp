@@ -92,6 +92,9 @@ protected:
         const network::http::request& request) NOEXCEPT override;
     virtual void send_rejected(const code& reason) NOEXCEPT;
 
+    /// Account descriptors presented by the configuration.
+    virtual const std::vector<std::string>& accounts() const NOEXCEPT;
+
 
     /// Event handlers.
     /// -----------------------------------------------------------------------
@@ -230,6 +233,22 @@ protected:
         const system::hash_cptr& hash, bool turbo, bool conflicts,
         uint8_t balance, bool stop) NOEXCEPT;
 
+    void handle_get_wallet(const code& ec, interface::wallet,
+        uint8_t version, uint8_t media, const std::string& descriptor,
+        uint32_t gap) NOEXCEPT;
+    void handle_get_wallet_confirmed(const code& ec,
+        interface::wallet_confirmed, uint8_t version, uint8_t media,
+        const std::string& descriptor, uint32_t gap) NOEXCEPT;
+    void handle_get_wallet_unconfirmed(const code& ec,
+        interface::wallet_unconfirmed, uint8_t version, uint8_t media,
+        const std::string& descriptor, uint32_t gap) NOEXCEPT;
+    void handle_get_wallet_balance(const code& ec,
+        interface::wallet_balance, uint8_t version, uint8_t media,
+        const std::string& descriptor, uint32_t gap) NOEXCEPT;
+    void handle_get_wallet_subscribe(const code& ec,
+        interface::wallet_subscribe, uint8_t version, uint8_t media,
+        const std::string& descriptor, uint32_t gap, bool stop) NOEXCEPT;
+
     void handle_get_template(const code& ec, interface::template_,
         uint8_t version, uint8_t media, uint32_t height) NOEXCEPT;
     void handle_get_template_txs(const code& ec, interface::template_txs,
@@ -288,6 +307,35 @@ private:
     static constexpr uint8_t data = to_value(media_type::application_octet_stream);
 
     enum class template_view : uint8_t { summary, txs, details };
+    enum class wallet_view : uint8_t
+    {
+        all, confirmed, unconfirmed, balance, subscribe, unsubscribe
+    };
+
+    struct wallet_state
+    {
+        wallet_state(const std::string& expression, uint32_t gap,
+            const system::wallet::context& context) NOEXCEPT;
+        bool is_valid() const NOEXCEPT;
+
+        std::string descriptor{};
+        uint32_t gap{};
+        size_t height{};
+        watched_account account{};
+        std::vector<watched_tx> txs{};
+    };
+
+    using wallet_ptr = std::shared_ptr<wallet_state>;
+    using branch_ptr = std::shared_ptr<watched_branch>;
+    using hashes_ptr = std::shared_ptr<system::hashes>;
+
+    struct wallet_subscription
+    {
+        watched_branch branch{};
+        uint32_t gap{};
+        uint32_t pending{};
+        bool expanding{};
+    };
 
     struct tx_detail
     {
@@ -356,8 +404,33 @@ private:
     void do_get_address_balance(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void notify_address(const database::address_touches& touches) NOEXCEPT;
+    void notify_touch(media_type media,
+        const system::hash_digest& hash) NOEXCEPT;
     void complete_get_address_balance(const code& ec, uint8_t media,
         const uint64_t balance, const gate_t::ptr& gate) NOEXCEPT;
+
+    void get_wallet_view(uint8_t media, const std::string& descriptor,
+        uint32_t gap, wallet_view view) NOEXCEPT;
+    void do_get_wallet(uint8_t media, const wallet_ptr& wallet,
+        wallet_view view, const gate_t::ptr& gate) NOEXCEPT;
+    void handle_wallet_states(const code& ec,
+        const node::pool_states_cptr& states, uint8_t media,
+        const wallet_ptr& wallet, wallet_view view,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_wallet(const code& ec, uint8_t media,
+        const wallet_ptr& wallet, wallet_view view,
+        const gate_t::ptr& gate) NOEXCEPT;
+
+    void hold_address(const system::hash_digest& key) NOEXCEPT;
+    void release_address(const system::hash_digest& key) NOEXCEPT;
+    bool subscribe_wallet(const wallet_state& wallet, uint8_t media) NOEXCEPT;
+    void unsubscribe_wallet(const std::string& name) NOEXCEPT;
+    void advance_wallets(const database::address_touches& touches) NOEXCEPT;
+    void expand_wallet(const std::string& name, uint32_t next) NOEXCEPT;
+    void do_expand_wallet(const std::string& name, const branch_ptr& delta,
+        uint32_t gap) NOEXCEPT;
+    void complete_expand_wallet(const code& ec, const std::string& name,
+        const branch_ptr& delta, const hashes_ptr& found) NOEXCEPT;
 
     void get_template_view(uint32_t height, template_view view,
         uint8_t media) NOEXCEPT;
@@ -472,6 +545,8 @@ private:
 
     // These are protected by strand.
     std::unordered_set<system::hash_digest> address_subscriptions_{};
+    std::unordered_map<system::hash_digest, size_t> address_holders_{};
+    std::unordered_map<std::string, wallet_subscription> wallets_{};
     dispatcher dispatcher_{};
 };
 

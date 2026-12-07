@@ -297,9 +297,8 @@ void protocol_native::handle_get_address_subscribe(const code& ec,
 
     if (stop)
     {
-        address_subscriptions_.erase(*hash);
-        if (address_subscriptions_.empty())
-            address_subscribe_.store(media_type::unknown, relaxed);
+        if (is_one(address_subscriptions_.erase(*hash)))
+            release_address(*hash);
 
         send_empty();
         return;
@@ -311,14 +310,16 @@ void protocol_native::handle_get_address_subscribe(const code& ec,
         return;
     }
 
-    if (!address_subscriptions_.contains(*hash) &&
-        address_subscriptions_.size() >= options().maximum_subscriptions)
+    if (!address_holders_.contains(*hash) &&
+        address_holders_.size() >= options().maximum_subscriptions)
     {
         send_bad_request();
         return;
     }
 
-    address_subscriptions_.insert(*hash);
+    if (address_subscriptions_.insert(*hash).second)
+        hold_address(*hash);
+
     address_subscribe_.store(static_cast<media_type>(media), relaxed);
     handle_get_address(ec, {}, version, media, hash, turbo, conflicts,
         balance);
@@ -355,26 +356,32 @@ void protocol_native::notify_address(
 
     const auto subscribed = [this](const hash_digest& key) NOEXCEPT
     {
-        return address_subscriptions_.contains(key);
+        return address_holders_.contains(key);
     };
 
     for (const auto& [hash, keys]: touches)
-    {
-        if (std::none_of(keys.cbegin(), keys.cend(), subscribed))
-            continue;
+        if (std::any_of(keys.cbegin(), keys.cend(), subscribed))
+            notify_touch(media, hash);
 
-        switch (to_value(media))
-        {
-            case data:
-                notify_chunk(to_chunk(hash));
-                break;
-            case text:
-                notify_text(encode_base16(hash));
-                break;
-            case json:
-                notify_json(value_from(encode_hash(hash)));
-                break;
-        }
+    advance_wallets(touches);
+}
+
+void protocol_native::notify_touch(media_type media,
+    const hash_digest& hash) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    switch (to_value(media))
+    {
+        case data:
+            notify_chunk(to_chunk(hash));
+            return;
+        case text:
+            notify_text(encode_base16(hash));
+            return;
+        case json:
+            notify_json(value_from(encode_hash(hash)));
+            return;
     }
 }
 

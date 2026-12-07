@@ -1365,6 +1365,11 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.wallet.hd_public_prefix),
         "The extended public key prefix, defaults to {} (use '70617039' for testnet)."
     )
+    (
+        "wallet.account",
+        setting<std::vector<std::string>>(&configured.server.wallet.accounts),
+        "An account descriptor of the admin wallet, multiple allowed."
+    )
 
     /* [signet] */
     (

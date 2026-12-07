@@ -1,0 +1,112 @@
+/**
+ * Copyright (c) 2011-2026 libbitcoin developers
+ *
+ * This file is part of libbitcoin.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#ifndef LIBBITCOIN_SERVER_UTILITIES_NATIVE_WATCHER_HPP
+#define LIBBITCOIN_SERVER_UTILITIES_NATIVE_WATCHER_HPP
+
+#include <atomic>
+#include <bitcoin/server/define.hpp>
+
+namespace libbitcoin {
+namespace server {
+
+/// A script of a watched descriptor, keyed as the address index.
+struct watched_script
+{
+    uint32_t index{};
+    system::chain::script script{};
+    system::hash_digest key{};
+};
+
+using watched_scripts = std::vector<watched_script>;
+
+/// A watched descriptor, its used scripts, the index following them, the
+/// index following those scanned and the index of each scanned key.
+struct watched_branch
+{
+    system::wallet::descriptor descriptor{};
+    watched_scripts used{};
+    uint32_t next{};
+    uint32_t end{};
+    std::unordered_map<system::hash_digest, uint32_t> keys{};
+};
+
+using watched_branches = std::vector<watched_branch>;
+
+/// The scanned branches of an account.
+struct watched_account
+{
+    watched_branches branches{};
+};
+
+/// Consecutive unused scripts that end a scan.
+constexpr uint32_t watch_gap = 20;
+
+
+/// Scan a branch from its end through a gap of unused scripts past its next.
+BCS_API code scan_branch(watched_branch& branch, const node::query& query,
+    const std::atomic_bool& cancel, size_t limit,
+    uint32_t gap=watch_gap) NOEXCEPT;
+
+
+/// A tx output paying a watched script.
+struct watched_output
+{
+    uint32_t index{};
+    uint64_t value{};
+    system::chain::script script{};
+    system::hash_digest key{};
+};
+
+/// A tx input spending an output of a watched script.
+struct watched_input
+{
+    system::chain::point prevout{};
+    uint64_t value{};
+};
+
+/// A tx funding or spending watched scripts, with its confirmation if any.
+struct watched_tx
+{
+    database::tx_link link{};
+    system::hash_digest hash{};
+    std::optional<size_t> height{};
+    size_t position{};
+    uint32_t time{};
+    bool coinbase{};
+    std::vector<watched_output> outputs{};
+    std::vector<watched_input> inputs{};
+};
+
+/// Each distinct tx that funds or spends a used script of an account.
+BCS_API code get_watched_links(database::tx_links& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const watched_account& account, size_t limit) NOEXCEPT;
+
+/// The tx with its outputs and inputs of the account's used scripts.
+BCS_API bool get_watched_tx(watched_tx& out, const node::query& query,
+    const database::tx_link& link, const watched_account& account) NOEXCEPT;
+
+/// The value of confirmed outputs not spent by a confirmed tx.
+BCS_API uint64_t get_confirmed_balance(
+    const std::vector<watched_tx>& txs) NOEXCEPT;
+
+} // namespace server
+} // namespace libbitcoin
+
+#endif

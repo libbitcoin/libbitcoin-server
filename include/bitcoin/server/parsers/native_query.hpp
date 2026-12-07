@@ -36,6 +36,7 @@ namespace native
         constexpr auto witness = "witness";
         constexpr auto balance = "balance";
         constexpr auto conflicts = "conflicts";
+        constexpr auto gap = "gap";
 
         /// Boolean values.
         constexpr auto true_ = "true";

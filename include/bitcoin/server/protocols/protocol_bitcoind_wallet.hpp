@@ -22,6 +22,7 @@
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
 #include <bitcoin/server/protocols/protocol_bitcoind_dispatch.hpp>
+#include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {
 
@@ -51,6 +52,7 @@ public:
     }
 
     void start() NOEXCEPT override;
+    void stopping(const code& ec) NOEXCEPT override;
 
 protected:
     /// Handlers.
@@ -67,7 +69,10 @@ protected:
     void handle_bump_fee(const code& ec,
         rpc_interface::bump_fee) NOEXCEPT;
     void handle_create_wallet(const code& ec,
-        rpc_interface::create_wallet) NOEXCEPT;
+        rpc_interface::create_wallet, const std::string& wallet_name, bool disable_private_keys, bool blank,
+        const std::optional<std::string>& passphrase, bool avoid_reuse,
+        bool descriptors, const std::optional<bool>& load_on_startup,
+        bool external_signer) NOEXCEPT;
     void handle_create_wallet_descriptor(const code& ec,
         rpc_interface::create_wallet_descriptor) NOEXCEPT;
     void handle_derive_hd_key(const code& ec,
@@ -79,17 +84,19 @@ protected:
     void handle_get_addresses_by_label(const code& ec,
         rpc_interface::get_addresses_by_label) NOEXCEPT;
     void handle_get_address_info(const code& ec,
-        rpc_interface::get_address_info) NOEXCEPT;
+        rpc_interface::get_address_info, const std::string& address) NOEXCEPT;
     void handle_get_balance(const code& ec,
-        rpc_interface::get_balance) NOEXCEPT;
+        rpc_interface::get_balance, const std::optional<std::string>& dummy, double minconf,
+        bool include_watchonly, bool avoid_reuse) NOEXCEPT;
     void handle_get_balances(const code& ec,
         rpc_interface::get_balances) NOEXCEPT;
     void handle_get_hd_keys(const code& ec,
         rpc_interface::get_hd_keys) NOEXCEPT;
     void handle_get_new_address(const code& ec,
-        rpc_interface::get_new_address) NOEXCEPT;
+        rpc_interface::get_new_address, const std::string& label,
+        const std::optional<std::string>& address_type) NOEXCEPT;
     void handle_get_raw_change_address(const code& ec,
-        rpc_interface::get_raw_change_address) NOEXCEPT;
+        rpc_interface::get_raw_change_address, const std::optional<std::string>& address_type) NOEXCEPT;
     void handle_get_received_by_address(const code& ec,
         rpc_interface::get_received_by_address) NOEXCEPT;
     void handle_get_received_by_label(const code& ec,
@@ -99,7 +106,7 @@ protected:
     void handle_get_wallet_info(const code& ec,
         rpc_interface::get_wallet_info) NOEXCEPT;
     void handle_import_descriptors(const code& ec,
-        rpc_interface::import_descriptors) NOEXCEPT;
+        rpc_interface::import_descriptors, const network::rpc::array_t& requests) NOEXCEPT;
     void handle_import_pruned_funds(const code& ec,
         rpc_interface::import_pruned_funds) NOEXCEPT;
     void handle_keypool_refill(const code& ec,
@@ -107,7 +114,7 @@ protected:
     void handle_list_address_groupings(const code& ec,
         rpc_interface::list_address_groupings) NOEXCEPT;
     void handle_list_descriptors(const code& ec,
-        rpc_interface::list_descriptors) NOEXCEPT;
+        rpc_interface::list_descriptors, bool private_) NOEXCEPT;
     void handle_list_labels(const code& ec,
         rpc_interface::list_labels) NOEXCEPT;
     void handle_list_lock_unspent(const code& ec,
@@ -121,13 +128,16 @@ protected:
     void handle_list_transactions(const code& ec,
         rpc_interface::list_transactions) NOEXCEPT;
     void handle_list_unspent(const code& ec,
-        rpc_interface::list_unspent) NOEXCEPT;
+        rpc_interface::list_unspent, double minconf, double maxconf,
+        const network::rpc::array_t& addresses, bool include_unsafe,
+        const std::optional<network::rpc::object_t>& query_options) NOEXCEPT;
     void handle_list_wallet_dir(const code& ec,
         rpc_interface::list_wallet_dir) NOEXCEPT;
     void handle_list_wallets(const code& ec,
         rpc_interface::list_wallets) NOEXCEPT;
     void handle_load_wallet(const code& ec,
-        rpc_interface::load_wallet) NOEXCEPT;
+        rpc_interface::load_wallet, const std::string& filename,
+        const std::optional<bool>& load_on_startup) NOEXCEPT;
     void handle_lock_unspent(const code& ec,
         rpc_interface::lock_unspent) NOEXCEPT;
     void handle_migrate_wallet(const code& ec,
@@ -137,7 +147,8 @@ protected:
     void handle_remove_pruned_funds(const code& ec,
         rpc_interface::remove_pruned_funds) NOEXCEPT;
     void handle_rescan_block_chain(const code& ec,
-        rpc_interface::rescan_block_chain) NOEXCEPT;
+        rpc_interface::rescan_block_chain, double start_height,
+        const std::optional<double>& stop_height) NOEXCEPT;
     void handle_restore_wallet(const code& ec,
         rpc_interface::restore_wallet) NOEXCEPT;
     void handle_wallet_send(const code& ec,
@@ -159,7 +170,8 @@ protected:
     void handle_simulate_raw_transaction(const code& ec,
         rpc_interface::simulate_raw_transaction) NOEXCEPT;
     void handle_unload_wallet(const code& ec,
-        rpc_interface::unload_wallet) NOEXCEPT;
+        rpc_interface::unload_wallet, const std::optional<std::string>& wallet_name,
+        const std::optional<bool>& load_on_startup) NOEXCEPT;
     void handle_wallet_create_funded_psbt(const code& ec,
         rpc_interface::wallet_create_funded_psbt) NOEXCEPT;
     void handle_wallet_display_address(const code& ec,
@@ -172,6 +184,83 @@ protected:
         rpc_interface::wallet_passphrase_change) NOEXCEPT;
     void handle_wallet_process_psbt(const code& ec,
         rpc_interface::wallet_process_psbt) NOEXCEPT;
+
+private:
+    // An imported public descriptor and its next issued index.
+    struct watch_descriptor
+    {
+        system::wallet::descriptor descriptor{};
+        bool active{};
+        bool internal{};
+        uint32_t begin{};
+        uint32_t end{};
+        uint32_t next{};
+        uint64_t timestamp{};
+        std::string label{};
+    };
+
+    struct watch_wallet
+    {
+        bool blank{};
+        std::vector<watch_descriptor> descriptors{};
+    };
+
+    // A scan of a wallet's descriptors, branches in descriptor order.
+    struct wallet_scan
+    {
+        using handler = std::function<void(const code&, const wallet_scan&)>;
+
+        std::string name{};
+        size_t height{};
+        system::hash_digest hash{};
+        watched_account account{};
+        std::vector<watched_tx> txs{};
+        handler complete{};
+    };
+
+    using wallet_scan_ptr = std::shared_ptr<wallet_scan>;
+
+    // An unspent output of a scanned wallet.
+    struct wallet_coin
+    {
+        const watched_tx* tx{};
+        const watched_output* output{};
+        size_t confirmations{};
+        bool immature{};
+        size_t branch{};
+    };
+
+    using wallet_coins = std::vector<wallet_coin>;
+
+    using failure = std::pair<error::bitcoind::error_t, std::string>;
+
+    static size_t to_count(double value) NOEXCEPT;
+    static wallet_coins to_coins(const wallet_scan& scan) NOEXCEPT;
+    static std::string to_address_type(
+        const system::wallet::descriptor& descriptor) NOEXCEPT;
+    std::optional<failure> to_descriptor(watch_descriptor& out,
+        const network::rpc::value_t& request) const NOEXCEPT;
+
+    bool endpoint_wallet(std::string& name) const NOEXCEPT;
+    code select_wallet(std::string& name) const NOEXCEPT;
+    void scan_wallet(const std::string& name,
+        wallet_scan::handler&& handler) NOEXCEPT;
+    void do_scan_wallet(const wallet_scan_ptr& scan,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_wallet_states(const code& ec,
+        const node::pool_states_cptr& states, const wallet_scan_ptr& scan,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_wallet_scan(const code& ec, const wallet_scan_ptr& scan,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void issue_address(const std::optional<std::string>& address_type,
+        bool internal) NOEXCEPT;
+    void send_wallet_error(const code& ec) NOEXCEPT;
+
+    // This is thread safe.
+    std::atomic_bool canceled_{};
+
+    // These are protected by strand.
+    std::map<std::string, watch_wallet> wallets_{};
 };
 
 } // namespace server

@@ -1545,6 +1545,53 @@ BC_AUTO_TEST_CASE(parsers__native_target__address_subscribe_extra_segment__extra
     BC_REQUIRE_EQUAL(native_target(out, path), server::error::extra_segment);
 }
 
+// wallet
+
+BC_AUTO_TEST_CASE(parsers__native_target__wallet_encoded__decoded_descriptor)
+{
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v1/wallet/wpkh%28xpub/0/%2A%29"));
+    BC_REQUIRE_EQUAL(request.method, "wallet");
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(std::get<string_t>(object.at("descriptor").value()), "wpkh(xpub/0/*)");
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__wallet_nested_view__balance)
+{
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v1/wallet/wsh(multi(1,a/0/*,b/0/*))/balance?format=json"));
+    BC_REQUIRE_EQUAL(request.method, "wallet_balance");
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(std::get<string_t>(object.at("descriptor").value()), "wsh(multi(1,a/0/*,b/0/*))");
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__wallet_subscribe__expected)
+{
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v1/wallet/pk(a)/subscribe"));
+    BC_REQUIRE_EQUAL(request.method, "wallet_subscribe");
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__wallet_missing_descriptor__missing_component)
+{
+    request_t out{};
+    BC_REQUIRE_EQUAL(native_target(out, "/v1/wallet"), server::error::missing_component);
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__wallet_unbalanced__invalid_component)
+{
+    request_t out{};
+    BC_REQUIRE_EQUAL(native_target(out, "/v1/wallet/wpkh(a/0/*"), server::error::invalid_component);
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__wallet_invalid_view__invalid_subcomponent)
+{
+    request_t out{};
+    BC_REQUIRE_EQUAL(native_target(out, "/v1/wallet/pk(a)/invalid"), server::error::invalid_subcomponent);
+}
+
 // block_filter/confirmed
 
 BC_AUTO_TEST_CASE(parsers__native_target__block_filter_confirmed_valid__expected)

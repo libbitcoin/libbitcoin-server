@@ -93,6 +93,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/bitcoind/protocol_bitcoind_utility.cpp \
     ${srcdir}/../../src/protocols/bitcoind/protocol_bitcoind_version.cpp \
     ${srcdir}/../../src/protocols/bitcoind/protocol_bitcoind_wallet.cpp \
+    ${srcdir}/../../src/protocols/bitcoind/protocol_bitcoind_wallet_watch.cpp \
     ${srcdir}/../../src/protocols/btcd/protocol_btcd.cpp \
     ${srcdir}/../../src/protocols/btcd/protocol_btcd_blockchain.cpp \
     ${srcdir}/../../src/protocols/btcd/protocol_btcd_control.cpp \
@@ -125,6 +126,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/native/protocol_native_input.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_output.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_tx.cpp \
+    ${srcdir}/../../src/protocols/native/protocol_native_wallet.cpp \
     ${srcdir}/../../src/protocols/sparrow/protocol_sparrow.cpp \
     ${srcdir}/../../src/protocols/stratum_sl/protocol_stratum_sl.cpp \
     ${srcdir}/../../src/protocols/stratum_v1/protocol_stratum_v1.cpp \
@@ -135,13 +137,14 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/serializers/bitcoind_block_stats.cpp \
     ${srcdir}/../../src/serializers/bitcoind_coin.cpp \
     ${srcdir}/../../src/serializers/bitcoind_deployments.cpp \
+    ${srcdir}/../../src/serializers/bitcoind_descriptor.cpp \
     ${srcdir}/../../src/serializers/bitcoind_json.cpp \
     ${srcdir}/../../src/serializers/bitcoind_psbt.cpp \
     ${srcdir}/../../src/serializers/btcd_json.cpp \
+    ${srcdir}/../../src/serializers/native_wallet.cpp \
     ${srcdir}/../../src/sessions/session.cpp \
     ${srcdir}/../../src/utilities/address.cpp \
     ${srcdir}/../../src/utilities/bitcoind_combine.cpp \
-    ${srcdir}/../../src/utilities/bitcoind_descriptor.cpp \
     ${srcdir}/../../src/utilities/bitcoind_update.cpp \
     ${srcdir}/../../src/utilities/chain.cpp \
     ${srcdir}/../../src/utilities/coinbase.cpp \
@@ -149,6 +152,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/utilities/extranonces.cpp \
     ${srcdir}/../../src/utilities/merkle.cpp \
     ${srcdir}/../../src/utilities/miners.cpp \
+    ${srcdir}/../../src/utilities/native_watcher.cpp \
     ${srcdir}/../../src/utilities/rig.cpp \
     ${srcdir}/../../src/utilities/stratum_v1.cpp \
     ${srcdir}/../../src/utilities/stratum_v2.cpp \
@@ -326,9 +330,11 @@ include_bitcoin_server_serializers_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_coin.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_data.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_deployments.hpp \
+    ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_descriptor.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_json.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/bitcoind_psbt.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/btcd_json.hpp \
+    ${srcdir}/../../include/bitcoin/server/serializers/native_wallet.hpp \
     ${srcdir}/../../include/bitcoin/server/serializers/serializers.hpp
 
 include_bitcoin_server_sessionsdir = \
@@ -346,7 +352,6 @@ include_bitcoin_server_utilitiesdir = \
 include_bitcoin_server_utilities_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/utilities/address.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/bitcoind_combine.hpp \
-    ${srcdir}/../../include/bitcoin/server/utilities/bitcoind_descriptor.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/bitcoind_update.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/chain.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/coinbase.hpp \
@@ -354,6 +359,7 @@ include_bitcoin_server_utilities_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/utilities/extranonces.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/merkle.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/miners.hpp \
+    ${srcdir}/../../include/bitcoin/server/utilities/native_watcher.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/rig.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/stratum_v1.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/stratum_v2.hpp \
@@ -401,6 +407,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/bitcoind/bitcoind_rest.cpp \
     ${srcdir}/../../test/protocols/bitcoind/bitcoind_rpc.cpp \
     ${srcdir}/../../test/protocols/bitcoind/bitcoind_setup_fixture.cpp \
+    ${srcdir}/../../test/protocols/bitcoind/bitcoind_wallet.cpp \
     ${srcdir}/../../test/protocols/btcd/btcd_rpc.cpp \
     ${srcdir}/../../test/protocols/btcd/btcd_setup_fixture.cpp \
     ${srcdir}/../../test/protocols/electrum/electrum_addresses.cpp \
@@ -432,6 +439,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/native/native_output.cpp \
     ${srcdir}/../../test/protocols/native/native_setup_fixture.cpp \
     ${srcdir}/../../test/protocols/native/native_tx.cpp \
+    ${srcdir}/../../test/protocols/native/native_wallet.cpp \
     ${srcdir}/../../test/protocols/sparrow/sparrow.cpp \
     ${srcdir}/../../test/protocols/stratum_sl/stratum_sl.cpp \
     ${srcdir}/../../test/protocols/stratum_sl/stratum_sl_setup_fixture.cpp \
@@ -442,13 +450,14 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/zmq/zmq.cpp \
     ${srcdir}/../../test/protocols/zmq/zmq_setup_fixture.cpp \
     ${srcdir}/../../test/serializers/bitcoind_block_stats.cpp \
+    ${srcdir}/../../test/serializers/bitcoind_descriptor.cpp \
     ${srcdir}/../../test/serializers/bitcoind_json.cpp \
-    ${srcdir}/../../test/utilities/bitcoind_descriptor.cpp \
     ${srcdir}/../../test/utilities/coinbase.cpp \
     ${srcdir}/../../test/utilities/electrum_version.cpp \
     ${srcdir}/../../test/utilities/extranonces.cpp \
     ${srcdir}/../../test/utilities/merkle.cpp \
     ${srcdir}/../../test/utilities/miners.cpp \
+    ${srcdir}/../../test/utilities/native_watcher.cpp \
     ${srcdir}/../../test/utilities/rig.cpp \
     ${srcdir}/../../test/utilities/stratum_v1.cpp \
     ${srcdir}/../../test/utilities/stratum_v2.cpp \

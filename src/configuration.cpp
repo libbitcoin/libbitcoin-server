@@ -43,7 +43,10 @@ code configuration::initialize() NOEXCEPT
     if (const auto ec = server.initialize())
         return ec;
 
-    return initialize_signet();
+    if (const auto ec = initialize_signet())
+        return ec;
+
+    return initialize_wallet();
 }
 
 // Stratum on a signet that requires a solution requires keys that sign it.
@@ -69,6 +72,23 @@ code configuration::initialize_signet() NOEXCEPT
         server.failure = "signet";
 
     return ec;
+}
+
+code configuration::initialize_wallet() NOEXCEPT
+{
+    const auto& wallet = server.wallet;
+    const auto context = wallet.to_context();
+    for (const auto& account: wallet.accounts)
+    {
+        const system::wallet::descriptor watched{ account, context };
+        if (!watched || watched.has_private_keys())
+        {
+            server.failure = "wallet";
+            return network::error::invalid_configuration;
+        }
+    }
+
+    return error::success;
 }
 
 } // namespace server

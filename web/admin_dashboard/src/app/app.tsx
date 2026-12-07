@@ -5,6 +5,7 @@ import { LogView } from '@/components/log-view';
 import { Metrics } from '@/components/metrics';
 import { Mining } from '@/components/mining';
 import { Overview } from '@/components/overview';
+import { Wallet } from '@/components/wallet';
 import { SyncStatusNotifier } from '@/components/sync-status-notifier';
 import {
   loadBrowserNotificationsEnabled,
@@ -16,6 +17,7 @@ import { loadLogFilter, saveLogFilter } from '@/lib/log-settings';
 import { chainSync } from '@/lib/sync-status';
 import { useAdminTelemetry, useNativeTelemetry } from '@/lib/use-telemetry';
 import { useCurrentTime } from '@/lib/use-current-time';
+import { coinUnit } from '@/lib/wallet';
 import { coinOf } from '@/lib/wallet-prefixes';
 import { pathOf, viewOf, type DashboardView } from '@/lib/dashboard-view';
 import { HEADER_ACTION } from '@/lib/styles';
@@ -24,6 +26,7 @@ import { showBrowserNotification } from '@/lib/browser-notifications';
 
 const navigation: Array<{ id: DashboardView; label: string }> = [
   { id: 'mining', label: 'Mining' },
+  { id: 'wallet', label: 'Wallet' },
   { id: 'logs', label: 'Logs' },
   { id: 'events', label: 'Events' },
 ];
@@ -64,6 +67,9 @@ export function App() {
   const network = native.configuration
     ? `${coinOf(native.configuration.forks)} ${native.configuration.node.network}`
     : ' ';
+  const unit = native.configuration
+    ? coinUnit(coinOf(native.configuration.forks), native.configuration.node.network)
+    : 'BTC';
   const sync = chainSync(
     native.tops,
     native.branch,
@@ -237,6 +243,7 @@ export function App() {
           />
         )}
         {view === 'mining' && <Mining metrics={metrics} explorer={explorer} />}
+        {view === 'wallet' && <Wallet adminUrl={endpoints.adminUrl} unit={unit} />}
         {view === 'metrics' && <Metrics metrics={metrics} />}
       </main>
 

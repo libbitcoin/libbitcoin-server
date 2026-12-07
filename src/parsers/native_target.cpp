@@ -50,6 +50,24 @@ static hash_cptr to_hash(const std::string_view& token) NOEXCEPT
         emplace_shared<const hash_digest>(std::move(out)) : hash_cptr{};
 }
 
+static size_t to_descriptor_end(const std::string_view& text) NOEXCEPT
+{
+    size_t depth{};
+    for (size_t index{}; index < text.size(); ++index)
+    {
+        if (text[index] == '(')
+        {
+            ++depth;
+        }
+        else if (text[index] == ')' && !is_zero(depth) && is_zero(--depth))
+        {
+            return add1(index);
+        }
+    }
+
+    return zero;
+}
+
 code native_target(request_t& out, const std::string_view& path) NOEXCEPT
 {
     const auto clean = split(path, "?", false, false).front();
@@ -152,6 +170,41 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
             else
                 return error::invalid_subcomponent;
         }
+    }
+    else if (target == "wallet")
+    {
+        if (segment == segments.size())
+            return error::missing_component;
+
+        wallet::uri uri{};
+        if (!uri.decode(std::string{ clean }))
+            return error::invalid_component;
+
+        constexpr std::string_view prefix{ "/wallet/" };
+        const auto decoded = uri.path();
+        const auto text = std::string_view{ decoded }.substr(
+            decoded.find(prefix) + prefix.size());
+
+        const auto end = to_descriptor_end(text);
+        if (is_zero(end))
+            return error::invalid_component;
+
+        params["descriptor"] = std::string{ text.substr(zero, end) };
+        const auto view = text.substr(end);
+        if (view.empty())
+            method = "wallet";
+        else if (view == "/confirmed")
+            method = "wallet_confirmed";
+        else if (view == "/unconfirmed")
+            method = "wallet_unconfirmed";
+        else if (view == "/balance")
+            method = "wallet_balance";
+        else if (view == "/subscribe")
+            method = "wallet_subscribe";
+        else
+            return error::invalid_subcomponent;
+
+        segment = segments.size();
     }
     else if (target == "input")
     {
