@@ -71,7 +71,8 @@ function signalOptionLabel(signal: (typeof SIGNAL_DEFINITIONS)[number]): string 
   const measure = signal.allowedMeasures.find((item) => item.startsWith('payload-'));
   if (measure === undefined) return signal.label;
   const unit = getMeasureDefinition(signal, measure).unit;
-  return `${signal.label} (${unit === 'count' ? 'count' : unitLabel(unit)})`;
+  const counted = unit === 'count' || unit === 'transactions';
+  return `${signal.label} (${counted ? 'count' : unitLabel(unit)})`;
 }
 
 export function ChartEditor({
