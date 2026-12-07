@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { POLLED_EVENT_IDS } from './admin-contract';
 import {
   MEASURE_DEFINITIONS,
   NATIVE_TOP_SIGNAL_ID,
@@ -6,6 +7,7 @@ import {
   getMeasureDefinition,
   getSignalDefinition,
   isMeasureAllowed,
+  type ChartType,
   type SignalMeasure,
   type SignalUnit,
 } from './signal-catalog';
@@ -95,7 +97,7 @@ export function isTimeSeriesChart(chart: DashboardChartDefinition): chart is Cha
 }
 
 /** Template groups, in display order. */
-export const TEMPLATE_CATEGORIES = ['Chain', 'Pool', 'Mining', 'Host', 'Node'] as const;
+export const TEMPLATE_CATEGORIES = ['Chain', 'Pool', 'Peers', 'Mining', 'Host', 'Node'] as const;
 
 export type TemplateCategory = (typeof TEMPLATE_CATEGORIES)[number];
 
@@ -316,6 +318,119 @@ const miningShares: ChartDefinition = {
   ],
 };
 
+// A step chart of the latest values of polled metric signals.
+function metricsChart(
+  id: string,
+  title: string,
+  signalIds: readonly string[],
+  visualization: ChartType = 'step'
+): ChartDefinition {
+  return {
+    id: `template-${id}`,
+    title,
+    visualization,
+    scale: 'linear',
+    range: 900,
+    series: signalIds.map((signalId, index) =>
+      series(`${id}-${String(index)}`, signalId, 'payload-latest', CHART_COLORS[index])
+    ),
+  };
+}
+
+const METRIC_TEMPLATES: ReadonlyArray<
+  readonly [TemplateCategory, string, string, string, readonly string[], ChartType?]
+> = [
+  [
+    'Peers',
+    'peer-connections',
+    'Peer connections',
+    'Connected peers by direction, and those encrypted.',
+    ['metrics:peers-outbound', 'metrics:peers-inbound', 'metrics:peers-manual', 'metrics:peers-encrypted'],
+  ],
+  [
+    'Peers',
+    'peer-traffic',
+    'Peer traffic',
+    'Bytes received from and sent to peers per second.',
+    ['metrics:bytes-received', 'metrics:bytes-sent'],
+    'line',
+  ],
+  [
+    'Peers',
+    'peer-ping',
+    'Peer ping',
+    'Minimum, average and maximum ping across connected peers.',
+    ['metrics:ping-minimum', 'metrics:ping-average', 'metrics:ping-maximum'],
+    'line',
+  ],
+  [
+    'Peers',
+    'peer-churn',
+    'Peer churn',
+    'Peer channels opened and closed per minute.',
+    ['metrics:peers-opened', 'metrics:peers-closed'],
+  ],
+  [
+    'Peers',
+    'peer-close-reasons',
+    'Peer close reasons',
+    'Peer channels closed per minute, by reason.',
+    [
+      'metrics:peers-closed-peer_disconnect',
+      'metrics:peers-closed-timeout',
+      'metrics:peers-closed-stalled',
+      'metrics:peers-closed-slow',
+      'metrics:peers-closed-protocol_violation',
+      'metrics:peers-closed-consensus',
+      'metrics:peers-closed-other_node',
+      'metrics:peers-closed-version',
+    ],
+  ],
+  [
+    'Peers',
+    'peer-age',
+    'Peer age',
+    'Time connected of the oldest and newest peers.',
+    ['metrics:peer-age-oldest', 'metrics:peer-age-newest'],
+  ],
+  [
+    'Peers',
+    'address-pool',
+    'Address pool',
+    'Pooled peer addresses by network.',
+    [
+      'metrics:addresses-ipv4',
+      'metrics:addresses-ipv6',
+      'metrics:addresses-onion',
+      'metrics:addresses-i2p',
+      'metrics:addresses-cjdns',
+    ],
+  ],
+  [
+    'Host',
+    'store-size',
+    'Store size',
+    'Store head and body file sizes.',
+    ['metrics:store-head', 'metrics:store-body'],
+  ],
+  [
+    'Node',
+    'service-connections',
+    'Service connections',
+    'Client connections by service.',
+    [
+      'metrics:connections-native',
+      'metrics:connections-electrum',
+      'metrics:connections-esplora',
+      'metrics:connections-bitcoind',
+      'metrics:connections-btcd',
+      'metrics:connections-stratum_v1',
+      'metrics:connections-stratum_v2',
+      'metrics:connections-admin',
+    ],
+  ],
+];
+
 export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   ...[
     ['process-cpu', 'Process CPU usage', 'metrics:cpu'],
@@ -475,6 +590,15 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
       series: [series('tx-fee-rate', eventSignalId(7), 'payload-average', CHART_COLORS[0])],
     },
   },
+  ...METRIC_TEMPLATES.map(
+    ([category, id, label, description, signalIds, visualization]): ChartTemplate => ({
+      id,
+      category,
+      label,
+      description,
+      chart: metricsChart(id, label, signalIds, visualization),
+    })
+  ),
 ];
 
 const STORAGE_KEY = 'libbitcoinAdminDashboardCharts';
@@ -606,15 +730,21 @@ const VERSION_1_EVENTS: readonly (number | null)[] = [
   43,
 ];
 
-const REMOVED_SIGNALS: ReadonlySet<unknown> = new Set(['mining:rejection-percent']);
+const REMOVED_SIGNALS: ReadonlySet<unknown> = new Set([
+  'mining:rejection-percent',
+  ...POLLED_EVENT_IDS.map(eventSignalId),
+]);
 
-function migrateSignal(signalId: unknown, version: unknown): unknown {
-  if (REMOVED_SIGNALS.has(signalId)) return null;
-  if (version !== 1) return signalId;
+function renumberSignal(signalId: unknown): unknown {
   const match = typeof signalId === 'string' ? /^event:(\d+)$/u.exec(signalId) : null;
   if (!match) return signalId;
   const event = VERSION_1_EVENTS[Number(match[1])];
   return event === undefined || event === null ? null : eventSignalId(event);
+}
+
+function migrateSignal(signalId: unknown, version: unknown): unknown {
+  const migrated = version === 1 ? renumberSignal(signalId) : signalId;
+  return REMOVED_SIGNALS.has(migrated) ? null : migrated;
 }
 
 function migrateLayout(value: unknown): unknown {

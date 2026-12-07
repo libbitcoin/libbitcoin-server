@@ -42,6 +42,11 @@ test('removed signals are dropped from a version 2 layout', () => {
   expect(signalIds(charts)).toEqual([['mining:accepted']]);
 });
 
+test('polled events are dropped from a version 2 layout', () => {
+  const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['event:38', 'event:39', 'event:40'])] });
+  expect(signalIds(charts)).toEqual([['event:38']]);
+});
+
 test('chart signals ignore series order and match a template copy', () => {
   const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('a', ['event:3', 'event:0']), version1Chart('b', ['event:0', 'event:3'])] });
   expect(new Set(charts?.map(chartSignals)).size).toBe(1);

@@ -1,10 +1,11 @@
 import {
   EVENT_DEFINITIONS,
+  POLLED_EVENT_IDS,
   type EventValueKind,
   eventValueInMilliseconds,
   getEventDefinition,
 } from './admin-contract';
-import { ADMIN_METRIC_SIGNALS, type AdminMetricId } from './admin-metrics';
+import { ADMIN_METRIC_SIGNALS, type AdminMetricId, type AdminMetricSignal } from './admin-metrics';
 
 type SignalSource = 'event' | 'log' | 'native' | 'pool' | 'mining' | 'metrics';
 type SignalPayloadKind =
@@ -20,6 +21,9 @@ type SignalPayloadKind =
   | 'hashes-per-second'
   | 'shares-per-minute'
   | 'percent'
+  | 'seconds'
+  | 'bytes-per-second'
+  | 'per-minute'
   | 'fee-rate';
 export type SignalUnit =
   | 'occurrences'
@@ -35,6 +39,9 @@ export type SignalUnit =
   | 'hashes-per-second'
   | 'shares-per-minute'
   | 'percent'
+  | 'seconds'
+  | 'bytes-per-second'
+  | 'per-minute'
   | 'sat-per-vbyte';
 export type ChartType = 'line' | 'step' | 'area' | 'bar';
 export type SignalMeasure =
@@ -326,29 +333,29 @@ function createEventSignal(event: number): SignalDefinition {
     description:
       event === 7
         ? 'Newly archived transactions, including compact-block recovery. Occurrences measure archival, not all received transactions. Fee rate is normalized to sat/vB.'
-        : definition.valueKind === 'direction' || definition.valueKind === 'reason'
-          ? `${definition.label} arrivals. The ${definition.valueKind} payload is a category, so only arrivals are measured.`
-          : payloadKind === 'unknown'
-            ? 'Payload semantics are unknown; occurrence measurements are safe.'
-            : `${definition.label} event with a ${payloadKind} payload.`,
+        : payloadKind === 'unknown'
+          ? 'Payload semantics are unknown; occurrence measurements are safe.'
+          : `${definition.label} event with a ${payloadKind} payload.`,
   };
 }
 
-const POOL_STORAGE_SIGNAL_ID: AdminMetricId = 'metrics:pool-storage';
-
-function metricSignal(
-  signal: (typeof ADMIN_METRIC_SIGNALS)[number],
-  category: string
-): SignalDefinition {
+function metricSignal(signal: AdminMetricSignal): SignalDefinition {
   return {
-    ...signal,
+    id: signal.id,
     source: 'metrics',
     sourceId: signal.id,
     name: signal.id,
-    category,
+    label: signal.label,
+    category: signal.category,
+    payloadKind: signal.payloadKind,
     allowedMeasures: gaugeMeasures,
     defaultMeasure: 'payload-latest',
+    description: signal.description,
   };
+}
+
+function metricSignals(category: string): SignalDefinition[] {
+  return ADMIN_METRIC_SIGNALS.filter((signal) => signal.category === category).map(metricSignal);
 }
 
 function poolSignal(signal: (typeof POOL_SIGNALS)[number]): SignalDefinition {
@@ -366,9 +373,7 @@ function poolSignal(signal: (typeof POOL_SIGNALS)[number]): SignalDefinition {
   };
 }
 
-const poolStorageSignal = ADMIN_METRIC_SIGNALS.filter(
-  (signal) => signal.id === POOL_STORAGE_SIGNAL_ID
-).map((signal) => metricSignal(signal, 'pool'));
+const poolStorageSignal = metricSignals('pool');
 
 const nativeTopSignal: SignalDefinition = {
   id: NATIVE_TOP_SIGNAL_ID,
@@ -384,11 +389,18 @@ const nativeTopSignal: SignalDefinition = {
 };
 
 const firstBlockEvent = EVENT_DEFINITIONS.find((definition) => definition.category === 'blocks')?.id;
+const firstPeerEvent = EVENT_DEFINITIONS.find(
+  (definition) => definition.category === 'peers' && !POLLED_EVENT_IDS.includes(definition.id)
+)?.id;
+
+function eventSignals(event: number): SignalDefinition[] {
+  if (event === firstBlockEvent) return [nativeTopSignal, createEventSignal(event)];
+  if (event === firstPeerEvent) return [...metricSignals('peers'), createEventSignal(event)];
+  return [createEventSignal(event)];
+}
 
 const declaredSignals: SignalDefinition[] = [
-  ...ADMIN_METRIC_SIGNALS.filter((signal) => signal.id !== POOL_STORAGE_SIGNAL_ID).map((signal) =>
-    metricSignal(signal, 'node resources')
-  ),
+  ...metricSignals('node resources'),
   ...MINING_SIGNALS.map((signal): SignalDefinition => ({
     id: signal.id,
     source: 'mining',
@@ -404,11 +416,10 @@ const declaredSignals: SignalDefinition[] = [
   ...POOL_SIGNALS.flatMap((signal) =>
     signal.id === 'pool:vsize' ? [...poolStorageSignal, poolSignal(signal)] : [poolSignal(signal)]
   ),
-  ...EVENT_DEFINITIONS.filter((definition) => definition.name !== 'unknown').flatMap((definition) =>
-    definition.id === firstBlockEvent
-      ? [nativeTopSignal, createEventSignal(definition.id)]
-      : [createEventSignal(definition.id)]
-  ),
+  ...EVENT_DEFINITIONS.filter(
+    (definition) => definition.name !== 'unknown' && !POLLED_EVENT_IDS.includes(definition.id)
+  ).flatMap((definition) => eventSignals(definition.id)),
+  ...metricSignals('services'),
 ];
 
 export const SIGNAL_DEFINITIONS: readonly SignalDefinition[] = declaredSignals;
@@ -459,7 +470,10 @@ export function getMeasureDefinition(
                 signal.payloadKind === 'satoshis' ||
                 signal.payloadKind === 'hashes-per-second' ||
                 signal.payloadKind === 'shares-per-minute' ||
-                signal.payloadKind === 'percent'
+                signal.payloadKind === 'percent' ||
+                signal.payloadKind === 'seconds' ||
+                signal.payloadKind === 'bytes-per-second' ||
+                signal.payloadKind === 'per-minute'
               ? signal.payloadKind
               : 'count';
   return { ...base, unit };

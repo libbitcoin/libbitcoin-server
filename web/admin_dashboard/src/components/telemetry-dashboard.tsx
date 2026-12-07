@@ -68,11 +68,18 @@ function formatBytesAxis(value: number): string {
   return formatScaled(value, 'B');
 }
 
+function formatBytesRateAxis(value: number): string {
+  return formatScaled(value, 'B/s');
+}
+
 // Stable formatter identities let live updates reuse the existing plot.
 function formatterForUnit(unit: SignalUnit): (value: number) => string {
   switch (unit) {
     case 'bytes': {
       return formatBytesAxis;
+    }
+    case 'bytes-per-second': {
+      return formatBytesRateAxis;
     }
     case 'hashes-per-second': {
       return axisRate;
@@ -104,7 +111,11 @@ function hostTotal(signals: readonly string[], host: AdminHost | null): string |
 }
 
 function suffixForUnit(unit: SignalUnit): string {
-  return unit === 'bytes' || unit === 'vbytes' || unit === 'satoshis' || unit === 'hashes-per-second'
+  return unit === 'bytes' ||
+    unit === 'bytes-per-second' ||
+    unit === 'vbytes' ||
+    unit === 'satoshis' ||
+    unit === 'hashes-per-second'
     ? ''
     : unitSuffix(unit);
 }

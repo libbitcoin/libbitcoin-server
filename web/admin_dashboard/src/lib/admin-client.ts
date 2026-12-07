@@ -1,5 +1,5 @@
 import {
-  ALL_EVENT_FILTER,
+  STREAMED_EVENT_FILTER,
   DEFAULT_LOG_FILTER,
   FAULT_LOG_FILTER,
   type AdminFrame,
@@ -34,7 +34,7 @@ export class AdminClient {
 
   constructor(socket: ReconnectingWebSocket, options: AdminClientOptions = {}) {
     this.#logFilter = options.logFilter ?? DEFAULT_LOG_FILTER;
-    this.#eventFilter = options.eventFilter ?? ALL_EVENT_FILTER;
+    this.#eventFilter = options.eventFilter ?? STREAMED_EVENT_FILTER;
     this.#socket = socket;
     this.#channel = {
       onOpen: (socket) => {

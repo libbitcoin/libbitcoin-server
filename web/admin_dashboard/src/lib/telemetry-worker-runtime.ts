@@ -1,5 +1,5 @@
 import { AdminClient } from './admin-client';
-import { ALL_EVENT_FILTER, isAdminMiningFrame, isFirstHeaderFrame } from './admin-contract';
+import { STREAMED_EVENT_FILTER, isAdminMiningFrame, isFirstHeaderFrame } from './admin-contract';
 import { toWebSocketUrl } from './endpoints';
 import { NativeClient } from './native-client';
 import { pollAdminMetrics } from './admin-metrics';
@@ -67,7 +67,7 @@ export class TelemetryWorkerRuntime {
         this.#connect(command.endpoint, command.nativeEndpoint, command.logFilter);
         this.#metrics.start();
       } else {
-        this.#client.setFilters(command.logFilter, ALL_EVENT_FILTER);
+        this.#client.setFilters(command.logFilter, STREAMED_EVENT_FILTER);
       }
       return;
     }

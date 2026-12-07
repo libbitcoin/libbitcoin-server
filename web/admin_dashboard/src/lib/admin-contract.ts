@@ -434,7 +434,15 @@ export const ALL_LOG_FILTER = LOG_LEVELS.reduce(
 export const FAULT_LOG_FILTER = 2 ** 6;
 export const DEFAULT_LOG_FILTER = FAULT_LOG_FILTER;
 export const OPERATIONAL_LOG_FILTER = 2 ** 0 + 2 ** 1 + 2 ** 2 + 2 ** 6 + 2 ** 7;
-export const ALL_EVENT_FILTER = 2 ** EVENT_DEFINITIONS.length - 1;
+/** Events whose information the page reads from polled metrics instead. */
+export const POLLED_EVENT_IDS: readonly number[] = EVENT_DEFINITIONS.filter((definition) =>
+  ['channel_opened', 'channel_closed'].includes(definition.name)
+).map((definition) => definition.id);
+
+export const STREAMED_EVENT_FILTER = EVENT_DEFINITIONS.reduce(
+  (filter, definition) => (POLLED_EVENT_IDS.includes(definition.id) ? filter : filter + 2 ** definition.id),
+  0
+);
 
 export function includesLogLevel(filter: number, level: number): boolean {
   return (
