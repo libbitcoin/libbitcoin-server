@@ -234,7 +234,7 @@ export const MINING_SIGNALS = [
   {
     field: 'rejection-percent',
     id: 'mining:rejection-percent',
-    label: 'Share rejection percentage',
+    label: 'Share rejection rate',
     payloadKind: 'percent',
     description:
       'Rejected shares as a percentage of accepted plus rejected shares between snapshots. Intervals without shares are gaps.',

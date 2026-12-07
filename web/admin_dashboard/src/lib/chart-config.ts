@@ -353,12 +353,12 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   {
     id: 'mining-rejections',
     category: 'Mining',
-    label: 'Share rejection percentage',
+    label: 'Share rejection rate',
     description: 'Percent of shares rejected.',
     chart: {
       ...fleetHashrate,
       id: 'template-mining-rejections',
-      title: 'Share rejection percentage',
+      title: 'Share rejection rate',
       visualization: 'step',
       series: [
         series('mining-percent', 'mining:rejection-percent', 'payload-latest', CHART_COLORS[4]),
