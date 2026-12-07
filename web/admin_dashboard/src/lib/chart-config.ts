@@ -308,7 +308,7 @@ const fleetHashrate: ChartDefinition = {
 const miningShares: ChartDefinition = {
   ...fleetHashrate,
   id: 'default-mining-shares',
-  title: 'Mining shares / minute',
+  title: 'Mining shares',
   visualization: 'step',
   series: [
     series('mining-accepted', 'mining:accepted', 'payload-latest', CHART_COLORS[2]),
