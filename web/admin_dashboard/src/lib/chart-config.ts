@@ -318,11 +318,13 @@ const miningShares: ChartDefinition = {
   ],
 };
 
+type MetricSeries = readonly [signalId: string, label: string];
+
 // A step chart of the latest values of polled metric signals.
 function metricsChart(
   id: string,
   title: string,
-  signalIds: readonly string[],
+  signals: readonly MetricSeries[],
   visualization: ChartType = 'step'
 ): ChartDefinition {
   return {
@@ -331,28 +333,34 @@ function metricsChart(
     visualization,
     scale: 'linear',
     range: 900,
-    series: signalIds.map((signalId, index) =>
-      series(`${id}-${String(index)}`, signalId, 'payload-latest', CHART_COLORS[index])
-    ),
+    series: signals.map(([signalId, label], index) => ({
+      ...series(`${id}-${String(index)}`, signalId, 'payload-latest', CHART_COLORS[index]),
+      label,
+    })),
   };
 }
 
 const METRIC_TEMPLATES: ReadonlyArray<
-  readonly [TemplateCategory, string, string, string, readonly string[], ChartType?]
+  readonly [TemplateCategory, string, string, string, readonly MetricSeries[], ChartType?]
 > = [
   [
     'Peers',
     'peer-connections',
     'Peer connections',
     'Connected peers by direction, and those encrypted.',
-    ['metrics:peers-outbound', 'metrics:peers-inbound', 'metrics:peers-manual', 'metrics:peers-encrypted'],
+    [
+      ['metrics:peers-outbound', 'Outbound'],
+      ['metrics:peers-inbound', 'Inbound'],
+      ['metrics:peers-manual', 'Manual'],
+      ['metrics:peers-encrypted', 'Encrypted'],
+    ],
   ],
   [
     'Peers',
     'peer-traffic',
     'Peer traffic',
     'Bytes received from and sent to peers per second.',
-    ['metrics:bytes-received', 'metrics:bytes-sent'],
+    [['metrics:bytes-received', 'Received'], ['metrics:bytes-sent', 'Sent']],
     'line',
   ],
   [
@@ -360,7 +368,11 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'peer-ping',
     'Peer ping',
     'Minimum, average and maximum ping across connected peers.',
-    ['metrics:ping-minimum', 'metrics:ping-average', 'metrics:ping-maximum'],
+    [
+      ['metrics:ping-minimum', 'Minimum'],
+      ['metrics:ping-average', 'Average'],
+      ['metrics:ping-maximum', 'Maximum'],
+    ],
     'line',
   ],
   [
@@ -368,7 +380,7 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'peer-churn',
     'Peer churn',
     'Peer channels opened and closed per minute.',
-    ['metrics:peers-opened', 'metrics:peers-closed'],
+    [['metrics:peers-opened', 'Opened'], ['metrics:peers-closed', 'Closed']],
   ],
   [
     'Peers',
@@ -376,14 +388,14 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'Peer close reasons',
     'Peer channels closed per minute, by reason.',
     [
-      'metrics:peers-closed-peer_disconnect',
-      'metrics:peers-closed-timeout',
-      'metrics:peers-closed-stalled',
-      'metrics:peers-closed-slow',
-      'metrics:peers-closed-protocol_violation',
-      'metrics:peers-closed-consensus',
-      'metrics:peers-closed-other_node',
-      'metrics:peers-closed-version',
+      ['metrics:peers-closed-peer_disconnect', 'Disconnect'],
+      ['metrics:peers-closed-timeout', 'Timeout'],
+      ['metrics:peers-closed-stalled', 'Stalled'],
+      ['metrics:peers-closed-slow', 'Slow'],
+      ['metrics:peers-closed-protocol_violation', 'Protocol'],
+      ['metrics:peers-closed-consensus', 'Consensus'],
+      ['metrics:peers-closed-other_node', 'Other node'],
+      ['metrics:peers-closed-version', 'Version'],
     ],
   ],
   [
@@ -391,7 +403,7 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'peer-age',
     'Peer age',
     'Time connected of the oldest and newest peers.',
-    ['metrics:peer-age-oldest', 'metrics:peer-age-newest'],
+    [['metrics:peer-age-oldest', 'Oldest'], ['metrics:peer-age-newest', 'Newest']],
   ],
   [
     'Peers',
@@ -399,11 +411,11 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'Address pool',
     'Pooled peer addresses by network.',
     [
-      'metrics:addresses-ipv4',
-      'metrics:addresses-ipv6',
-      'metrics:addresses-onion',
-      'metrics:addresses-i2p',
-      'metrics:addresses-cjdns',
+      ['metrics:addresses-ipv4', 'IPv4'],
+      ['metrics:addresses-ipv6', 'IPv6'],
+      ['metrics:addresses-onion', 'Onion'],
+      ['metrics:addresses-i2p', 'I2P'],
+      ['metrics:addresses-cjdns', 'CJDNS'],
     ],
   ],
   [
@@ -411,7 +423,7 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'store-size',
     'Store size',
     'Store head and body file sizes.',
-    ['metrics:store-head', 'metrics:store-body'],
+    [['metrics:store-head', 'Head'], ['metrics:store-body', 'Body']],
   ],
   [
     'Node',
@@ -419,14 +431,14 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'Service connections',
     'Client connections by service.',
     [
-      'metrics:connections-native',
-      'metrics:connections-electrum',
-      'metrics:connections-esplora',
-      'metrics:connections-bitcoind',
-      'metrics:connections-btcd',
-      'metrics:connections-stratum_v1',
-      'metrics:connections-stratum_v2',
-      'metrics:connections-admin',
+      ['metrics:connections-native', 'Native'],
+      ['metrics:connections-electrum', 'Electrum'],
+      ['metrics:connections-esplora', 'Esplora'],
+      ['metrics:connections-bitcoind', 'bitcoind'],
+      ['metrics:connections-btcd', 'btcd'],
+      ['metrics:connections-stratum_v1', 'Stratum v1'],
+      ['metrics:connections-stratum_v2', 'Stratum v2'],
+      ['metrics:connections-admin', 'Admin'],
     ],
   ],
 ];
@@ -591,12 +603,12 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
     },
   },
   ...METRIC_TEMPLATES.map(
-    ([category, id, label, description, signalIds, visualization]): ChartTemplate => ({
+    ([category, id, label, description, signals, visualization]): ChartTemplate => ({
       id,
       category,
       label,
       description,
-      chart: metricsChart(id, label, signalIds, visualization),
+      chart: metricsChart(id, label, signals, visualization),
     })
   ),
 ];
