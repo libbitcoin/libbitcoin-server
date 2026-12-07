@@ -26,9 +26,6 @@ namespace server {
 using namespace system;
 using namespace system::chain;
 
-// The height push carries up to four bytes of height (bip34).
-constexpr size_t height_push = add1(sizeof(uint32_t));
-
 // The commitment script is op_return, push, head and commitment (bip141).
 constexpr size_t commitment_script = two + sizeof(witness_head) + hash_size;
 

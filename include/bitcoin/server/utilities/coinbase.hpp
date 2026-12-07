@@ -39,9 +39,12 @@ constexpr size_t coinbase_witness_size = 2u + 1u + 1u + system::hash_size;
 constexpr size_t coinbase_commitment_size = sizeof(uint64_t) + 1u + 2u +
     sizeof(uint32_t) + system::hash_size;
 
+/// The height push carries up to four bytes of height (bip34).
+constexpr size_t height_push = add1(sizeof(uint32_t));
+
 /// Largest size of a coinbase input script head: bip34 height push and
 /// sigop shield push.
-constexpr size_t coinbase_head_size = 1u + sizeof(uint32_t) + 2u;
+constexpr size_t coinbase_head_size = height_push + two;
 
 /// Size of a coinbase input script, the bip34 height at its largest followed
 /// by the tag and extranonce each pushed by size (an empty tag is omitted).
