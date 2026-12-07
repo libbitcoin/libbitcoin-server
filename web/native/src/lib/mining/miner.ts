@@ -1088,7 +1088,20 @@ class Miner {
     worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       this.fromWorker(worker, event.data);
     };
+    worker.addEventListener('error', (event) => {
+      if (!this.hasWorker(worker)) return;
+      event.preventDefault();
+      const engine = worker === this.gpu ? 'Graphics' : 'Processor';
+      this.fail(`${engine} worker failed${event.message ? `: ${event.message}` : '.'}`);
+    });
+    worker.addEventListener('messageerror', () => {
+      if (this.hasWorker(worker)) this.fail('Unable to read a mining worker message.');
+    });
     return worker;
+  }
+
+  private hasWorker(worker: Worker): boolean {
+    return worker === this.gpu || this.workers.includes(worker);
   }
 
   private post(worker: Worker, request: WorkerRequest) {
@@ -1166,6 +1179,8 @@ class Miner {
   }
 
   private fromWorker(worker: Worker, response: WorkerResponse) {
+    // Terminated workers may have queued events from before a stop or restart.
+    if (!this.hasWorker(worker)) return;
     if (response.type === 'progress') {
       this.counted += response.hashes;
       if (response.engine === 'gpu') this.gpuCounted += response.hashes;
