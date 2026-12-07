@@ -394,8 +394,8 @@ const METRIC_TEMPLATES: ReadonlyArray<
       ['metrics:peers-closed-slow', 'Slow'],
       ['metrics:peers-closed-protocol_violation', 'Protocol'],
       ['metrics:peers-closed-consensus', 'Consensus'],
-      ['metrics:peers-closed-other_node', 'Other node'],
       ['metrics:peers-closed-version', 'Version'],
+      ['metrics:peers-closed-other_node', 'Other'],
     ],
   ],
   [
