@@ -172,8 +172,7 @@ void protocol_native::do_get_account(uint8_t media, const account_ptr& state,
         return;
     }
 
-    database::tx_links links{};
-    if (const auto ec = get_watched_links(links, query, stopping_,
+    if (const auto ec = get_watched_txs(state->txs, query, stopping_,
         state->account, limit))
     {
         POST(complete_get_account, ec, media, state, view, gate);
@@ -182,21 +181,9 @@ void protocol_native::do_get_account(uint8_t media, const account_ptr& state,
 
     state->height = query.get_top_confirmed();
     const auto pending = to_shared<database::tx_links>();
-    for (const auto& link: links)
-    {
-        watched_tx tx{};
-        if (!get_watched_tx(tx, query, link, state->account))
-        {
-            POST(complete_get_account, database::error::integrity, media,
-                state, view, gate);
-            return;
-        }
-
+    for (const auto& tx: state->txs)
         if (!tx.height.has_value())
-            pending->push_back(link);
-
-        state->txs.push_back(std::move(tx));
-    }
+            pending->push_back(tx.link);
 
     get_states(pending, true,
         BIND(handle_account_states, _1, _2, media, state, view, gate));

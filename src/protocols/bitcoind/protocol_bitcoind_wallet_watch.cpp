@@ -802,8 +802,7 @@ void protocol_bitcoind_wallet::do_scan_wallet(const wallet_scan_ptr& scan,
         }
     }
 
-    database::tx_links links{};
-    if (const auto ec = get_watched_links(links, query, canceled_,
+    if (const auto ec = get_watched_txs(scan->txs, query, canceled_,
         scan->account, limit))
     {
         POST(complete_wallet_scan, ec, scan, gate);
@@ -811,20 +810,9 @@ void protocol_bitcoind_wallet::do_scan_wallet(const wallet_scan_ptr& scan,
     }
 
     const auto pending = to_shared<database::tx_links>();
-    for (const auto& link: links)
-    {
-        watched_tx tx{};
-        if (!get_watched_tx(tx, query, link, scan->account))
-        {
-            POST(complete_wallet_scan, database::error::integrity, scan, gate);
-            return;
-        }
-
+    for (const auto& tx: scan->txs)
         if (!tx.height.has_value())
-            pending->push_back(link);
-
-        scan->txs.push_back(std::move(tx));
-    }
+            pending->push_back(tx.link);
 
     get_states(pending, true,
         BIND(handle_wallet_states, _1, _2, scan, gate));

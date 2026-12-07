@@ -88,7 +88,7 @@ code scan_branch(watched_branch& branch, const node::query& query,
     return error::success;
 }
 
-// get_watched_links, get_watched_tx
+// get_watched_links, get_watched_txs
 // ----------------------------------------------------------------------------
 
 code get_watched_links(database::tx_links& out, const node::query& query,
@@ -128,60 +128,78 @@ code get_watched_links(database::tx_links& out, const node::query& query,
 
     return error::success;
 }
-bool get_watched_tx(watched_tx& out, const node::query& query,
-    const database::tx_link& link, const watched_account& account) NOEXCEPT
+code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
+    const std::atomic_bool& cancel, const watched_account& account,
+    size_t limit) NOEXCEPT
 {
-    std::unordered_set<hash_digest> keys{};
+    out.clear();
+    std::unordered_set<database::output_link::integer> unique{};
+    std::unordered_map<database::tx_link::integer, size_t> positions{};
+    const auto at = [&](const database::tx_link& link) NOEXCEPT -> watched_tx&
+    {
+        const auto [it, added] = positions.try_emplace(link.value, out.size());
+        if (added)
+            out.emplace_back().link = link;
+
+        return out.at(it->second);
+    };
+
     for (const auto& branch: account.branches)
+    {
         for (const auto& script: branch.used)
-            keys.insert(script.key);
+        {
+            database::outs_link cursor{};
+            database::output_links outputs{};
+            database::tx_links parents{};
+            if (const auto ec = query.to_address_outputs(cancel, cursor,
+                outputs, parents, script.key, limit))
+                return ec;
 
-    const auto tx = query.get_transaction(link, false);
-    if (!tx)
-        return false;
+            for (size_t index{}; index < outputs.size(); ++index)
+            {
+                if (cancel)
+                    return database::error::query_canceled;
 
-    out = {};
-    out.link = link;
-    out.hash = tx->hash(false);
-    out.coinbase = tx->is_coinbase();
+                const auto output = outputs.at(index);
+                if (!unique.insert(output).second)
+                    continue;
 
-    size_t height{};
-    if (query.get_tx_height(height, link))
-    {
-        out.height = height;
-        if (!query.get_tx_position(out.position, link) ||
-            !query.get_timestamp(out.time, query.to_confirmed(height)))
-            return false;
+                const auto outpoint = query.get_outpoint(output);
+                const auto& prevout = outpoint.point();
+                if (prevout.index() == chain::point::null_index)
+                    return database::error::integrity;
+
+                at(parents.at(index)).outputs.emplace_back(prevout.index(),
+                    outpoint.value(), script.script, script.key);
+
+                for (const auto& spender: query.to_spenders(output))
+                    at(query.to_input_tx(spender)).inputs.emplace_back(prevout,
+                        outpoint.value(), script.key);
+            }
+        }
     }
 
-    uint32_t index{};
-    for (const auto& output: *tx->outputs_ptr())
+    for (auto& tx: out)
     {
-        const auto& script = output->script();
-        const auto key = script.hash();
-        if (keys.contains(key))
-            out.outputs.emplace_back(index, output->value(), script, key);
+        if (cancel)
+            return database::error::query_canceled;
 
-        ++index;
+        tx.hash = query.get_tx_key(tx.link);
+        tx.coinbase = query.is_coinbase(tx.link);
+
+        size_t height{};
+        if (query.get_tx_height(height, tx.link))
+        {
+            tx.height = height;
+            if (!query.get_tx_position(tx.position, tx.link) ||
+                !query.get_timestamp(tx.time, query.to_confirmed(height)))
+                return database::error::integrity;
+        }
+
+        std::ranges::sort(tx.outputs, {}, &watched_output::index);
     }
 
-    if (out.coinbase)
-        return true;
-
-    for (const auto& input: *tx->inputs_ptr())
-    {
-        const auto& point = input->point();
-        const auto prevout = query.get_output(query.to_tx(point.hash()),
-            point.index());
-        if (!prevout)
-            continue;
-
-        const auto key = prevout->script().hash();
-        if (keys.contains(key))
-            out.inputs.emplace_back(point, prevout->value(), key);
-    }
-
-    return true;
+    return error::success;
 }
 
 uint64_t get_confirmed_balance(const std::vector<watched_tx>& txs) NOEXCEPT

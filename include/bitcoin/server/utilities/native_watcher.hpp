@@ -99,9 +99,11 @@ BCS_API code get_watched_links(database::tx_links& out,
     const node::query& query, const std::atomic_bool& cancel,
     const watched_account& account, size_t limit) NOEXCEPT;
 
-/// The tx with its outputs and inputs of the account's used scripts.
-BCS_API bool get_watched_tx(watched_tx& out, const node::query& query,
-    const database::tx_link& link, const watched_account& account) NOEXCEPT;
+/// Each distinct tx that funds or spends a used script of an account, with
+/// its outputs and inputs of those scripts.
+BCS_API code get_watched_txs(std::vector<watched_tx>& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const watched_account& account, size_t limit) NOEXCEPT;
 
 /// The value of confirmed outputs not spent by a confirmed tx.
 BCS_API uint64_t get_confirmed_balance(
