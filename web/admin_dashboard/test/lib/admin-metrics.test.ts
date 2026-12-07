@@ -38,8 +38,8 @@ test('admin_metrics__record__second_poll__counter_rates', () => {
   tracker.record(metrics(1_000, 2, 10), 0, host);
   const points = tracker.record(metrics(6_000, 3, 12), 5_000, host);
   expect(points.get('metrics:bytes-sent')).toBe(1_000);
-  expect(points.get('metrics:peers-closed-timeout')).toBe(12);
-  expect(points.get('metrics:peers-closed')).toBe(12);
+  expect(points.get('metrics:peers-closed-timeout')).toBe(1);
+  expect(points.get('metrics:peers-closed')).toBe(1);
   expect(points.get('metrics:cpu')).toBe(10);
 });
 

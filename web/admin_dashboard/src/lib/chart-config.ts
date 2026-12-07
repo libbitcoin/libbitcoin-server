@@ -379,14 +379,14 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'Peers',
     'peer-churn',
     'Peer churn',
-    'Peer channels opened and closed per minute.',
+    'Peer channels opened and closed at each poll.',
     [['metrics:peers-opened', 'Opened'], ['metrics:peers-closed', 'Closed']],
   ],
   [
     'Peers',
-    'peer-close-reasons',
-    'Peer close reasons',
-    'Peer channels closed per minute, by reason.',
+    'peer-close',
+    'Peer close',
+    'Peer channels closed at each poll, by reason.',
     [
       ['metrics:peers-closed-peer_disconnect', 'Disconnect'],
       ['metrics:peers-closed-timeout', 'Timeout'],

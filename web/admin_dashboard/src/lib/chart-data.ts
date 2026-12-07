@@ -231,9 +231,6 @@ export function unitLabel(unit: SignalUnit): string {
     case 'bytes-per-second': {
       return 'B/s';
     }
-    case 'per-minute': {
-      return 'per minute';
-    }
     case 'occurrences': {
       return 'occurrences';
     }
@@ -286,9 +283,6 @@ export function unitSuffix(unit: SignalUnit): string {
     }
     case 'bytes-per-second': {
       return ' B/s';
-    }
-    case 'per-minute': {
-      return '/min';
     }
     case 'occurrences-per-second': {
       return '/s';

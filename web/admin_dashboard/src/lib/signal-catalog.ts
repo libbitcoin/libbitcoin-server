@@ -23,7 +23,6 @@ type SignalPayloadKind =
   | 'percent'
   | 'seconds'
   | 'bytes-per-second'
-  | 'per-minute'
   | 'fee-rate';
 export type SignalUnit =
   | 'occurrences'
@@ -41,7 +40,6 @@ export type SignalUnit =
   | 'percent'
   | 'seconds'
   | 'bytes-per-second'
-  | 'per-minute'
   | 'sat-per-vbyte';
 export type ChartType = 'line' | 'step' | 'area' | 'bar';
 export type SignalMeasure =
@@ -393,7 +391,17 @@ const firstPeerEvent = EVENT_DEFINITIONS.find(
   (definition) => definition.category === 'peers' && !POLLED_EVENT_IDS.includes(definition.id)
 )?.id;
 
+const lastTimingEvents: readonly number[] = EVENT_DEFINITIONS.filter((definition) =>
+  ['snapshot_secs', 'trim_msecs'].includes(definition.name)
+).map((definition) => definition.id);
+const lastTimingEvent = EVENT_DEFINITIONS.filter(
+  (definition) => definition.category === 'timing' && !lastTimingEvents.includes(definition.id)
+).at(-1)?.id;
+
 function eventSignals(event: number): SignalDefinition[] {
+  if (lastTimingEvents.includes(event)) return [];
+  if (event === lastTimingEvent)
+    return [createEventSignal(event), ...lastTimingEvents.map(createEventSignal)];
   if (event === firstBlockEvent) return [nativeTopSignal, createEventSignal(event)];
   if (event === firstPeerEvent) return [...metricSignals('peers'), createEventSignal(event)];
   return [createEventSignal(event)];
@@ -472,8 +480,7 @@ export function getMeasureDefinition(
                 signal.payloadKind === 'shares-per-minute' ||
                 signal.payloadKind === 'percent' ||
                 signal.payloadKind === 'seconds' ||
-                signal.payloadKind === 'bytes-per-second' ||
-                signal.payloadKind === 'per-minute'
+                signal.payloadKind === 'bytes-per-second'
               ? signal.payloadKind
               : 'count';
   return { ...base, unit };

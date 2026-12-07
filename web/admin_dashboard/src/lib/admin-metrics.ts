@@ -23,8 +23,7 @@ export type AdminMetricKind =
   | 'bytes'
   | 'duration'
   | 'seconds'
-  | 'bytes-per-second'
-  | 'per-minute';
+  | 'bytes-per-second';
 
 /** The host total a metric signal is a percent of. */
 export type AdminMetricBase = 'cores' | 'memory' | 'disk';
@@ -38,7 +37,7 @@ export interface AdminMetricSignal {
   metric: string;
   labels?: Readonly<Record<string, string>>;
   sum?: boolean;
-  rate?: 'second' | 'minute';
+  rate?: 'second' | 'poll';
   scale?: number;
   base?: AdminMetricBase;
 }
@@ -75,7 +74,7 @@ function peerGauge(
   return { id, label, payloadKind, category: 'peers', description, metric, labels, scale };
 }
 
-function peerRate(
+function peerChange(
   id: string,
   label: string,
   metric: string,
@@ -85,13 +84,13 @@ function peerRate(
   return {
     id,
     label,
-    payloadKind: 'per-minute',
+    payloadKind: 'count',
     category: 'peers',
     description,
     metric,
     labels,
     sum: labels === undefined,
-    rate: 'minute',
+    rate: 'poll',
   };
 }
 
@@ -295,33 +294,33 @@ export const ADMIN_METRIC_SIGNALS: readonly AdminMetricSignal[] = [
     metric: 'bs_bytes_sent_total',
     rate: 'second',
   },
-  peerRate(
+  peerChange(
     'metrics:peers-opened',
-    'Peer open rate',
+    'Peers opened',
     'bs_channel_opened_total',
-    'Peer channels opened per minute, all directions.'
+    'Peer channels opened since the previous poll, all directions.'
   ),
   ...DIRECTIONS.map((direction) =>
-    peerRate(
+    peerChange(
       `metrics:peers-opened-${direction}`,
-      `${capitalized(direction)} open rate`,
+      `${capitalized(direction)} peers opened`,
       'bs_channel_opened_total',
-      `${capitalized(direction)} peer channels opened per minute.`,
+      `${capitalized(direction)} peer channels opened since the previous poll.`,
       { direction }
     )
   ),
-  peerRate(
+  peerChange(
     'metrics:peers-closed',
-    'Peer close rate',
+    'Peers closed',
     'bs_channel_closed_total',
-    'Peer channels closed per minute, all reasons.'
+    'Peer channels closed since the previous poll, all reasons.'
   ),
   ...CLOSE_REASONS.map(([reason, name]) =>
-    peerRate(
+    peerChange(
       `metrics:peers-closed-${reason}`,
-      `Close rate (${name})`,
+      `Peers closed (${name})`,
       'bs_channel_closed_total',
-      `Peer channels closed per minute for ${name}.`,
+      `Peer channels closed since the previous poll for ${name}.`,
       { reason }
     )
   ),
@@ -438,11 +437,12 @@ export class AdminMetricsTracker {
       if (signal.rate !== undefined && value !== null) {
         counters.set(signal.id, value);
         const before = elapsed === null ? undefined : previous?.counters.get(signal.id);
-        const period = signal.rate === 'minute' ? 60_000 : 1_000;
         value =
           elapsed === null || before === undefined || value < before
             ? null
-            : ((value - before) * period) / elapsed;
+            : signal.rate === 'poll'
+              ? value - before
+              : ((value - before) * 1_000) / elapsed;
       }
       if (value !== null && signal.scale !== undefined) value *= signal.scale;
       points.set(signal.id, signal.base === undefined ? value : share(value, host?.[signal.base]));
