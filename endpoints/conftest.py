@@ -53,6 +53,15 @@ def pytest_addoption(parser):
         help="Port for admin web pages (default: 8080)"
     )
 
+    # Web page options (test_web_*.py)
+    parser.addoption(
+        "--web-channel",
+        action="store",
+        default=None,
+        help="Installed browser for the web page tests, e.g. chrome or msedge "
+             "(default: playwright's chromium)"
+    )
+
     # bitcoind RPC options
     parser.addoption(
         "--bitcoind-rpc-host",
@@ -480,6 +489,41 @@ def admin_config(request):
         "port": port,
         "base_url": f"http://{host}:{port}"
     }
+
+
+@pytest.fixture(scope="session")
+def web_browser(request):
+    """A headless browser for the web page tests, skipping without one."""
+    from playwright.sync_api import Error, expect, sync_playwright
+
+    expect.set_options(timeout=float(request.config.getoption("--timeout")) * 1000)
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(
+                channel=request.config.getoption("--web-channel"))
+        except Error as error:
+            pytest.skip(f"needs a browser: {error.message.splitlines()[0]}")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def open_tab(request, web_browser):
+    """Open a browser page at a site, checked for faults after the test."""
+    from web import Tab
+
+    timeout = float(request.config.getoption("--timeout"))
+    context = web_browser.new_context(locale="en-US")
+    context.set_default_timeout(timeout * 1000)
+    tabs = []
+
+    def opener(config):
+        tabs.append(Tab(context.new_page(), f"http://{config['host']}:{config['port']}", timeout))
+        return tabs[-1]
+
+    yield opener
+    context.close()
+    assert [fault for tab in tabs for fault in tab.faults] == []
 
 
 @pytest.fixture(scope="session")
