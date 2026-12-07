@@ -16,7 +16,7 @@
  * You should have received a copy of the GNU Affero General Public License
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include <bitcoin/server/utilities/bitcoind_descriptor.hpp>
+#include <bitcoin/server/serializers/bitcoind_descriptor.hpp>
 
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/serializers/serializers.hpp>

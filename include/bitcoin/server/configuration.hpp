@@ -78,6 +78,9 @@ public:
 protected:
     /// Decode signet keys, stratum on a solution challenge requires keys.
     virtual code initialize_signet() NOEXCEPT;
+
+    /// Parse wallet accounts, each must be a canonical public descriptor.
+    virtual code initialize_wallet() NOEXCEPT;
 };
 
 } // namespace server

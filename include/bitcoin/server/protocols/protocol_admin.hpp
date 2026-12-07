@@ -68,6 +68,9 @@ protected:
     void dispatch_websocket(
         const network::http::request& request) NOEXCEPT override;
 
+    /// True if the configuration presents the admin section.
+    bool administrative() const NOEXCEPT override;
+
     /// Event handlers.
     /// -----------------------------------------------------------------------
 

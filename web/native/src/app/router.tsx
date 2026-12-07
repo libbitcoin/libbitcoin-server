@@ -21,6 +21,8 @@ import { FeesPage } from '@/routes/fees';
 import { TransactionsPage } from '@/routes/transactions';
 import { PoolRedirect, TemplatePage } from '@/routes/template';
 import { WebMinerPage } from '@/routes/web-miner';
+import { WalletPage } from '@/routes/wallet';
+import { AccountPage } from '@/routes/account';
 import {
   BlockTransactionRedirect,
   CandidateBlockRedirect,
@@ -108,6 +110,8 @@ const router = createBrowserRouter(
       <Route path="v1/template/:height/txs/details" element={<TemplatePage />} />
       <Route path="v1/fees" element={<FeesPage />} />
       <Route path="v1/miner" element={<WebMinerPage />} />
+      <Route path="v1/wallet" element={<WalletPage />} />
+      <Route path="v1/account/*" element={<AccountPage />} />
       <Route path="v1/headers" element={<BlocksPage />} />
       <Route path="v1/headers/top" element={<BlocksPage />} />
       <Route path="v1/headers/confirmed" element={<BlocksPage />} />

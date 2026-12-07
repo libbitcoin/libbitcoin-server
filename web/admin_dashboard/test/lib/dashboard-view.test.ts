@@ -5,6 +5,10 @@ test('dashboard_view__view_of__named__view', () => {
   expect(viewOf('/v1/mining')).toBe('mining');
 });
 
+test('dashboard_view__view_of__wallet__view', () => {
+  expect(viewOf('/v1/wallet')).toBe('wallet');
+});
+
 test('dashboard_view__view_of__metrics__view', () => {
   expect(viewOf('/v1/metrics')).toBe('metrics');
 });

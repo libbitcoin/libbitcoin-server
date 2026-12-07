@@ -151,6 +151,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\telemetry-dashboard.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\theme-select.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\time-series-chart.tsx" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\wallet.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\index.css" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-client.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-contract.ts" />
@@ -190,6 +191,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\use-current-time.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\use-telemetry.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet-prefixes.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\worker-metrics-store.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\main.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\themes.css" />
@@ -207,6 +209,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\prometheus.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.json" />
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.node.json" />
     <None Include="..\..\..\..\web\admin_dashboard\vite.config.ts" />
@@ -219,6 +222,7 @@
     <None Include="..\..\..\..\web\native\src\app\router.tsx" />
     <None Include="..\..\..\..\web\native\src\app\saved-investigations.tsx" />
     <None Include="..\..\..\..\web\native\src\app\shell.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\block-line.tsx" />
     <None Include="..\..\..\..\web\native\src\components\block-size-bar.tsx" />
     <None Include="..\..\..\..\web\native\src\components\block-validation-inspector.tsx" />
     <None Include="..\..\..\..\web\native\src\components\block-viewer.tsx" />
@@ -271,6 +275,7 @@
     <None Include="..\..\..\..\web\native\src\lib\mining\template.ts" />
     <None Include="..\..\..\..\web\native\src\lib\theme.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\address.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\utils\block-line.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\clipboard.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\coinbase.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\dialog.ts" />
@@ -292,7 +297,9 @@
     <None Include="..\..\..\..\web\native\src\lib\utils\template-scene.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\template-settings.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\template-slide.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\wallet.ts" />
     <None Include="..\..\..\..\web\native\src\main.tsx" />
+    <None Include="..\..\..\..\web\native\src\routes\account.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\address.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\block.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\blocks.tsx" />
@@ -307,6 +314,7 @@
     <None Include="..\..\..\..\web\native\src\routes\top-block.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\transaction.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\transactions.tsx" />
+    <None Include="..\..\..\..\web\native\src\routes\wallet.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\web-miner.tsx" />
     <None Include="..\..\..\..\web\native\src\themes.css" />
     <None Include="..\..\..\..\web\native\src\vendor\mining-pools\package.json" />
@@ -322,6 +330,7 @@
     <None Include="..\..\..\..\web\native\test\lib\mining\sv2.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\template.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\utils\block-line.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\coinbase.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\format.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\miner.test.ts" />
@@ -336,6 +345,7 @@
     <None Include="..\..\..\..\web\native\test\lib\utils\template-scene.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\template-settings.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\template-slide.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\wallet.test.ts" />
     <None Include="..\..\..\..\web\native\tsconfig.json" />
     <None Include="..\..\..\..\web\native\tsconfig.node.json" />
     <None Include="..\..\..\..\web\native\vite.config.ts" />

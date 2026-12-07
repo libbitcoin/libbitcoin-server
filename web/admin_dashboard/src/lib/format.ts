@@ -25,6 +25,25 @@ const scales = [
   [1_000, 'k'],
 ] as const;
 
+const capacities = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'] as const;
+
+// A memory size in binary units, or a drive size in decimal units, a drive
+// within a percent of a unit its nominal size of that unit.
+export function formatCapacity(bytes: number, binary: boolean): string {
+  const step = binary ? 1024 : 1000;
+  let value = bytes;
+  let index = 0;
+  while (value >= step && index < capacities.length - 1) {
+    value /= step;
+    index += 1;
+  }
+  if (!binary && value >= step * 0.99 && index < capacities.length - 1) {
+    value /= step;
+    index += 1;
+  }
+  return `${scaledFormatter.format(Number(value.toPrecision(3)))} ${capacities[index]}`;
+}
+
 export function formatScaled(value: number, unit: string): string {
   const magnitude = Math.abs(value);
   for (const [divisor, prefix] of scales) {

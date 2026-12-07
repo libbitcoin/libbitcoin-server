@@ -49,8 +49,8 @@ export function mixColor(tint: Rgb, base: Rgb, share: number, shade = 1): string
 const rgba = (color: Rgb, alpha: number) =>
   `rgba(${String(color[0])},${String(color[1])},${String(color[2])},${String(alpha)})`;
 
-const WIDTH = 16;
-const DEPTH = 10;
+export const WIDTH = 16;
+export const DEPTH = 10;
 const GAP = 4;
 const TALLEST = 4.2;
 const LOWEST = 0.12;

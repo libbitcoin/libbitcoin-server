@@ -126,6 +126,9 @@
     <ClCompile Include="..\..\..\..\test\protocols\bitcoind\bitcoind_setup_fixture.cpp">
       <Filter>src\protocols\bitcoind</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\test\protocols\bitcoind\bitcoind_wallet.cpp">
+      <Filter>src\protocols\bitcoind</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\btcd\btcd_rpc.cpp">
       <Filter>src\protocols\btcd</Filter>
     </ClCompile>
@@ -198,6 +201,9 @@
     <ClCompile Include="..\..\..\..\test\protocols\fixture\rpc_setup_fixture.cpp">
       <Filter>src\protocols\fixture</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\test\protocols\native\native_account.cpp">
+      <Filter>src\protocols\native</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\native\native_address.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
@@ -249,6 +255,9 @@
     <ClCompile Include="..\..\..\..\test\serializers\bitcoind_block_stats.cpp">
       <Filter>src\serializers</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\test\serializers\bitcoind_descriptor.cpp">
+      <Filter>src\serializers</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\serializers\bitcoind_json.cpp">
       <Filter>src\serializers</Filter>
     </ClCompile>
@@ -257,9 +266,6 @@
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\test.cpp">
       <Filter>src</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\..\..\test\utilities\bitcoind_descriptor.cpp">
-      <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\utilities\coinbase.cpp">
       <Filter>src\utilities</Filter>
@@ -274,6 +280,9 @@
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\utilities\miners.cpp">
+      <Filter>src\utilities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\test\utilities\native_watcher.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\utilities\rig.cpp">

@@ -20,7 +20,6 @@
 #define LIBBITCOIN_SERVER_UTILITIES_UTILITIES_HPP
 
 #include <bitcoin/server/utilities/bitcoind_combine.hpp>
-#include <bitcoin/server/utilities/bitcoind_descriptor.hpp>
 #include <bitcoin/server/utilities/address.hpp>
 #include <bitcoin/server/utilities/chain.hpp>
 #include <bitcoin/server/utilities/coinbase.hpp>
@@ -33,5 +32,6 @@
 #include <bitcoin/server/utilities/template.hpp>
 #include <bitcoin/server/utilities/bitcoind_update.hpp>
 #include <bitcoin/server/utilities/electrum_version.hpp>
+#include <bitcoin/server/utilities/native_watcher.hpp>
 
 #endif

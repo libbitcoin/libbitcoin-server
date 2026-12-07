@@ -1365,6 +1365,11 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.wallet.hd_public_prefix),
         "The extended public key prefix, defaults to {} (use '70617039' for testnet)."
     )
+    (
+        "wallet.account",
+        setting<std::vector<std::string>>(&configured.server.wallet.accounts),
+        "An account descriptor of the admin wallet, multiple allowed."
+    )
 
     /* [signet] */
     (
@@ -1504,7 +1509,7 @@ options_metadata parser::load_settings() THROWS
     (
         "native.bind",
         setting<network::config::authorities>(&configured.server.native.binds),
-        "IP address to bind, multiple allowed, defaults to {} (disabled)."
+        "IP address to bind, multiple allowed, defaults to {} (loopback)."
     )
     (
         "native.safe",
@@ -1534,7 +1539,7 @@ options_metadata parser::load_settings() THROWS
     (
         "native.advertise",
         setting<system::config::urls>(&configured.server.native.advertise),
-        "The public [http|https://]host[:port] url, ws on its port, multiple allowed, defaults to {} (none)."
+        "The public [http|https://]host[:port] url, ws on its port, multiple allowed, defaults to {}."
     )
     (
         "native.credential",

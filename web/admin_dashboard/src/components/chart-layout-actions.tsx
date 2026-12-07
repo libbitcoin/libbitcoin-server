@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { parseChartDefinitions, type DashboardChartDefinition } from '@/lib/chart-config';
+import {
+  LAYOUT_VERSION,
+  parseChartDefinitions,
+  type DashboardChartDefinition,
+} from '@/lib/chart-config';
 import { HEADER_ACTION } from '@/lib/styles';
 
 interface ChartLayoutActionsProps {
@@ -15,7 +19,7 @@ export function ChartLayoutActions({ charts, onImport }: ChartLayoutActionsProps
   function exportLayout() {
     setExportError(null);
     try {
-      const data = JSON.stringify({ version: 1, charts }, null, 2);
+      const data = JSON.stringify({ version: LAYOUT_VERSION, charts }, null, 2);
       const url = URL.createObjectURL(new Blob([`${data}\n`], { type: 'application/json' }));
       const link = document.createElement('a');
       link.href = url;

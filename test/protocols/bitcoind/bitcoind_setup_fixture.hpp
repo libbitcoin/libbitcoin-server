@@ -46,6 +46,10 @@ struct bitcoind_setup_fixture
     // object). Returns parsed json-rpc response object (with result/error).
     system::json::value rpc(std::string_view method, std::string_view params="[]");
 
+    // As rpc(), to the wallet endpoint "/wallet/<name>".
+    system::json::value wallet_rpc(std::string_view name,
+        std::string_view method, std::string_view params="[]");
+
     // JSON-RPC over HTTP POST to "/" with raw body (e.g. batch). Returns parsed
     // json response, or {"dropped":true} if channel dropped.
     system::json::value rpc_body(std::string_view body);

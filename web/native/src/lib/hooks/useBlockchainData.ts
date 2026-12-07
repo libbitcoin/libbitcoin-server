@@ -277,13 +277,48 @@ export function useUnconfirmedPool() {
   });
 }
 
-export function useTemplate(height: number) {
+export function useTemplate(height: number, options?: { enabled?: boolean }) {
   return useBlockchainQuery<TemplateTransaction[]>({
     queryKey: ['template', { height }],
     queryFn: (client) => client.getTemplate(height),
+    enabled: options?.enabled,
     staleTime: Infinity,
     retry: false,
   });
+}
+
+// The most templates read above the top.
+const TEMPLATES = 16;
+
+// The templates the node holds, from the next height up to the first it does
+// not, and whether that is known.
+export function useTemplates(next: number, options?: { enabled?: boolean }) {
+  const client = useBlockchainClient();
+  const enabled = options?.enabled ?? true;
+  const [asked, setAsked] = useState({ next, count: 1 });
+  const count = asked.next === next ? asked.count : 1;
+  if (asked.next !== next) setAsked({ next, count });
+
+  const results = useQueries({
+    queries: Array.from({ length: count }, (_, index) => ({
+      queryKey: [getBlockchainQueryScope(client), 'template', { height: next + index }],
+      queryFn: () => client.getTemplate(next + index),
+      enabled,
+      staleTime: Infinity,
+      retry: false,
+    })),
+  });
+
+  const found = results.findIndex((result) => result.data === undefined);
+  const held = found < 0 ? results.length : found;
+  const last = results.at(held);
+  const growing = held === count && count < TEMPLATES;
+  useEffect(() => {
+    if (growing) setAsked({ next, count: count + 1 });
+  }, [growing, next, count]);
+
+  const templates = results.slice(0, held).flatMap((result) => (result.data ? [result.data] : []));
+  return { templates, settled: enabled && !growing && (last === undefined || !last.isPending) };
 }
 
 // Template notifications arrive while this is mounted.
@@ -306,10 +341,52 @@ export function useLatestTemplateHeight(): number | undefined {
 
 export function useBlockTransactionDetails(hash: string, options?: { enabled?: boolean }) {
   return useBlockchainQuery<TemplateTransaction[]>({
-    queryKey: ['block', hash, 'txs', 'details'],
-    queryFn: (client) => client.getBlockTransactionDetails({ chain: 'hash', id: hash }),
+    ...blockTransactionDetails(hash),
     enabled: options?.enabled,
-    staleTime: Infinity,
+  });
+}
+
+const blockTransactionDetails = (hash: string) => ({
+  queryKey: ['block', hash, 'txs', 'details'],
+  // The read ends with its last use, as that of a block scrolled out of view.
+  queryFn: (client: BlockchainClient, context: { signal: AbortSignal }) =>
+    client.getBlockTransactionDetails({ chain: 'hash', id: hash }, context.signal),
+  staleTime: Infinity,
+});
+
+const detailsData = (results: UseQueryResult<TemplateTransaction[]>[]) =>
+  results.map((result) => result.data);
+
+// The tx details of each block, in the order of the block hashes, where read.
+export function useBlocksTransactionDetails(hashes: readonly string[]) {
+  const client = useBlockchainClient();
+  return useQueries({
+    queries: hashes.map((hash) => {
+      const { queryKey, queryFn, staleTime } = blockTransactionDetails(hash);
+      return {
+        queryKey: [getBlockchainQueryScope(client), ...queryKey],
+        queryFn: (context: { signal: AbortSignal }) => queryFn(client, context),
+        staleTime,
+      };
+    }),
+    combine: detailsData,
+  });
+}
+
+const summariesData = (results: UseQueryResult<BlockSummary[]>[]) =>
+  results.flatMap((result) => result.data ?? []);
+
+// The confirmed headers of each run of the given length, ending at the given
+// heights, where read. A run is kept, so is to end below any reorganization.
+export function useBlockRuns(ends: readonly number[], length: number) {
+  const client = useBlockchainClient();
+  return useQueries({
+    queries: ends.map((end) => ({
+      queryKey: [getBlockchainQueryScope(client), 'headers', 'before', { height: end, limit: length }],
+      queryFn: () => client.getHeadersBefore(end, length),
+      staleTime: Infinity,
+    })),
+    combine: summariesData,
   });
 }
 

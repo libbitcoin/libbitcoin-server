@@ -95,6 +95,8 @@ void protocol_electrum::do_scripthash_subscribe(const hash_digest& hash,
         if (at.second)
             at.first->second.id = ++address_subscription_id_;
 
+        subscribed_address_.store(true, relaxed);
+
         // Initial subscription is limited by configured maximum history.
         const auto limit = at.second ? options().maximum_history : max_size_t;
         const auto pendings = to_shared<address_pendings>();
@@ -122,6 +124,9 @@ void protocol_electrum::do_scripthash_subscribe(const hash_digest& hash,
 
         if (at.second)
             address_subscriptions_.erase(at.first);
+
+        if (address_subscriptions_.empty())
+            subscribed_address_.store(false, relaxed);
     }
 
     POST(complete_scripthash_subscribe, ec, hash_digest{}, gate);
@@ -151,7 +156,6 @@ void protocol_electrum::finish_scripthash_subscribe(const code& ec,
         if (set_scripthash_status(at->second, pending, *states))
         {
             status = at->second.status;
-            subscribed_address_.store(true, relaxed);
         }
         else
         {

@@ -21,6 +21,7 @@
 
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/interfaces/types.hpp>
+#include <bitcoin/server/utilities/native_watcher.hpp>
 
 namespace libbitcoin {
 namespace server {
@@ -75,6 +76,12 @@ struct native_methods
         method<"address_unconfirmed", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<true>, optional<to_value(database::pool_outcome::expected)>>{ "version", "media", "hash", "turbo", "conflicts", "balance" },
         method<"address_balance", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "turbo" },
         method<"address_subscribe", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<true>, optional<to_value(database::pool_outcome::expected)>, optional<false>>{ "version", "media", "hash", "turbo", "conflicts", "balance", "stop" },
+
+        method<"account", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_confirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_unconfirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_balance", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
+        method<"account_subscribe", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<false>>{ "version", "media", "descriptor", "gap", "stop" },
 
         method<"template", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },
         method<"template_txs", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },
@@ -149,23 +156,29 @@ struct native_methods
     using address_balance = at<37>;
     using address_subscribe = at<38>;
 
-    using template_ = at<39>;
-    using template_txs = at<40>;
-    using template_txs_details = at<41>;
-    using template_subscribe = at<42>;
-    using fees = at<43>;
+    using account = at<39>;
+    using account_confirmed = at<40>;
+    using account_unconfirmed = at<41>;
+    using account_balance = at<42>;
+    using account_subscribe = at<43>;
 
-    using headers = at<44>;
-    using headers_confirmed = at<45>;
-    using headers_candidate = at<46>;
-    using headers_top = at<47>;
+    using template_ = at<44>;
+    using template_txs = at<45>;
+    using template_txs_details = at<46>;
+    using template_subscribe = at<47>;
+    using fees = at<48>;
 
-    using txs = at<48>;
-    using txs_details = at<49>;
-    using txs_confirmed = at<50>;
-    using txs_confirmed_details = at<51>;
-    using txs_unconfirmed = at<52>;
-    using txs_unconfirmed_details = at<53>;
+    using headers = at<49>;
+    using headers_confirmed = at<50>;
+    using headers_candidate = at<51>;
+    using headers_top = at<52>;
+
+    using txs = at<53>;
+    using txs_details = at<54>;
+    using txs_confirmed = at<55>;
+    using txs_confirmed_details = at<56>;
+    using txs_unconfirmed = at<57>;
+    using txs_unconfirmed_details = at<58>;
 };
 
 /// ?format=data|text|json (via query string).
@@ -255,6 +268,14 @@ struct native_methods
 /// /v1/address/[output-script-hash]/confirmed {all confirmed}
 /// /v1/address/[output-script-hash]/balance {all confirmed}
 /// /v1/address/[output-script-hash]/subscribe {hash of touched tx}
+
+/// ---------------------------------------------------------------------------
+
+/// /v1/account/[descriptor] {all}
+/// /v1/account/[descriptor]/confirmed {all confirmed}
+/// /v1/account/[descriptor]/unconfirmed {all unconfirmed}
+/// /v1/account/[descriptor]/balance {confirmed}
+/// /v1/account/[descriptor]/subscribe {hash of touched tx}
 
 /// ---------------------------------------------------------------------------
 

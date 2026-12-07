@@ -1,0 +1,112 @@
+/**
+ * Copyright (c) 2011-2026 libbitcoin developers
+ *
+ * This file is part of libbitcoin.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+#include "../../test.hpp"
+#include "native_setup_fixture.hpp"
+
+namespace http = network::http;
+
+// Block 1 coinbase pays its key (p2pk), with the parentheses url encoded.
+#define BLOCK1_PK "pk%280496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858ee%29"
+#define XPUB_A "xpub661MyMwAqRbcFWohJWt7PHsFEJfZAvw9ZxwQoDa4SoMgsDDM1T7WK3u9E4edkC4ugRnZ8E4xDZRpk8Rnts3Nbt97dPwT52CwBdDWroaZf8U"
+
+BC_FIXTURE_TEST_SUITE(native_tests, native_ten_block_setup_fixture)
+
+// account
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(native__account__used_key__coinbase_tx)
+{
+    const auto response = get_json("/v1/account/" BLOCK1_PK "?format=json");
+    const auto& txs = response.at("txs");
+    BC_REQUIRE_EQUAL(response.at("descriptor").as_string(), "pk(0496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858ee)");
+    BC_REQUIRE_EQUAL(response.at("height").to_number<uint64_t>(), 9u);
+    BC_REQUIRE_EQUAL(txs.as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(txs.at(0).at("height").to_number<uint64_t>(), 1u);
+    BC_REQUIRE(txs.at(0).at("coinbase").as_bool());
+    BC_REQUIRE_EQUAL(txs.at(0).at("outputs").at(0).at("value").to_number<uint64_t>(), 5'000'000'000u);
+    BC_REQUIRE_EQUAL(txs.at(0).at("outputs").at(0).at("address").as_string(), "cc0d7111befe9f24f1824c797e837c5cff2f8773901ccb9aca0372a2a6c48d34");
+    BC_REQUIRE(txs.at(0).at("inputs").as_array().empty());
+    BC_REQUIRE_EQUAL(response.at("branches").at(0).at("next_index").to_number<uint32_t>(), 1u);
+    BC_REQUIRE_EQUAL(response.at("branches").at(0).at("used").to_number<uint64_t>(), 1u);
+}
+
+BC_AUTO_TEST_CASE(native__account__unused_ranged__one_branch)
+{
+    const auto response = get_json("/v1/account/wpkh(" XPUB_A "/0/*)?format=json");
+    BC_REQUIRE_EQUAL(response.at("branches").as_array().size(), 1u);
+    BC_REQUIRE(response.at("txs").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(native__account__invalid_descriptor__bad_request)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/account/wpkh(" XPUB_A "/0/*/*)?format=json"), http::status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(native__account__unbalanced__bad_request)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/account/wpkh(" XPUB_A "/0/*?format=json"), http::status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(native__account__text__not_acceptable)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/account/" BLOCK1_PK "?format=text"), http::status::not_acceptable);
+}
+
+BC_AUTO_TEST_CASE(native__account__invalid_view__bad_request)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/account/" BLOCK1_PK "/bogus?format=json"), http::status::bad_request);
+}
+
+// wallet/confirmed, wallet/unconfirmed
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(native__account_confirmed__used_key__coinbase_tx)
+{
+    BC_REQUIRE_EQUAL(get_json("/v1/account/" BLOCK1_PK "/confirmed?format=json").at("txs").as_array().size(), 1u);
+}
+
+BC_AUTO_TEST_CASE(native__account_unconfirmed__used_key__empty)
+{
+    BC_REQUIRE(get_json("/v1/account/" BLOCK1_PK "/unconfirmed?format=json").at("txs").as_array().empty());
+}
+
+// wallet/balance
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(native__account_balance__used_key__coinbase_value)
+{
+    BC_REQUIRE_EQUAL(get_json("/v1/account/" BLOCK1_PK "/balance?format=json").to_number<uint64_t>(), 5'000'000'000u);
+}
+
+// wallet/subscribe
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__used_key__account)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/account/" BLOCK1_PK "/subscribe?format=json").at("txs").as_array().size(), 1u);
+}
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__stop__empty)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/account/" BLOCK1_PK "/subscribe?stop=true").empty());
+}
+
+BC_AUTO_TEST_SUITE_END()

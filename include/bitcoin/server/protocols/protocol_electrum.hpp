@@ -421,11 +421,11 @@ protected:
         const gate_t::ptr& gate) NOEXCEPT;
     void handle_outpoint_subscribe_states(const code& ec,
         const node::pool_states_cptr& states,
-        const outpoint_pendings_ptr& pendings,
+        const outpoint_pendings_ptr& pendings, bool added,
         const gate_t::ptr& gate) NOEXCEPT;
     void finish_outpoint_subscribe(const code& ec,
         const node::pool_states_cptr& states,
-        const outpoint_pendings_ptr& pendings,
+        const outpoint_pendings_ptr& pendings, bool added,
         const gate_t::ptr& gate) NOEXCEPT;
     void handle_outpoint_states(const code& ec,
         const node::pool_states_cptr& states,

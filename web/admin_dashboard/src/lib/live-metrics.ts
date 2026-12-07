@@ -10,7 +10,7 @@ import {
   isAdminLogFrame,
 } from './admin-contract';
 import { POOL_STALE_AFTER_MS, type NativeFees, type NativeFeesSnapshot } from './native-contract';
-import { AdminMetricsTracker, ADMIN_METRICS_STALE_MS } from './admin-metrics';
+import { AdminMetricsTracker, ADMIN_METRICS_STALE_MS, type AdminHost } from './admin-metrics';
 import type { MetricFamily } from './prometheus';
 import { SyncFillTracker, type SyncFill } from './sync-fill';
 import {
@@ -388,12 +388,16 @@ export class LiveMetricsStore {
     this.#recordPoints(this.#mining.record(frame, receivedAt), receivedAt);
   }
 
-  recordAdminMetrics(families: readonly MetricFamily[] | null, receivedAt = this.#now()): void {
+  recordAdminMetrics(
+    families: readonly MetricFamily[] | null,
+    receivedAt = this.#now(),
+    host: AdminHost | null = null
+  ): void {
     if (!Number.isFinite(receivedAt) || receivedAt < this.#sessionStartedAt ||
         this.#now() - receivedAt >= ADMIN_METRICS_STALE_MS ||
         (this.#adminMetricsAt !== null && receivedAt <= this.#adminMetricsAt)) return;
     this.#adminMetricsAt = receivedAt;
-    this.#recordPoints(this.#adminMetrics.record(families, receivedAt), receivedAt);
+    this.#recordPoints(this.#adminMetrics.record(families, receivedAt, host), receivedAt);
   }
 
   disconnectMining(): void {

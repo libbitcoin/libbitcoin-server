@@ -34,6 +34,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
 
     const auto& object = response.as_object();
     BC_REQUIRE_EQUAL(object.size(), 6u);
+    BC_REQUIRE(!object.contains("admin"));
     BC_REQUIRE(object.at("server").as_object().empty());
 
     const auto& store = object.at("store").as_object();

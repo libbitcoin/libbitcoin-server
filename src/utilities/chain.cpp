@@ -94,6 +94,42 @@ fee_summary to_fee_summary(database::fee_rates rates, size_t bin) NOEXCEPT
     return out;
 }
 
+std::vector<fee_histogram> to_projection_histograms(
+    const node::pool_blocks& blocks, size_t bin) NOEXCEPT
+{
+    using take_t = system::pool::algorithm::take_t;
+    constexpr auto per_vbyte = 1'000.0;
+    constexpr uint64_t factor = chain::light_weight_factor;
+
+    std::vector<fee_histogram> out{};
+    out.reserve(blocks.size());
+    for (auto takes: blocks)
+    {
+        std::ranges::stable_sort(takes, std::ranges::greater{}, &take_t::rate);
+
+        uint64_t last{};
+        size_t size{};
+        auto& histogram = out.emplace_back();
+        for (const auto& take: takes)
+        {
+            if (size > bin && take.rate != last)
+            {
+                histogram.emplace_back(to_floating(last) / per_vbyte, size);
+                size = zero;
+            }
+
+            last = take.rate;
+            const auto bytes = ceilinged_divide(take.weight, factor);
+            size = ceilinged_add(size, possible_narrow_cast<size_t>(bytes));
+        }
+
+        if (is_nonzero(size))
+            histogram.emplace_back(to_floating(last) / per_vbyte, size);
+    }
+
+    return out;
+}
+
 fee_histogram to_compact_fee_histogram(const database::fee_rates& rates,
     size_t bin) NOEXCEPT
 {

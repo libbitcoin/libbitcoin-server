@@ -147,6 +147,7 @@
     <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind_utility.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind_version.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind_wallet.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind_wallet_watch.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\btcd\protocol_btcd.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\btcd\protocol_btcd_blockchain.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\btcd\protocol_btcd_control.cpp" />
@@ -173,6 +174,7 @@
     <ClCompile Include="..\..\..\..\src\protocols\esplora\protocol_esplora_mempool.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\esplora\protocol_esplora_transaction.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_account.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_address.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_block.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_configuration.cpp" />
@@ -192,15 +194,16 @@
     <ClCompile Include="..\..\..\..\src\serializers\bitcoind_block_stats.cpp" />
     <ClCompile Include="..\..\..\..\src\serializers\bitcoind_coin.cpp" />
     <ClCompile Include="..\..\..\..\src\serializers\bitcoind_deployments.cpp" />
+    <ClCompile Include="..\..\..\..\src\serializers\bitcoind_descriptor.cpp" />
     <ClCompile Include="..\..\..\..\src\serializers\bitcoind_json.cpp" />
     <ClCompile Include="..\..\..\..\src\serializers\bitcoind_psbt.cpp" />
     <ClCompile Include="..\..\..\..\src\serializers\btcd_json.cpp" />
+    <ClCompile Include="..\..\..\..\src\serializers\native_account.cpp" />
     <ClCompile Include="..\..\..\..\src\server_node.cpp" />
     <ClCompile Include="..\..\..\..\src\sessions\session.cpp" />
     <ClCompile Include="..\..\..\..\src\settings.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\address.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\bitcoind_combine.cpp" />
-    <ClCompile Include="..\..\..\..\src\utilities\bitcoind_descriptor.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\bitcoind_update.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\chain.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\coinbase.cpp" />
@@ -208,6 +211,7 @@
     <ClCompile Include="..\..\..\..\src\utilities\extranonces.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\merkle.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\miners.cpp" />
+    <ClCompile Include="..\..\..\..\src\utilities\native_watcher.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\rig.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\stratum_v1.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\stratum_v2.cpp" />
@@ -318,9 +322,11 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_coin.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_data.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_deployments.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_descriptor.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_json.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_psbt.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\btcd_json.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\native_account.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\serializers.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\server_node.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\session.hpp" />
@@ -330,7 +336,6 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\settings.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\address.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\bitcoind_combine.hpp" />
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\bitcoind_descriptor.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\bitcoind_update.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\chain.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\coinbase.hpp" />
@@ -338,6 +343,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\extranonces.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\merkle.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\miners.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\native_watcher.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\rig.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\stratum_v1.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\stratum_v2.hpp" />

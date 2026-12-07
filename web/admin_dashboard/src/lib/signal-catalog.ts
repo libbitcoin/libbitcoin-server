@@ -1,10 +1,11 @@
 import {
   EVENT_DEFINITIONS,
+  POLLED_EVENT_IDS,
   type EventValueKind,
   eventValueInMilliseconds,
   getEventDefinition,
 } from './admin-contract';
-import { ADMIN_METRIC_SIGNALS, type AdminMetricId } from './admin-metrics';
+import { ADMIN_METRIC_SIGNALS, type AdminMetricId, type AdminMetricSignal } from './admin-metrics';
 
 type SignalSource = 'event' | 'log' | 'native' | 'pool' | 'mining' | 'metrics';
 type SignalPayloadKind =
@@ -20,6 +21,8 @@ type SignalPayloadKind =
   | 'hashes-per-second'
   | 'shares-per-minute'
   | 'percent'
+  | 'seconds'
+  | 'bytes-per-second'
   | 'fee-rate';
 export type SignalUnit =
   | 'occurrences'
@@ -35,6 +38,8 @@ export type SignalUnit =
   | 'hashes-per-second'
   | 'shares-per-minute'
   | 'percent'
+  | 'seconds'
+  | 'bytes-per-second'
   | 'sat-per-vbyte';
 export type ChartType = 'line' | 'step' | 'area' | 'bar';
 export type SignalMeasure =
@@ -231,14 +236,6 @@ export const MINING_SIGNALS = [
     description:
       'Change in rejected shares between snapshots, expressed per minute. Missing intervals and counter resets are gaps.',
   },
-  {
-    field: 'rejection-percent',
-    id: 'mining:rejection-percent',
-    label: 'Share rejection percentage',
-    payloadKind: 'percent',
-    description:
-      'Rejected shares as a percentage of accepted plus rejected shares between snapshots. Intervals without shares are gaps.',
-  },
 ] as const;
 
 export type MiningMetric = (typeof MINING_SIGNALS)[number]['field'];
@@ -327,12 +324,12 @@ function createEventSignal(event: number): SignalDefinition {
     sourceId: event,
     name: definition.name,
     label: definition.label,
-    category: definition.category,
+    category: definition.category === 'chain' ? 'blocks' : definition.category,
     payloadKind,
     allowedMeasures: measuresForPayload(payloadKind),
     defaultMeasure: defaultMeasureForPayload(payloadKind),
     description:
-      event === 10
+      event === 7
         ? 'Newly archived transactions, including compact-block recovery. Occurrences measure archival, not all received transactions. Fee rate is normalized to sat/vB.'
         : payloadKind === 'unknown'
           ? 'Payload semantics are unknown; occurrence measurements are safe.'
@@ -340,30 +337,27 @@ function createEventSignal(event: number): SignalDefinition {
   };
 }
 
-const declaredSignals: SignalDefinition[] = [
-  ...ADMIN_METRIC_SIGNALS.map((signal): SignalDefinition => ({
-    ...signal,
+function metricSignal(signal: AdminMetricSignal): SignalDefinition {
+  return {
+    id: signal.id,
     source: 'metrics',
     sourceId: signal.id,
     name: signal.id,
-    category: 'node resources',
-    allowedMeasures: gaugeMeasures,
-    defaultMeasure: 'payload-latest',
-    description: `${signal.description} Sampled from the admin metrics endpoint; enable metrics in the node configuration.`,
-  })),
-  ...MINING_SIGNALS.map((signal): SignalDefinition => ({
-    id: signal.id,
-    source: 'mining',
-    sourceId: signal.field,
-    name: signal.field,
     label: signal.label,
-    category: 'mining telemetry',
+    category: signal.category,
     payloadKind: signal.payloadKind,
     allowedMeasures: gaugeMeasures,
     defaultMeasure: 'payload-latest',
     description: signal.description,
-  })),
-  ...POOL_SIGNALS.map((signal): SignalDefinition => ({
+  };
+}
+
+function metricSignals(category: string): SignalDefinition[] {
+  return ADMIN_METRIC_SIGNALS.filter((signal) => signal.category === category).map(metricSignal);
+}
+
+function poolSignal(signal: (typeof POOL_SIGNALS)[number]): SignalDefinition {
+  return {
     id: signal.id,
     source: 'pool',
     sourceId: signal.field,
@@ -374,20 +368,66 @@ const declaredSignals: SignalDefinition[] = [
     allowedMeasures: gaugeMeasures,
     defaultMeasure: 'payload-latest',
     description: signal.description,
-  })),
-  ...EVENT_DEFINITIONS.map((definition) => createEventSignal(definition.id)),
-  {
-    id: NATIVE_TOP_SIGNAL_ID,
-    source: 'native',
-    sourceId: 'top',
-    name: 'canonical_top',
-    label: 'Current top',
-    category: 'native',
-    payloadKind: 'height',
-    allowedMeasures: ['payload-latest', 'payload-maximum', 'payload-change-rate'],
+  };
+}
+
+const poolStorageSignal = metricSignals('pool');
+
+const nativeTopSignal: SignalDefinition = {
+  id: NATIVE_TOP_SIGNAL_ID,
+  source: 'native',
+  sourceId: 'top',
+  name: 'canonical_top',
+  label: 'Current top',
+  category: 'blocks',
+  payloadKind: 'height',
+  allowedMeasures: ['payload-latest', 'payload-maximum', 'payload-change-rate'],
+  defaultMeasure: 'payload-latest',
+  description: 'Canonical chain height reported by the native interface.',
+};
+
+const firstBlockEvent = EVENT_DEFINITIONS.find((definition) => definition.category === 'blocks')?.id;
+const firstPeerEvent = EVENT_DEFINITIONS.find(
+  (definition) => definition.category === 'peers' && !POLLED_EVENT_IDS.includes(definition.id)
+)?.id;
+
+const lastTimingEvents: readonly number[] = EVENT_DEFINITIONS.filter((definition) =>
+  ['snapshot_secs', 'trim_msecs'].includes(definition.name)
+).map((definition) => definition.id);
+const lastTimingEvent = EVENT_DEFINITIONS.filter(
+  (definition) => definition.category === 'timing' && !lastTimingEvents.includes(definition.id)
+).at(-1)?.id;
+
+function eventSignals(event: number): SignalDefinition[] {
+  if (lastTimingEvents.includes(event)) return [];
+  if (event === lastTimingEvent)
+    return [createEventSignal(event), ...lastTimingEvents.map(createEventSignal)];
+  if (event === firstBlockEvent) return [nativeTopSignal, createEventSignal(event)];
+  if (event === firstPeerEvent) return [...metricSignals('peers'), createEventSignal(event)];
+  return [createEventSignal(event)];
+}
+
+const declaredSignals: SignalDefinition[] = [
+  ...metricSignals('node resources'),
+  ...MINING_SIGNALS.map((signal): SignalDefinition => ({
+    id: signal.id,
+    source: 'mining',
+    sourceId: signal.field,
+    name: signal.field,
+    label: signal.label,
+    category: 'mining',
+    payloadKind: signal.payloadKind,
+    allowedMeasures: gaugeMeasures,
     defaultMeasure: 'payload-latest',
-    description: 'Canonical chain height reported by the native interface.',
-  },
+    description: signal.description,
+  })),
+  ...POOL_SIGNALS.flatMap((signal) =>
+    signal.id === 'pool:vsize' ? [...poolStorageSignal, poolSignal(signal)] : [poolSignal(signal)]
+  ),
+  ...EVENT_DEFINITIONS.filter(
+    (definition) => definition.name !== 'unknown' && !POLLED_EVENT_IDS.includes(definition.id)
+  ).flatMap((definition) => eventSignals(definition.id)),
+  ...metricSignals('services'),
 ];
 
 export const SIGNAL_DEFINITIONS: readonly SignalDefinition[] = declaredSignals;
@@ -438,7 +478,9 @@ export function getMeasureDefinition(
                 signal.payloadKind === 'satoshis' ||
                 signal.payloadKind === 'hashes-per-second' ||
                 signal.payloadKind === 'shares-per-minute' ||
-                signal.payloadKind === 'percent'
+                signal.payloadKind === 'percent' ||
+                signal.payloadKind === 'seconds' ||
+                signal.payloadKind === 'bytes-per-second'
               ? signal.payloadKind
               : 'count';
   return { ...base, unit };

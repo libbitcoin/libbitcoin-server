@@ -18,7 +18,8 @@ import {
   zeroBasedUnit,
 } from '@/lib/chart-data';
 import { axisRate } from '@/lib/mining/axis';
-import { formatScaled } from '@/lib/format';
+import { adminMetricBase, type AdminHost } from '@/lib/admin-metrics';
+import { formatCapacity, formatInteger, formatScaled } from '@/lib/format';
 import type { MetricsSnapshot } from '@/lib/live-metrics';
 import { getSignalDefinition, type SignalUnit } from '@/lib/signal-catalog';
 import { useCurrentTime } from '@/lib/use-current-time';
@@ -30,6 +31,7 @@ import { HEADER_ACTION } from '@/lib/styles';
 
 interface TelemetryDashboardProps {
   metrics: MetricsSnapshot;
+  host: AdminHost | null;
 }
 
 interface EditorState {
@@ -66,11 +68,18 @@ function formatBytesAxis(value: number): string {
   return formatScaled(value, 'B');
 }
 
+function formatBytesRateAxis(value: number): string {
+  return formatScaled(value, 'B/s');
+}
+
 // Stable formatter identities let live updates reuse the existing plot.
 function formatterForUnit(unit: SignalUnit): (value: number) => string {
   switch (unit) {
     case 'bytes': {
       return formatBytesAxis;
+    }
+    case 'bytes-per-second': {
+      return formatBytesRateAxis;
     }
     case 'hashes-per-second': {
       return axisRate;
@@ -91,13 +100,27 @@ function formatterForUnit(unit: SignalUnit): (value: number) => string {
   }
 }
 
+// The host total shared by every series of a chart, as text.
+function hostTotal(signals: readonly string[], host: AdminHost | null): string | undefined {
+  const bases = new Set(signals.map(adminMetricBase));
+  const [base] = bases;
+  if (host === null || bases.size !== 1 || base === undefined) return undefined;
+  if (base === 'cores') return `${formatInteger(host.cores)} cores`;
+  if (base === 'memory') return formatCapacity(host.memory, true);
+  return host.disk === null ? undefined : formatCapacity(host.disk, false);
+}
+
 function suffixForUnit(unit: SignalUnit): string {
-  return unit === 'bytes' || unit === 'vbytes' || unit === 'satoshis' || unit === 'hashes-per-second'
+  return unit === 'bytes' ||
+    unit === 'bytes-per-second' ||
+    unit === 'vbytes' ||
+    unit === 'satoshis' ||
+    unit === 'hashes-per-second'
     ? ''
     : unitSuffix(unit);
 }
 
-export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
+export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
   const now = useCurrentTime();
   const [charts, setCharts] = useState(loadChartDefinitions);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -110,10 +133,15 @@ export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
   function saveEditedChart(chart: DashboardChartDefinition) {
     setCharts((current) => {
       if (editor?.mode === 'add') {
-        return current.length >= MAX_CHARTS ? current : [...current, chart];
+        return current.length >= MAX_CHARTS ? current : [chart, ...current];
       }
       return current.map((item) => (item.id === chart.id ? chart : item));
     });
+    setEditor(null);
+  }
+
+  function addCharts(added: DashboardChartDefinition[]) {
+    setCharts((current) => [...added.slice(0, Math.max(0, MAX_CHARTS - current.length)), ...current]);
     setEditor(null);
   }
 
@@ -199,6 +227,7 @@ export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
               key={chart.id}
               chart={chart}
               metrics={metrics}
+              host={host}
               now={now}
               canMoveEarlier={index > 0}
               canMoveLater={index < charts.length - 1}
@@ -217,7 +246,7 @@ export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
               }}
               onDuplicate={() => {
                 setCharts((current) =>
-                  current.length >= MAX_CHARTS ? current : [...current, duplicateChart(chart)]
+                  current.length >= MAX_CHARTS ? current : [duplicateChart(chart), ...current]
                 );
               }}
               onEdit={() => {
@@ -240,10 +269,12 @@ export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
           chart={editor.chart}
           mode={editor.mode}
           miningChannels={metrics.miningChannels}
+          charts={charts}
           onCancel={() => {
             setEditor(null);
           }}
           onSave={saveEditedChart}
+          onAddAll={addCharts}
         />
       )}
     </section>
@@ -253,6 +284,7 @@ export function TelemetryDashboard({ metrics }: TelemetryDashboardProps) {
 function TelemetryChartCard({
   chart,
   metrics,
+  host,
   now,
   canMoveEarlier,
   canMoveLater,
@@ -266,6 +298,7 @@ function TelemetryChartCard({
 }: {
   chart: DashboardChartDefinition;
   metrics: MetricsSnapshot;
+  host: AdminHost | null;
   now: number;
   canMoveEarlier: boolean;
   canMoveLater: boolean;
@@ -305,6 +338,11 @@ function TelemetryChartCard({
     [chart, sourceSnapshot.miningChannels]
   );
   const valueFormatter = formatterForUnit(selected?.unit ?? 'vbytes');
+  const total = isTimeSeriesChart(chart) ? hostTotal(chart.series.map((item) => item.signalId), host) : undefined;
+  const hoverFormatter = useMemo(
+    () => (total === undefined ? undefined : (value: number) => `${valueFormatter(value)}% of ${total}`),
+    [total, valueFormatter]
+  );
   const emptyMessage = `Waiting for ${series.length === 1 ? series[0]?.label?.toLowerCase() : 'the selected signals'}…`;
 
   return (
@@ -317,8 +355,8 @@ function TelemetryChartCard({
             </h3>
             <p className="text-textMuted mt-1 text-xs">
               {isTimeSeriesChart(chart) && selected
-                ? `${unitLabel(selected.unit)} · ${rangeLabels[chart.range]} · ${chart.visualization}`
-                : 'Virtual size by fee-rate group · latest snapshot'}
+                ? `${unitLabel(selected.unit)}${total === undefined ? '' : ` of ${total}`} · ${rangeLabels[chart.range]} · ${chart.visualization}`
+                : 'Virtual size by minimum fee rate per group (sat/vB) · latest snapshot'}
               {chart.scale === 'compressed' ? ' · log scale' : ''}
               {pausedSnapshot ? ' · paused' : ''}
             </p>
@@ -395,6 +433,8 @@ function TelemetryChartCard({
             zeroBased={zeroBasedUnit(selected.unit)}
             valueFormatter={valueFormatter}
             valueSuffix={suffixForUnit(selected.unit)}
+            hoverFormatter={hoverFormatter}
+            ceiling={total === undefined ? undefined : 100}
             forceEmpty={!selected.hasObservedData}
             emptyMessage={emptyMessage}
           />
@@ -409,31 +449,6 @@ function TelemetryChartCard({
           )
         )}
       </div>
-      {chart.scale === 'compressed' && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Log Y axis · labels and hover values show original measurements.
-        </p>
-      )}
-      {isTimeSeriesChart(chart) && chart.series.some((item) => item.signalId === 'event:10') && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Archival includes compact-block recovery; rejected and duplicate submissions are excluded.
-        </p>
-      )}
-      {isTimeSeriesChart(chart) && chart.series.some((item) => item.signalId === 'metrics:cpu') && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Process CPU · 100% is one fully used logical core; multiple cores can exceed 100%.
-        </p>
-      )}
-      {isTimeSeriesChart(chart) && chart.series.some((item) => getSignalDefinition(item.signalId).source === 'metrics') && (
-        <p className="text-textMuted px-5 pb-3 text-[11px]">
-          Sampled every five seconds. Missing data leaves a gap; check the Metrics view if unavailable.
-        </p>
-      )}
-      {selected && selected.unobservedLabels.length > 0 && selected.hasObservedData && (
-        <footer className="border-accent/10 text-textMuted border-t px-5 py-2 text-[11px]">
-          Not observed this session: {selected.unobservedLabels.join(', ')}
-        </footer>
-      )}
     </article>
   );
 }

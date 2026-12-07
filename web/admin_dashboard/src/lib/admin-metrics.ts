@@ -1,63 +1,369 @@
+import { z } from 'zod';
 import { parseMetrics, sampleKey, type MetricFamily } from './prometheus';
 
 export const ADMIN_METRICS_POLL_MS = 5_000;
 export const ADMIN_METRICS_STALE_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 
-export const ADMIN_METRIC_SIGNALS = [
-  {
-    id: 'metrics:cpu',
-    label: 'Process CPU usage',
+const hostSchema = z.object({
+  admin: z.object({
+    cores: z.number().int().positive(),
+    memory: z.number().int().nonnegative(),
+    disk: z.number().int().nonnegative().nullable(),
+  }),
+});
+
+/** The host of the server, from the admin section of its configuration. */
+export type AdminHost = z.infer<typeof hostSchema>['admin'];
+
+/** The unit kind of a polled metric signal. */
+export type AdminMetricKind =
+  | 'percent'
+  | 'count'
+  | 'bytes'
+  | 'duration'
+  | 'seconds'
+  | 'bytes-per-second';
+
+/** The host total a metric signal is a percent of. */
+export type AdminMetricBase = 'cores' | 'memory' | 'disk';
+
+export interface AdminMetricSignal {
+  id: string;
+  label: string;
+  payloadKind: AdminMetricKind;
+  category: string;
+  description: string;
+  metric: string;
+  labels?: Readonly<Record<string, string>>;
+  sum?: boolean;
+  rate?: 'second' | 'poll';
+  scale?: number;
+  base?: AdminMetricBase;
+}
+
+function resource(
+  id: string,
+  label: string,
+  metric: string,
+  base: AdminMetricBase,
+  description: string,
+  labels?: Readonly<Record<string, string>>
+): AdminMetricSignal {
+  return {
+    id,
+    label,
     payloadKind: 'percent',
-    description:
-      'Process CPU time per elapsed second. 100% is one fully used logical CPU core; multiple cores can exceed 100%. Requires two samples.',
-  },
-  {
-    id: 'metrics:resident',
-    label: 'Process memory (resident)',
-    payloadKind: 'bytes',
-    description: 'Physical memory resident in the server process, in bytes.',
-  },
-  {
-    id: 'metrics:virtual',
-    label: 'Process memory (virtual)',
-    payloadKind: 'bytes',
-    description: 'Virtual address space of the server process, in bytes.',
-  },
-  {
-    id: 'metrics:memory-total',
-    label: 'Host memory total',
-    payloadKind: 'bytes',
-    description: 'Total physical memory on the server host, in bytes.',
-  },
-  {
-    id: 'metrics:memory-available',
-    label: 'Host memory available',
-    payloadKind: 'bytes',
-    description: 'Memory available on the server host, in bytes.',
-  },
-  {
-    id: 'metrics:memory-free',
-    label: 'Host memory free',
-    payloadKind: 'bytes',
-    description: 'Free memory on the server host, in bytes.',
-  },
-  {
-    id: 'metrics:disk-free',
-    label: 'Free disk space',
-    payloadKind: 'bytes',
-    description: 'Free disk space on the volume containing the node database, in bytes.',
-  },
-  {
-    id: 'metrics:pool-storage',
-    label: 'Transaction pool storage size',
-    payloadKind: 'bytes',
-    description:
-      'Transaction pool storage including spends and witness transaction ID indexes, in bytes.',
-  },
+    category: 'node resources',
+    description,
+    metric,
+    labels,
+    base,
+  };
+}
+
+function peerGauge(
+  id: string,
+  label: string,
+  payloadKind: AdminMetricKind,
+  metric: string,
+  description: string,
+  labels?: Readonly<Record<string, string>>,
+  scale?: number
+): AdminMetricSignal {
+  return { id, label, payloadKind, category: 'peers', description, metric, labels, scale };
+}
+
+function peerChange(
+  id: string,
+  label: string,
+  metric: string,
+  description: string,
+  labels?: Readonly<Record<string, string>>
+): AdminMetricSignal {
+  return {
+    id,
+    label,
+    payloadKind: 'count',
+    category: 'peers',
+    description,
+    metric,
+    labels,
+    sum: labels === undefined,
+    rate: 'poll',
+  };
+}
+
+const DIRECTIONS = ['inbound', 'outbound', 'manual'] as const;
+
+const CLOSE_REASONS = [
+  ['peer_disconnect', 'peer disconnect'],
+  ['service_stopped', 'service stopped'],
+  ['timeout', 'timeout'],
+  ['protocol_violation', 'protocol violation'],
+  ['version', 'version'],
+  ['connect', 'connect'],
+  ['other_network', 'other network'],
+  ['slow', 'slow'],
+  ['stalled', 'stalled'],
+  ['exhausted', 'exhausted'],
+  ['other_node', 'other node'],
+  ['consensus', 'consensus'],
+  ['store', 'store'],
+  ['other', 'other'],
 ] as const;
 
-export type AdminMetricId = (typeof ADMIN_METRIC_SIGNALS)[number]['id'];
+const NETWORKS = ['ipv4', 'ipv6', 'onion', 'i2p', 'cjdns'] as const;
+
+const SERVICES = [
+  ['admin', 'Admin'],
+  ['native', 'Native'],
+  ['bitcoind', 'bitcoind'],
+  ['btcd', 'btcd'],
+  ['electrum', 'Electrum'],
+  ['sparrow', 'Sparrow'],
+  ['esplora', 'Esplora'],
+  ['stratum_v1', 'Stratum v1'],
+  ['stratum_v2', 'Stratum v2'],
+  ['stratum_sl', 'Stratum SL'],
+  ['zmq', 'ZMQ'],
+] as const;
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export const ADMIN_METRIC_SIGNALS: readonly AdminMetricSignal[] = [
+  {
+    ...resource(
+      'metrics:cpu',
+      'Process CPU usage',
+      'process_cpu_seconds_total',
+      'cores',
+      'Process CPU time as a percent of host cores.'
+    ),
+    rate: 'second',
+  },
+  resource(
+    'metrics:resident',
+    'Process memory (resident)',
+    'process_resident_memory_bytes',
+    'memory',
+    'Process resident memory as a percent of host memory.'
+  ),
+  resource(
+    'metrics:virtual',
+    'Process memory (virtual)',
+    'process_virtual_memory_bytes',
+    'memory',
+    'Process virtual memory as a percent of host memory.'
+  ),
+  resource(
+    'metrics:memory-total',
+    'Host memory total',
+    'bs_system_memory_bytes',
+    'memory',
+    'Total host physical memory.',
+    { state: 'physical' }
+  ),
+  resource(
+    'metrics:memory-available',
+    'Host memory available',
+    'bs_system_memory_bytes',
+    'memory',
+    'Available host memory as a percent of total.',
+    { state: 'available' }
+  ),
+  resource(
+    'metrics:memory-free',
+    'Host memory free',
+    'bs_system_memory_bytes',
+    'memory',
+    'Free host memory as a percent of total.',
+    { state: 'free' }
+  ),
+  resource(
+    'metrics:disk-free',
+    'Free disk space',
+    'bs_store_disk_free_bytes',
+    'disk',
+    'Free space on the database volume.'
+  ),
+  {
+    ...resource(
+      'metrics:pool-storage',
+      'Pool byte size',
+      'bs_pool_bytes',
+      'disk',
+      'Pool storage as a percent of the database volume.'
+    ),
+    category: 'pool',
+  },
+  {
+    id: 'metrics:store-head',
+    label: 'Store head size',
+    payloadKind: 'bytes',
+    category: 'node resources',
+    description: 'Size of the store head files.',
+    metric: 'bs_store_bytes',
+    labels: { part: 'head' },
+  },
+  {
+    id: 'metrics:store-body',
+    label: 'Store body size',
+    payloadKind: 'bytes',
+    category: 'node resources',
+    description: 'Size of the store body files.',
+    metric: 'bs_store_bytes',
+    labels: { part: 'body' },
+  },
+  {
+    id: 'metrics:open-files',
+    label: 'Open file descriptors',
+    payloadKind: 'count',
+    category: 'node resources',
+    description: 'File descriptors held open by the process.',
+    metric: 'process_open_fds',
+  },
+  ...DIRECTIONS.map((direction) =>
+    peerGauge(
+      `metrics:peers-${direction}`,
+      `${capitalized(direction)} peers`,
+      'count',
+      'bs_peers',
+      `Connected ${direction} peers.`,
+      { direction }
+    )
+  ),
+  peerGauge(
+    'metrics:peers-encrypted',
+    'Encrypted peers',
+    'count',
+    'bs_peers_encrypted',
+    'Connected peers with encrypted transport.'
+  ),
+  peerGauge(
+    'metrics:peers-inbound-limit',
+    'Inbound peer limit',
+    'count',
+    'bs_peers_inbound_limit',
+    'Configured maximum inbound peers.'
+  ),
+  ...(['minimum', 'average', 'maximum'] as const).map((stat) =>
+    peerGauge(
+      `metrics:ping-${stat}`,
+      `Peer ping (${stat})`,
+      'duration',
+      'bs_peer_ping_seconds',
+      `The ${stat} ping time across connected peers.`,
+      { stat },
+      1_000
+    )
+  ),
+  peerGauge(
+    'metrics:peer-age-oldest',
+    'Oldest peer age',
+    'seconds',
+    'bs_peer_age_seconds',
+    'Time connected of the longest connected peer.',
+    { stat: 'oldest' }
+  ),
+  peerGauge(
+    'metrics:peer-age-newest',
+    'Newest peer age',
+    'seconds',
+    'bs_peer_age_seconds',
+    'Time connected of the most recently connected peer.',
+    { stat: 'newest' }
+  ),
+  {
+    id: 'metrics:bytes-received',
+    label: 'Bytes received rate',
+    payloadKind: 'bytes-per-second',
+    category: 'peers',
+    description: 'Bytes received from peers per second.',
+    metric: 'bs_bytes_received_total',
+    rate: 'second',
+  },
+  {
+    id: 'metrics:bytes-sent',
+    label: 'Bytes sent rate',
+    payloadKind: 'bytes-per-second',
+    category: 'peers',
+    description: 'Bytes sent to peers per second.',
+    metric: 'bs_bytes_sent_total',
+    rate: 'second',
+  },
+  peerChange(
+    'metrics:peers-opened',
+    'Peers opened',
+    'bs_channel_opened_total',
+    'Peer channels opened since the previous poll, all directions.'
+  ),
+  ...DIRECTIONS.map((direction) =>
+    peerChange(
+      `metrics:peers-opened-${direction}`,
+      `${capitalized(direction)} peers opened`,
+      'bs_channel_opened_total',
+      `${capitalized(direction)} peer channels opened since the previous poll.`,
+      { direction }
+    )
+  ),
+  peerChange(
+    'metrics:peers-closed',
+    'Peers closed',
+    'bs_channel_closed_total',
+    'Peer channels closed since the previous poll, all reasons.'
+  ),
+  ...CLOSE_REASONS.map(([reason, name]) =>
+    peerChange(
+      `metrics:peers-closed-${reason}`,
+      `Peers closed (${name})`,
+      'bs_channel_closed_total',
+      `Peer channels closed since the previous poll for ${name}.`,
+      { reason }
+    )
+  ),
+  ...NETWORKS.map((network) =>
+    peerGauge(
+      `metrics:addresses-${network}`,
+      `Address pool (${network})`,
+      'count',
+      'bs_addresses',
+      `Pooled peer addresses of the ${network} network.`,
+      { network }
+    )
+  ),
+  {
+    id: 'metrics:connections',
+    label: 'Service connections',
+    payloadKind: 'count',
+    category: 'services',
+    description: 'Client connections across all services.',
+    metric: 'bs_connections',
+    sum: true,
+  },
+  ...SERVICES.map(([service, name]): AdminMetricSignal => ({
+    id: `metrics:connections-${service}`,
+    label: `${name} connections`,
+    payloadKind: 'count',
+    category: 'services',
+    description: `Client connections to the ${name} service.`,
+    metric: 'bs_connections',
+    labels: { service },
+  })),
+];
+
+export function adminMetricBase(id: string): AdminMetricBase | undefined {
+  return ADMIN_METRIC_SIGNALS.find((signal) => signal.id === id)?.base;
+}
+
+// The percent of a host total, null where either is unknown.
+function share(value: number | null, total: number | null | undefined): number | null {
+  return value === null || !total ? null : (value * 100) / total;
+}
+
+export type AdminMetricId = string;
 export type AdminMetricsState =
   | { status: 'loading' }
   | { status: 'disabled'; time: number }
@@ -66,60 +372,82 @@ export type AdminMetricsState =
       status: 'ready';
       families: MetricFamily[];
       previous: ReadonlyMap<string, number>;
+      host: AdminHost | null;
       time: number;
     };
 
 export const INITIAL_ADMIN_METRICS: AdminMetricsState = { status: 'loading' };
 
-function sample(families: readonly MetricFamily[], name: string, state?: string): number | null {
-  const matches = families
+type MetricSelector = Pick<AdminMetricSignal, 'metric' | 'labels' | 'sum'>;
+
+function labelsMatch(
+  labels: Readonly<Record<string, string>>,
+  expected: Readonly<Record<string, string>>
+): boolean {
+  const keys = Object.keys(labels);
+  return (
+    keys.length === Object.keys(expected).length &&
+    keys.every((key) => labels[key] === expected[key])
+  );
+}
+
+// One sample, or the sum of every sample of the metric. Null where absent,
+// ambiguous, negative or not finite.
+function read(families: readonly MetricFamily[], selector: MetricSelector): number | null {
+  const samples = families
     .flatMap((family) => family.samples)
     .filter(
       (entry) =>
-        entry.name === name &&
-        (state === undefined
-          ? Object.keys(entry.labels).length === 0
-          : Object.keys(entry.labels).length === 1 && entry.labels.state === state)
+        entry.name === selector.metric &&
+        (selector.sum === true || labelsMatch(entry.labels, selector.labels ?? {}))
     );
-  const value = matches.length === 1 ? matches[0].value : undefined;
-  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : null;
+  if (samples.length === 0 || (selector.sum !== true && samples.length !== 1)) return null;
+  if (samples.some((entry) => !Number.isFinite(entry.value) || entry.value < 0)) return null;
+  return samples.reduce((total, entry) => total + entry.value, 0);
 }
 
-// CPU is a cumulative process counter. Reset its baseline after a restart,
-// missing sample, failed poll or stale interval, rather than drawing a spike.
+const PROCESS_START: MetricSelector = { metric: 'process_start_time_seconds' };
+
+// Counters are cumulative. Reset their baseline after a restart, missing
+// sample, failed poll or stale interval, rather than drawing a spike.
 export class AdminMetricsTracker {
-  #cpu: { seconds: number; start: number | null; time: number } | null = null;
+  #previous: { counters: ReadonlyMap<string, number>; start: number | null; time: number } | null =
+    null;
 
   record(
     families: readonly MetricFamily[] | null,
-    time: number
+    time: number,
+    host: AdminHost | null = null
   ): ReadonlyMap<string, number | null> {
     const points = new Map<string, number | null>(ADMIN_METRIC_SIGNALS.map(({ id }) => [id, null]));
-    const previous = this.#cpu;
-    this.#cpu = null;
+    const previous = this.#previous;
+    this.#previous = null;
     if (families === null) return points;
-    const seconds = sample(families, 'process_cpu_seconds_total');
-    const start = sample(families, 'process_start_time_seconds');
-    if (seconds !== null) {
-      this.#cpu = { seconds, start, time };
-      if (
-        previous &&
-        previous.start === start &&
-        seconds >= previous.seconds &&
-        time > previous.time &&
-        time - previous.time < ADMIN_METRICS_STALE_MS
-      ) {
-        const percent = ((seconds - previous.seconds) * 100_000) / (time - previous.time);
-        if (Number.isFinite(percent)) points.set('metrics:cpu', percent);
+    const start = read(families, PROCESS_START);
+    const elapsed =
+      previous !== null &&
+      previous.start === start &&
+      time > previous.time &&
+      time - previous.time < ADMIN_METRICS_STALE_MS
+        ? time - previous.time
+        : null;
+    const counters = new Map<string, number>();
+    for (const signal of ADMIN_METRIC_SIGNALS) {
+      let value = read(families, signal);
+      if (signal.rate !== undefined && value !== null) {
+        counters.set(signal.id, value);
+        const before = elapsed === null ? undefined : previous?.counters.get(signal.id);
+        value =
+          elapsed === null || before === undefined || value < before
+            ? null
+            : signal.rate === 'poll'
+              ? value - before
+              : ((value - before) * 1_000) / elapsed;
       }
+      if (value !== null && signal.scale !== undefined) value *= signal.scale;
+      points.set(signal.id, signal.base === undefined ? value : share(value, host?.[signal.base]));
     }
-    points.set('metrics:resident', sample(families, 'process_resident_memory_bytes'));
-    points.set('metrics:virtual', sample(families, 'process_virtual_memory_bytes'));
-    points.set('metrics:memory-total', sample(families, 'bs_system_memory_bytes', 'physical'));
-    points.set('metrics:memory-available', sample(families, 'bs_system_memory_bytes', 'available'));
-    points.set('metrics:memory-free', sample(families, 'bs_system_memory_bytes', 'free'));
-    points.set('metrics:disk-free', sample(families, 'bs_store_disk_free_bytes'));
-    points.set('metrics:pool-storage', sample(families, 'bs_pool_bytes'));
+    this.#previous = { counters, start, time };
     return points;
   }
 }
@@ -136,6 +464,7 @@ export function pollAdminMetrics(
   let controller: AbortController | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
   let previous: ReadonlyMap<string, number> = new Map();
+  let host: AdminHost | null = null;
   const poll = async () => {
     const request = new AbortController();
     controller = request;
@@ -143,6 +472,7 @@ export function pollAdminMetrics(
       request.abort();
     }, REQUEST_TIMEOUT_MS);
     try {
+      host ??= await fetchHost(endpoint, request.signal);
       const response = await fetch(`${endpoint.replace(/\/$/u, '')}/v1/metrics?format=text`, {
         signal: request.signal,
         cache: 'no-store',
@@ -153,7 +483,7 @@ export function pollAdminMetrics(
         if (!response.ok) throw new Error(`${String(response.status)} ${response.statusText}`);
         const families = parseMetrics(await response.text());
         if (!stopped && !request.signal.aborted) {
-          receive({ status: 'ready', families, previous, time: now() });
+          receive({ status: 'ready', families, previous, host, time: now() });
           previous = new Map(
             families.flatMap((family) =>
               family.samples.map((entry) => [sampleKey(entry), entry.value])
@@ -187,4 +517,15 @@ export function pollAdminMetrics(
     clearTimeout(deadline);
     controller?.abort();
   };
+}
+
+// The host, from the admin section of the configuration.
+async function fetchHost(endpoint: string, signal: AbortSignal): Promise<AdminHost | null> {
+  const response = await fetch(`${endpoint.replace(/\/$/u, '')}/v1/configuration?format=json`, {
+    signal,
+    cache: 'no-store',
+  });
+  if (!response.ok) return null;
+  const parsed = hostSchema.safeParse(await response.json());
+  return parsed.success ? parsed.data.admin : null;
 }

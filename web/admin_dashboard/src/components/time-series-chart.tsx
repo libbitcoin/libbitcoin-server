@@ -22,6 +22,10 @@ interface TimeSeriesChartProps {
   valueSuffix?: string;
   zeroBased?: boolean;
   valueFormatter?: (value: number) => string;
+  // Formats hover values, otherwise the value formatter with its suffix.
+  hoverFormatter?: (value: number) => string;
+  // The least top of a zero based value axis.
+  ceiling?: number;
   visualization?: ChartType;
   scale?: ChartScale;
   forceEmpty?: boolean;
@@ -35,6 +39,8 @@ export function TimeSeriesChart({
   valueSuffix = '',
   zeroBased = true,
   valueFormatter = formatAxisValue,
+  hoverFormatter,
+  ceiling,
   visualization = 'line',
   scale = 'linear',
   forceEmpty = false,
@@ -76,7 +82,7 @@ export function TimeSeriesChart({
         ],
         setCursor: [
           (chart) => {
-            placeValueLabels(chart, labels, valueFormatter, valueSuffix);
+            placeValueLabels(chart, labels, hoverFormatter ?? ((value) => `${valueFormatter(value)}${valueSuffix}`));
           },
         ],
         setSeries: [
@@ -89,7 +95,7 @@ export function TimeSeriesChart({
         ],
       },
       legend: {
-        show: true,
+        show: series.length > 1,
         live: false,
       },
       scales: {
@@ -106,7 +112,7 @@ export function TimeSeriesChart({
                 range: (_self: uPlot, minimum: number | null, maximum: number | null) =>
                   minimum === null || maximum === null
                     ? [0, 1]
-                    : [Math.min(0, minimum), maximum === 0 ? 1 : maximum * 1.08],
+                    : [Math.min(0, minimum), Math.max(ceiling ?? 0, maximum === 0 ? 1 : maximum * 1.08)],
               }
             : {
                 range: (_self: uPlot, minimum: number | null, maximum: number | null) => {
@@ -165,7 +171,10 @@ export function TimeSeriesChart({
                 : item.fill,
             width: item.width ?? 2,
             paths,
-            points: { show: visualization === 'line' ? (item.points ?? false) : false },
+            points:
+              visualization === 'line' || visualization === 'step'
+                ? { show: true, filter: item.points ? null : isolatedPoints }
+                : { show: false },
           };
         }),
       ],
@@ -202,7 +211,7 @@ export function TimeSeriesChart({
       chart.destroy();
       chartReference.current = null;
     };
-  }, [height, series, valueFormatter, valueSuffix, visualization, zeroBased, scale, activeTheme]);
+  }, [height, series, valueFormatter, valueSuffix, hoverFormatter, ceiling, visualization, zeroBased, scale, activeTheme]);
 
   useEffect(() => {
     const chart = chartReference.current;
@@ -225,12 +234,17 @@ export function TimeSeriesChart({
   );
 }
 
-function placeValueLabels(
-  chart: uPlot,
-  labels: readonly HTMLSpanElement[],
-  formatter: (value: number) => string,
-  suffix: string
-) {
+function isolatedPoints(chart: uPlot, seriesIndex: number): number[] {
+  const values = chart.data[seriesIndex] ?? [];
+  const isolated: number[] = [];
+  for (let index = 0; index < values.length; index++) {
+    const empty = (at: number) => values[at] === null || values[at] === undefined;
+    if (!empty(index) && empty(index - 1) && empty(index + 1)) isolated.push(index);
+  }
+  return isolated;
+}
+
+function placeValueLabels(chart: uPlot, labels: readonly HTMLSpanElement[], formatter: (value: number) => string) {
   const { idx, left } = chart.cursor;
   const width = chart.over.clientWidth;
   labels.forEach((label, index) => {
@@ -242,7 +256,7 @@ function placeValueLabels(
     }
 
     const flip = left > width - 96;
-    label.textContent = `${formatter(value)}${suffix}`;
+    label.textContent = formatter(value);
     label.style.left = `${String(flip ? left - 8 : left + 8)}px`;
     label.style.top = `${String(chart.valToPos(value, 'y'))}px`;
     label.style.transform = `translate(${flip ? '-100%' : '0'}, -100%)`;
@@ -276,8 +290,8 @@ function groupedBarPaths(seriesIndex: number, seriesCount: number) {
 
 function groupedBarLayout(chart: uPlot, seriesCount: number) {
   const columnWidth = minimumPositiveSpacing(chart.data[0]);
-  const maximumGroupWidth = Math.abs(chart.posToVal(48, 'x') - chart.posToVal(0, 'x'));
-  const groupWidth = Math.min(columnWidth * 0.72, maximumGroupWidth);
+  const pixels = (width: number) => Math.abs(chart.posToVal(width, 'x') - chart.posToVal(0, 'x'));
+  const groupWidth = Math.min(Math.max(columnWidth * 0.72, pixels(8)), pixels(48));
 
   return {
     groupWidth,

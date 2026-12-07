@@ -207,6 +207,9 @@
     <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind_wallet.cpp">
       <Filter>src\protocols\bitcoind</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind_wallet_watch.cpp">
+      <Filter>src\protocols\bitcoind</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\btcd\protocol_btcd.cpp">
       <Filter>src\protocols\btcd</Filter>
     </ClCompile>
@@ -285,6 +288,9 @@
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_account.cpp">
+      <Filter>src\protocols\native</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_address.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
@@ -342,6 +348,9 @@
     <ClCompile Include="..\..\..\..\src\serializers\bitcoind_deployments.cpp">
       <Filter>src\serializers</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\serializers\bitcoind_descriptor.cpp">
+      <Filter>src\serializers</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\serializers\bitcoind_json.cpp">
       <Filter>src\serializers</Filter>
     </ClCompile>
@@ -349,6 +358,9 @@
       <Filter>src\serializers</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\serializers\btcd_json.cpp">
+      <Filter>src\serializers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\src\serializers\native_account.cpp">
       <Filter>src\serializers</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\server_node.cpp">
@@ -364,9 +376,6 @@
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\bitcoind_combine.cpp">
-      <Filter>src\utilities</Filter>
-    </ClCompile>
-    <ClCompile Include="..\..\..\..\src\utilities\bitcoind_descriptor.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\bitcoind_update.cpp">
@@ -388,6 +397,9 @@
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\miners.cpp">
+      <Filter>src\utilities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\src\utilities\native_watcher.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\rig.cpp">
@@ -716,6 +728,9 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_deployments.hpp">
       <Filter>include\bitcoin\server\serializers</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_descriptor.hpp">
+      <Filter>include\bitcoin\server\serializers</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\bitcoind_json.hpp">
       <Filter>include\bitcoin\server\serializers</Filter>
     </ClInclude>
@@ -723,6 +738,9 @@
       <Filter>include\bitcoin\server\serializers</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\btcd_json.hpp">
+      <Filter>include\bitcoin\server\serializers</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\native_account.hpp">
       <Filter>include\bitcoin\server\serializers</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\serializers\serializers.hpp">
@@ -752,9 +770,6 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\bitcoind_combine.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\bitcoind_descriptor.hpp">
-      <Filter>include\bitcoin\server\utilities</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\bitcoind_update.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
@@ -774,6 +789,9 @@
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\miners.hpp">
+      <Filter>include\bitcoin\server\utilities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\native_watcher.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\rig.hpp">

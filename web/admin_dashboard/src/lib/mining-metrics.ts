@@ -36,12 +36,10 @@ function pointsFor(
   hashrate: number | null,
   rate: Rates | null
 ) {
-  const total = rate ? rate.accepted + rate.rejected : 0;
   const values = {
     hashrate,
     accepted: rate?.accepted ?? null,
     rejected: rate?.rejected ?? null,
-    'rejection-percent': rate && total > 0 ? (100 * rate.rejected) / total : null,
   };
   for (const signal of MINING_SIGNALS)
     points.set(miningSignalKey(signal.id, channel), values[signal.field]);

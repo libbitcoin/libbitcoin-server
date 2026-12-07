@@ -17,3 +17,20 @@ body {
 [tabindex='-1']:focus {
   outline: none;
 }
+
+/* A box enters the assembly line by fading in. */
+@keyframes line-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+.line-enter {
+  animation: line-enter 700ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .line-enter {
+    animation: none;
+  }
+}

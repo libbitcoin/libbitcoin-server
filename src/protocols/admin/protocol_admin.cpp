@@ -70,6 +70,11 @@ void protocol_admin::stopping(const code& ec) NOEXCEPT
     protocol_native::stopping(ec);
 }
 
+bool protocol_admin::administrative() const NOEXCEPT
+{
+    return true;
+}
+
 // Dispatch.
 // ----------------------------------------------------------------------------
 

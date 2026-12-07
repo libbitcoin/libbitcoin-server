@@ -380,7 +380,8 @@ BC_AUTO_TEST_CASE(native__fees__empty_pool__zeros)
     BC_REQUIRE(response.is_object());
 
     const auto& object = response.as_object();
-    BC_REQUIRE_EQUAL(object.size(), 5u);
+    BC_REQUIRE_EQUAL(object.size(), 6u);
+    BC_REQUIRE(object.contains("projection"));
     BC_REQUIRE_EQUAL(object.at("count").as_int64(), 0);
     BC_REQUIRE_EQUAL(object.at("virtual").as_int64(), 0);
     BC_REQUIRE_EQUAL(object.at("fee").as_int64(), 0);

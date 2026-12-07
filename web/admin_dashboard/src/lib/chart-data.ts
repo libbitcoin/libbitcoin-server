@@ -15,7 +15,6 @@ export interface SelectedChartData {
   data: uPlot.AlignedData;
   unit: SignalUnit;
   hasObservedData: boolean;
-  unobservedLabels: readonly string[];
 }
 
 interface ObservedValue {
@@ -65,7 +64,7 @@ function latestBeforeRange(
 function materializeTimeline(snapshot: MetricsSnapshot, cutoff: number): TelemetryBucket[] {
   const firstBucket =
     cutoff <= snapshot.sessionStartedAt
-      ? Math.floor(snapshot.sessionStartedAt / 1_000) * 1_000
+      ? Math.ceil(snapshot.sessionStartedAt / 1_000) * 1_000
       : Math.ceil(cutoff / 1_000) * 1_000;
   const lastBucket = Math.floor(snapshot.now / 1_000) * 1_000;
   const bucketsByTime = new Map(snapshot.buckets.map((bucket) => [bucket.time, bucket]));
@@ -147,7 +146,7 @@ function selectSeriesValues(
             : signal.source === 'metrics' ? ADMIN_METRICS_STALE_MS : MINING_STALE_AFTER_MS;
           return previous && at - previous.time < staleAfter ? previous.value : null;
         }
-        return signal.payloadKind === 'height' ? (previous?.value ?? null) : null;
+        return previous?.value ?? null;
       }
       case 'payload-change-rate': {
         if (stat?.last === null || stat?.last === undefined || stat.lastAt === null) return null;
@@ -185,19 +184,16 @@ export function selectChartData(
   const values = chart.series.map((item) =>
     selectSeriesValues(snapshot, visible, rangeStart, item)
   );
-  const unobservedLabels = chart.series
-    .filter((item, index) =>
-      ['mining', 'metrics'].includes(getSignalDefinition(item.signalId).source)
-        ? !values[index].some((value) => value !== null)
-        : (snapshot.signalTotals[item.signalId] ?? 0) === 0
-    )
-    .map((item) => chartSeriesLabel(item, snapshot));
+  const unobserved = chart.series.filter((item, index) =>
+    ['mining', 'metrics'].includes(getSignalDefinition(item.signalId).source)
+      ? !values[index].some((value) => value !== null)
+      : (snapshot.signalTotals[item.signalId] ?? 0) === 0
+  );
 
   return {
     data: [visible.map((bucket) => bucket.time / 1_000), ...values] as uPlot.AlignedData,
     unit,
-    hasObservedData: unobservedLabels.length < chart.series.length,
-    unobservedLabels,
+    hasObservedData: unobserved.length < chart.series.length,
   };
 }
 
@@ -228,6 +224,12 @@ export function unitLabel(unit: SignalUnit): string {
     }
     case 'percent': {
       return '%';
+    }
+    case 'seconds': {
+      return 's';
+    }
+    case 'bytes-per-second': {
+      return 'B/s';
     }
     case 'occurrences': {
       return 'occurrences';
@@ -275,6 +277,12 @@ export function unitSuffix(unit: SignalUnit): string {
     }
     case 'percent': {
       return '%';
+    }
+    case 'seconds': {
+      return ' s';
+    }
+    case 'bytes-per-second': {
+      return ' B/s';
     }
     case 'occurrences-per-second': {
       return '/s';

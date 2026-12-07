@@ -224,6 +224,9 @@ void configure(server::configuration& out) NOEXCEPT
 
     services.admin.connections = 0;
     services.admin.binds.clear();
+    services.native.connections = 0;
+    services.native.binds.clear();
+    services.native.advertise.clear();
 }
 
 void ephemeral(server::configuration& out) NOEXCEPT

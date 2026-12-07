@@ -48,6 +48,14 @@ export function webMinerPath() {
   return '/v1/miner';
 }
 
+export function walletPath() {
+  return '/v1/wallet';
+}
+
+export function accountPath(descriptor: string) {
+  return `/v1/account/${encodeURIComponent(descriptor)}`;
+}
+
 export function blockByHashPath(hash: string) {
   return `/v1/block/hash/${encodeURIComponent(hash)}`;
 }

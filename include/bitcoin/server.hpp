@@ -121,9 +121,11 @@
 #include <bitcoin/server/serializers/bitcoind_coin.hpp>
 #include <bitcoin/server/serializers/bitcoind_data.hpp>
 #include <bitcoin/server/serializers/bitcoind_deployments.hpp>
+#include <bitcoin/server/serializers/bitcoind_descriptor.hpp>
 #include <bitcoin/server/serializers/bitcoind_json.hpp>
 #include <bitcoin/server/serializers/bitcoind_psbt.hpp>
 #include <bitcoin/server/serializers/btcd_json.hpp>
+#include <bitcoin/server/serializers/native_account.hpp>
 #include <bitcoin/server/serializers/serializers.hpp>
 #include <bitcoin/server/sessions/session.hpp>
 #include <bitcoin/server/sessions/session_handshake.hpp>
@@ -131,7 +133,6 @@
 #include <bitcoin/server/sessions/sessions.hpp>
 #include <bitcoin/server/utilities/address.hpp>
 #include <bitcoin/server/utilities/bitcoind_combine.hpp>
-#include <bitcoin/server/utilities/bitcoind_descriptor.hpp>
 #include <bitcoin/server/utilities/bitcoind_update.hpp>
 #include <bitcoin/server/utilities/chain.hpp>
 #include <bitcoin/server/utilities/coinbase.hpp>
@@ -139,6 +140,7 @@
 #include <bitcoin/server/utilities/extranonces.hpp>
 #include <bitcoin/server/utilities/merkle.hpp>
 #include <bitcoin/server/utilities/miners.hpp>
+#include <bitcoin/server/utilities/native_watcher.hpp>
 #include <bitcoin/server/utilities/rig.hpp>
 #include <bitcoin/server/utilities/stratum_v1.hpp>
 #include <bitcoin/server/utilities/stratum_v2.hpp>

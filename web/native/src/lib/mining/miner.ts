@@ -18,6 +18,7 @@ import {
   shareWeight,
   stratumJob,
   submitShare,
+  templateTag,
   type Additions,
   type ServerMessage as LocalMessage,
 } from './sl';
@@ -919,7 +920,7 @@ class Miner {
         this.additions.set(derived.job.id, derived.additions);
         while (this.additions.size > JOBS) this.additions.delete(this.additions.keys().next().value ?? '');
         this.extranonce2Size = derived.rolled;
-        this.setJob(derived.job, message.height);
+        this.setJob(derived.job, message.height, templateTag(message));
         return;
       }
       case 'share_response':
@@ -1062,7 +1063,7 @@ class Miner {
     });
   }
 
-  private setJob(job: Job, height = coinbaseHeight(job)) {
+  private setJob(job: Job, height = coinbaseHeight(job), tag = coinbaseTag(job)) {
     this.job = job;
     this.height = height;
     this.slice = 0;
@@ -1072,7 +1073,7 @@ class Miner {
       job: {
         id: job.id,
         height,
-        tag: coinbaseTag(job),
+        tag,
         previous: previousHash(job),
         networkDifficulty: targetDifficulty(bitsTarget(job.bits)),
         time: Number.parseInt(job.time, 16),
