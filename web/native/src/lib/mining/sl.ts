@@ -423,6 +423,15 @@ export function stratumJob(
   return { job: stratum, rolled, weight: shareWeight(stratum, bytesToHex(session), '00'.repeat(rolled)), additions };
 }
 
+// The visible text of a job's template graffiti, undefined if none.
+export function templateTag(job: MiningJob): string | undefined {
+  let text = '';
+  for (const byte of job.templateGraffiti) {
+    text += byte >= 0x20 && byte <= 0x7e ? String.fromCodePoint(byte) : '';
+  }
+  return text || undefined;
+}
+
 // The coinbase weight of a share of a job and its extranonce.
 export function shareWeight(job: Job, extranonce1: string, extranonce2: string): number {
   const size = (job.prefix.length + extranonce1.length + extranonce2.length + job.suffix.length) / 2;
