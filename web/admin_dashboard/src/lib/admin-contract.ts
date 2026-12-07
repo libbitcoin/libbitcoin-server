@@ -325,14 +325,14 @@ export const EVENT_DEFINITIONS = [
   {
     id: 39,
     name: 'channel_opened',
-    label: 'Peer channel opened',
+    label: 'Peer opened',
     category: 'peers',
     valueKind: 'direction',
   },
   {
     id: 40,
     name: 'channel_closed',
-    label: 'Peer channel closed',
+    label: 'Peer closed',
     category: 'peers',
     valueKind: 'reason',
   },

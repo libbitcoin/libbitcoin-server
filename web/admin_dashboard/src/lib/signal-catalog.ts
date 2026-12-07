@@ -326,9 +326,11 @@ function createEventSignal(event: number): SignalDefinition {
     description:
       event === 7
         ? 'Newly archived transactions, including compact-block recovery. Occurrences measure archival, not all received transactions. Fee rate is normalized to sat/vB.'
-        : payloadKind === 'unknown'
-          ? 'Payload semantics are unknown; occurrence measurements are safe.'
-          : `${definition.label} event with a ${payloadKind} payload.`,
+        : definition.valueKind === 'direction' || definition.valueKind === 'reason'
+          ? `${definition.label} arrivals. The ${definition.valueKind} payload is a category, so only arrivals are measured.`
+          : payloadKind === 'unknown'
+            ? 'Payload semantics are unknown; occurrence measurements are safe.'
+            : `${definition.label} event with a ${payloadKind} payload.`,
   };
 }
 
