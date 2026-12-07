@@ -327,7 +327,7 @@ function createEventSignal(event: number): SignalDefinition {
     sourceId: event,
     name: definition.name,
     label: definition.label,
-    category: definition.category,
+    category: definition.category === 'chain' ? 'blocks' : definition.category,
     payloadKind,
     allowedMeasures: measuresForPayload(payloadKind),
     defaultMeasure: defaultMeasureForPayload(payloadKind),
@@ -376,6 +376,21 @@ const poolStorageSignal = ADMIN_METRIC_SIGNALS.filter(
   (signal) => signal.id === POOL_STORAGE_SIGNAL_ID
 ).map((signal) => metricSignal(signal, 'pool'));
 
+const nativeTopSignal: SignalDefinition = {
+  id: NATIVE_TOP_SIGNAL_ID,
+  source: 'native',
+  sourceId: 'top',
+  name: 'canonical_top',
+  label: 'Current top',
+  category: 'blocks',
+  payloadKind: 'height',
+  allowedMeasures: ['payload-latest', 'payload-maximum', 'payload-change-rate'],
+  defaultMeasure: 'payload-latest',
+  description: 'Canonical chain height reported by the native interface.',
+};
+
+const firstBlockEvent = EVENT_DEFINITIONS.find((definition) => definition.category === 'blocks')?.id;
+
 const declaredSignals: SignalDefinition[] = [
   ...ADMIN_METRIC_SIGNALS.filter((signal) => signal.id !== POOL_STORAGE_SIGNAL_ID).map((signal) =>
     metricSignal(signal, 'node resources')
@@ -395,21 +410,11 @@ const declaredSignals: SignalDefinition[] = [
   ...POOL_SIGNALS.flatMap((signal) =>
     signal.id === 'pool:vsize' ? [...poolStorageSignal, poolSignal(signal)] : [poolSignal(signal)]
   ),
-  ...EVENT_DEFINITIONS.filter((definition) => definition.name !== 'unknown').map((definition) =>
-    createEventSignal(definition.id)
+  ...EVENT_DEFINITIONS.filter((definition) => definition.name !== 'unknown').flatMap((definition) =>
+    definition.id === firstBlockEvent
+      ? [nativeTopSignal, createEventSignal(definition.id)]
+      : [createEventSignal(definition.id)]
   ),
-  {
-    id: NATIVE_TOP_SIGNAL_ID,
-    source: 'native',
-    sourceId: 'top',
-    name: 'canonical_top',
-    label: 'Current top',
-    category: 'chain',
-    payloadKind: 'height',
-    allowedMeasures: ['payload-latest', 'payload-maximum', 'payload-change-rate'],
-    defaultMeasure: 'payload-latest',
-    description: 'Canonical chain height reported by the native interface.',
-  },
 ];
 
 export const SIGNAL_DEFINITIONS: readonly SignalDefinition[] = declaredSignals;
