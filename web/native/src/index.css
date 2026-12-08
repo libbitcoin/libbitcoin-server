@@ -29,8 +29,36 @@ body {
   animation: line-enter 700ms ease-out;
 }
 
+.transaction-graph { cursor: grab; }
+.transaction-graph:active { cursor: grabbing; }
+.graph-node, .graph-edge { cursor: pointer; outline: none; }
+.graph-node { animation: line-enter 300ms ease-out; }
+.graph-card {
+  fill: var(--theme-surface);
+  stroke: var(--theme-text-muted);
+  stroke-opacity: .4;
+  stroke-width: 1.5;
+  transition: stroke 300ms, stroke-opacity 300ms;
+}
+.graph-node-selected .graph-card, .graph-node:focus-visible .graph-card, .graph-node:hover .graph-card {
+  stroke: var(--theme-accent); stroke-opacity: 1; stroke-width: 3;
+}
+.graph-status-dot { fill: var(--theme-text-muted); transition: fill 300ms; }
+.graph-confirmed .graph-status-dot { fill: var(--chart-series-3); }
+.graph-unconfirmed .graph-status-dot { fill: var(--theme-accent); }
+.graph-unconfirmable .graph-status-dot { fill: var(--theme-accent-secondary); }
+.graph-unconfirmable .graph-card { stroke-dasharray: 5 3; }
+.graph-label { fill: var(--theme-text-muted); font-size: 11px; }
+.graph-hash { fill: var(--theme-text-primary); font: 13px ui-monospace, monospace; }
+.graph-edge-line { stroke: var(--theme-accent); stroke-opacity: .45; stroke-width: 1.5; }
+.graph-edge-selected .graph-edge-line, .graph-edge:hover .graph-edge-line, .graph-edge:focus-visible .graph-edge-line {
+  stroke-opacity: 1; stroke-width: 3;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .line-enter {
     animation: none;
   }
+  .graph-node { animation: none; }
+  .graph-card, .graph-status-dot { transition: none; }
 }

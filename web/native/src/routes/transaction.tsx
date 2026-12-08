@@ -40,11 +40,13 @@ import {
   addressPath,
   dashboardPath,
   transactionPath,
+  transactionGraphPath,
   transactionInputPath,
   transactionOutputPath,
   blockByHashPath,
 } from '@/lib/utils/routes';
 import { rememberLibbitcoinAddressAlias } from '@/lib/utils/libbitcoin-address-alias';
+import { HEADER_ACTION } from '@/lib/utils/styles';
 
 function canonicalizeAddress(address: string, params: NetworkParams | undefined) {
   if (!params) return address;
@@ -211,7 +213,12 @@ export function TransactionPage() {
             <p className="text-textPrimary font-mono text-xs break-all">{identifier || '—'}</p>
             {identifier && <CopyButton value={identifier} label="Copy txid" />}
           </div>
-          <div className="flex min-h-[2.375rem] items-center">
+          <div className="flex min-h-[2.375rem] flex-wrap items-center gap-2">
+            {tx && (
+              <Link className={HEADER_ACTION} to={transactionGraphPath(identifier)}>
+                Explore graph
+              </Link>
+            )}
             {tx && <SaveBookmarkButton target={{ kind: 'transaction', txid: identifier }} />}
           </div>
         </div>

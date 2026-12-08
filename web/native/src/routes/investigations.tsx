@@ -276,7 +276,7 @@ export function InvestigationsPage() {
                 }}
               >
                 <option value="all">All types</option>
-                {['block', 'transaction', 'address', 'input', 'output'].map((type) => (
+                {['block', 'transaction', 'graph', 'address', 'input', 'output'].map((type) => (
                   <option key={type} value={type}>
                     {type[0].toUpperCase() + type.slice(1)}
                   </option>

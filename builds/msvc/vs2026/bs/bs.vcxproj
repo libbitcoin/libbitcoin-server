@@ -249,6 +249,7 @@
     <None Include="..\..\..\..\web\native\src\components\template-treemap.tsx" />
     <None Include="..\..\..\..\web\native\src\components\theme-select.tsx" />
     <None Include="..\..\..\..\web\native\src\components\toggle.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\transaction-graph.tsx" />
     <None Include="..\..\..\..\web\native\src\components\transaction-table.tsx" />
     <None Include="..\..\..\..\web\native\src\components\view-frame.tsx" />
     <None Include="..\..\..\..\web\native\src\index.css" />
@@ -256,6 +257,7 @@
     <None Include="..\..\..\..\web\native\src\lib\api\errors.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin-mapper.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useBlockchainData.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useNow.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\usePageTitle.ts" />
@@ -297,6 +299,7 @@
     <None Include="..\..\..\..\web\native\src\lib\utils\template-scene.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\template-settings.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\template-slide.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\utils\transaction-graph.ts" />
     <None Include="..\..\..\..\web\native\src\lib\wallet.ts" />
     <None Include="..\..\..\..\web\native\src\main.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\account.tsx" />
@@ -312,6 +315,7 @@
     <None Include="..\..\..\..\web\native\src\routes\search.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\template.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\top-block.tsx" />
+    <None Include="..\..\..\..\web\native\src\routes\transaction-graph.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\transaction.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\transactions.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\wallet.tsx" />
