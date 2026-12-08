@@ -86,16 +86,16 @@ BC_AUTO_TEST_CASE(native__ws_output_subscribe__unspent__height_no_spenders)
     BC_REQUIRE(response.at("spenders").as_array().empty());
 }
 
-BC_AUTO_TEST_CASE(native__ws_output_subscribe__unknown__not_found)
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__unknown__empty)
 {
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE(ws_get_text("/v1/output/" + encode_hash(null_hash) + "/0/subscribe?format=json").starts_with("Not Found"));
+    BC_REQUIRE(ws_get_text("/v1/output/" + encode_hash(null_hash) + "/0/subscribe?format=json").empty());
 }
 
-BC_AUTO_TEST_CASE(native__ws_output_subscribe__index_above_count__not_found)
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__index_above_count__empty)
 {
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE(ws_get_text("/v1/output/" + coinbase_hash(test::block9) + "/1/subscribe?format=json").starts_with("Not Found"));
+    BC_REQUIRE(ws_get_text("/v1/output/" + coinbase_hash(test::block9) + "/1/subscribe?format=json").empty());
 }
 
 BC_AUTO_TEST_CASE(native__ws_output_subscribe__maximum_subscriptions__bad_request)
