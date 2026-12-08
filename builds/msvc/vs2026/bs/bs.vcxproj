@@ -236,6 +236,7 @@
     <None Include="..\..\..\..\web\native\src\components\fit-hash.tsx" />
     <None Include="..\..\..\..\web\native\src\components\hash-text.tsx" />
     <None Include="..\..\..\..\web\native\src\components\hashrate-chart.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\live-status.tsx" />
     <None Include="..\..\..\..\web\native\src\components\miner-share.tsx" />
     <None Include="..\..\..\..\web\native\src\components\miner-value.tsx" />
     <None Include="..\..\..\..\web\native\src\components\mining-settings.tsx" />

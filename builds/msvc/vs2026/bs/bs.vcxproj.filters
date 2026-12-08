@@ -520,6 +520,9 @@
     <None Include="..\..\..\..\web\native\src\components\hashrate-chart.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\components\live-status.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\components\miner-share.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
