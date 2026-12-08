@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { SocketStatus } from '@/components/live-status';
 import { PoolStrand } from '@/components/pool-strand';
 import { RelativeTime } from '@/components/relative-time';
 import { Spinner } from '@/components/spinner';
@@ -41,20 +42,23 @@ export function TransactionsPage() {
 
   return (
     <div className="space-y-8">
-      <header>
-        <p className="text-accentSecondary text-sm tracking-wide uppercase">Transaction Pool</p>
-        <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
-          {top ? formatInteger(top.height + 1) : '—'}
-        </h1>
-        <p className="text-textMuted mt-2 text-sm">
-          {top ? (
-            <>
-              <RelativeTime timestamp={top.timestamp} old /> · {formatTimestamp(top.timestamp)}
-            </>
-          ) : (
-            '—'
-          )}
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-accentSecondary text-sm tracking-wide uppercase">Transaction Pool</p>
+          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+            {top ? formatInteger(top.height + 1) : '—'}
+          </h1>
+          <p className="text-textMuted mt-2 text-sm">
+            {top ? (
+              <>
+                <RelativeTime timestamp={top.timestamp} old /> · {formatTimestamp(top.timestamp)}
+              </>
+            ) : (
+              '—'
+            )}
+          </p>
+        </div>
+        <SocketStatus />
       </header>
 
       {isError && (

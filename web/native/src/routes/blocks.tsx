@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { SocketStatus } from '@/components/live-status';
 import { Link } from 'react-router-dom';
 import { BlockLine } from '@/components/block-line';
 import { BlockMinerValue } from '@/components/miner-value';
@@ -117,7 +118,7 @@ export function BlocksPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
             Blocks
@@ -128,7 +129,8 @@ export function BlocksPage() {
               : 'The confirmed blocks and any unconfirmed blocks this node has seen.'}
           </p>
         </div>
-        <div className="text-sm">
+        <div className="flex flex-col items-end gap-3 text-sm">
+          <SocketStatus />
           <Toggle
             label="Blocks shown"
             options={filters}
