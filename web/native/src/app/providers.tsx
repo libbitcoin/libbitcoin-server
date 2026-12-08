@@ -40,7 +40,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         },
       })
   );
-  const blockchainClient = useMemo(() => createBlockchainClient({ turboEnabled: turbo }), [turbo]);
+  const blockchainClient = useMemo(() => createBlockchainClient(), []);
 
   useEffect(() => {
     writeLocalStorage('turboEnabled', turbo ? 'true' : 'false');

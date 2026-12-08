@@ -9,6 +9,9 @@ export const TABLE_FRAME = 'border-accent/30 overflow-hidden overflow-x-auto rou
 export const TABLE_HEADER = 'bg-accentSecondary/20 text-textMuted text-left text-xs font-bold uppercase';
 
 // The kind of subject a page heading names.
+export const PAGE_HEADER = 'flex flex-wrap items-stretch justify-between gap-4';
+export const PAGE_ASIDE = 'flex min-w-0 flex-col items-end gap-3';
+export const PAGE_ACTIONS = 'mt-auto flex min-h-[2.375rem] flex-wrap items-center gap-2';
 export const PAGE_LABEL = 'text-accentSecondary text-sm tracking-wide uppercase';
 
 // The heading of a page.

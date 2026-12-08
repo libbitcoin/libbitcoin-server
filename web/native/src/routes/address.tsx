@@ -8,7 +8,7 @@ import { HashText } from '@/components/hash-text';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
 import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import { addressPath, blockByHeightPath, dashboardPath, transactionOutputPath } from '@/lib/utils/routes';
-import { PAGE_IDENTIFIER, PAGE_LABEL, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
+import { PAGE_ACTIONS, PAGE_ASIDE, PAGE_HEADER, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import { inferAddressType } from '@/lib/utils/address';
 import { formatAmount, inSatoshiUnits, satoshiUnit, setUnits, walletUnspent, type WalletAccount } from '@/lib/wallet';
 import { AccountCard, FeedError, FeedStatus, useAccountFeed, useCoinUnit, useSatoshis } from '@/routes/wallet';
@@ -81,7 +81,7 @@ export function AddressPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-stretch justify-between gap-4">
+      <header className={PAGE_HEADER}>
         <div className="min-w-0">
           <p className={PAGE_LABEL}>Address</p>
           <h1 tabIndex={-1} className={PAGE_TITLE}>
@@ -92,9 +92,9 @@ export function AddressPage() {
             <CopyButton value={addressValue} label="Copy address" />
           </div>
         </div>
-        <div className="flex min-w-0 flex-col items-end justify-between gap-3">
+        <div className={PAGE_ASIDE}>
           <FeedStatus live={live} phase={phase} />
-          <div className="flex min-h-[2.375rem] items-center">
+          <div className={PAGE_ACTIONS}>
             {account && (
               <SaveBookmarkButton
                 target={{ kind: 'address', address: canonicalHash ?? addressValue, displayAddress: encoded }}

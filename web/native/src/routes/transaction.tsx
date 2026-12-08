@@ -1,7 +1,10 @@
-import { MinusIcon, PlusIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { CopyButton } from '@/components/copy-button';
 import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { StatusPill } from '@/components/status-pill';
+import { LiveStatus } from '@/components/live-status';
+import { useOutputFeed } from '@/lib/hooks/useOutputFeed';
+import type { OutputPoint } from '@/lib/output-feed';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -46,7 +49,7 @@ import {
   blockByHashPath,
 } from '@/lib/utils/routes';
 import { rememberLibbitcoinAddressAlias } from '@/lib/utils/libbitcoin-address-alias';
-import { HEADER_ACTION, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
+import { HEADER_ACTION, PAGE_ACTIONS, PAGE_ASIDE, PAGE_HEADER, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 function canonicalizeAddress(address: string, params: NetworkParams | undefined) {
   if (!params) return address;
@@ -90,6 +93,7 @@ export function TransactionPage() {
     index !== undefined && /^\d+$/u.test(index) ? /^\/v1\/(input|output)\//u.exec(location.pathname) : null;
   const targetKind = targetMatch?.[1];
   const targetIndex = targetMatch ? Number(index) : undefined;
+  const feed = useOutputFeed(identifier, targetKind === 'output' ? targetIndex : undefined);
   const targetAvailable = Boolean(
     tx &&
     targetKind &&
@@ -158,7 +162,7 @@ export function TransactionPage() {
     typeof tx?.feeRate === 'number'
       ? `${formatNumber(tx.feeRate, { maximumFractionDigits: 2 })} sat/vB`
       : '—';
-  const status = !tx
+  const queried = !tx
     ? undefined
     : tx.status === 'confirmed'
       ? 'confirmed'
@@ -167,6 +171,13 @@ export function TransactionPage() {
         : tx.coinbase
           ? 'unconfirmed'
           : 'unconfirmable';
+  const status = feed.output
+    ? feed.output.height === null
+      ? 'confirmable'
+      : 'confirmed'
+    : feed.removed
+      ? 'unconfirmable'
+      : queried;
   const receivedTime = tx?.receivedTime;
   const receivedLine = receivedTime ? (
     <>
@@ -176,10 +187,14 @@ export function TransactionPage() {
     '—'
   );
   const latestHeight = latestBlocks?.[0]?.height;
+  const blockHeight = feed.output ? feed.output.height : tx?.blockHeight;
+  const blockHash = feed.output && feed.output.height !== tx?.blockHeight ? undefined : tx?.blockHash;
   const confirmations =
-    typeof latestHeight === 'number' && typeof tx?.blockHeight === 'number'
-      ? Math.max(0, latestHeight - tx.blockHeight + 1)
-      : tx?.confirmations;
+    typeof latestHeight === 'number' && typeof blockHeight === 'number'
+      ? Math.max(0, latestHeight - blockHeight + 1)
+      : feed.output
+        ? 0
+        : tx?.confirmations;
 
   return (
     <div className="space-y-8">
@@ -197,7 +212,7 @@ export function TransactionPage() {
           </Link>
         </div>
       ) : null}
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className={PAGE_HEADER}>
         <div className="min-w-0">
           <p className={PAGE_LABEL}>Transaction</p>
           <h1 tabIndex={-1} className={PAGE_TITLE}>
@@ -212,8 +227,11 @@ export function TransactionPage() {
             <StatusPill status={status} />
           </div>
         </div>
-        <div className="flex min-w-0 flex-col items-end gap-3">
-          <div className="flex min-h-[2.375rem] flex-wrap items-center gap-2">
+        <div className={PAGE_ASIDE}>
+          {targetKind === 'output' && (
+            <LiveStatus state={feed.live ? 'live' : feed.phase === 'reconnecting' ? 'reconnecting' : 'connecting'} />
+          )}
+          <div className={PAGE_ACTIONS}>
             {tx && (
               <Link className={HEADER_ACTION} to={transactionGraphPath(identifier)}>
                 Explore graph
@@ -229,13 +247,15 @@ export function TransactionPage() {
         <InfoItem
           label="Block height"
           value={
-            tx?.blockHash && typeof tx.blockHeight === 'number' ? (
+            blockHash && typeof blockHeight === 'number' ? (
               <Link
-                to={blockByHashPath(tx.blockHash)}
+                to={blockByHashPath(blockHash)}
                 className="text-accent hover:text-accentSecondary"
               >
-                {formatNumber(tx.blockHeight, { maximumFractionDigits: 0 })}
+                {formatNumber(blockHeight, { maximumFractionDigits: 0 })}
               </Link>
+            ) : typeof blockHeight === 'number' ? (
+              formatNumber(blockHeight, { maximumFractionDigits: 0 })
             ) : (
               '—'
             )
@@ -244,17 +264,17 @@ export function TransactionPage() {
         <InfoItem
           label="Block hash"
           value={
-            tx?.blockHash ? (
+            blockHash ? (
               <span className="flex items-center gap-2">
                 <span data-fit className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">
                   <Link
-                    to={blockByHashPath(tx.blockHash)}
+                    to={blockByHashPath(blockHash)}
                     className="text-accent hover:text-accentSecondary"
                   >
-                    <FitHash value={tx.blockHash} />
+                    <FitHash value={blockHash} />
                   </Link>
                 </span>
-                <CopyButton value={tx.blockHash} label="Copy block hash" />
+                <CopyButton value={blockHash} label="Copy block hash" />
               </span>
             ) : (
               '—'
@@ -353,6 +373,7 @@ export function TransactionPage() {
                   isHighlighted={targetKind === 'output' && targetIndex === output.index}
                   spend={spendsQuery.isError ? undefined : spendsByIndex.get(output.index)}
                   spendLoading={spendsQuery.isPending}
+                  spenders={targetKind === 'output' && targetIndex === output.index ? feed.output?.spenders : undefined}
                   isExpanded={Boolean(expandedOutputs[key])}
                   onToggle={() => {
                     setExpandedOutputs((prev) => ({
@@ -405,11 +426,10 @@ function TransactionInputRow({
         title={isExpanded ? 'Less' : 'More'}
         className="text-textMuted hover:text-accent shrink-0"
       >
-        {isExpanded ? (
-          <MinusIcon className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <PlusIcon className="h-4 w-4" aria-hidden="true" />
-        )}
+        <ChevronDownIcon
+          aria-hidden="true"
+          className={`text-accent h-4 w-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+        />
       </button>
     </span>
   );
@@ -512,6 +532,7 @@ function TransactionOutputRow({
   isHighlighted,
   spend,
   spendLoading,
+  spenders,
   isExpanded,
   onToggle,
 }: {
@@ -520,11 +541,18 @@ function TransactionOutputRow({
   isHighlighted: boolean;
   spend?: TransactionOutputSpend;
   spendLoading: boolean;
+  spenders?: readonly OutputPoint[];
   isExpanded: boolean;
   onToggle: () => void;
 }) {
   const { params: networkParams } = useNetwork();
   const unspendable = isNullData(output.script?.mnemonic);
+  const confirmedSpender = spenders?.find((spender) => spender.height !== null);
+  const pendingSpenders = spenders
+    ? spenders.filter((spender) => spender.height === null)
+    : spend?.status === 'pending'
+      ? spend.spenders.map((point) => ({ hash: point.txid, index: point.inputIndex, height: null }))
+      : [];
 
   return (
     <div
@@ -554,7 +582,19 @@ function TransactionOutputRow({
       </div>
       <div className="text-textMuted mt-1 flex flex-wrap items-center gap-3 text-xs">
         <span data-fit aria-live="polite" className="min-w-0 flex-1 overflow-hidden whitespace-nowrap">
-          {spendLoading ? (
+          {confirmedSpender ? (
+            <Link
+              to={transactionInputPath(confirmedSpender.hash, confirmedSpender.index)}
+              className="text-accent hover:text-accentSecondary font-mono"
+              title="Spent by input"
+            >
+              <FitHash value={confirmedSpender.hash} />:{confirmedSpender.index}
+            </Link>
+          ) : pendingSpenders.length > 0 ? (
+            <span className="text-amber-300">Spend pending</span>
+          ) : spenders && !unspendable ? (
+            <span className="text-emerald-300">Unspent</span>
+          ) : spendLoading ? (
             'Checking spend status…'
           ) : spend?.status === 'spent' ? (
             <Link
@@ -582,17 +622,17 @@ function TransactionOutputRow({
             title={isExpanded ? 'Less' : 'More'}
             className="text-textMuted hover:text-accent shrink-0"
           >
-            {isExpanded ? (
-              <MinusIcon className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <PlusIcon className="h-4 w-4" aria-hidden="true" />
-            )}
+            <ChevronDownIcon
+              aria-hidden="true"
+              className={`text-accent h-4 w-4 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+            />
           </button>
         </span>
       </div>
       <>
         {isExpanded && (
           <div className="mt-3 space-y-3 text-xs">
+            {pendingSpenders.length > 0 && <PendingSpends spenders={pendingSpenders} />}
             {output.scriptType && <DetailRow label="Script type" value={output.scriptType} />}
             {output.script && (
               <ScriptDetail kind="output" txid={txid} index={output.index} script={output.script} />
@@ -600,6 +640,27 @@ function TransactionOutputRow({
           </div>
         )}
       </>
+    </div>
+  );
+}
+
+// The pooled inputs that spend an output.
+function PendingSpends({ spenders }: { spenders: readonly OutputPoint[] }) {
+  return (
+    <div className="space-y-1">
+      <p className="text-accentSecondary text-[10px] tracking-wide uppercase">Pending spends</p>
+      <div className="bg-inset space-y-1 rounded px-2 py-1 font-mono text-[11px]">
+        {spenders.map((spender) => (
+          <Link
+            key={`${spender.hash}:${String(spender.index)}`}
+            to={transactionInputPath(spender.hash, spender.index)}
+            className="text-accent hover:text-accentSecondary block break-all"
+            title="Spent by input"
+          >
+            {spender.hash}:{spender.index}
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
