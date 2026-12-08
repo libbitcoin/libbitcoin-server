@@ -12,7 +12,7 @@ import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { accountPath, addressPath, transactionPath } from '@/lib/utils/routes';
 import { notifyBrowser } from '@/lib/utils/notify';
-import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   WALLET_READY,
   accountName,
@@ -159,8 +159,8 @@ export function WalletHeader({
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
-        <p className="text-accentSecondary text-sm tracking-wide uppercase">{label}</p>
-        <h1 tabIndex={-1} className="text-accent text-3xl font-semibold tabular-nums">
+        <p className={PAGE_LABEL}>{label}</p>
+        <h1 tabIndex={-1} className={`${PAGE_TITLE} tabular-nums`}>
           {summary ? (
             <>
               {formatAmount(summary.balance, inSatoshis)}{' '}
@@ -170,7 +170,7 @@ export function WalletHeader({
             '—'
           )}
         </h1>
-        <p className="text-textMuted mt-2 text-sm">
+        <p className={PAGE_SUBTITLE}>
           {pending > 0 ? (
             <Spinner label={`Loading ${pending} of ${accounts.length + pending} account${accounts.length + pending === 1 ? '' : 's'}`} />
           ) : summary?.latest ? (
@@ -351,6 +351,7 @@ export function WalletPage() {
 export function AccountCard({
   descriptor,
   account,
+  address,
   unit,
   inSatoshis,
   onUnit,
@@ -363,6 +364,7 @@ export function AccountCard({
 }: {
   descriptor: string;
   account?: WalletAccount;
+  address?: string;
   unit: string;
   inSatoshis: boolean;
   onUnit: () => void;
@@ -423,23 +425,25 @@ export function AccountCard({
 
   return (
     <section className="border-accent/30 bg-surface/80 rounded-2xl border" aria-label={descriptor}>
-      <h2>
-        {onToggle ? (
-          <button
-            type="button"
-            aria-expanded={!collapsed}
-            onClick={onToggle}
-            className="flex w-full items-center justify-between gap-4 rounded-2xl px-6 py-4 text-left"
-          >
-            {title}
-          </button>
-        ) : (
-          <div className="flex items-center justify-between gap-4 px-6 py-4">{title}</div>
-        )}
-      </h2>
+      {address === undefined && (
+        <h2>
+          {onToggle ? (
+            <button
+              type="button"
+              aria-expanded={!collapsed}
+              onClick={onToggle}
+              className="flex w-full items-center justify-between gap-4 rounded-2xl px-6 py-4 text-left"
+            >
+              {title}
+            </button>
+          ) : (
+            <div className="flex items-center justify-between gap-4 px-6 py-4">{title}</div>
+          )}
+        </h2>
+      )}
 
       {!collapsed && (
-        <div className="border-accent/20 space-y-5 border-t p-6">
+        <div className={`space-y-5 p-6 ${address === undefined ? 'border-accent/20 border-t' : ''}`}>
           <div className="flex flex-wrap justify-end gap-2">
             <CardAction
               onClick={
@@ -490,17 +494,24 @@ export function AccountCard({
                     {balance.immature !== 0 && <p>{format(balance.immature)} unspendable (immature coinbase)</p>}
                   </div>
                   <ul className="text-textMuted mt-3 space-y-0.5 font-mono text-xs">
-                    {account.branches.map((branch, index) => (
-                      <li key={index} className="flex items-center gap-1">
-                        <span className="min-w-0 break-all" title={branch.descriptor}>
-                          {accountName(branch.descriptor)}
-                        </span>
-                        <CopyButton value={branch.descriptor} label="Copy descriptor" />
-                        <span className="shrink-0 font-sans">
-                          · {branch.used.toLocaleString()} address{branch.used === 1 ? '' : 'es'} used
-                        </span>
+                    {address !== undefined ? (
+                      <li className="flex items-center gap-1">
+                        <span className="min-w-0 break-all">{address}</span>
+                        <CopyButton value={address} label="Copy address" />
                       </li>
-                    ))}
+                    ) : (
+                      account.branches.map((branch, index) => (
+                        <li key={index} className="flex items-center gap-1">
+                          <span className="min-w-0 break-all" title={branch.descriptor}>
+                            {accountName(branch.descriptor)}
+                          </span>
+                          <CopyButton value={branch.descriptor} label="Copy descriptor" />
+                          <span className="shrink-0 font-sans">
+                            · {branch.used.toLocaleString()} address{branch.used === 1 ? '' : 'es'} used
+                          </span>
+                        </li>
+                      ))
+                    )}
                   </ul>
                 </div>
                 {receive && (
@@ -509,7 +520,7 @@ export function AccountCard({
                       <AddressQRCode value={receive} />
                     </Link>
                     <div className="text-textMuted mt-2 flex items-center justify-center gap-1 text-xs">
-                      <span>Next receive address</span>
+                      <span>{address === undefined ? 'Next receive address' : 'This address'}</span>
                       <CopyButton value={receive} label="Copy address" />
                     </div>
                   </div>

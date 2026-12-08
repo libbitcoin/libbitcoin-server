@@ -8,7 +8,7 @@ import { HashText } from '@/components/hash-text';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
 import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import { addressPath, blockByHeightPath, dashboardPath, transactionOutputPath } from '@/lib/utils/routes';
-import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
+import { PAGE_IDENTIFIER, PAGE_LABEL, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import { inferAddressType } from '@/lib/utils/address';
 import { formatAmount, inSatoshiUnits, setUnits, SATOSHI_UNIT, walletUnspent, type WalletAccount } from '@/lib/wallet';
 import { AccountCard, FeedError, FeedStatus, useAccountFeed, useCoinUnit, useSatoshis } from '@/routes/wallet';
@@ -81,18 +81,18 @@ export function AddressPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="flex flex-wrap items-stretch justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-accentSecondary text-sm tracking-wide uppercase">Address</p>
-          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+          <p className={PAGE_LABEL}>Address</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             {addressValue.length > 8 ? `${addressValue.slice(0, 8)}…` : addressValue}
           </h1>
-          <div className="mt-1 flex items-center gap-2">
-            <p className="text-textPrimary font-mono text-xs break-all">{addressValue}</p>
+          <div className={PAGE_IDENTIFIER}>
+            <p className="font-mono break-all">{addressValue}</p>
             <CopyButton value={addressValue} label="Copy address" />
           </div>
         </div>
-        <div className="flex min-w-0 flex-col items-end gap-3">
+        <div className="flex min-w-0 flex-col items-end justify-between gap-3">
           <FeedStatus live={live} phase={phase} />
           <div className="flex min-h-[2.375rem] items-center">
             {account && (
@@ -104,7 +104,14 @@ export function AddressPage() {
         </div>
       </header>
       <FeedError error={error} />
-      <AccountCard descriptor={descriptor} account={account} unit={unit} inSatoshis={inSatoshis} onUnit={toggleUnit} />
+      <AccountCard
+        descriptor={descriptor}
+        account={account}
+        address={addressValue}
+        unit={unit}
+        inSatoshis={inSatoshis}
+        onUnit={toggleUnit}
+      />
       {account && <UnspentList account={account} unit={inSatoshis ? SATOSHI_UNIT : unit} inSatoshis={inSatoshis} />}
     </div>
   );

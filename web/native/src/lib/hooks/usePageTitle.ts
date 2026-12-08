@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 
-const BASE_TITLE = 'Libbitcoin Server';
+const BASE_TITLE = 'Libbitcoin';
 
 /**
- * Sets the document title to `<title> · Libbitcoin Server`, or the base title
+ * Sets the document title to `<title> · Libbitcoin`, or the base title
  * alone when no title is given. Every routed page should call this so titles
  * never go stale across client-side navigations.
  */

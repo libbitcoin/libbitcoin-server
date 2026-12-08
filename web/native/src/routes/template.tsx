@@ -37,7 +37,7 @@ import {
   sectionSuffix,
   templatePath,
 } from '@/lib/utils/routes';
-import { HEADER_ACTION } from '@/lib/utils/styles';
+import { HEADER_ACTION, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 // A held arrow key pages no faster than this, in milliseconds.
 const REPEAT = 100;
@@ -198,11 +198,11 @@ export function TemplatePage() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-accentSecondary text-sm tracking-wide uppercase">Template</p>
-          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+          <p className={PAGE_LABEL}>Template</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             {formatInteger(height)}
           </h1>
-          <p className="text-textMuted mt-2 text-sm">
+          <p className={PAGE_SUBTITLE}>
             {updated ? (
               <>
                 <RelativeTime timestamp={updated} /> · {formatTimestamp(updated)}

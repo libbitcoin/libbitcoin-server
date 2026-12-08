@@ -44,6 +44,7 @@ function ExplorerLink({
 }
 import { NodeSyncProgress } from './node-sync-progress';
 import { TelemetryDashboard } from './telemetry-dashboard';
+import { PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/styles';
 
 interface OverviewProps {
   adminStatus: ConnectionStatus;
@@ -105,8 +106,8 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, nati
 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-accent text-2xl font-semibold">Overview</h1>
-          <p className="text-textMuted text-sm">The chain, pool and telemetry of this node.</p>
+          <h1 className={PAGE_TITLE}>Overview</h1>
+          <p className={PAGE_SUBTITLE}>The chain, pool and telemetry of this node.</p>
         </div>
       </header>
 

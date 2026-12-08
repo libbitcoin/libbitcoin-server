@@ -35,7 +35,7 @@ import { gpuRefusal } from '@/lib/mining/scan-gpu';
 import { formatInteger } from '@/lib/utils/format';
 import { addressPath, blockByHashPath, templatePath } from '@/lib/utils/routes';
 import { serviceSocketUrl } from '@/lib/utils/services';
-import { HEADER_ACTION, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
+import { HEADER_ACTION, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 
 const LINK = 'text-accent hover:text-accentSecondary';
 
@@ -253,10 +253,11 @@ export function WebMinerPage() {
     <div className="space-y-8">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
+          <p className={PAGE_LABEL}>Mining</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             Web Miner
           </h1>
-          <p className="text-textMuted text-sm">Mines the node&apos;s block templates in this browser.</p>
+          <p className={PAGE_SUBTITLE}>Mines the node&apos;s block templates in this browser.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button

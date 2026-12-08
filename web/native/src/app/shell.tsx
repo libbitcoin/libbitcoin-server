@@ -53,7 +53,7 @@ export function AppShell() {
                 to={dashboardPath()}
                 className="text-accent text-lg font-semibold tracking-tight"
               >
-                Libbitcoin Server
+                Libbitcoin
               </NavLink>
               <span className="text-textMuted text-sm">{network}</span>
             </div>

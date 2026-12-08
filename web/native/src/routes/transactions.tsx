@@ -9,6 +9,7 @@ import { useLatestBlocks, useUnconfirmedPool } from '@/lib/hooks/useBlockchainDa
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { formatInteger, formatSats, formatTimestamp } from '@/lib/utils/format';
 import { STRAND_BLOCKS } from '@/lib/utils/pool-strand-scene';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 function unavailable(error: unknown): string {
   const status = errorStatus(error);
@@ -44,11 +45,11 @@ export function TransactionsPage() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-accentSecondary text-sm tracking-wide uppercase">Transaction Pool</p>
-          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+          <p className={PAGE_LABEL}>Transaction Pool</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             {top ? formatInteger(top.height + 1) : '—'}
           </h1>
-          <p className="text-textMuted mt-2 text-sm">
+          <p className={PAGE_SUBTITLE}>
             {top ? (
               <>
                 <RelativeTime timestamp={top.timestamp} old /> · {formatTimestamp(top.timestamp)}

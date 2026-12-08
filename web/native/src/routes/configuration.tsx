@@ -1,5 +1,6 @@
 import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 export function ConfigurationPage() {
   usePageTitle('Configuration');
@@ -8,10 +9,11 @@ export function ConfigurationPage() {
   return (
     <div className="space-y-8">
       <header>
-        <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
+        <p className={PAGE_LABEL}>Server</p>
+        <h1 tabIndex={-1} className={PAGE_TITLE}>
           Configuration
         </h1>
-        <p className="text-textMuted text-sm">The configuration served by this node.</p>
+        <p className={PAGE_SUBTITLE}>The configuration served by this node.</p>
       </header>
 
       {isError && (

@@ -46,7 +46,7 @@ import {
   blockByHashPath,
 } from '@/lib/utils/routes';
 import { rememberLibbitcoinAddressAlias } from '@/lib/utils/libbitcoin-address-alias';
-import { HEADER_ACTION } from '@/lib/utils/styles';
+import { HEADER_ACTION, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 function canonicalizeAddress(address: string, params: NetworkParams | undefined) {
   if (!params) return address;
@@ -199,15 +199,15 @@ export function TransactionPage() {
       ) : null}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-accentSecondary text-sm tracking-wide uppercase">Transaction</p>
-          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+          <p className={PAGE_LABEL}>Transaction</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             {identifier.length > 8 ? `${identifier.slice(0, 8)}…` : identifier || '—'}
           </h1>
-          <div className="mt-1 flex items-center gap-2">
-            <p className="text-textPrimary font-mono text-xs break-all">{identifier || '—'}</p>
+          <div className={PAGE_IDENTIFIER}>
+            <p className="font-mono break-all">{identifier || '—'}</p>
             {identifier && <CopyButton value={identifier} label="Copy txid" />}
           </div>
-          <p className="text-textMuted mt-2 text-sm">{receivedLine}</p>
+          <p className={PAGE_SUBTITLE}>{receivedLine}</p>
           <div className="mt-2">
             <StatusPill status={status} />
           </div>

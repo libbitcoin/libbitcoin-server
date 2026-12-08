@@ -32,7 +32,7 @@ import {
   formatSats,
   formatTimestamp,
 } from '@/lib/utils/format';
-import { HEADER_ACTION } from '@/lib/utils/styles';
+import { HEADER_ACTION, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 import { BlockSizeBar } from '@/components/block-size-bar';
 import { Spinner } from '@/components/spinner';
 import { CopyButton } from '@/components/copy-button';
@@ -193,15 +193,15 @@ export function BlockPage() {
       ) : null}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-accentSecondary text-sm tracking-wide uppercase">Block</p>
-          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+          <p className={PAGE_LABEL}>Block</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             {block ? `${formatInteger(block.height)}` : '—'}
           </h1>
-          <div className="mt-1 flex items-center gap-2">
-            <p className="text-textPrimary font-mono text-xs break-all">{block?.hash ?? '—'}</p>
+          <div className={PAGE_IDENTIFIER}>
+            <p className="font-mono break-all">{block?.hash ?? '—'}</p>
             {block && <CopyButton value={block.hash} label="Copy block hash" />}
           </div>
-          <p className="text-textMuted mt-2 text-sm">
+          <p className={PAGE_SUBTITLE}>
             <RelativeTime timestamp={timestamp} /> · {formatTimestamp(timestamp)}
           </p>
           <div className="mt-2">

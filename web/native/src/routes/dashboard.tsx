@@ -25,7 +25,7 @@ import { MinerShareCard } from '@/components/miner-share';
 import { BlockMinerValue } from '@/components/miner-value';
 import { WeakBranchBadge } from '@/components/branch-notice';
 import { Spinner } from '@/components/spinner';
-import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   blockByHashPath,
   blockByHeightPath,
@@ -103,10 +103,11 @@ export function DashboardPage() {
 
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
+          <p className={PAGE_LABEL}>Server</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             Overview
           </h1>
-          <p className="text-textMuted text-sm">The chain, pool and services of this node.</p>
+          <p className={PAGE_SUBTITLE}>The chain, pool and services of this node.</p>
         </div>
         <SocketStatus />
       </header>
