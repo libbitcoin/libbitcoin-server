@@ -538,6 +538,51 @@ export function walletOutcomes(entries: readonly WalletEntry[], conflicts: reado
   return [...outcomes.values()].sort((a, b) => b.value - a.value);
 }
 
+/** An output of an account that no confirmed tx spends. */
+export interface WalletUnspent {
+  hash: string;
+  index: number;
+  value: number;
+  height: number | null;
+  spending: boolean;
+}
+
+/** The outputs of the txs of an account that no confirmed tx spends, each
+ * marked if a pending tx spends it, most recent receipt first. */
+export function walletUnspent(account: WalletAccount): WalletUnspent[] {
+  const spent = new Set<string>();
+  const spending = new Set<string>();
+  for (const tx of account.txs)
+    for (const input of tx.inputs) (tx.height === null ? spending : spent).add(pointOf(input));
+
+  return account.txs
+    .flatMap((tx) =>
+      tx.outputs.map((output) => ({
+        hash: tx.hash,
+        index: output.index,
+        value: output.value,
+        height: tx.height,
+        spending: spending.has(pointOf({ hash: tx.hash, index: output.index })),
+      }))
+    )
+    .filter((output) => !spent.has(pointOf(output)))
+    .sort((a, b) => (b.height ?? Infinity) - (a.height ?? Infinity) || a.hash.localeCompare(b.hash) || a.index - b.index);
+}
+
+/** The outcomes each tx of a conflict confirms in: the pool's for every tx,
+ * the ceiling and floor for txs of the outcomes. */
+export function conflictKinds(conflict: WalletConflict, outcomes: readonly WalletOutcome[]): Map<string, OutcomeKind[]> {
+  const bound = (kind: OutcomeKind) => outcomes.find((outcome) => outcome.kinds.includes(kind))?.txs ?? [];
+  const sets: [OutcomeKind, readonly string[]][] = [
+    ['ceiling', bound('ceiling')],
+    ['optimistic', optimistic(conflict) ?? []],
+    ['expected', expected(conflict)],
+    ['pessimistic', pessimistic(conflict) ?? []],
+    ['floor', bound('floor')],
+  ];
+  return new Map(conflict.txs.map((tx) => [tx.hash, sets.filter(([, txs]) => txs.includes(tx.hash)).map(([kind]) => kind)]));
+}
+
 // Each tx with its net amount to the wallet and its status. Pending txs of a
 // conflict are expected if they confirm in the outcome the template chooses,
 // and pending txs that do not are conflicting.

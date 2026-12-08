@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { LiveStatus } from '@/components/live-status';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { Link } from 'react-router-dom';
 import { AddressQRCode } from '@/components/qr-code';
@@ -26,6 +27,7 @@ import {
   inSatoshiUnits,
   loadWalletSatoshis,
   saveWalletSatoshis,
+  conflictKinds,
   loadAccounts,
   loadCollapsed,
   moveItem,
@@ -113,13 +115,7 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
 /** Whether the feed is live, or connecting. */
 export function FeedStatus({ live, phase }: { live: boolean; phase: WalletPhase }) {
   return (
-    <p className="text-textMuted flex items-center gap-2 text-sm">
-      <span
-        aria-hidden="true"
-        className={`inline-block h-2 w-2 rounded-full ${live ? 'bg-emerald-400' : 'bg-amber-400'}`}
-      />
-      {live ? 'Live' : phase === 'reconnecting' ? 'Reconnecting…' : 'Connecting…'}
-    </p>
+    <LiveStatus state={live ? 'live' : phase === 'reconnecting' ? 'reconnecting' : 'connecting'} />
   );
 }
 
@@ -161,7 +157,7 @@ export function WalletHeader({
 }) {
   const summary = useMemo(() => (accounts.length > 0 ? walletSummary(accounts) : undefined), [accounts]);
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4">
+    <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <p className="text-accentSecondary text-sm tracking-wide uppercase">{label}</p>
         <h1 tabIndex={-1} className="text-accent text-3xl font-semibold tabular-nums">
@@ -531,7 +527,7 @@ export function AccountCard({
                 />
               )}
 
-              {conflicts.length > 0 && <ConflictList conflicts={conflicts} entries={entries} />}
+              {conflicts.length > 0 && <ConflictList conflicts={conflicts} entries={entries} outcomes={outcomes} inSatoshis={inSatoshis} />}
 
               <div>
                 <h3 className="text-accent mb-3 text-lg font-semibold">
@@ -666,7 +662,17 @@ const OUTCOME_TEXT: Record<OutcomeKind, string> = {
 };
 
 // Each conflict of pending txs, with the txs and coins that conflict.
-function ConflictList({ conflicts, entries }: { conflicts: readonly WalletConflict[]; entries: readonly WalletEntry[] }) {
+function ConflictList({
+  conflicts,
+  entries,
+  outcomes,
+  inSatoshis,
+}: {
+  conflicts: readonly WalletConflict[];
+  entries: readonly WalletEntry[];
+  outcomes: readonly WalletOutcome[];
+  inSatoshis: boolean;
+}) {
   return (
     <div>
       <h3 className="mb-3 text-lg font-semibold text-amber-300">
@@ -674,7 +680,13 @@ function ConflictList({ conflicts, entries }: { conflicts: readonly WalletConfli
       </h3>
       <ul className="space-y-3">
         {conflicts.map((conflict) => (
-          <ConflictItem key={conflict.txs.map((tx) => tx.hash).join()} conflict={conflict} entries={entries} />
+          <ConflictItem
+            key={conflict.txs.map((tx) => tx.hash).join()}
+            conflict={conflict}
+            entries={entries}
+            outcomes={outcomes}
+            inSatoshis={inSatoshis}
+          />
         ))}
       </ul>
     </div>
@@ -684,9 +696,20 @@ function ConflictList({ conflicts, entries }: { conflicts: readonly WalletConfli
 const shortHash = (hash: string) => `${hash.slice(0, 8)}…${hash.slice(-8)}`;
 const signed = (value: number, inSatoshis: boolean) => `${value > 0 ? '+' : ''}${formatAmount(value, inSatoshis)}`;
 
-function ConflictItem({ conflict, entries }: { conflict: WalletConflict; entries: readonly WalletEntry[] }) {
+function ConflictItem({
+  conflict,
+  entries,
+  outcomes,
+  inSatoshis,
+}: {
+  conflict: WalletConflict;
+  entries: readonly WalletEntry[];
+  outcomes: readonly WalletOutcome[];
+  inSatoshis: boolean;
+}) {
   const [open, setOpen] = useState(false);
-  const owned = new Set(entries.map((entry) => entry.tx.hash));
+  const amounts = new Map(entries.map((entry) => [entry.tx.hash, entry.amount]));
+  const kinds = conflictKinds(conflict, outcomes);
   const spenders = new Map<string, number>();
   for (const tx of conflict.txs)
     for (const input of tx.inputs) {
@@ -708,6 +731,7 @@ function ConflictItem({ conflict, entries }: { conflict: WalletConflict; entries
         <span className="text-textMuted text-sm">
           {conflict.txs.length.toLocaleString()} transactions · {contested.toLocaleString()} coin{contested === 1 ? '' : 's'}{' '}
           spent by more than one{conflict.complete ? '' : ' · more not shown'}
+          {conflict.exact ? '' : ' · not every outcome weighed'}
         </span>
         <ChevronDownIcon aria-hidden="true" className={`h-4 w-4 shrink-0 text-amber-300 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
@@ -720,7 +744,12 @@ function ConflictItem({ conflict, entries }: { conflict: WalletConflict; entries
                   <Link to={transactionPath(tx.hash)} className="text-accent hover:text-accentSecondary font-mono" title={tx.hash}>
                     {shortHash(tx.hash)}
                   </Link>
-                  <span className="text-textMuted">{owned.has(tx.hash) ? 'this account' : 'other'}</span>
+                  <TxAmount amount={amounts.get(tx.hash)} inSatoshis={inSatoshis} />
+                  <span className="ml-auto">
+                    {(kinds.get(tx.hash) ?? []).map((kind) => OUTCOME_TEXT[kind]).join(' · ') || (
+                      <span className="text-textMuted">no outcome</span>
+                    )}
+                  </span>
                 </p>
                 <ul className="text-textMuted mt-1 space-y-0.5 font-mono">
                   {tx.inputs.map((input) => {
@@ -741,6 +770,12 @@ function ConflictItem({ conflict, entries }: { conflict: WalletConflict; entries
       )}
     </li>
   );
+}
+
+// The net amount of a conflict tx to the account, or other if not its tx.
+function TxAmount({ amount, inSatoshis }: { amount: number | undefined; inSatoshis: boolean }) {
+  if (amount === undefined) return <span className="text-textMuted">other</span>;
+  return <span className={`tabular-nums ${amount < 0 ? 'text-rose-400' : ''}`}>{signed(amount, inSatoshis)}</span>;
 }
 
 // The txs of an account, most recent first, a page at a time.

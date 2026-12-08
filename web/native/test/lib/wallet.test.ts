@@ -26,6 +26,8 @@ import {
   walletBalance,
   walletEntries,
   walletOutcomes,
+  conflictKinds,
+  walletUnspent,
   walletSummary,
   walletStopTarget,
   walletTarget,
@@ -237,6 +239,42 @@ test('wallet__wallet_outcomes__pool_outcomes__five_kinds', () => {
   const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
   const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
   expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['u', 'q'], value: 157, kinds: ['ceiling', 'optimistic'] }, { txs: ['u', 'p'], value: 107, kinds: ['expected', 'pessimistic'] }, { txs: [], value: 0, kinds: ['floor'] }]);
+});
+
+test('wallet__wallet_unspent__confirmed_spend__excluded', () => {
+  const funding = tx({ hash: 'a', height: 1, outputs: [{ index: 0, value: 8 }, { index: 1, value: 2 }] });
+  const spend = tx({ hash: 'b', height: 2, inputs: [coin('a', 8)] });
+  expect(walletUnspent(account('d', [funding, spend]))).toEqual([{ hash: 'a', index: 1, value: 2, height: 1, spending: false }]);
+});
+
+test('wallet__wallet_unspent__pending_spend__marked_spending', () => {
+  const funding = tx({ hash: 'a', height: 1, outputs: [{ index: 0, value: 8 }] });
+  const spend = tx({ hash: 'b', inputs: [coin('a', 8)] });
+  expect(walletUnspent(account('d', [funding, spend]))).toEqual([{ hash: 'a', index: 0, value: 8, height: 1, spending: true }]);
+});
+
+test('wallet__wallet_unspent__pending_receipt__first', () => {
+  const funding = tx({ hash: 'a', height: 1, outputs: [{ index: 0, value: 8 }] });
+  const receipt = tx({ hash: 'b', outputs: [{ index: 0, value: 3 }] });
+  expect(walletUnspent(account('d', [funding, receipt]))).toEqual([{ hash: 'b', index: 0, value: 3, height: null, spending: false }, { hash: 'a', index: 0, value: 8, height: 1, spending: false }]);
+});
+
+test('wallet__conflict_kinds__pool_outcomes__each_tx_tagged', () => {
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
+  const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
+  expect(conflictKinds(conflicts[0], walletOutcomes(entries, conflicts))).toEqual(new Map([['p', ['expected', 'pessimistic']], ['q', ['ceiling', 'optimistic']]]));
+});
+
+test('wallet__conflict_kinds__not_exact__no_max_or_min', () => {
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
+  const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] })], 9, conflicts);
+  expect(conflictKinds(conflicts[0], walletOutcomes(entries, conflicts))).toEqual(new Map([['p', ['expected']], ['q', ['ceiling']]]));
+});
+
+test('wallet__conflict_kinds__other_tx__pool_outcomes_only', () => {
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'x', spends: ['c'] }], { exact: true, pessimistic: ['x'], optimistic: ['p'], expected: ['x'] })];
+  const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] })], 9, conflicts);
+  expect(conflictKinds(conflicts[0], walletOutcomes(entries, conflicts))).toEqual(new Map([['p', ['ceiling', 'optimistic']], ['x', ['expected', 'pessimistic']]]));
 });
 
 test('wallet__wallet_entries__pool_outcomes__expected_rival_pending', () => {
