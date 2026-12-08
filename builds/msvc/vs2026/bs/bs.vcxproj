@@ -198,6 +198,8 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\vite-env.d.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\tailwind.config.js" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-contract.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-metrics.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\chart-config.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\dashboard-view.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\endpoints.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\fee-histogram.test.ts" />

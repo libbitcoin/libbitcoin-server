@@ -406,6 +406,12 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-contract.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-metrics.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\chart-config.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\dashboard-view.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
