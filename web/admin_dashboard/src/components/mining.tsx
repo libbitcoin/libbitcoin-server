@@ -16,6 +16,7 @@ import type { AdminMiningFrame, MiningRig } from '@/lib/admin-contract';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { formatInteger } from '@/lib/format';
+import { TABLE_FRAME, TABLE_HEADER } from '@/lib/styles';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
 import {
   formatDifficulty,
@@ -459,23 +460,23 @@ function RigDetail({ rig, now }: { rig: MiningRig; now: number }) {
         {rig.shares.length === 0 ? (
           <p className="text-textMuted text-sm">{template ? 'No block submitted yet.' : 'No share submitted yet.'}</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={TABLE_FRAME}>
             <table className="w-full text-sm tabular-nums">
-              <thead className="text-textMuted text-left">
+              <thead className={TABLE_HEADER}>
                 <tr>
-                  <th className="py-1 pr-4 font-normal">Found</th>
-                  <th className="py-1 pr-4 font-normal">Template</th>
-                  <th className="py-1 pr-4 text-right font-normal">Difficulty</th>
-                  <th className="py-1 font-normal">Result</th>
+                  <th className="px-4 py-3">Found</th>
+                  <th className="px-4 py-3">Template</th>
+                  <th className="px-4 py-3 text-right">Difficulty</th>
+                  <th className="px-4 py-3">Result</th>
                 </tr>
               </thead>
               <tbody>
                 {rig.shares.map((share, index) => (
                   <tr key={`${String(share.time)}-${String(index)}`} className="border-accent/10 border-t">
-                    <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(share.time / 1000, now)}</td>
-                    <td className="py-1 pr-4">{share.height === 0 ? '—' : formatInteger(share.height)}</td>
-                    <td className="py-1 pr-4 text-right">{formatDifficulty(share.difficulty)}</td>
-                    <td className="py-1">
+                    <td className="px-4 py-2 whitespace-nowrap">{formatShortRelativeTime(share.time / 1000, now)}</td>
+                    <td className="px-4 py-2">{share.height === 0 ? '—' : formatInteger(share.height)}</td>
+                    <td className="px-4 py-2 text-right">{formatDifficulty(share.difficulty)}</td>
+                    <td className="px-4 py-2">
                       <span className={resultColor(share.result)}>
                         {share.result === 'accepted'
                           ? 'Accepted'
@@ -529,24 +530,24 @@ function Blocks({
   return (
     <section className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
       <h3 className="text-accent mb-3 text-lg font-semibold">Blocks found</h3>
-      <div className="overflow-x-auto">
+      <div className={TABLE_FRAME}>
         <table className="w-full text-sm tabular-nums">
-          <thead className="text-textMuted text-left">
+          <thead className={TABLE_HEADER}>
             <tr>
-              <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Height</th>
-              <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Found</th>
-              <th className="py-1 pr-4 font-normal">Hash</th>
-              <th className="w-px py-1 font-normal whitespace-nowrap">Rig</th>
+              <th className="w-px px-4 py-3 whitespace-nowrap">Height</th>
+              <th className="w-px px-4 py-3 whitespace-nowrap">Found</th>
+              <th className="px-4 py-3">Hash</th>
+              <th className="w-px px-4 py-3 whitespace-nowrap">Rig</th>
             </tr>
           </thead>
           <tbody>
             {mining.blocks.map((block) => (
               <tr key={block.hash} className="border-accent/10 border-t">
-                <td className="py-1 pr-4 whitespace-nowrap">{formatInteger(block.height)}</td>
-                <td className="py-1 pr-4 whitespace-nowrap">
+                <td className="px-4 py-2 whitespace-nowrap">{formatInteger(block.height)}</td>
+                <td className="px-4 py-2 whitespace-nowrap">
                   {formatShortRelativeTime(block.time / 1000, now)}
                 </td>
-                <td className="min-w-[8rem] max-w-0 py-1 pr-4 font-mono whitespace-nowrap">
+                <td className="min-w-[8rem] max-w-0 px-4 py-2 font-mono whitespace-nowrap">
                   <div className="flex items-center gap-2">
                     <span
                       data-fit
@@ -604,7 +605,7 @@ function Blocks({
                     </button>
                   </div>
                 </td>
-                <td className="py-1 whitespace-nowrap">
+                <td className="px-4 py-2 whitespace-nowrap">
                   {names.get(block.rig) ?? block.rig}
                 </td>
               </tr>

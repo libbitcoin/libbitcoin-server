@@ -3,9 +3,10 @@ import { EVENT_DEFINITIONS, type EventCategory, getEventDefinition } from '@/lib
 import { formatEventValue, formatIsoTimestamp, formatTimestamp } from '@/lib/format';
 import type { RecentEvent } from '@/lib/live-metrics';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
-import { HEADER_ACTION } from '@/lib/styles';
+import { HEADER_ACTION, TABLE_HEADER } from '@/lib/styles';
 
 const ROW_HEIGHT = 32;
+const COLUMNS = 'grid grid-cols-[8.5rem_10rem_minmax(0,1fr)] items-center gap-2 px-4';
 
 interface EventViewProps {
   metrics: Pick<WorkerMetricsStore, 'getEventWindow' | 'subscribeEvents' | 'setEventQuery'>;
@@ -121,7 +122,7 @@ export function EventView({ metrics, paused, onPausedChange, onClear }: EventVie
       </div>
 
       <div className="border-accent/30 bg-surface/80 overflow-hidden rounded-xl border">
-        <div className="border-accentSecondary/30 bg-accentSecondary/20 text-textMuted flex justify-between border-b px-4 py-3 text-xs">
+        <div className="border-accentSecondary/30 text-textMuted flex justify-between border-b px-4 py-3 text-xs">
           <span>
             {paused ? 'Paused' : offset > 0 ? 'Older events' : 'Newest first'}
           </span>
@@ -147,20 +148,29 @@ export function EventView({ metrics, paused, onPausedChange, onClear }: EventVie
           {window.matched === 0 ? (
             <p className="text-textMuted px-4 py-12 text-center text-sm">No matching events.</p>
           ) : (
-            <ol
-              aria-label="Received events"
-              className="relative min-w-[32rem]"
-              style={{ height: window.matched * ROW_HEIGHT }}
-            >
-              {window.events.map((event, index) => (
-                <EventRow
-                  key={event.id}
-                  event={event}
-                  index={window.offset + index}
-                  total={window.matched}
-                />
-              ))}
-            </ol>
+            <>
+              <div className="bg-surface sticky top-0 z-10 min-w-[32rem]">
+                <div className={`${TABLE_HEADER} ${COLUMNS} py-2`}>
+                  <span>Time</span>
+                  <span>Event</span>
+                  <span>Value</span>
+                </div>
+              </div>
+              <ol
+                aria-label="Received events"
+                className="relative min-w-[32rem]"
+                style={{ height: window.matched * ROW_HEIGHT }}
+              >
+                {window.events.map((event, index) => (
+                  <EventRow
+                    key={event.id}
+                    event={event}
+                    index={window.offset + index}
+                    total={window.matched}
+                  />
+                ))}
+              </ol>
+            </>
           )}
         </div>
       </div>
@@ -213,7 +223,7 @@ const EventRow = memo(function EventRow({
     <li
       aria-setsize={total}
       aria-posinset={index + 1}
-      className="border-accentSecondary/20 absolute inset-x-0 grid grid-cols-[8.5rem_10rem_minmax(0,1fr)] items-center gap-2 border-b px-4 text-xs"
+      className={`${COLUMNS} border-accentSecondary/20 absolute inset-x-0 border-b text-xs`}
       style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
     >
       <time

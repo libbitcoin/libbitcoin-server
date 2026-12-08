@@ -34,6 +34,7 @@ import {
   transactionOutputPath,
 } from '@/lib/utils/routes';
 import { inferAddressType } from '@/lib/utils/address';
+import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   lookupLibbitcoinAddressAlias,
   rememberLibbitcoinAddressAlias,
@@ -262,12 +263,12 @@ export function AddressPage() {
                     })} outputs · ${formatSats(totalUtxoValue)}`}
             </p>
           </header>
-          <div className="border-accent/30 overflow-hidden overflow-x-auto rounded-xl border">
+          <div className={TABLE_FRAME}>
             <table className="divide-accentSecondary/30 min-w-full divide-y text-sm">
               <caption className="sr-only">
                 Unspent transaction outputs for {addressValue || 'this address'}
               </caption>
-              <thead className="bg-accentSecondary/20 text-textMuted text-xs uppercase">
+              <thead className={TABLE_HEADER}>
                 <tr>
                   <th scope="col" className="px-4 py-3 text-left">
                     Outpoint
@@ -399,9 +400,9 @@ export function AddressPage() {
             <h2 className="text-accent text-lg font-semibold">Recent Transactions</h2>
             <p className="text-textMuted text-sm">Showing {activity.length} entries</p>
           </header>
-          <div className="border-accent/30 overflow-hidden overflow-x-auto rounded-xl border">
+          <div className={TABLE_FRAME}>
             <table className="divide-accentSecondary/30 min-w-full divide-y text-sm">
-              <thead className="bg-accentSecondary/20 text-textMuted text-xs uppercase">
+              <thead className={TABLE_HEADER}>
                 <tr>
                   <th className="px-4 py-3 text-left">TxID</th>
                   <th className="px-4 py-3 text-right">Value change</th>

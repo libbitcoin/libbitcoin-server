@@ -17,11 +17,14 @@ import { useWindowScrollToBottom } from '@/lib/hooks/useWindowScrollToBottom';
 import { formatBytes, formatInteger } from '@/lib/utils/format';
 import { loadUnconfirmedOnly, saveUnconfirmedOnly } from '@/lib/utils/template-settings';
 import { blockByHashPath, blockByHeightPath, templatePath } from '@/lib/utils/routes';
+import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 
 const PAGE_SIZE = 30;
 const ROW = 44;
 const LANE = 26;
 const NODE = 5;
+const COLUMNS =
+  'grid min-w-0 flex-1 grid-cols-[5.5rem_minmax(8rem,1fr)_5.5rem_6.5rem_4.5rem_5rem] items-center gap-x-4 px-3';
 
 // A header of a weak branch at a row, in the lane of its branch.
 interface BranchNode {
@@ -144,7 +147,22 @@ export function BlocksPage() {
       )}
 
       {rows.length > 0 && (
-        <div className="border-accent/30 overflow-hidden overflow-x-auto rounded-xl border">
+        <div className={TABLE_FRAME}>
+          <div className={`${TABLE_HEADER} flex min-w-[44rem] py-3`}>
+            <span className="shrink-0" style={{ width: lanes * LANE }} />
+            <div className={COLUMNS}>
+              <span>Height</span>
+              {!unconfirmed && (
+                <>
+                  <span>Hash</span>
+                  <span>Age</span>
+                  <span>Miner</span>
+                  <span className="text-right">Txs</span>
+                  <span className="text-right">Size</span>
+                </>
+              )}
+            </div>
+          </div>
           <ul className="min-w-[44rem]">
             {!unconfirmed && top !== undefined && (
               <li className="border-accentSecondary/20 flex items-center border-b" style={{ height: ROW }}>
@@ -356,7 +374,7 @@ function RowDetail({ row }: { row: Row }) {
   }
 
   return (
-    <div className="grid min-w-0 flex-1 grid-cols-[5.5rem_minmax(8rem,1fr)_5.5rem_6.5rem_4.5rem_5rem] items-center gap-x-4 px-3 text-sm">
+    <div className={`${COLUMNS} text-sm`}>
       <Link
         to={blockByHeightPath(row.height)}
         className="text-accent hover:text-accentSecondary font-medium tabular-nums"
@@ -373,7 +391,7 @@ function RowDetail({ row }: { row: Row }) {
         <BlockMinerValue hash={strong.hash} />
       </span>
       <span className="text-textMuted text-right tabular-nums">
-        {typeof strong.txCount === 'number' ? `${formatInteger(strong.txCount)} txs` : '—'}
+        {typeof strong.txCount === 'number' ? formatInteger(strong.txCount) : '—'}
       </span>
       <span className="text-textMuted text-right tabular-nums">
         {formatBytes(strong.size)}
