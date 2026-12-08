@@ -35,7 +35,7 @@ import { gpuRefusal } from '@/lib/mining/scan-gpu';
 import { formatInteger } from '@/lib/utils/format';
 import { addressPath, blockByHashPath, templatePath } from '@/lib/utils/routes';
 import { serviceSocketUrl } from '@/lib/utils/services';
-import { HEADER_ACTION } from '@/lib/utils/styles';
+import { HEADER_ACTION, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 
 const LINK = 'text-accent hover:text-accentSecondary';
 
@@ -433,16 +433,16 @@ function MinerDetail({
                 : 'Start mining to submit shares.'}
           </p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className={TABLE_FRAME}>
             <table className="w-full text-sm tabular-nums">
-              <thead className="text-textMuted text-left">
+              <thead className={TABLE_HEADER}>
                 <tr>
-                  <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Found</th>
-                  <th className="hidden w-px py-1 pr-4 font-normal sm:table-cell">Template</th>
-                  <th className="hidden w-px py-1 pr-4 font-normal sm:table-cell">Nonce</th>
-                  <th className="w-px py-1 pr-4 text-right font-normal">Difficulty</th>
-                  <th className="hidden py-1 pr-4 pl-4 font-normal sm:table-cell">Hash</th>
-                  <th className="w-px py-1 text-right font-normal">Result</th>
+                  <th className="w-px px-4 py-3 whitespace-nowrap">Found</th>
+                  <th className="hidden w-px px-4 py-3 sm:table-cell">Template</th>
+                  <th className="hidden w-px px-4 py-3 sm:table-cell">Nonce</th>
+                  <th className="w-px px-4 py-3 text-right">Difficulty</th>
+                  <th className="hidden px-4 py-3 sm:table-cell">Hash</th>
+                  <th className="w-px px-4 py-3 text-right">Result</th>
                 </tr>
               </thead>
               <tbody>
@@ -540,13 +540,13 @@ function JobPanel({
 function ShareRow({ share, now }: { share: Share; now: number }) {
   return (
     <tr className="border-accent/10 border-t">
-      <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(Math.floor(share.time / 1000), now)}</td>
-      <td className="hidden py-1 pr-4 whitespace-nowrap sm:table-cell">{share.height === undefined ? '—' : formatInteger(share.height)}</td>
-      <td className="hidden py-1 pr-4 font-mono sm:table-cell">{share.nonce}</td>
-      <td className="py-1 pr-4 text-right">{formatDifficulty(share.difficulty)}</td>
+      <td className="px-4 py-2 whitespace-nowrap">{formatShortRelativeTime(Math.floor(share.time / 1000), now)}</td>
+      <td className="hidden px-4 py-2 whitespace-nowrap sm:table-cell">{share.height === undefined ? '—' : formatInteger(share.height)}</td>
+      <td className="hidden px-4 py-2 font-mono sm:table-cell">{share.nonce}</td>
+      <td className="px-4 py-2 text-right">{formatDifficulty(share.difficulty)}</td>
       <td
         data-fit
-        className="hidden max-w-0 overflow-hidden py-1 pr-4 pl-4 font-mono whitespace-nowrap sm:table-cell"
+        className="hidden max-w-0 overflow-hidden px-4 py-2 font-mono whitespace-nowrap sm:table-cell"
         title={share.hash}
       >
         {share.block ? (
@@ -557,7 +557,7 @@ function ShareRow({ share, now }: { share: Share; now: number }) {
           <FitHash value={share.hash} />
         )}
       </td>
-      <td className="py-1 text-right whitespace-nowrap">
+      <td className="px-4 py-2 text-right whitespace-nowrap">
         <Outcome share={share} />
       </td>
     </tr>

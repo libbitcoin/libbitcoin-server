@@ -11,6 +11,7 @@ import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { accountPath, addressPath, transactionPath } from '@/lib/utils/routes';
 import { notifyBrowser } from '@/lib/utils/notify';
+import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   WALLET_READY,
   accountName,
@@ -759,11 +760,17 @@ function TransactionList({
   const remaining = entries.length - shown;
   return (
     <>
-      <ul className="divide-accent/10 divide-y">
-        {entries.slice(0, shown).map((entry, index) => (
-          <TransactionRow key={entry.tx.hash} entry={entry} total={totals[index]} unit={unit} inSatoshis={inSatoshis} onUnit={onUnit} />
-        ))}
-      </ul>
+      <div className={TABLE_FRAME}>
+        <div className={`${TABLE_HEADER} flex justify-between gap-4 px-4 py-3`}>
+          <span>Transaction</span>
+          <span className="text-right">Amount / Balance</span>
+        </div>
+        <ul className="divide-accent/10 divide-y px-4">
+          {entries.slice(0, shown).map((entry, index) => (
+            <TransactionRow key={entry.tx.hash} entry={entry} total={totals[index]} unit={unit} inSatoshis={inSatoshis} onUnit={onUnit} />
+          ))}
+        </ul>
+      </div>
       {remaining > 0 && (
         <button
           type="button"
@@ -837,7 +844,7 @@ function TransactionRow({
           <span className={status === 'conflicting' ? 'text-amber-300' : undefined}>{detail}</span>
         </p>
       </div>
-      <div className="grid grid-cols-[auto_auto] items-baseline gap-x-1 text-right tabular-nums">
+      <div className="ml-auto grid grid-cols-[auto_auto] items-baseline gap-x-1 text-right tabular-nums">
         <p className={`${tone} ${status === 'conflicting' ? 'opacity-70' : ''}`}>
           {amount > 0 ? '+' : ''}
           {formatAmount(amount, inSatoshis)}
