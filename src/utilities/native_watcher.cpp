@@ -65,14 +65,13 @@ code scan_branch(watched_branch& branch, const node::query& query,
     for (; branch.end < window(); ++branch.end)
     {
         const auto index = branch.end;
-        const auto scripts = branch.descriptor.scripts(index);
-        if (scripts.empty())
+        const auto keys = branch.descriptor.keys(index);
+        if (keys.empty())
             return error::invalid_argument;
 
-        for (const auto& script: scripts)
+        for (const auto& key: keys)
         {
             auto hit = false;
-            const auto key = script.hash();
             if (const auto ec = is_used(hit, query, cancel, key, limit))
                 return ec;
 
@@ -80,7 +79,7 @@ code scan_branch(watched_branch& branch, const node::query& query,
             if (hit)
             {
                 branch.next = add1(index);
-                branch.used.emplace_back(index, script, key);
+                branch.used.emplace_back(index, key);
             }
         }
     }
@@ -181,11 +180,12 @@ code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
 
                 const auto outpoint = query.get_outpoint(output);
                 const auto& prevout = outpoint.point();
-                if (prevout.index() == chain::point::null_index)
+                const auto paid = query.get_output_script(output);
+                if (prevout.index() == chain::point::null_index || !paid)
                     return database::error::integrity;
 
                 at(parents.at(index)).outputs.emplace_back(prevout.index(),
-                    outpoint.value(), script.script, script.key);
+                    outpoint.value(), *paid, script.key);
 
                 for (const auto& spender: query.to_spenders(output))
                     at(query.to_input_tx(spender)).inputs.emplace_back(prevout,

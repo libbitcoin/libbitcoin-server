@@ -25,11 +25,10 @@
 namespace libbitcoin {
 namespace server {
 
-/// A script of a watched descriptor, keyed as the address index.
+/// A script of a watched descriptor, by its address index key.
 struct watched_script
 {
     uint32_t index{};
-    system::chain::script script{};
     system::hash_digest key{};
 };
 
@@ -120,6 +119,25 @@ struct watched_removal
 
 /// An outpoint left out of an address resource, with the state of its tx.
 using address_removal = std::pair<system::chain::outpoint, database::tx_state>;
+
+/// Confirmed heights of address outpoints, by position, none if pooled.
+using address_heights = std::vector<std::optional<size_t>>;
+
+/// An output and each of its spenders, with the confirmed height of each tx,
+/// none if pooled.
+struct output_snapshot
+{
+    struct spender
+    {
+        system::chain::point point{};
+        database::tx_link::integer tx{};
+        std::optional<size_t> height{};
+    };
+
+    database::tx_link::integer tx{};
+    std::optional<size_t> height{};
+    std::vector<spender> spenders{};
+};
 
 /// Outputs, any of which spent by another tx may conflict an account.
 using watched_spends = std::unordered_set<database::output_link::integer>;

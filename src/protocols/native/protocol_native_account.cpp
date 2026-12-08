@@ -634,10 +634,7 @@ static void set_used(watched_branch& branch, const hash_digest& key) NOEXCEPT
         return;
 
     const auto index = found->second;
-    for (const auto& script: branch.descriptor.scripts(index))
-        if (script.hash() == key)
-            branch.used.emplace_back(index, script, key);
-
+    branch.used.emplace_back(index, key);
     branch.next = std::max(branch.next, add1(index));
 }
 
