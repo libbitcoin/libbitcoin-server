@@ -25,6 +25,11 @@
 namespace libbitcoin {
 namespace server {
 
+/// The address resource of a script hash, its added and removed outpoints.
+BCS_API system::json::value address_json(const system::hash_digest& key,
+    const database::outpoints& added,
+    const std::vector<address_removal>& removed) NOEXCEPT;
+
 /// The account resource of a descriptor, its branches, watched txs and the
 /// conflict components of its unconfirmed txs.
 BCS_API system::json::value account_json(const std::string& descriptor,

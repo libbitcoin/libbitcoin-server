@@ -118,6 +118,9 @@ struct watched_removal
     database::tx_state state{};
 };
 
+/// An outpoint left out of an address resource, with the state of its tx.
+using address_removal = std::pair<system::chain::outpoint, database::tx_state>;
+
 /// A pooled tx of a conflict component, with the outputs it spends.
 struct conflict_tx
 {

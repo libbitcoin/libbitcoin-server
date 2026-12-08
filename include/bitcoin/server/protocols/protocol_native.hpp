@@ -357,6 +357,17 @@ private:
         std::vector<watched_conflict> conflicts{};
     };
 
+    struct address_subscription
+    {
+        bool turbo{};
+        bool conflicts{};
+        database::pool_outcome outcome{};
+        database::outpoints outpoints{};
+        bool unconfirmed{};
+        bool scanning{};
+        bool queued{};
+    };
+
     using update_ptr = std::shared_ptr<account_update>;
 
     struct tx_detail
@@ -409,7 +420,7 @@ private:
 
     void do_get_address(uint8_t media, bool turbo, bool conflicts,
         database::pool_outcome outcome, const system::hash_cptr& hash,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_confirmed(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_unconfirmed(uint8_t media, bool turbo,
@@ -419,9 +430,22 @@ private:
         const node::pool_states_cptr& states, uint8_t media,
         const std::shared_ptr<database::outpoints>& set,
         const std::shared_ptr<database::pending_outputs>& pending,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec, uint8_t media,
-        const database::outpoints& set, const gate_t::ptr& gate) NOEXCEPT;
+        const database::outpoints& set, bool unconfirmed,
+        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
+    void subscribed_address(const code& ec, const system::hash_digest& key,
+        const database::outpoints& set, bool unconfirmed) NOEXCEPT;
+    void update_address(const system::hash_digest& key) NOEXCEPT;
+    void do_update_address(const system::hash_cptr& key, bool turbo,
+        bool conflicts, database::pool_outcome outcome) NOEXCEPT;
+    void finish_update_address(const code& ec,
+        const node::pool_states_cptr& states, const system::hash_cptr& key,
+        const std::shared_ptr<database::outpoints>& set,
+        const std::shared_ptr<database::pending_outputs>& pending) NOEXCEPT;
+    void complete_update_address(const code& ec, const system::hash_cptr& key,
+        const database::outpoints& set,
+        const std::vector<address_removal>& states, bool unconfirmed) NOEXCEPT;
 
     void do_get_address_balance(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
@@ -594,7 +618,8 @@ private:
     std::atomic<media_type> address_subscribe_{ media_type::unknown };
 
     // These are protected by strand.
-    std::unordered_set<system::hash_digest> address_subscriptions_{};
+    std::unordered_map<system::hash_digest, address_subscription>
+        address_subscriptions_{};
     std::unordered_map<system::hash_digest, size_t> address_holders_{};
     std::unordered_map<std::string, account_subscription> accounts_{};
     database::address_touches held_touches_{};

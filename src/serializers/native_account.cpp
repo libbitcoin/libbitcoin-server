@@ -151,6 +151,26 @@ static std::string to_reason(database::tx_state state) NOEXCEPT
     }
 }
 
+json::value address_json(const hash_digest& key,
+    const database::outpoints& added,
+    const std::vector<address_removal>& removed) NOEXCEPT
+{
+    json::array removals{};
+    for (const auto& [outpoint, state]: removed)
+    {
+        auto removal = value_from(outpoint);
+        removal.as_object()["reason"] = to_reason(state);
+        removals.push_back(std::move(removal));
+    }
+
+    return json::object
+    {
+        { "address", encode_hash(key) },
+        { "outpoints", value_from(added) },
+        { "removed", std::move(removals) }
+    };
+}
+
 json::value account_json(const std::string& descriptor, size_t height,
     const watched_account& account, const std::vector<watched_tx>& txs,
     const std::vector<watched_conflict>& conflicts,
