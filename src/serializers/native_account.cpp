@@ -118,9 +118,22 @@ json::value account_json(const std::string& descriptor, size_t height,
             });
         }
 
+        const auto to_array = [](const hashes& values) NOEXCEPT
+        {
+            json::array out{};
+            for (const auto& hash: values)
+                out.push_back(json::value(encode_hash(hash)));
+
+            return out;
+        };
+
         components.push_back(json::object
         {
             { "complete", conflict.complete },
+            { "exact", conflict.exact },
+            { "least", to_array(conflict.least) },
+            { "most", to_array(conflict.most) },
+            { "expected", to_array(conflict.expected) },
             { "txs", std::move(members) }
         });
     }

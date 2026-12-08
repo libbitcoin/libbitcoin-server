@@ -211,4 +211,19 @@ BC_AUTO_TEST_CASE(native__account__rival_receipts__one_conflict)
     BC_REQUIRE_EQUAL(txs.at(1).at("inputs").at(0).at("hash").as_string(), spent);
 }
 
+BC_AUTO_TEST_CASE(native__account__rival_receipts__outcomes)
+{
+    const auto response = get_json(rival_target());
+    const auto& conflict = response.at("conflicts").at(0);
+    const auto low = system::encode_hash(test::rival_low.hash(false));
+    const auto high = system::encode_hash(test::rival_high.hash(false));
+    BC_REQUIRE(conflict.at("exact").as_bool());
+    BC_REQUIRE_EQUAL(conflict.at("least").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(conflict.at("least").at(0).as_string(), low);
+    BC_REQUIRE_EQUAL(conflict.at("most").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(conflict.at("most").at(0).as_string(), high);
+    BC_REQUIRE_EQUAL(conflict.at("expected").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(conflict.at("expected").at(0).as_string(), low);
+}
+
 BC_AUTO_TEST_SUITE_END()

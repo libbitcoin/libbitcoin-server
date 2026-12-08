@@ -128,17 +128,29 @@ struct conflict_tx
     std::vector<system::chain::outpoint> spends{};
 };
 
-/// The pooled txs of a conflict component, complete if within its limit.
+/// The pooled txs of a conflict component, complete if within its limit,
+/// with the members of its outcomes of least and greatest value to receipts,
+/// exact if every outcome is weighed, and of the outcome chosen by template.
 struct watched_conflict
 {
     std::vector<conflict_tx> txs{};
     bool complete{};
+    bool exact{};
+    system::hashes least{};
+    system::hashes most{};
+    system::hashes expected{};
 };
 
 /// Each component with its txs and the outputs each spends.
 BCS_API code get_watched_conflicts(std::vector<watched_conflict>& out,
     const node::query& query, const std::atomic_bool& cancel,
     const database::pool_components& components) NOEXCEPT;
+
+/// Receipts of the confirmable pending txs: their outputs and the outputs
+/// they spend, each with its pending spenders.
+BCS_API database::pool_receipts get_watched_receipts(
+    const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT;
 
 /// The value of confirmed outputs not spent by a confirmed tx.
 BCS_API uint64_t get_confirmed_balance(

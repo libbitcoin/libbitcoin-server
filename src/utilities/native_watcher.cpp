@@ -277,6 +277,18 @@ code get_watched_conflicts(std::vector<watched_conflict>& out,
     {
         auto& conflict = out.emplace_back();
         conflict.complete = component.complete;
+        conflict.exact = component.exact;
+        const auto to_hashes = [&](hashes& target,
+            const database::tx_links& links) NOEXCEPT
+        {
+            target.reserve(links.size());
+            for (const auto& link: links)
+                target.push_back(query.get_tx_key(link));
+        };
+
+        to_hashes(conflict.least, component.least);
+        to_hashes(conflict.most, component.most);
+        to_hashes(conflict.expected, component.expected);
         for (const database::tx_link link: component.txs)
         {
             if (cancel)
@@ -290,6 +302,63 @@ code get_watched_conflicts(std::vector<watched_conflict>& out,
     }
 
     return error::success;
+}
+
+database::pool_receipts get_watched_receipts(
+    const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT
+{
+    const auto pending = [&](const watched_tx& tx) NOEXCEPT
+    {
+        if (tx.height.has_value())
+            return false;
+
+        const auto found = states.find(tx.link.value);
+        return found != states.end() &&
+            found->second.state == database::tx_state::confirmable;
+    };
+
+    using point = std::pair<hash_digest, uint32_t>;
+    std::map<point, database::pool_receipt> spent{};
+    for (const auto& tx: txs)
+    {
+        if (!pending(tx))
+            continue;
+
+        for (const auto& input: tx.inputs)
+        {
+            const point key{ input.prevout.hash(), input.prevout.index() };
+            auto& receipt = spent[key];
+            receipt.tx = database::tx_link::terminal;
+            receipt.value = input.value;
+            receipt.spenders.push_back(tx.link);
+        }
+    }
+
+    database::pool_receipts out{};
+    for (const auto& tx: txs)
+    {
+        if (!pending(tx))
+            continue;
+
+        for (const auto& output: tx.outputs)
+        {
+            database::pool_receipt receipt{ tx.link.value, output.value, {} };
+            const auto found = spent.find({ tx.hash, output.index });
+            if (found != spent.end())
+            {
+                receipt.spenders = std::move(found->second.spenders);
+                spent.erase(found);
+            }
+
+            out.push_back(std::move(receipt));
+        }
+    }
+
+    for (auto& receipt: spent)
+        out.push_back(std::move(receipt.second));
+
+    return out;
 }
 
 uint64_t get_confirmed_balance(const std::vector<watched_tx>& txs) NOEXCEPT

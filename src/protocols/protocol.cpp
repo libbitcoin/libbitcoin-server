@@ -93,10 +93,10 @@ void protocol::get_stranded_states(const node::tx_links_cptr& links,
             std::move(handler)));
 }
 
-void protocol::get_components(const node::tx_links_cptr& links,
+void protocol::get_components(const node::pool_receipts_cptr& receipts,
     node::pool_components_handler&& handler) NOEXCEPT
 {
-    if (links->empty())
+    if (receipts->empty())
     {
         handler(error::success, to_shared<database::pool_components>());
         return;
@@ -106,7 +106,7 @@ void protocol::get_components(const node::tx_links_cptr& links,
     const auto self = dynamic_cast<network::protocol&>(*this)
         .shared_from_sibling<server::protocol, network::protocol>();
 
-    get_pool_components(links,
+    get_pool_components(receipts,
         std::bind(&protocol::handle_get_components, self, _1, _2,
             std::move(handler)));
 }

@@ -171,8 +171,8 @@ public:
     void get_stranded_states(const node::tx_links_cptr& links, bool conflicts,
         node::pool_states_handler&& handler) NOEXCEPT;
 
-    /// Pool components of links, handled off strand (thread safe).
-    void get_components(const node::tx_links_cptr& links,
+    /// Pool components of receipts, handled off strand (thread safe).
+    void get_components(const node::pool_receipts_cptr& receipts,
         node::pool_components_handler&& handler) NOEXCEPT;
 
     /// Receipts of the address appended, if presented by their value.

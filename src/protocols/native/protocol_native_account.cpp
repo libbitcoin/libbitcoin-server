@@ -232,12 +232,8 @@ void protocol_native::handle_account_states(const code& ec,
         return false;
     });
 
-    const auto pending = to_shared<database::tx_links>();
-    for (const auto& tx: state->txs)
-        if (!tx.height.has_value())
-            pending->push_back(tx.link);
-
-    get_components(pending, BIND(handle_account_components, _1, _2, media,
+    const auto receipts = to_shared(get_watched_receipts(state->txs, *states));
+    get_components(receipts, BIND(handle_account_components, _1, _2, media,
         state, view, gate));
 }
 
@@ -571,19 +567,8 @@ void protocol_native::handle_update_states(const code& ec,
         return;
     }
 
-    const auto pending = to_shared<database::tx_links>();
-    for (const auto& tx: update->txs)
-    {
-        if (tx.height.has_value())
-            continue;
-
-        const auto found = states->find(tx.link.value);
-        if (found != states->end() &&
-            found->second.state == database::tx_state::confirmable)
-            pending->push_back(tx.link);
-    }
-
-    get_components(pending, BIND(handle_update_components, _1, _2, states,
+    const auto receipts = to_shared(get_watched_receipts(update->txs, *states));
+    get_components(receipts, BIND(handle_update_components, _1, _2, states,
         update));
 }
 
