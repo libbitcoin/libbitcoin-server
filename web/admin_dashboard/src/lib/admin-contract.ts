@@ -439,6 +439,11 @@ export const POLLED_EVENT_IDS: readonly number[] = EVENT_DEFINITIONS.filter((def
   ['channel_opened', 'channel_closed'].includes(definition.name)
 ).map((definition) => definition.id);
 
+/** Events that do not occur while the service is up. */
+export const UNSERVED_EVENT_IDS: readonly number[] = EVENT_DEFINITIONS.filter(
+  (definition) => definition.name === 'reload_msecs'
+).map((definition) => definition.id);
+
 export const STREAMED_EVENT_FILTER = EVENT_DEFINITIONS.reduce(
   (filter, definition) => (POLLED_EVENT_IDS.includes(definition.id) ? filter : filter + 2 ** definition.id),
   0

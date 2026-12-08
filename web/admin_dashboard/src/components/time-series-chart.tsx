@@ -132,9 +132,11 @@ export function TimeSeriesChart({
           grid: { stroke: theme.getPropertyValue('--chart-grid').trim(), width: 1 },
           ticks: { stroke: theme.getPropertyValue('--chart-ticks').trim(), width: 1 },
           font: axisFont,
+          space: 72,
+          values: timeAxisValues,
         },
         {
-          size: 72,
+          size: (chart, values) => valueAxisSize(chart, values, axisFont),
           stroke: theme.color,
           grid: { stroke: theme.getPropertyValue('--chart-grid').trim(), width: 1 },
           ticks: { stroke: theme.getPropertyValue('--chart-ticks').trim(), width: 1 },
@@ -297,6 +299,28 @@ function groupedBarLayout(chart: uPlot, seriesCount: number) {
     groupWidth,
     barWidth: groupWidth / seriesCount,
   };
+}
+
+const MINUTE = 60;
+const DAY = 86_400;
+const formatSeconds = uPlot.fmtDate('{h}:{mm}:{ss}{aa}');
+const formatMinutes = uPlot.fmtDate('{h}:{mm}{aa}');
+const formatDays = uPlot.fmtDate('{M}/{D}');
+
+// One line per time tick, as precise as the tick spacing.
+function timeAxisValues(_chart: uPlot, splits: number[], _axis: number, _space: number, increment: number): string[] {
+  const format = increment < MINUTE ? formatSeconds : increment < DAY ? formatMinutes : formatDays;
+  return splits.map((split) => format(new Date(split * 1_000)));
+}
+
+const VALUE_AXIS_MINIMUM = 72;
+const VALUE_AXIS_PADDING = 18;
+
+// The width of the value axis, wide enough for its longest label.
+function valueAxisSize(chart: uPlot, values: readonly string[] | null, font: string): number {
+  chart.ctx.font = font;
+  const widest = (values ?? []).reduce((width, value) => Math.max(width, chart.ctx.measureText(value).width), 0);
+  return Math.max(VALUE_AXIS_MINIMUM, Math.ceil(widest + VALUE_AXIS_PADDING));
 }
 
 function minimumPositiveSpacing(values: Iterable<number>): number {

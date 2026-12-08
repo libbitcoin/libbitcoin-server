@@ -40,11 +40,20 @@ export function App() {
   const [view, setView] = useState<DashboardView>(() => viewOf(window.location.pathname));
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // The view is kept in the path, so a reload shows it.
+  // The view is kept in the path, so a reload shows it and history steps it.
   useEffect(() => {
     const path = pathOf(view);
-    if (window.location.pathname !== path) window.history.replaceState(null, '', path);
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
   }, [view]);
+  useEffect(() => {
+    const step = () => {
+      setView(viewOf(window.location.pathname));
+    };
+    window.addEventListener('popstate', step);
+    return () => {
+      window.removeEventListener('popstate', step);
+    };
+  }, []);
   const [logFilter, setLogFilter] = useState(loadLogFilter);
   const [logsPaused, setLogsPaused] = useState(false);
   const [eventsPaused, setEventsPaused] = useState(false);

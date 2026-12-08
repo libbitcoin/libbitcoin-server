@@ -1,7 +1,7 @@
 import type uPlot from 'uplot';
 import { POOL_STALE_AFTER_MS } from './native-contract';
 import { MINING_STALE_AFTER_MS } from './mining-metrics';
-import { ADMIN_METRICS_STALE_MS } from './admin-metrics';
+import { ADMIN_METRICS_STALE_MS, adminMetricLimit } from './admin-metrics';
 import type { ChartDefinition, ChartSeriesDefinition } from './chart-config';
 import type { MetricsSnapshot, SignalBucketSnapshot, TelemetryBucket } from './live-metrics';
 import {
@@ -209,6 +209,31 @@ export function chartSeriesLabel(
       ? 'Fleet'
       : (snapshot.miningChannels.find((entry) => entry.id === item.channel)?.label ?? item.channel);
   return `${channel} · ${signal.label}`;
+}
+
+/** The configured limit of each series of a chart, where known. */
+export function chartSeriesLimits(
+  chart: ChartDefinition,
+  snapshot: Pick<MetricsSnapshot, 'signalLatest'>
+): (number | undefined)[] {
+  return chart.series.map((item) => {
+    const limit = adminMetricLimit(item.signalId);
+    return limit === undefined ? undefined : snapshot.signalLatest[limit]?.value;
+  });
+}
+
+/** A chart with each limited series labeled by its limit, those of no limit excluded. */
+export function limitedChart(
+  chart: ChartDefinition,
+  limits: readonly (number | undefined)[],
+  snapshot: Pick<MetricsSnapshot, 'miningChannels'>
+): ChartDefinition {
+  const series = chart.series.flatMap((item, index) => {
+    const limit = limits[index];
+    if (limit === undefined) return [item];
+    return limit === 0 ? [] : [{ ...item, label: `${chartSeriesLabel(item, snapshot)} (${String(limit)})` }];
+  });
+  return series.length === 0 ? chart : { ...chart, series };
 }
 
 export function unitLabel(unit: SignalUnit): string {

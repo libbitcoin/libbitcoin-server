@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { CHART_COLORS, chartSignals, createChartFromTemplate, parseChartDefinitions } from '@/lib/chart-config';
+import { CHART_COLORS, CHART_TEMPLATES, LAYOUT_VERSION, TEMPLATE_CATEGORIES, chartSignals, createChartFromTemplate, defaultChartDefinitions, parseChartDefinitions } from '@/lib/chart-config';
+import { chartSeriesLimits, limitedChart } from '@/lib/chart-data';
 
 function version1Chart(id: string, signalIds: readonly string[], measure = 'occurrence-rate') {
   return {
@@ -17,6 +18,19 @@ function version1Chart(id: string, signalIds: readonly string[], measure = 'occu
   };
 }
 
+test('chart_data__limited_chart__limits__labeled_and_zero_excluded', () => {
+  const chart = createChartFromTemplate('service-connections');
+  const snapshot = {
+    miningChannels: [],
+    signalLatest: {
+      'metrics:connections-limit-admin': { value: 10, time: 0 },
+      'metrics:connections-limit-native': { value: 0, time: 0 },
+    },
+  };
+  const limited = 'series' in chart ? limitedChart(chart, chartSeriesLimits(chart, snapshot), snapshot) : chart;
+  expect('series' in limited ? limited.series.map((item) => item.label) : []).toEqual(['Admin (10)', 'Electrum', 'Sparrow', 'Esplora', 'bitcoind', 'btcd', 'Stratum v1', 'Stratum v2', 'Stratum SL', 'ZMQ']);
+});
+
 function signalIds(charts: ReturnType<typeof parseChartDefinitions>) {
   return charts?.map((chart) => ('series' in chart ? chart.series.map((item) => item.signalId) : []));
 }
@@ -30,6 +44,11 @@ test('version 1 layout renumbers events and drops removed ones', () => {
     ],
   });
   expect(signalIds(charts)).toEqual([['event:0', 'event:7', 'event:8', 'event:38']]);
+});
+
+test('store reload series is dropped from a layout', () => {
+  const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['event:12', 'event:13'], 'payload-maximum')] });
+  expect(signalIds(charts)).toEqual([['event:12']]);
 });
 
 test('version 2 layout is not renumbered', () => {
@@ -51,4 +70,18 @@ test('chart signals ignore series order and match a template copy', () => {
   const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('a', ['event:3', 'event:0']), version1Chart('b', ['event:0', 'event:3'])] });
   expect(new Set(charts?.map(chartSignals)).size).toBe(1);
   expect(chartSignals(createChartFromTemplate('top-latency'))).toBe(chartSignals(createChartFromTemplate('top-latency')));
+});
+
+test('chart_config__default_charts__every_template_in_picker_order', () => {
+  const picker = TEMPLATE_CATEGORIES.flatMap((category) => CHART_TEMPLATES.filter((template) => template.category === category).map((template) => template.chart.id));
+  expect(defaultChartDefinitions().map((chart) => chart.id)).toEqual(picker);
+});
+
+test('chart_config__default_charts__distinct_ids', () => {
+  const ids = defaultChartDefinitions().map((chart) => chart.id);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
+test('chart_config__default_charts__layout_valid', () => {
+  expect(parseChartDefinitions({ version: LAYOUT_VERSION, charts: defaultChartDefinitions() })).not.toBeNull();
 });

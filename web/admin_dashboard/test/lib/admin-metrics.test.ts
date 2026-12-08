@@ -17,6 +17,8 @@ function metrics(sent: number, closed: number, cpu: number) {
       'bs_channel_closed_total{reason="stalled"} 1',
       'bs_connections{service="native"} 3',
       'bs_connections{service="admin"} 2',
+      'bs_connections_limit{service="admin"} 10',
+      'bs_connections_limit{service="esplora"} 0',
       '',
     ].join('\n')
   );
@@ -29,6 +31,8 @@ test('admin_metrics__record__first_poll__gauges_without_rates', () => {
   expect(points.get('metrics:peers-inbound')).toBeNull();
   expect(points.get('metrics:ping-average')).toBe(125);
   expect(points.get('metrics:connections')).toBe(5);
+  expect(points.get('metrics:connections-limit-admin')).toBe(10);
+  expect(points.get('metrics:connections-limit-esplora')).toBe(0);
   expect(points.get('metrics:bytes-sent')).toBeNull();
   expect(points.get('metrics:cpu')).toBeNull();
 });

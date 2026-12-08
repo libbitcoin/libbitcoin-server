@@ -1,6 +1,7 @@
 import {
   EVENT_DEFINITIONS,
   POLLED_EVENT_IDS,
+  UNSERVED_EVENT_IDS,
   type EventValueKind,
   eventValueInMilliseconds,
   getEventDefinition,
@@ -425,7 +426,10 @@ const declaredSignals: SignalDefinition[] = [
     signal.id === 'pool:vsize' ? [...poolStorageSignal, poolSignal(signal)] : [poolSignal(signal)]
   ),
   ...EVENT_DEFINITIONS.filter(
-    (definition) => definition.name !== 'unknown' && !POLLED_EVENT_IDS.includes(definition.id)
+    (definition) =>
+      definition.name !== 'unknown' &&
+      !POLLED_EVENT_IDS.includes(definition.id) &&
+      !UNSERVED_EVENT_IDS.includes(definition.id)
   ).flatMap((definition) => eventSignals(definition.id)),
   ...metricSignals('services'),
 ];
