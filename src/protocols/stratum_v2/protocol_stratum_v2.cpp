@@ -217,11 +217,13 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     const auto floor = to_hash_difficulty(max_target);
     const auto start = channel_->start_difficulty(hash_rate);
     const auto difficulty = std::max(floor, start);
+    const auto payee = options_.payout_address.empty() ? rig::party::miner :
+        rig::party::pool;
     const auto rig = emplace_shared<v2_rig>(prefix, difficulty, id,
         standard);
 
     rig->set_max_target(max_target);
-    rig->set_payout(payout);
+    rig->set_payout(payout, payee);
     channel_->add_rig(id, rig,
     {
         .service = "stratum_v2",
@@ -366,7 +368,7 @@ void protocol_stratum_v2::submit_share(const share& share,
     }
 
     // Version bits are rolled only within the general purpose bits (bip320).
-    const auto bits = bit_xor(share.version, job->version);
+    const auto bits = bit_xor(share.version, job->held->context.version);
     if (!is_zero(bit_and(bits, bit_not(version_rolling_mask))))
     {
         share_dropped(share, "invalid-version", error::invalid_argument);
@@ -466,18 +468,20 @@ void protocol_stratum_v2::send_job(rig& rig,
     }
 
     const auto id = rig.issue(job, clean);
+    const auto& held = *job->held;
+    const auto prefix = channel_->job_prefix(*job);
     const auto start = clean ? std::optional<uint32_t>{} :
         std::optional<uint32_t>{ job->timestamp };
 
     if (state.standard)
     {
-        const auto coinbase = coinbase_unwitnessed(job->prefix,
-            rig.extranonce(), job->suffix);
+        const auto coinbase = coinbase_unwitnessed(prefix, rig.extranonce(),
+            job->suffix);
 
         const new_mining_job standard
         {
-            state.id, id, start, job->version,
-            coinbase_root(bitcoin_hash(coinbase), job->held->branch)
+            state.id, id, start, held.context.version,
+            coinbase_root(bitcoin_hash(coinbase), held.branch)
         };
 
         SEND(standard, handle_send, _1);
@@ -487,8 +491,8 @@ void protocol_stratum_v2::send_job(rig& rig,
         const auto rolling = !channel_->is_signed();
         const new_extended_mining_job extended
         {
-            state.id, id, start, job->version, rolling, job->held->branch,
-            job->prefix, job->suffix
+            state.id, id, start, held.context.version, rolling, held.branch,
+            prefix, job->suffix
         };
 
         SEND(extended, handle_send, _1);
@@ -496,9 +500,12 @@ void protocol_stratum_v2::send_job(rig& rig,
 
     if (clean)
     {
+        const auto bits = work_required(held.context, job->timestamp,
+            system_settings());
+
         const set_new_prev_hash previous
         {
-            state.id, id, job->previous, job->timestamp, job->bits
+            state.id, id, held.previous, job->timestamp, bits
         };
 
         SEND(previous, handle_send, _1);

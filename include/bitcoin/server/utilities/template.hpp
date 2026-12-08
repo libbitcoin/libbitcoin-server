@@ -39,6 +39,10 @@ BCS_API std::optional<uint32_t> easy_timestamp(
 BCS_API uint32_t work_required(const system::chain::context& ctx,
     uint32_t timestamp, const system::settings& settings) NOEXCEPT;
 
+/// Value of the coinbase of the template, its subsidy and fees.
+BCS_API uint64_t coinbase_value(const node::block_template& held,
+    const system::settings& settings) NOEXCEPT;
+
 } // namespace server
 } // namespace libbitcoin
 

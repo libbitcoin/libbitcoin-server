@@ -66,7 +66,7 @@ share_outcome CLASS::check_share(rig& rig, const job& job,
     using namespace system;
 
     // A signed job is valid only with its own version, time and extranonce.
-    if (mining_->is_signed() && (version != job.version ||
+    if (mining_->is_signed() && (version != job.held->context.version ||
         timestamp != job.timestamp || !rolled.empty()))
     {
         ec = system::error::invalid_signet_solution;
@@ -75,8 +75,8 @@ share_outcome CLASS::check_share(rig& rig, const job& job,
     }
 
     return check_coinbase(rig, job, difficulty, version, timestamp, nonce,
-        coinbase_unwitnessed(job.prefix, splice(rig.extranonce(), rolled),
-            job.suffix), out, ec);
+        coinbase_unwitnessed(mining_->job_prefix(job),
+            splice(rig.extranonce(), rolled), job.suffix), out, ec);
 }
 
 TEMPLATE
@@ -104,21 +104,22 @@ share_outcome CLASS::to_outcome(rig& rig, const job& job,
     BC_ASSERT(this->stranded());
     using namespace system;
 
+    const auto& bitcoin = this->system_settings();
+    const auto& held = *job.held;
     out = chain::header
     {
         version,
-        job.previous,
-        coinbase_root(bitcoin_hash(coinbase), job.held->branch),
+        held.previous,
+        coinbase_root(bitcoin_hash(coinbase), held.branch),
         timestamp,
-        job.bits,
+        work_required(held.context, job.timestamp, bitcoin),
         nonce
     };
 
-    const auto& bitcoin = this->system_settings();
     const auto limit = add<uint64_t>(network::unix_time(),
         bitcoin.timestamp_limit_seconds);
 
-    auto ctx = job.held->context;
+    auto ctx = held.context;
     ctx.work_required = work_required(ctx, timestamp, bitcoin);
     ec = out.accept(ctx, bitcoin.retargeting_interval());
     if (ec)
@@ -139,7 +140,7 @@ share_outcome CLASS::to_outcome(rig& rig, const job& job,
     const auto hash = out.hash();
     const auto value = to_uintx(hash);
     if (value > to_share_target(difficulty) &&
-        value > chain::compact::expand(job.bits))
+        value > chain::compact::expand(out.bits()))
         return share_outcome::low_difficulty;
 
     if (!rig.accept(hash))
@@ -155,8 +156,9 @@ void CLASS::accept_share(rig& rig, const job& job,
 {
     BC_ASSERT(this->stranded());
     using namespace system;
-    accept_coinbase(rig, job, header, coinbase_unwitnessed(job.prefix,
-        splice(rig.extranonce(), rolled), job.suffix));
+    accept_coinbase(rig, job, header, coinbase_unwitnessed(
+        mining_->job_prefix(job), splice(rig.extranonce(), rolled),
+        job.suffix));
 }
 
 TEMPLATE
@@ -167,7 +169,7 @@ void CLASS::accept_coinbase(rig& rig, const job& job,
     BC_ASSERT(this->stranded());
     using namespace system;
 
-    if (to_uintx(header.hash()) <= chain::compact::expand(job.bits))
+    if (to_uintx(header.hash()) <= chain::compact::expand(header.bits()))
         submit_mined(rig, header, job, coinbase);
 
     mining_->retarget(rig);
@@ -198,7 +200,8 @@ void CLASS::record_share(const rig& rig, const job& job,
     switch (outcome)
     {
         case share_outcome::accepted:
-            result = to_uintx(header.hash()) <= chain::compact::expand(job.bits) ?
+            result = to_uintx(header.hash()) <=
+                chain::compact::expand(header.bits()) ?
                 "submitted" : "accepted";
             break;
         case share_outcome::duplicate:

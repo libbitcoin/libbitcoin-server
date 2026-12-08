@@ -120,7 +120,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     }
 
     // Version bits are rolled only within the configured mask (bip310).
-    auto version = job->version;
+    auto version = job->held->context.version;
     if (!version_bits.empty())
     {
         uint32_t bits{};
@@ -244,20 +244,23 @@ void protocol_stratum_v1::send_job(rig& rig,
     }
 
     const auto id = rig.issue(job, clean);
+    const auto& held = *job->held;
+    const auto bits = work_required(held.context, job->timestamp,
+        system_settings());
 
     array_t branch{};
-    for (const auto& hash: job->held->branch)
+    for (const auto& hash: held.branch)
         branch.emplace_back(encode_base16(hash));
 
     send_notification(version::v1, "mining.notify", array_t
     {
         encode_word(id),
-        to_stratum_hash(job->previous),
-        encode_base16(job->prefix),
+        to_stratum_hash(held.previous),
+        encode_base16(channel_->job_prefix(*job)),
         encode_base16(job->suffix),
         std::move(branch),
-        encode_word(job->version),
-        encode_word(job->bits),
+        encode_word(held.context.version),
+        encode_word(bits),
         encode_word(job->timestamp),
         clean
     });

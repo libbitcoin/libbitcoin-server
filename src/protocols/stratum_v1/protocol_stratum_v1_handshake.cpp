@@ -235,7 +235,8 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
 
     // The payout of the rig is set by its first authorized worker.
     if (!channel_->has_payout())
-        channel_->rig()->set_payout(payout);
+        channel_->rig()->set_payout(payout,
+            address.empty() ? rig::party::miner : rig::party::pool);
 
     channel_->authorize(username);
     send_result(true);

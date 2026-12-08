@@ -25,20 +25,15 @@ using job = server::rig::job;
 
 static const server::extranonces::prefix prefix{ to_shared(data_chunk{ 0x2a, 0x00, 0x00, 0x00 }) };
 
-// A job distinguished by its version.
-static job::cptr make_job(uint32_t version) NOEXCEPT
+// A job of the previous block hash, distinguished by its timestamp.
+static job::cptr make_job(uint32_t timestamp,
+    const hash_digest& previous={}) NOEXCEPT
 {
-    return to_shared(job{ .version = version });
+    const auto held = to_shared(node::block_template{ .previous = previous });
+    return to_shared(job{ .held = held, .timestamp = timestamp });
 }
 
-// A job of the previous block hash.
-static job::cptr make_job(uint32_t version,
-    const hash_digest& previous) NOEXCEPT
-{
-    return to_shared(job{ .previous = previous, .version = version });
-}
-
-// Issue jobs of versions [first, first + count), unclean.
+// Issue jobs of timestamps [first, first + count), unclean.
 static void issue_jobs(server::rig& channel, uint32_t first,
     size_t count) NOEXCEPT
 {
@@ -74,9 +69,9 @@ BC_AUTO_TEST_CASE(rig__issue__sequential__identifiers_and_current)
     const auto second = channel.issue(make_job(11), false);
     BC_REQUIRE_EQUAL(first, 0u);
     BC_REQUIRE_EQUAL(second, 1u);
-    BC_REQUIRE_EQUAL(channel.current()->version, 11u);
-    BC_REQUIRE_EQUAL(channel.find(0)->version, 10u);
-    BC_REQUIRE_EQUAL(channel.find(1)->version, 11u);
+    BC_REQUIRE_EQUAL(channel.current()->timestamp, 11u);
+    BC_REQUIRE_EQUAL(channel.find(0)->timestamp, 10u);
+    BC_REQUIRE_EQUAL(channel.find(1)->timestamp, 11u);
     BC_REQUIRE(!channel.find(2));
 }
 
@@ -86,7 +81,7 @@ BC_AUTO_TEST_CASE(rig__issue__clean__prior_jobs_dropped)
     channel.issue(make_job(10), false);
     BC_REQUIRE_EQUAL(channel.issue(make_job(11), true), 1u);
     BC_REQUIRE(!channel.find(0));
-    BC_REQUIRE_EQUAL(channel.find(1)->version, 11u);
+    BC_REQUIRE_EQUAL(channel.find(1)->timestamp, 11u);
 }
 
 BC_AUTO_TEST_CASE(rig__issue__above_maximum__oldest_dropped)
@@ -94,8 +89,8 @@ BC_AUTO_TEST_CASE(rig__issue__above_maximum__oldest_dropped)
     server::rig channel{ prefix, 1.0 };
     issue_jobs(channel, 100, add1(server::rig::maximum_jobs));
     BC_REQUIRE(!channel.find(0));
-    BC_REQUIRE_EQUAL(channel.find(1)->version, 101u);
-    BC_REQUIRE_EQUAL(channel.current()->version, 116u);
+    BC_REQUIRE_EQUAL(channel.find(1)->timestamp, 101u);
+    BC_REQUIRE_EQUAL(channel.current()->timestamp, 116u);
 }
 
 BC_AUTO_TEST_CASE(rig__accept__distinct__counted)
@@ -162,12 +157,13 @@ BC_AUTO_TEST_CASE(rig__set_difficulty__set__expected)
     BC_REQUIRE_EQUAL(channel.notified(), 2.0);
 }
 
-BC_AUTO_TEST_CASE(rig__set_payout__set__expected)
+BC_AUTO_TEST_CASE(rig__set_payout__miner__expected)
 {
     server::rig channel{ prefix, 1.0 };
     const chain::script payout{ chain::script::to_pay_key_hash_pattern(short_hash{ 0x42 }) };
-    channel.set_payout(payout);
+    channel.set_payout(payout, server::rig::party::miner);
     BC_REQUIRE(channel.payout() == payout);
+    BC_REQUIRE(channel.payee() == server::rig::party::miner);
 }
 
 BC_AUTO_TEST_CASE(rig__set_floor__set__expected)

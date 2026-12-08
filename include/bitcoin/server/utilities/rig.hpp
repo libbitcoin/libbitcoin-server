@@ -35,6 +35,13 @@ public:
     /// Jobs retained for share submission, the oldest dropped first.
     static constexpr size_t maximum_jobs = 16;
 
+    /// The party that built or is paid by the coinbase of a job.
+    enum class party : uint8_t
+    {
+        pool,
+        miner
+    };
+
     /// A job issued to the rig, of a held template.
     struct job
     {
@@ -43,12 +50,10 @@ public:
         node::block_template::cptr held{};
         system::data_chunk prefix{};
         system::data_chunk suffix{};
-        system::hash_digest previous{};
-        uint32_t version{};
-        uint32_t bits{};
         uint32_t timestamp{};
         double difficulty{};
-        uint64_t value{};
+        party builder{};
+        party payee{};
     };
 
     rig(const extranonces::prefix& prefix,
@@ -61,9 +66,10 @@ public:
     const std::string& key() const NOEXCEPT;
     void set_key(const std::string& key) NOEXCEPT;
 
-    /// The script paid by the coinbase of the rig's jobs.
+    /// The script and party paid by the coinbase of the rig's jobs.
     const system::chain::script& payout() const NOEXCEPT;
-    void set_payout(const system::chain::script& payout) NOEXCEPT;
+    party payee() const NOEXCEPT;
+    void set_payout(const system::chain::script& payout, party payee) NOEXCEPT;
 
     /// The share difficulty of jobs issued to the rig.
     double difficulty() const NOEXCEPT;
@@ -116,6 +122,7 @@ private:
     const extranonces::prefix prefix_;
     std::string key_{};
     system::chain::script payout_{};
+    party payee_{};
     std::deque<entry> jobs_{};
     std::unordered_set<system::hash_digest> hashes_{};
     network::steady_clock::time_point window_;

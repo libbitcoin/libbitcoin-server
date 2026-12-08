@@ -62,6 +62,9 @@ public:
     /// True if jobs carry a signet solution, so only the nonce is rolled.
     bool is_signed() const NOEXCEPT;
 
+    /// The coinbase prefix of the job, derived for a pool template.
+    system::data_chunk job_prefix(const job& job) const NOEXCEPT;
+
     /// Add or remove a mining rig of the connection, registering its
     /// entry (service, transport, client and workers).
     void add_rig(uint32_t id, const rig::ptr& rig,

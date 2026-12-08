@@ -109,6 +109,15 @@ bool channel_mining::is_signed() const NOEXCEPT
     return !session_->server_settings().signet.secrets.empty();
 }
 
+data_chunk channel_mining::job_prefix(const job& job) const NOEXCEPT
+{
+    if (!job.prefix.empty())
+        return job.prefix;
+
+    return coinbase_prefix(job.held->context.height, options_.coinbase_tag,
+        extranonce_size());
+}
+
 const network::deadline::ptr& channel_mining::authorize_timer() const NOEXCEPT
 {
     return authorize_timer_;
@@ -249,18 +258,9 @@ void channel_mining::do_template(const code& ec,
 
     const auto& ctx = held->context;
     const auto& bitcoin = session_->system_settings();
-    const auto height = ctx.height;
     const auto minimum = minimum_timestamp(ctx, bitcoin);
     const auto timestamp = std::max(network::unix_time(), minimum);
     const auto bits = work_required(ctx, timestamp, bitcoin);
-    const auto subsidy = block::subsidy(height,
-        bitcoin.subsidy_interval_blocks,
-        bitcoin.initial_subsidy(),
-        bitcoin.forks.bip42);
-
-    const auto value = ceilinged_add(subsidy, held->fees);
-    const auto prefix = coinbase_prefix(height, options_.coinbase_tag,
-        extranonce_size());
 
     for (const auto& entry: rigs_)
     {
@@ -271,15 +271,11 @@ void channel_mining::do_template(const code& ec,
 
         job next
         {
-            held,
-            prefix,
-            {},
-            held->previous,
-            ctx.version,
-            bits,
-            timestamp,
-            job_difficulty(rig.difficulty(), bits),
-            value
+            .held = held,
+            .timestamp = timestamp,
+            .difficulty = job_difficulty(rig.difficulty(), bits),
+            .builder = rig::party::pool,
+            .payee = rig.payee()
         };
 
         if (!set_suffix(rig, next))
@@ -288,7 +284,8 @@ void channel_mining::do_template(const code& ec,
             return;
         }
 
-        const auto clean = !current || current->previous != held->previous;
+        const auto clean = !current ||
+            current->held->previous != held->previous;
         sink_->send_job(rig, to_shared(std::move(next)), clean);
     }
 
@@ -305,18 +302,21 @@ void channel_mining::refresh(rig& rig) NOEXCEPT
     if (!current)
         return;
 
+    const auto& ctx = current->held->context;
+    const auto& bitcoin = session_->system_settings();
+    const auto prior = work_required(ctx, current->timestamp, bitcoin);
+
     auto copy = *current;
     copy.timestamp = std::max(network::unix_time(), add1(current->timestamp));
-    copy.bits = work_required(current->held->context, copy.timestamp,
-        session_->system_settings());
-    copy.difficulty = job_difficulty(rig.difficulty(), copy.bits);
+    const auto bits = work_required(ctx, copy.timestamp, bitcoin);
+    copy.difficulty = job_difficulty(rig.difficulty(), bits);
     if (is_signed() && !set_suffix(rig, copy))
     {
         channel_.stop(system::error::invalid_signet_solution);
         return;
     }
 
-    const auto clean = copy.bits != current->bits;
+    const auto clean = bits != prior;
     sink_->send_job(rig, to_shared(std::move(copy)), clean);
 }
 
@@ -355,27 +355,29 @@ bool channel_mining::set_suffix(const rig& rig, job& job) const NOEXCEPT
 {
     const auto& held = *job.held;
     const auto& ctx = held.context;
+    const auto& bitcoin = session_->system_settings();
+    const auto value = coinbase_value(held, bitcoin);
     if (!is_signed())
     {
-        job.suffix = coinbase_suffix(ctx, job.value, rig.payout(),
-            held.commitment);
+        job.suffix = coinbase_suffix(ctx, value, rig.payout(), held.commitment);
         return true;
     }
 
-    const auto bare = coinbase_suffix(ctx.height, job.value, rig.payout(),
+    const auto bare = coinbase_suffix(ctx.height, value, rig.payout(),
         held.commitment, {});
     const chain::transaction coinbase
     {
-        coinbase_unwitnessed(job.prefix, rig.extranonce(), bare), false
+        coinbase_unwitnessed(job_prefix(job), rig.extranonce(), bare), false
     };
 
     auto txids = session_->archive().get_merkle_leaves(held.links);
     txids.front() = coinbase.hash(false);
 
     data_chunk solution{};
+    const auto bits = work_required(ctx, job.timestamp, bitcoin);
     const chain::header header
     {
-        job.version, job.previous, {}, job.timestamp, job.bits, {}
+        ctx.version, held.previous, {}, job.timestamp, bits, {}
     };
 
     if (!signet_solution(solution, header, coinbase, std::move(txids),
@@ -383,7 +385,7 @@ bool channel_mining::set_suffix(const rig& rig, job& job) const NOEXCEPT
         session_->server_settings().signet.secrets))
         return false;
 
-    job.suffix = coinbase_suffix(ctx.height, job.value, rig.payout(),
+    job.suffix = coinbase_suffix(ctx.height, value, rig.payout(),
         held.commitment, solution);
     return true;
 }

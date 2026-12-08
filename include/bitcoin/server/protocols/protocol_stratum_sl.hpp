@@ -127,8 +127,8 @@ private:
         double difficulty, bool known, const submit_share& share) NOEXCEPT;
     void submit_open(sl_rig& session, const job& job,
         double difficulty, bool known, const submit_share& share) NOEXCEPT;
-    bool respond(sl_rig& session, const job& job,
-        const submit_share& share, share_outcome outcome, bool known,
+    bool respond(sl_rig& session, const submit_share& share,
+        share_outcome outcome, bool known,
         const system::chain::header& header, const code& ec) NOEXCEPT;
     void share_responded(const submit_share& share, share_status status,
         const std::string& reason, bool found=false) NOEXCEPT;

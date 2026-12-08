@@ -53,9 +53,15 @@ const chain::script& rig::payout() const NOEXCEPT
     return payout_;
 }
 
-void rig::set_payout(const chain::script& payout) NOEXCEPT
+rig::party rig::payee() const NOEXCEPT
+{
+    return payee_;
+}
+
+void rig::set_payout(const chain::script& payout, party payee) NOEXCEPT
 {
     payout_ = payout;
+    payee_ = payee;
 }
 
 double rig::difficulty() const NOEXCEPT
@@ -91,7 +97,7 @@ void rig::set_notified(double difficulty) NOEXCEPT
 uint32_t rig::issue(const job::cptr& job, bool clean) NOEXCEPT
 {
     const auto prior = current();
-    if (prior && prior->previous != job->previous)
+    if (prior && prior->held->previous != job->held->previous)
         superseded_ = next_;
 
     if (clean)
