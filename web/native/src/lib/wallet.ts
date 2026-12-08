@@ -22,7 +22,14 @@ const branchSchema = z.object({
 });
 
 const conflictTxSchema = z.object({ hash: z.string(), inputs: z.array(inputSchema) });
-const conflictSchema = z.object({ complete: z.boolean(), txs: z.array(conflictTxSchema) });
+const conflictSchema = z.object({
+  complete: z.boolean(),
+  exact: z.boolean().default(false),
+  least: z.array(z.string()).default([]),
+  most: z.array(z.string()).default([]),
+  expected: z.array(z.string()).default([]),
+  txs: z.array(conflictTxSchema),
+});
 
 const accountSchema = z.object({
   descriptor: z.string(),
@@ -44,16 +51,21 @@ export type WalletAccount = z.infer<typeof accountSchema>;
 export type WalletRemoval = z.infer<typeof removalSchema>;
 export type WalletConflict = z.infer<typeof conflictSchema>;
 
+/** An outcome of the pending txs: the ceiling (receipts confirm, sends do
+ * not), the pool's outcomes of most and least value to the receipts, the
+ * outcome the template chooses, and the floor (sends confirm, receipts do
+ * not). Conflicts are resolved by the pool in all but ceiling and floor. */
+export type OutcomeKind = 'ceiling' | 'max' | 'expected' | 'min' | 'floor';
+
 /** Pending wallet txs that confirm in an outcome, the value they add, and
- * whether it is an outcome of most or least value. */
+ * the outcomes it is. */
 export interface WalletOutcome {
   txs: string[];
   value: number;
-  best: boolean;
-  worst: boolean;
+  kinds: OutcomeKind[];
 }
 
-export type TxStatus = 'confirmed' | 'immature' | 'pending' | 'conflicting';
+export type TxStatus = 'confirmed' | 'immature' | 'pending' | 'expected' | 'conflicting';
 
 export interface WalletEntry {
   tx: WalletTx;
@@ -65,8 +77,11 @@ export interface WalletEntry {
 export interface WalletBalance {
   confirmed: number;
   immature: number;
-  best: number;
-  worst: number;
+  ceiling: number;
+  max: number | null;
+  expected: number;
+  min: number | null;
+  floor: number;
 }
 
 export type WalletFrame =
@@ -85,8 +100,6 @@ const STORAGE_KEY = 'libbitcoinNativeWallet';
 const COLLAPSED_KEY = 'libbitcoinNativeWalletCollapsed';
 const SATOSHIS_KEY = 'libbitcoinNativeWalletSatoshis';
 const WALLET_SATOSHIS_KEY = 'libbitcoinNativeWalletUnit';
-const MAXIMUM_OUTCOMES = 1_024;
-const MAXIMUM_RESOLUTIONS = 32;
 const SEARCH_LIMIT = 1_000_000;
 
 function tabStorage(): Storage | null {
@@ -345,52 +358,6 @@ export function walletConflicts(accounts: readonly WalletAccount[]): WalletConfl
   return [...conflicts.values()];
 }
 
-// Txs of the conflict, each after its parents among them.
-function parentsFirst(conflict: WalletConflict): WalletConflict['txs'] {
-  const pending = [...conflict.txs];
-  const listed = new Set<string>();
-  const members = new Set(pending.map((tx) => tx.hash));
-  const ordered: WalletConflict['txs'] = [];
-  while (pending.length > 0) {
-    const ready = pending.findIndex((tx) => tx.inputs.every((input) => !members.has(input.hash) || listed.has(input.hash)));
-    const [next] = pending.splice(Math.max(ready, 0), 1);
-    listed.add(next.hash);
-    ordered.push(next);
-  }
-  return ordered;
-}
-
-// The txs of each outcome of a conflict: no two spend one coin, each has its
-// parents among the conflict's txs, and no other tx can be added. Null if the
-// conflict is incomplete or has more outcomes than are worked out.
-export function conflictOutcomes(conflict: WalletConflict): string[][] | null {
-  if (!conflict.complete) return null;
-
-  const txs = parentsFirst(conflict);
-  const members = new Set(txs.map((tx) => tx.hash));
-  const parents = txs.map((tx) => tx.inputs.map((input) => input.hash).filter((hash) => members.has(hash)));
-  const points = txs.map((tx) => tx.inputs.map(pointOf));
-  const fits = (chosen: ReadonlySet<string>, spent: ReadonlySet<string>, index: number) =>
-    parents[index].every((hash) => chosen.has(hash)) && points[index].every((point) => !spent.has(point));
-
-  const outcomes: string[][] = [];
-  const visit = (index: number, chosen: ReadonlySet<string>, spent: ReadonlySet<string>): void => {
-    if (outcomes.length > MAXIMUM_OUTCOMES) return;
-    if (index === txs.length) {
-      if (txs.every((tx, at) => chosen.has(tx.hash) || !fits(chosen, spent, at)))
-        outcomes.push(txs.filter((tx) => chosen.has(tx.hash)).map((tx) => tx.hash));
-      return;
-    }
-
-    if (fits(chosen, spent, index))
-      visit(index + 1, new Set([...chosen, txs[index].hash]), new Set([...spent, ...points[index]]));
-    visit(index + 1, chosen, spent);
-  };
-
-  visit(0, new Set(), new Set());
-  return outcomes.length > MAXIMUM_OUTCOMES ? null : outcomes;
-}
-
 interface PendingNode {
   hash: string;
   amount: number;
@@ -519,73 +486,80 @@ function pendingBounds(nodes: readonly PendingNode[]): { best: Bound; worst: Bou
   return { best: sum(groups.map((group) => extreme(group, 1))), worst: sum(groups.map((group) => extreme(group, -1))) };
 }
 
-// The txs that confirm in each combination of the outcomes of the conflicts,
-// with every pending tx of no conflict whose pending parents confirm. None if
-// an outcome of a conflict is not worked out or there are too many.
-function resolutions(nodes: readonly PendingNode[], conflicts: readonly WalletConflict[]): Set<string>[] {
-  const choices = conflicts.map(conflictOutcomes);
-  const count = choices.reduce((total, outcomes) => total * (outcomes?.length ?? Infinity), 1);
-  if (count > MAXIMUM_RESOLUTIONS) return [];
+// The pending txs that confirm when those of each conflict picked confirm,
+// with every pending tx of no conflict, each only if its pending parents
+// confirm. Null if an outcome of a conflict is not given.
+function confirming(
+  nodes: readonly PendingNode[],
+  conflicts: readonly WalletConflict[],
+  pick: (conflict: WalletConflict) => readonly string[] | null
+): Set<string> | null {
+  const picked = conflicts.map(pick);
+  if (picked.some((txs) => txs === null)) return null;
 
-  const combinations = choices.reduce<string[][]>(
-    (partials, outcomes) => partials.flatMap((partial) => (outcomes ?? []).map((txs) => [...partial, ...txs])),
-    [[]]
-  );
-  return combinations.map((combination) => {
-    const resolved = new Set(combination);
-    const confirms = new Set<string>();
-    for (const node of nodes)
-      if ((!node.conflicted || resolved.has(node.hash)) && node.parents.every((parent) => confirms.has(parent)))
-        confirms.add(node.hash);
-    return confirms;
-  });
+  const resolved = new Set(picked.flatMap((txs) => txs ?? []));
+  const confirms = new Set<string>();
+  for (const node of nodes)
+    if ((!node.conflicted || resolved.has(node.hash)) && node.parents.every((parent) => confirms.has(parent)))
+      confirms.add(node.hash);
+  return confirms;
 }
 
-// The outcomes of the pending txs of the entries, most value first: the
-// outcomes of most and of least value and each resolution of the conflicts,
-// each listing its txs in the order of the entries, outcomes alike once.
+const most = (conflict: WalletConflict) => (conflict.exact ? conflict.most : null);
+const least = (conflict: WalletConflict) => (conflict.exact ? conflict.least : null);
+const expected = (conflict: WalletConflict) => conflict.expected;
+
+// The outcomes of the pending txs of the entries, most value first, each
+// listing its txs in the order of the entries, outcomes alike once.
 export function walletOutcomes(entries: readonly WalletEntry[], conflicts: readonly WalletConflict[] = []): WalletOutcome[] {
   const nodes = pendingNodes(entries, conflicts);
   const { best, worst } = pendingBounds(nodes);
   const pending = entries.filter((entry) => entry.tx.height === null);
-  const outcome = (txs: ReadonlySet<string>) => {
-    const listed = pending.filter((entry) => txs.has(entry.tx.hash));
-    return { txs: listed.map((entry) => entry.tx.hash), value: listed.reduce((total, entry) => total + entry.amount, 0) };
-  };
-
   const outcomes = new Map<string, WalletOutcome>();
-  const add = (txs: ReadonlySet<string> | null, flags: { best: boolean; worst: boolean }) => {
+  const add = (txs: ReadonlySet<string> | null, kind: OutcomeKind) => {
     if (txs === null) return;
-    const next = outcome(txs);
-    const key = next.txs.join();
+    const listed = pending.filter((entry) => txs.has(entry.tx.hash));
+    const key = listed.map((entry) => entry.tx.hash).join();
     const known = outcomes.get(key);
-    outcomes.set(key, { ...next, best: flags.best || (known?.best ?? false), worst: flags.worst || (known?.worst ?? false) });
+    if (known) known.kinds.push(kind);
+    else
+      outcomes.set(key, {
+        txs: listed.map((entry) => entry.tx.hash),
+        value: listed.reduce((total, entry) => total + entry.amount, 0),
+        kinds: [kind],
+      });
   };
 
-  add(best.txs, { best: true, worst: false });
-  for (const txs of resolutions(nodes, conflicts)) add(txs, { best: false, worst: false });
-  add(worst.txs, { best: false, worst: true });
+  add(best.txs, 'ceiling');
+  add(confirming(nodes, conflicts, most), 'max');
+  add(confirming(nodes, conflicts, expected), 'expected');
+  add(confirming(nodes, conflicts, least), 'min');
+  add(worst.txs, 'floor');
   return [...outcomes.values()].sort((a, b) => b.value - a.value);
 }
 
 // Each tx with its net amount to the wallet and its status. Pending txs of a
-// conflict are conflicting.
+// conflict are expected if they confirm in the outcome the template chooses,
+// and pending txs that do not are conflicting.
 export function walletEntries(txs: readonly WalletTx[], height: number, conflicts: readonly WalletConflict[] = []): WalletEntry[] {
   const conflicted = new Set(conflicts.flatMap((conflict) => conflict.txs.map((tx) => tx.hash)));
-  const entries = txs.map((tx) => {
+  const entries: WalletEntry[] = txs.map((tx) => {
     const received = tx.outputs.reduce((sum, output) => sum + output.value, 0);
     const sent = tx.inputs.reduce((sum, input) => sum + input.value, 0);
     const confirmations = tx.height === null ? 0 : height - tx.height + 1;
     const status: TxStatus =
       tx.height === null
-        ? conflicted.has(tx.hash)
-          ? 'conflicting'
-          : 'pending'
+        ? 'pending'
         : tx.coinbase && confirmations < COINBASE_MATURITY
           ? 'immature'
           : 'confirmed';
     return { tx, amount: received - sent, confirmations, status };
   });
+
+  const confirms = confirming(pendingNodes(entries, conflicts), conflicts, expected) ?? new Set<string>();
+  for (const entry of entries)
+    if (entry.status === 'pending')
+      entry.status = !confirms.has(entry.tx.hash) ? 'conflicting' : conflicted.has(entry.tx.hash) ? 'expected' : 'pending';
 
   return spendOrder(chronological(entries));
 }
@@ -664,18 +638,25 @@ export function runningTotals(entries: readonly WalletEntry[]): (number | null)[
   return totals;
 }
 
-// Confirmed and immature from the chain; the most and least the pending txs
-// can add, each with its pending parents and no two spending one coin.
+// Confirmed and immature from the chain; what the pending txs add in each
+// outcome, max and min null if the pool does not weigh every outcome.
 export function walletBalance(entries: readonly WalletEntry[], conflicts: readonly WalletConflict[] = []): WalletBalance {
   const sum = (status: TxStatus) =>
     entries.filter((entry) => entry.status === status).reduce((total, entry) => total + entry.amount, 0);
 
-  const { best, worst } = pendingBounds(pendingNodes(entries, conflicts));
+  const nodes = pendingNodes(entries, conflicts);
+  const { best, worst } = pendingBounds(nodes);
+  const value = (txs: ReadonlySet<string> | null) =>
+    txs === null ? null : entries.filter((entry) => txs.has(entry.tx.hash)).reduce((total, entry) => total + entry.amount, 0);
+
   return {
     confirmed: sum('confirmed'),
     immature: sum('immature'),
-    best: best.value,
-    worst: worst.value,
+    ceiling: best.value,
+    max: value(confirming(nodes, conflicts, most)),
+    expected: sum('pending') + sum('expected'),
+    min: value(confirming(nodes, conflicts, least)),
+    floor: worst.value,
   };
 }
 

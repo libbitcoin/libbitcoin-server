@@ -42,6 +42,7 @@ import {
   walletOutcomes,
   walletSummary,
   walletTxs,
+  type OutcomeKind,
   type TxStatus,
   type WalletAccount,
   type WalletConflict,
@@ -482,12 +483,11 @@ export function AccountCard({
                     <UnitToggle unit={shown} onToggle={toggleUnit} className="text-base font-normal" />
                   </p>
                   <div className="text-textMuted mt-2 space-y-0.5 text-sm tabular-nums">
-                    {(balance.best !== 0 || balance.worst !== 0) && (
+                    {(balance.ceiling !== 0 || balance.floor !== 0) && (
                       <p>
-                        {balance.worst === balance.best
-                          ? signed(balance.best, inSatoshis)
-                          : `${signed(balance.worst, inSatoshis)} to ${signed(balance.best, inSatoshis)}`}{' '}
-                        pending
+                        {signed(balance.expected, inSatoshis)} pending expected
+                        {balance.floor !== balance.ceiling &&
+                          ` · ${signed(balance.floor, inSatoshis)} to ${signed(balance.ceiling, inSatoshis)} possible`}
                       </p>
                     )}
                     {balance.immature !== 0 && <p>{format(balance.immature)} unspendable (immature coinbase)</p>}
@@ -569,7 +569,7 @@ function OutcomeList({
 }) {
   return (
     <div>
-      <h3 className="text-accent mb-3 text-lg font-semibold">{outcomes.length.toLocaleString()} Possible Outcomes</h3>
+      <h3 className="text-accent mb-3 text-lg font-semibold">{outcomes.length.toLocaleString()} Outcomes</h3>
       <ul className="space-y-3">
         {outcomes.map((outcome) => (
           <OutcomeItem
@@ -607,7 +607,7 @@ function OutcomeItem({
   const pending = entries.filter((entry) => entry.tx.height === null);
   const rows = pending.filter((entry) => confirms.has(entry.tx.hash));
   const totals = rows.reduceRight<number[]>((after, entry) => [(after[0] ?? held) + entry.amount, ...after], []);
-  const label = outcome.best ? 'Best case' : outcome.worst ? 'Worst case' : 'Possible';
+  const label = outcome.kinds.map((kind) => OUTCOME_TEXT[kind]).join(' · ');
   const format = (satoshis: number) => formatAmount(satoshis, inSatoshis);
 
   return (
@@ -655,6 +655,14 @@ function OutcomeItem({
     </li>
   );
 }
+
+const OUTCOME_TEXT: Record<OutcomeKind, string> = {
+  ceiling: 'Ceiling',
+  max: 'Max',
+  expected: 'Expected',
+  min: 'Min',
+  floor: 'Floor',
+};
 
 // Each conflict of pending txs, with the txs and coins that conflict.
 function ConflictList({ conflicts, entries }: { conflicts: readonly WalletConflict[]; entries: readonly WalletEntry[] }) {
@@ -794,6 +802,7 @@ const STATUS_TEXT: Record<TxStatus, string> = {
   confirmed: '',
   immature: 'Immature',
   pending: 'Pending',
+  expected: 'Pending · expected over a conflicting payment',
   conflicting: 'Pending · conflicts with another payment',
 };
 
