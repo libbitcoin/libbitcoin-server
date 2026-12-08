@@ -171,6 +171,10 @@ public:
     void get_stranded_states(const node::tx_links_cptr& links, bool conflicts,
         node::pool_states_handler&& handler) NOEXCEPT;
 
+    /// Pool components of links, handled off strand (thread safe).
+    void get_components(const node::tx_links_cptr& links,
+        node::pool_components_handler&& handler) NOEXCEPT;
+
     /// Receipts of the address appended, if presented by their value.
     code get_receipts(database::pool_receipts& out,
         const std::atomic_bool& cancel, const system::hash_digest& key,
@@ -249,6 +253,9 @@ private:
     void handle_get_stranded_states(const code& ec,
         const node::pool_states_cptr& states,
         const node::pool_states_handler& handler) NOEXCEPT;
+    void handle_get_components(const code& ec,
+        const node::pool_components_cptr& components,
+        const node::pool_components_handler& handler) NOEXCEPT;
 
     // These are thread safe.
     const configuration& config_;

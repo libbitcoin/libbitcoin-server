@@ -45,6 +45,7 @@ BC_AUTO_TEST_CASE(native__account__used_key__coinbase_tx)
     BC_REQUIRE(txs.at(0).at("inputs").as_array().empty());
     BC_REQUIRE_EQUAL(response.at("branches").at(0).at("next_index").to_number<uint32_t>(), 1u);
     BC_REQUIRE_EQUAL(response.at("branches").at(0).at("used").to_number<uint64_t>(), 1u);
+    BC_REQUIRE(response.at("conflicts").as_array().empty());
 }
 
 BC_AUTO_TEST_CASE(native__account__unused_ranged__one_branch)
@@ -179,6 +180,35 @@ BC_AUTO_TEST_CASE(native__ws_account_subscribe__pooled_spend__unconfirmed_tx)
     BC_REQUIRE(data.at("txs").at(0).at("height").is_null());
     BC_REQUIRE_EQUAL(data.at("txs").at(0).at("inputs").as_array().size(), 1u);
     BC_REQUIRE(data.at("removed").as_array().empty());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(native_account_rival_tests, native_rival_address_setup_fixture)
+
+// Both rivals pay the script, which owns neither input.
+static std::string rival_target() NOEXCEPT
+{
+    const auto& output = *test::rival_low.outputs_ptr()->front();
+    return "/v1/account/raw(" + system::encode_base16(output.script().to_data(false)) + ")?format=json";
+}
+
+BC_AUTO_TEST_CASE(native__account__rival_receipts__one_conflict)
+{
+    const auto response = get_json(rival_target());
+    const auto& conflict = response.at("conflicts").at(0);
+    const auto& txs = conflict.at("txs");
+    const auto spent = system::encode_hash(test::block5.transactions_ptr()->front()->hash(false));
+    BC_REQUIRE_EQUAL(response.at("txs").as_array().size(), 2u);
+    BC_REQUIRE_EQUAL(response.at("conflicts").as_array().size(), 1u);
+    BC_REQUIRE(conflict.at("complete").as_bool());
+    BC_REQUIRE_EQUAL(txs.as_array().size(), 2u);
+    BC_REQUIRE_EQUAL(txs.at(0).at("hash").as_string(), system::encode_hash(test::rival_low.hash(false)));
+    BC_REQUIRE_EQUAL(txs.at(1).at("hash").as_string(), system::encode_hash(test::rival_high.hash(false)));
+    BC_REQUIRE_EQUAL(txs.at(0).at("inputs").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(txs.at(0).at("inputs").at(0).at("hash").as_string(), spent);
+    BC_REQUIRE_EQUAL(txs.at(0).at("inputs").at(0).at("index").to_number<uint32_t>(), 0u);
+    BC_REQUIRE_EQUAL(txs.at(1).at("inputs").at(0).at("hash").as_string(), spent);
 }
 
 BC_AUTO_TEST_SUITE_END()

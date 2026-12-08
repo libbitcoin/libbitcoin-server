@@ -30,7 +30,8 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 json::value account_json(const std::string& descriptor, size_t height,
     const watched_account& account, const std::vector<watched_tx>& txs,
-    uint8_t p2kh, uint8_t p2sh, const std::string& witness) NOEXCEPT
+    const std::vector<watched_conflict>& conflicts, uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness) NOEXCEPT
 {
     const auto address = [&](const chain::scripts& scripts) NOEXCEPT
     {
@@ -93,12 +94,44 @@ json::value account_json(const std::string& descriptor, size_t height,
         });
     }
 
+    json::array components{};
+    for (const auto& conflict: conflicts)
+    {
+        json::array members{};
+        for (const auto& tx: conflict.txs)
+        {
+            json::array spends{};
+            for (const auto& spend: tx.spends)
+            {
+                spends.push_back(json::object
+                {
+                    { "hash", encode_hash(spend.point().hash()) },
+                    { "index", spend.point().index() },
+                    { "value", spend.value() }
+                });
+            }
+
+            members.push_back(json::object
+            {
+                { "hash", encode_hash(tx.hash) },
+                { "inputs", std::move(spends) }
+            });
+        }
+
+        components.push_back(json::object
+        {
+            { "complete", conflict.complete },
+            { "txs", std::move(members) }
+        });
+    }
+
     return json::object
     {
         { "descriptor", descriptor },
         { "height", height },
         { "branches", std::move(branches) },
-        { "txs", std::move(transactions) }
+        { "txs", std::move(transactions) },
+        { "conflicts", std::move(components) }
     };
 }
 
@@ -120,6 +153,7 @@ static std::string to_reason(database::tx_state state) NOEXCEPT
 
 json::value account_json(const std::string& descriptor, size_t height,
     const watched_account& account, const std::vector<watched_tx>& txs,
+    const std::vector<watched_conflict>& conflicts,
     const std::vector<watched_removal>& removed, uint8_t p2kh, uint8_t p2sh,
     const std::string& witness) NOEXCEPT
 {
@@ -133,8 +167,8 @@ json::value account_json(const std::string& descriptor, size_t height,
         });
     }
 
-    auto model = account_json(descriptor, height, account, txs, p2kh, p2sh,
-        witness);
+    auto model = account_json(descriptor, height, account, txs, conflicts,
+        p2kh, p2sh, witness);
 
     model.as_object()["removed"] = std::move(removals);
     return model;

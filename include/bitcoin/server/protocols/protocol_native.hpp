@@ -324,6 +324,7 @@ private:
         size_t height{};
         watched_account account{};
         std::vector<watched_tx> txs{};
+        std::vector<watched_conflict> conflicts{};
     };
 
     using account_ptr = std::shared_ptr<account_state>;
@@ -341,6 +342,7 @@ private:
         bool queued{};
         system::hashes touched{};
         std::unordered_set<database::tx_link::integer> unconfirmed{};
+        std::vector<system::hashes> conflicts{};
     };
 
     struct account_update
@@ -352,6 +354,7 @@ private:
         size_t touches{};
         size_t height{};
         std::vector<watched_tx> txs{};
+        std::vector<watched_conflict> conflicts{};
     };
 
     using update_ptr = std::shared_ptr<account_update>;
@@ -436,6 +439,10 @@ private:
         const node::pool_states_cptr& states, uint8_t media,
         const account_ptr& state, account_view view,
         const gate_t::ptr& gate) NOEXCEPT;
+    void handle_account_components(const code& ec,
+        const node::pool_components_cptr& components, uint8_t media,
+        const account_ptr& state, account_view view,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_account(const code& ec, uint8_t media,
         const account_ptr& state, account_view view,
         const gate_t::ptr& gate) NOEXCEPT;
@@ -454,6 +461,10 @@ private:
         const system::hashes& touched) NOEXCEPT;
     void do_update_account(const update_ptr& update) NOEXCEPT;
     void handle_update_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const update_ptr& update) NOEXCEPT;
+    void handle_update_components(const code& ec,
+        const node::pool_components_cptr& components,
         const node::pool_states_cptr& states,
         const update_ptr& update) NOEXCEPT;
     void complete_update_account(const code& ec,

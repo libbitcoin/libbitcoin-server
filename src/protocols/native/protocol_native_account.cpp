@@ -32,6 +32,21 @@ using namespace std::placeholders;
 
 constexpr auto relaxed = std::memory_order_relaxed;
 
+static std::vector<hashes> to_hashes(
+    const std::vector<watched_conflict>& conflicts) NOEXCEPT
+{
+    std::vector<hashes> out{};
+    out.reserve(conflicts.size());
+    for (const auto& conflict: conflicts)
+    {
+        auto& members = out.emplace_back();
+        for (const auto& tx: conflict.txs)
+            members.push_back(tx.hash);
+    }
+
+    return out;
+}
+
 BC_PUSH_WARNING(NO_INCOMPLETE_SWITCH)
 
 // handle_get_account...
@@ -197,24 +212,52 @@ void protocol_native::handle_account_states(const code& ec,
 {
     BC_ASSERT(!stranded());
 
-    if (!ec)
+    if (ec || view == account_view::balance)
     {
-        std::erase_if(state->txs, [&](watched_tx& tx) NOEXCEPT
-        {
-            if (tx.height.has_value())
-                return false;
-
-            const auto state = states->find(tx.link.value);
-            if (state == states->end() ||
-                state->second.state != database::tx_state::confirmable)
-                return true;
-
-            tx.time = state->second.time;
-            return false;
-        });
+        POST(complete_get_account, ec, media, state, view, gate);
+        return;
     }
 
-    POST(complete_get_account, ec, media, state, view, gate);
+    std::erase_if(state->txs, [&](watched_tx& tx) NOEXCEPT
+    {
+        if (tx.height.has_value())
+            return false;
+
+        const auto state = states->find(tx.link.value);
+        if (state == states->end() ||
+            state->second.state != database::tx_state::confirmable)
+            return true;
+
+        tx.time = state->second.time;
+        return false;
+    });
+
+    const auto pending = to_shared<database::tx_links>();
+    for (const auto& tx: state->txs)
+        if (!tx.height.has_value())
+            pending->push_back(tx.link);
+
+    get_components(pending, BIND(handle_account_components, _1, _2, media,
+        state, view, gate));
+}
+
+void protocol_native::handle_account_components(const code& ec,
+    const node::pool_components_cptr& components, uint8_t media,
+    const account_ptr& state, account_view view,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    if (ec)
+    {
+        POST(complete_get_account, ec, media, state, view, gate);
+        return;
+    }
+
+    const auto result = get_watched_conflicts(state->conflicts, archive(),
+        stopping_, *components);
+
+    POST(complete_get_account, result, media, state, view, gate);
 }
 
 void protocol_native::complete_get_account(const code& ec, uint8_t media,
@@ -287,8 +330,8 @@ void protocol_native::complete_get_account(const code& ec, uint8_t media,
 
     const auto& prefixes = server_settings().wallet;
     send_json(account_json(state->descriptor, state->height, state->account,
-        state->txs, prefixes.p2kh_prefix, prefixes.p2sh_prefix,
-        prefixes.witness_prefix));
+        state->txs, state->conflicts, prefixes.p2kh_prefix,
+        prefixes.p2sh_prefix, prefixes.witness_prefix));
 
     if (subscribing)
     {
@@ -389,6 +432,8 @@ bool protocol_native::subscribe_account(const account_state& state,
         for (const auto& tx: state.txs)
             if (!tx.height.has_value())
                 subscription.unconfirmed.insert(tx.link.value);
+
+        subscription.conflicts = to_hashes(state.conflicts);
 
         accounts_.emplace(name, std::move(subscription));
     }
@@ -512,7 +557,45 @@ void protocol_native::handle_update_states(const code& ec,
     const node::pool_states_cptr& states, const update_ptr& update) NOEXCEPT
 {
     BC_ASSERT(!stranded());
-    POST(complete_update_account, ec, states, update);
+
+    if (ec)
+    {
+        POST(complete_update_account, ec, states, update);
+        return;
+    }
+
+    const auto pending = to_shared<database::tx_links>();
+    for (const auto& tx: update->txs)
+    {
+        if (tx.height.has_value())
+            continue;
+
+        const auto found = states->find(tx.link.value);
+        if (found != states->end() &&
+            found->second.state == database::tx_state::confirmable)
+            pending->push_back(tx.link);
+    }
+
+    get_components(pending, BIND(handle_update_components, _1, _2, states,
+        update));
+}
+
+void protocol_native::handle_update_components(const code& ec,
+    const node::pool_components_cptr& components,
+    const node::pool_states_cptr& states, const update_ptr& update) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    if (ec)
+    {
+        POST(complete_update_account, ec, states, update);
+        return;
+    }
+
+    const auto result = get_watched_conflicts(update->conflicts, archive(),
+        stopping_, *components);
+
+    POST(complete_update_account, result, states, update);
 }
 
 static void set_used(watched_branch& branch, const hash_digest& key) NOEXCEPT
@@ -598,13 +681,18 @@ void protocol_native::complete_update_account(const code& ec,
             set_used(state.branch, input.key);
     }
 
-    if (!changed.empty() || !removed.empty())
+    auto conflicts = to_hashes(update->conflicts);
+    const auto conflicted = conflicts != state.conflicts;
+    state.conflicts = std::move(conflicts);
+
+    if (!changed.empty() || !removed.empty() || conflicted)
     {
         const auto& prefixes = server_settings().wallet;
         update->account.branches.front() = state.branch;
         notify_json("account", account_json(state.descriptor, update->height,
-            update->account, changed, removed, prefixes.p2kh_prefix,
-            prefixes.p2sh_prefix, prefixes.witness_prefix));
+            update->account, changed, update->conflicts, removed,
+            prefixes.p2kh_prefix, prefixes.p2sh_prefix,
+            prefixes.witness_prefix));
     }
 
     if (state.queued)

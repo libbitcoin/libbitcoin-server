@@ -118,6 +118,25 @@ struct watched_removal
     database::tx_state state{};
 };
 
+/// A pooled tx of a conflict component, with the outputs it spends.
+struct conflict_tx
+{
+    system::hash_digest hash{};
+    std::vector<system::chain::outpoint> spends{};
+};
+
+/// The pooled txs of a conflict component, complete if within its limit.
+struct watched_conflict
+{
+    std::vector<conflict_tx> txs{};
+    bool complete{};
+};
+
+/// Each component with its txs and the outputs each spends.
+BCS_API code get_watched_conflicts(std::vector<watched_conflict>& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const database::pool_components& components) NOEXCEPT;
+
 /// The value of confirmed outputs not spent by a confirmed tx.
 BCS_API uint64_t get_confirmed_balance(
     const std::vector<watched_tx>& txs) NOEXCEPT;

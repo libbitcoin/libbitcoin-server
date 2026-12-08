@@ -267,6 +267,31 @@ code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
     return error::success;
 }
 
+code get_watched_conflicts(std::vector<watched_conflict>& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const database::pool_components& components) NOEXCEPT
+{
+    out.clear();
+    out.reserve(components.size());
+    for (const auto& component: components)
+    {
+        auto& conflict = out.emplace_back();
+        conflict.complete = component.complete;
+        for (const database::tx_link link: component.txs)
+        {
+            if (cancel)
+                return database::error::query_canceled;
+
+            auto& tx = conflict.txs.emplace_back();
+            tx.hash = query.get_tx_key(link);
+            for (const auto& prevout: query.to_prevouts(link))
+                tx.spends.push_back(query.get_outpoint(prevout));
+        }
+    }
+
+    return error::success;
+}
+
 uint64_t get_confirmed_balance(const std::vector<watched_tx>& txs) NOEXCEPT
 {
     std::set<std::pair<hash_digest, uint32_t>> spent{};
