@@ -185,9 +185,12 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
         const auto text = std::string_view{ decoded }.substr(
             decoded.find(prefix) + prefix.size());
 
-        const auto end = to_descriptor_end(text);
+        auto end = to_descriptor_end(text);
         if (is_zero(end))
             return error::invalid_component;
+
+        if (end < text.size() && text[end] == '#')
+            end = std::min(text.find('/', end), text.size());
 
         params["descriptor"] = std::string{ text.substr(zero, end) };
         const auto view = text.substr(end);
