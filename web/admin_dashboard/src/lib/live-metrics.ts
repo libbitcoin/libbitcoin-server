@@ -15,7 +15,7 @@ import type { MetricFamily } from './prometheus';
 import { SyncFillTracker, type SyncFill } from './sync-fill';
 import {
   MiningMetricsTracker,
-  type MiningChannelOption,
+  type MiningRigOption,
 } from './mining-metrics';
 import {
   NATIVE_TOP_SIGNAL_ID,
@@ -105,7 +105,7 @@ export interface MetricsSnapshot {
   lastLogAt: number | null;
   lastEventAt: number | null;
   poolSnapshot: NativeFeesSnapshot | null;
-  miningChannels: readonly MiningChannelOption[];
+  miningRigs: readonly MiningRigOption[];
   syncFill: SyncFill;
 }
 
@@ -579,11 +579,11 @@ export class LiveMetricsStore {
       }
       this.#buckets.delete(time);
     }
-    // Dynamic channel signals must not accumulate after their retained history
+    // Dynamic rig signals must not accumulate after their retained history
     // has expired. Saved chart selections can still wait for those identifiers.
-    for (const channel of this.#mining.prune(cutoff)) {
+    for (const rig of this.#mining.prune(cutoff)) {
       for (const signal of MINING_SIGNALS) {
-        const id = miningSignalKey(signal.id, channel);
+        const id = miningSignalKey(signal.id, rig);
         Reflect.deleteProperty(this.#priorSignalCounts, id);
         Reflect.deleteProperty(this.#priorSignalSums, id);
         Reflect.deleteProperty(this.#priorSignalLatest, id);
@@ -642,7 +642,7 @@ export class LiveMetricsStore {
       lastLogAt: this.#lastLogAt,
       lastEventAt: this.#lastEventAt,
       poolSnapshot: this.#poolSnapshot,
-      miningChannels: this.#mining.channels,
+      miningRigs: this.#mining.rigs,
       syncFill: this.#syncFill.snapshot(),
     };
   }

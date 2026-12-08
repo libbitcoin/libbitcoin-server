@@ -235,7 +235,7 @@ void protocol_native::handle_get_tx_subscribe(const code& ec,
         return;
 
     tx_subscribe_.store(to_media(stop, media), std::memory_order_relaxed);
-    notify_empty();
+    send_empty();
 }
 
 // notify
@@ -254,7 +254,7 @@ void protocol_native::do_transaction(node::transaction_t link,
             notify_text(encode_base16(hash));
             return;
         case json:
-            notify_json(value_from(encode_hash(hash)));
+            notify_json("tx", value_from(encode_hash(hash)));
             return;
     }
 }
@@ -342,7 +342,7 @@ void protocol_native::handle_get_template_subscribe(const code& ec,
     else if (prior != media_type::unknown && stop)
         demand_template(false);
 
-    notify_empty();
+    send_empty();
 }
 
 // notify
@@ -361,7 +361,7 @@ void protocol_native::do_template(node::height_t height,
             notify_text(encode_base16(to_little_endian(value)));
             return;
         case json:
-            notify_json(value);
+            notify_json("template", value);
             return;
     }
 }

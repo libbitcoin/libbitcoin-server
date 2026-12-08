@@ -200,12 +200,12 @@ export function AddressPage() {
           <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
             {addressValue.length > 8 ? `${addressValue.slice(0, 8)}…` : addressValue || '—'}
           </h1>
-        </div>
-        <div className="flex min-w-0 flex-col items-end gap-3">
-          <div className="flex items-center gap-2">
+          <div className="mt-1 flex items-center gap-2">
             <p className="text-textPrimary font-mono text-xs break-all">{addressValue || '—'}</p>
             {addressValue.trim() && <CopyButton value={addressValue} label="Copy address" />}
           </div>
+        </div>
+        <div className="flex min-w-0 flex-col items-end gap-3">
           <div className="flex min-h-[2.375rem] items-center">
             {data && (
               <SaveBookmarkButton

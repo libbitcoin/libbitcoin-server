@@ -155,7 +155,7 @@ function notificationDescription(
     return 'Notifications are blocked. Allow them in your browser settings to enable this feature.';
   }
   if (enabled) {
-    return 'System notifications will appear when the node enters or leaves the near-current range.';
+    return 'System notifications will appear for sync changes, faults and submitted blocks.';
   }
-  return 'Get a system notification when the node enters or leaves the near-current range.';
+  return 'Get system notifications for sync changes, faults and submitted blocks.';
 }

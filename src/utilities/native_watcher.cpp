@@ -91,6 +91,20 @@ code scan_branch(watched_branch& branch, const node::query& query,
 // get_watched_links, get_watched_txs
 // ----------------------------------------------------------------------------
 
+static bool set_confirmation(watched_tx& tx, const node::query& query) NOEXCEPT
+{
+    tx.hash = query.get_tx_key(tx.link);
+    tx.coinbase = query.is_coinbase(tx.link);
+
+    size_t height{};
+    if (!query.get_tx_height(height, tx.link))
+        return true;
+
+    tx.height = height;
+    return query.get_tx_position(tx.position, tx.link) &&
+        query.get_timestamp(tx.time, query.to_confirmed(height));
+}
+
 code get_watched_links(database::tx_links& out, const node::query& query,
     const std::atomic_bool& cancel, const watched_account& account,
     size_t limit) NOEXCEPT
@@ -128,6 +142,7 @@ code get_watched_links(database::tx_links& out, const node::query& query,
 
     return error::success;
 }
+
 code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
     const std::atomic_bool& cancel, const watched_account& account,
     size_t limit) NOEXCEPT
@@ -184,19 +199,201 @@ code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
         if (cancel)
             return database::error::query_canceled;
 
-        tx.hash = query.get_tx_key(tx.link);
-        tx.coinbase = query.is_coinbase(tx.link);
-
-        size_t height{};
-        if (query.get_tx_height(height, tx.link))
-        {
-            tx.height = height;
-            if (!query.get_tx_position(tx.position, tx.link) ||
-                !query.get_timestamp(tx.time, query.to_confirmed(height)))
-                return database::error::integrity;
-        }
+        if (!set_confirmation(tx, query))
+            return database::error::integrity;
 
         std::ranges::sort(tx.outputs, {}, &watched_output::index);
+    }
+
+    return error::success;
+}
+
+code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
+    const std::atomic_bool& cancel, const watched_account& account,
+    const database::tx_links& links) NOEXCEPT
+{
+    out.clear();
+    out.reserve(links.size());
+    const auto watched = [&](const hash_digest& key) NOEXCEPT
+    {
+        return std::ranges::any_of(account.branches,
+            [&](const watched_branch& branch) NOEXCEPT
+            {
+                return branch.keys.contains(key);
+            });
+    };
+
+    for (const auto& link: links)
+    {
+        if (cancel)
+            return database::error::query_canceled;
+
+        auto& tx = out.emplace_back();
+        tx.link = link;
+        for (const auto& output: query.to_outputs(link))
+        {
+            const auto script = query.get_output_script(output);
+            if (!script)
+                return database::error::integrity;
+
+            const auto key = script->hash();
+            if (!watched(key))
+                continue;
+
+            const auto outpoint = query.get_outpoint(output);
+            tx.outputs.emplace_back(outpoint.point().index(),
+                outpoint.value(), *script, key);
+        }
+
+        // A coinbase has no prevout script.
+        for (const auto& prevout: query.to_prevouts(link))
+        {
+            const auto script = query.get_output_script(prevout);
+            if (!script)
+                continue;
+
+            const auto key = script->hash();
+            if (!watched(key))
+                continue;
+
+            const auto outpoint = query.get_outpoint(prevout);
+            tx.inputs.emplace_back(outpoint.point(), outpoint.value(), key);
+        }
+
+        if (!set_confirmation(tx, query))
+            return database::error::integrity;
+    }
+
+    return error::success;
+}
+
+code get_watched_conflicts(std::vector<watched_conflict>& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const database::pool_components& components) NOEXCEPT
+{
+    out.clear();
+    out.reserve(components.size());
+    for (const auto& component: components)
+    {
+        auto& conflict = out.emplace_back();
+        conflict.complete = component.complete;
+        conflict.exact = component.exact;
+        const auto to_hashes = [&](hashes& target,
+            const database::tx_links& links) NOEXCEPT
+        {
+            target.reserve(links.size());
+            for (const auto& link: links)
+                target.push_back(query.get_tx_key(link));
+        };
+
+        to_hashes(conflict.pessimistic, component.pessimistic);
+        to_hashes(conflict.optimistic, component.optimistic);
+        to_hashes(conflict.expected, component.expected);
+        for (const database::tx_link link: component.txs)
+        {
+            if (cancel)
+                return database::error::query_canceled;
+
+            auto& tx = conflict.txs.emplace_back();
+            tx.hash = query.get_tx_key(link);
+            for (const auto& prevout: query.to_prevouts(link))
+                tx.spends.push_back(query.get_outpoint(prevout));
+        }
+    }
+
+    return error::success;
+}
+
+database::pool_receipts get_watched_receipts(
+    const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT
+{
+    const auto pending = [&](const watched_tx& tx) NOEXCEPT
+    {
+        if (tx.height.has_value())
+            return false;
+
+        const auto found = states.find(tx.link.value);
+        return found != states.end() &&
+            found->second.state == database::tx_state::confirmable;
+    };
+
+    using point = std::pair<hash_digest, uint32_t>;
+    std::map<point, database::pool_receipt> spent{};
+    for (const auto& tx: txs)
+    {
+        if (!pending(tx))
+            continue;
+
+        for (const auto& input: tx.inputs)
+        {
+            const point key{ input.prevout.hash(), input.prevout.index() };
+            auto& receipt = spent[key];
+            receipt.tx = database::tx_link::terminal;
+            receipt.value = input.value;
+            receipt.spenders.push_back(tx.link);
+        }
+    }
+
+    database::pool_receipts out{};
+    for (const auto& tx: txs)
+    {
+        if (!pending(tx))
+            continue;
+
+        for (const auto& output: tx.outputs)
+        {
+            database::pool_receipt receipt{ tx.link.value, output.value, {} };
+            const auto found = spent.find({ tx.hash, output.index });
+            if (found != spent.end())
+            {
+                receipt.spenders = std::move(found->second.spenders);
+                spent.erase(found);
+            }
+
+            out.push_back(std::move(receipt));
+        }
+    }
+
+    for (auto& receipt: spent)
+        out.push_back(std::move(receipt.second));
+
+    return out;
+}
+
+code get_watched_spends(watched_spends& out, const node::query& query,
+    const std::atomic_bool& cancel, const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT
+{
+    out.clear();
+    std::unordered_set<database::tx_link::integer> spenders{};
+    for (const auto& tx: txs)
+    {
+        if (cancel)
+            return database::error::query_canceled;
+
+        if (tx.height.has_value())
+            continue;
+
+        const auto found = states.find(tx.link.value);
+        if (found == states.end() ||
+            found->second.state != database::tx_state::confirmable)
+            continue;
+
+        database::tx_links ancestors{};
+        if (!query.pool.get_confirmable_ancestors(ancestors, tx.link, true))
+            return database::error::integrity;
+
+        spenders.insert(tx.link.value);
+        spenders.insert(ancestors.cbegin(), ancestors.cend());
+    }
+
+    for (const auto spender: spenders)
+    {
+        const database::tx_link link{ spender };
+        for (const auto output: query.to_prevouts(link))
+            if (output != database::output_link::terminal)
+                out.insert(output);
     }
 
     return error::success;

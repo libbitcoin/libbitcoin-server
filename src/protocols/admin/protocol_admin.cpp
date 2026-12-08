@@ -41,6 +41,59 @@ using namespace std::placeholders;
 static_assert(node::events::unknown < 53u);
 static_assert(network::levels::verbose < 53u);
 
+// The events of the mining pool.
+constexpr uint64_t mining_events =
+    bit_right<uint64_t>(node::events::rig_registered) |
+    bit_right<uint64_t>(node::events::rig_deregistered) |
+    bit_right<uint64_t>(node::events::share_accepted) |
+    bit_right<uint64_t>(node::events::share_rejected) |
+    bit_right<uint64_t>(node::events::block_found);
+
+// The fields of a rig row and the names of its workers.
+static system::json::object to_identity(const mining_view::rig& rig) NOEXCEPT
+{
+    system::json::array workers{};
+    for (const auto& worker: rig.workers)
+        workers.emplace_back(worker);
+
+    return
+    {
+        { "id", std::to_string(rig.link) },
+        { "service", rig.service },
+        { "transport", rig.transport },
+        { "address", rig.address },
+        { "client", rig.client },
+        { "workers", std::move(workers) },
+        { "connected", rig.connected },
+        { "rejected", rig.rejected }
+    };
+}
+
+static system::json::object to_share(const mining_view::share& share) NOEXCEPT
+{
+    return
+    {
+        { "time", share.time },
+        { "height", share.height },
+        { "difficulty", share.difficulty },
+        { "result", share.block ? "submitted" : "accepted" }
+    };
+}
+
+// The share of the link, with the hash of its block if it is of one.
+static system::json::object to_credit(database::share_link::integer link,
+    const mining_view::credit& credit) NOEXCEPT
+{
+    auto out = to_share(credit.share);
+    out["share"] = link;
+    out["rig"] = std::to_string(credit.rig);
+    out["worker"] = credit.worker;
+    if (credit.share.block)
+        out["hash"] = encode_hash(credit.hash);
+
+    return out;
+}
+
 // Start.
 // ----------------------------------------------------------------------------
 
@@ -65,7 +118,7 @@ void protocol_admin::stopping(const code& ec) NOEXCEPT
     BC_ASSERT(stranded());
     log_interest_->set(zero);
     event_interest_->set(zero);
-    mining_timer_->stop();
+    mining_interest_->set(zero);
     admin_dispatcher_.stop(ec);
     protocol_native::stopping(ec);
 }
@@ -255,7 +308,7 @@ void protocol_admin::handle_get_mining(const code& ec,
     send_json(mining_snapshot());
 }
 
-// The snapshot is pushed as channels open or close, and periodically.
+// The snapshot is followed by the rows of the pool's events.
 void protocol_admin::handle_get_mining_subscribe(const code& ec,
     admin_interface::mining_subscribe, uint8_t /*version*/) NOEXCEPT
 {
@@ -270,15 +323,16 @@ void protocol_admin::handle_get_mining_subscribe(const code& ec,
         return;
     }
 
-    mining_generation_ = mining()->generation();
-    mining_checks_ = zero;
-    send_json(mining_snapshot());
-
+    // log outlives node, so cannot hold shared_ptr to the protocol.
     if (!mining_subscribed_)
     {
+        auto handler = BIND_WEAK(handle_mining, _1, _2, _3, _4);
+        mining_interest_->set(mining_events);
+        log.subscribe_events(mining_interest_, std::move(handler));
         mining_subscribed_ = true;
-        start_mining();
     }
+
+    send_json(mining_snapshot());
 }
 
 void protocol_admin::handle_get_metrics(const code& ec,
@@ -295,14 +349,13 @@ void protocol_admin::handle_get_metrics(const code& ec,
         return;
     }
 
-    const auto& measures = *metrics().get_meters();
-    if (!measures.enabled())
+    if (!metrics().get_meters()->enabled())
     {
         send_not_found();
         return;
     }
 
-    estimate_fees(zero, emplace_shared<estimates>());
+    estimate_fees(zero, emplace_shared<measures>());
 }
 
 // Event handlers.
@@ -336,6 +389,20 @@ bool protocol_admin::handle_event(const code& ec, uint8_t event_,
     return true;
 }
 
+bool protocol_admin::handle_mining(const code& ec, uint8_t event_,
+    uint64_t value, const logger::time&) NOEXCEPT
+{
+    if (stopped(ec))
+        return false;
+
+    if (websocket())
+    {
+        POST(do_mining, event_, value);
+    }
+
+    return true;
+}
+
 // Notification event handlers.
 // ----------------------------------------------------------------------------
 // Posted to the protocol strand.
@@ -348,7 +415,7 @@ void protocol_admin::do_log(uint8_t level, uint64_t zulu,
     if (stopped())
         return;
 
-    notify_json(
+    notify_json("log",
     {
         { "level", level },
         { "time", zulu },
@@ -364,7 +431,7 @@ void protocol_admin::do_event(uint8_t event_, uint64_t zulu,
     if (stopped())
         return;
 
-    notify_json(
+    notify_json("event",
     {
         { "event", event_ },
         { "value", value_ },
@@ -372,134 +439,143 @@ void protocol_admin::do_event(uint8_t event_, uint64_t zulu,
     });
 }
 
-void protocol_admin::start_mining() NOEXCEPT
+// The value is the link of the event's row, written before the event.
+void protocol_admin::do_mining(uint8_t event_, uint64_t value) NOEXCEPT
 {
-    BC_ASSERT(stranded());
+    BC_ASSERT(stranded() && websocket());
+    using namespace database;
 
     if (stopped())
         return;
 
-    mining_timer_->start(BIND(do_mining, _1),
-        seconds{ mining_check_seconds });
-}
+    const auto& query = archive();
+    const auto rig = possible_narrow_cast<rig_link::integer>(value);
+    const auto share = possible_narrow_cast<share_link::integer>(value);
 
-void protocol_admin::do_mining(const code& ec) NOEXCEPT
-{
-    BC_ASSERT(stranded() && websocket());
-
-    if (canceled(ec))
-        return;
-
-    const auto generation = mining()->generation();
-    if (generation != mining_generation_ ||
-        ++mining_checks_ >= mining_snapshot_checks)
+    switch (event_)
     {
-        mining_generation_ = generation;
-        mining_checks_ = zero;
-        notify_json(mining_snapshot());
+        case node::events::rig_registered:
+        {
+            notify_json("mining", { { "registered", to_identity(
+                mining_view::read_rig(query, rig)) } });
+            return;
+        }
+        case node::events::rig_deregistered:
+        {
+            notify_json("mining", { { "deregistered", std::to_string(rig) } });
+            return;
+        }
+        case node::events::share_accepted:
+        {
+            notify_json("mining", { { "accepted", to_credit(share,
+                mining_view::read_share(query, share)) } });
+            return;
+        }
+        case node::events::share_rejected:
+        {
+            notify_json("mining", { { "rejected", system::json::object
+            {
+                { "rig", std::to_string(rig) },
+                { "count", query.rig.get_rejected(rig) }
+            } } });
+            return;
+        }
+        case node::events::block_found:
+        {
+            notify_json("mining", { { "found", to_credit(share,
+                mining_view::read_share(query, share)) } });
+            return;
+        }
+        default:
+            return;
     }
-
-    start_mining();
 }
 
 // Utils.
 // ----------------------------------------------------------------------------
 // static/private
 
+// Rigs are not active across a restart, so the shares of those active are
+// since the start.
+mining_view protocol_admin::mining() const NOEXCEPT
+{
+    return mining_view::read(archive(), rig_frontier(),
+        possible_narrow_and_sign_cast<uint64_t>(start_time()),
+        mining_view::now());
+}
+
 system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
 {
-    auto& registry = *mining();
-    system::json::array channels{};
-    for (const auto& channel: registry.get_channels(miners::now()))
+    const auto view = mining();
+    system::json::array rigs{};
+    for (const auto& rig: view.rigs)
     {
-        system::json::array workers{};
-        for (const auto& worker: channel.workers)
-            workers.emplace_back(worker);
-
-        system::json::object rejections{};
-        for (const auto& [result, count]: channel.rejections)
-            rejections[result] = count;
-
         system::json::array shares{};
-        for (const auto& share: channel.shares)
-            shares.push_back(system::json::object
-            {
-                { "time", share.time },
-                { "height", share.height },
-                { "difficulty", share.difficulty },
-                { "result", share.result }
-            });
+        for (const auto& share: rig.shares)
+            shares.push_back(to_share(share));
 
         system::json::array history{};
-        for (const auto& sample: channel.history)
+        for (const auto& sample: rig.history)
             history.push_back(system::json::array{ sample.time, sample.rate });
 
         system::json::value last{};
-        if (channel.last_share.has_value())
-            last = channel.last_share.value();
+        if (rig.last_share.has_value())
+            last = rig.last_share.value();
 
-        channels.push_back(system::json::object
-        {
-            { "id", channel.id },
-            { "service", channel.service },
-            { "transport", channel.transport },
-            { "address", channel.address },
-            { "client", channel.client },
-            { "workers", std::move(workers) },
-            { "connected", channel.connected },
-            { "difficulty", channel.difficulty },
-            { "hashrate", channel.hashrate },
-            { "accepted", channel.accepted },
-            { "rejected", channel.rejected },
-            { "blocks", channel.blocks },
-            { "rejections", std::move(rejections) },
-            { "last_share", std::move(last) },
-            { "shares", std::move(shares) },
-            { "history", std::move(history) }
-        });
+        auto item = to_identity(rig);
+        item["difficulty"] = rig.difficulty;
+        item["hashrate"] = rig.hashrate;
+        item["accepted"] = rig.accepted;
+        item["blocks"] = rig.blocks;
+        item["last_share"] = std::move(last);
+        item["shares"] = std::move(shares);
+        item["history"] = std::move(history);
+        rigs.push_back(std::move(item));
     }
 
     system::json::array blocks{};
-    for (const auto& block: registry.get_blocks())
+    for (const auto& block: view.blocks)
         blocks.push_back(system::json::object
         {
             { "hash", encode_hash(block.hash) },
             { "height", block.height },
             { "time", block.time },
-            { "channel", block.channel }
+            { "rig", std::to_string(block.rig) }
         });
 
     return system::json::object
     {
-        { "channels", std::move(channels) },
-        { "blocks", std::move(blocks) }
+        { "rigs", std::move(rigs) },
+        { "blocks", std::move(blocks) },
+        { "next", view.next }
     };
 }
 
-// Each estimate is obtained in turn, and the metrics sent after the last.
+// Each estimate is obtained in turn, then the peer measures and pool totals,
+// and the metrics sent after the last.
 void protocol_admin::estimate_fees(size_t index,
-    const estimates_ptr& rates) NOEXCEPT
+    const measures_ptr& out) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (index == targets.size())
     {
-        send_metrics(*rates);
+        get_measures(BIND(handle_measures, _1, _2, _3, out));
         return;
     }
 
     estimate(targets.at(index), node::estimate_mode::basic,
-        BIND(handle_estimate, _1, _2, index, rates));
+        BIND(handle_estimate, _1, _2, index, out));
 }
 
 void protocol_admin::handle_estimate(const code& ec, uint64_t rate,
-    size_t index, const estimates_ptr& rates) NOEXCEPT
+    size_t index, const measures_ptr& out) NOEXCEPT
 {
-    POST(do_estimate, ec, rate, index, rates);
+    POST(do_estimate, ec, rate, index, out);
 }
 
 void protocol_admin::do_estimate(const code& ec, uint64_t rate, size_t index,
-    const estimates_ptr& rates) NOEXCEPT
+    const measures_ptr& out) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -507,22 +583,71 @@ void protocol_admin::do_estimate(const code& ec, uint64_t rate, size_t index,
         return;
 
     if (!ec)
-        rates->at(index) = rate;
+        out->rates.at(index) = rate;
 
-    estimate_fees(add1(index), rates);
+    estimate_fees(add1(index), out);
 }
 
-void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
+void protocol_admin::handle_measures(const code& ec, const peers_t& peers,
+    const totals_t& totals, const measures_ptr& out) NOEXCEPT
+{
+    POST(do_measures, ec, peers, totals, out);
+}
+
+void protocol_admin::do_measures(const code& ec, const peers_t& peers,
+    const totals_t& totals, const measures_ptr& out) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    out->peers = peers;
+    out->totals = totals;
+    get_tally(BIND(handle_tally, _1, _2, out));
+}
+
+void protocol_admin::handle_tally(const code& ec, const tally_t& tally,
+    const measures_ptr& out) NOEXCEPT
+{
+    POST(do_tally, ec, tally, out);
+}
+
+void protocol_admin::do_tally(const code& ec, const tally_t& tally,
+    const measures_ptr& out) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    out->tally = tally;
+    send_metrics(*out);
+}
+
+void protocol_admin::send_metrics(const measures& values) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     auto out = metrics().get_meters()->render();
-    render_peers(out);
+    render_peers(out, values.peers, values.totals);
     render_chain(out);
-    render_fees(out, rates);
+    render_fees(out, values.rates);
     render_store(out);
     render_services(out);
-    render_mining(out);
+    render_mining(out, values.tally);
     render_identity(out);
     render_process(out);
     render_system(out);
@@ -531,25 +656,36 @@ void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
 
 void protocol_admin::render_services(std::string& out) const NOEXCEPT
 {
-    constexpr std::array services
+    const auto& settings = server_settings();
+    const std::array services
     {
-        std::pair{ service::admin, "admin" },
-        std::pair{ service::native, "native" },
-        std::pair{ service::bitcoind, "bitcoind" },
-        std::pair{ service::btcd, "btcd" },
-        std::pair{ service::electrum, "electrum" },
-        std::pair{ service::sparrow, "sparrow" },
-        std::pair{ service::esplora, "esplora" },
-        std::pair{ service::stratum_v1, "stratum_v1" },
-        std::pair{ service::stratum_v2, "stratum_v2" },
-        std::pair{ service::stratum_sl, "stratum_sl" },
-        std::pair{ service::zmq, "zmq" }
+        std::tuple{ service::admin, "admin", settings.admin.connections },
+        std::tuple{ service::native, "native", settings.native.connections },
+        std::tuple{ service::bitcoind, "bitcoind",
+            settings.bitcoind.connections },
+        std::tuple{ service::btcd, "btcd", settings.btcd.connections },
+        std::tuple{ service::electrum, "electrum",
+            settings.electrum.connections },
+        std::tuple{ service::sparrow, "sparrow", settings.sparrow.connections },
+        std::tuple{ service::esplora, "esplora", settings.esplora.connections },
+        std::tuple{ service::stratum_v1, "stratum_v1",
+            settings.stratum_v1.connections },
+        std::tuple{ service::stratum_v2, "stratum_v2",
+            settings.stratum_v2.connections },
+        std::tuple{ service::stratum_sl, "stratum_sl",
+            settings.stratum_sl.connections },
+        std::tuple{ service::zmq, "zmq", settings.zmq.connections }
     };
 
     out += "# TYPE bs_connections gauge\n";
-    for (const auto& [value, name]: services)
+    for (const auto& [value, name, limit]: services)
         out += std::format("bs_connections{{service=\"{}\"}} {}\n", name,
             connections(value));
+
+    out += "# TYPE bs_connections_limit gauge\n";
+    for (const auto& [value, name, limit]: services)
+        out += std::format("bs_connections_limit{{service=\"{}\"}} {}\n",
+            name, limit);
 }
 
 // Satoshis per virtual kilobyte, absent where not estimable.
@@ -568,10 +704,9 @@ void protocol_admin::render_fees(std::string& out,
 }
 
 // Counters of closed channels plus the active channels of the last round.
-void protocol_admin::render_peers(std::string& out) const NOEXCEPT
+void protocol_admin::render_peers(std::string& out, const peers_t& peers,
+    const totals_t& totals) const NOEXCEPT
 {
-    const auto peers = metrics().get_peers();
-    const auto totals = metrics().get_totals();
     const auto& closed = totals.closed;
     const auto& names = messages::peer::registry::commands();
 
@@ -722,35 +857,22 @@ void protocol_admin::render_store(std::string& out) const NOEXCEPT
         query.get_space());
 }
 
-// Aggregates of the open mining channels.
-void protocol_admin::render_mining(std::string& out) const NOEXCEPT
+// Totals of the mining pool since start, work in expected hashes.
+void protocol_admin::render_mining(std::string& out,
+    const tally_t& tally) const NOEXCEPT
 {
-    auto& registry = *mining();
-    const auto channels = registry.get_channels(miners::now());
-
-    double hashrate{};
-    uint64_t accepted{};
-    uint64_t rejected{};
-    uint64_t blocks{};
-    for (const auto& channel: channels)
-    {
-        hashrate += channel.hashrate;
-        accepted = ceilinged_add(accepted, channel.accepted);
-        rejected = ceilinged_add(rejected, channel.rejected);
-        blocks = ceilinged_add(blocks, channel.blocks);
-    }
-
-    out += "# TYPE bs_mining_channels gauge\n";
-    out += std::format("bs_mining_channels {}\n", channels.size());
-    out += "# TYPE bs_mining_hashrate gauge\n";
-    out += std::format("bs_mining_hashrate {}\n", hashrate);
-    out += "# TYPE bs_mining_shares gauge\n";
-    out += std::format("bs_mining_shares{{result=\"accepted\"}} {}\n",
-        accepted);
-    out += std::format("bs_mining_shares{{result=\"rejected\"}} {}\n",
-        rejected);
-    out += "# TYPE bs_mining_blocks gauge\n";
-    out += std::format("bs_mining_blocks {}\n", blocks);
+    out += "# TYPE bs_mining_rigs gauge\n";
+    out += std::format("bs_mining_rigs {}\n", tally.rigs);
+    out += "# TYPE bs_mining_shares_total counter\n";
+    out += std::format("bs_mining_shares_total{{result=\"accepted\"}} {}\n",
+        tally.accepted);
+    out += std::format("bs_mining_shares_total{{result=\"rejected\"}} {}\n",
+        tally.rejected);
+    out += "# TYPE bs_mining_work_total counter\n";
+    out += std::format("bs_mining_work_total {}\n",
+        tally.work.convert_to<double>());
+    out += "# TYPE bs_mining_blocks_total counter\n";
+    out += std::format("bs_mining_blocks_total {}\n", tally.blocks);
 }
 
 void protocol_admin::render_identity(std::string& out) const NOEXCEPT

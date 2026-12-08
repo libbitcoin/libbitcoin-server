@@ -1,19 +1,37 @@
 import { expect, test } from 'vitest';
 import {
+  accountName,
   coinUnit,
+  walletConflicts,
   formatCoins,
+  WALLET_ACCOUNTS,
+  addAccounts,
+  splitAccounts,
+  formatAmount,
+  setUnits,
+  inSatoshiUnits,
   linkedDescriptor,
+  postedAccounts,
   loadAccounts,
+  feedTargets,
+  mergeAccount,
+  mergeAccounts,
   moveItem,
+  runningTotals,
   parseFrame,
   sameAccount,
   saveAccounts,
+  toggleItem,
+  updateNotice,
   walletBalance,
   walletEntries,
-  walletSocketUrl,
+  walletOutcomes,
+  walletSummary,
+  walletStopTarget,
   walletTarget,
   walletTxs,
   type WalletAccount,
+  type WalletConflict,
   type WalletTx,
 } from '@/lib/wallet';
 
@@ -33,6 +51,17 @@ const account = (descriptor: string, txs: WalletTx[]): WalletAccount => ({
   height: 9,
   branches: [],
   txs,
+  conflicts: [],
+});
+
+const conflict = (txs: { hash: string; spends: string[] }[], outcomes: Partial<WalletConflict> = {}): WalletConflict => ({
+  complete: true,
+  exact: false,
+  pessimistic: [],
+  optimistic: [],
+  expected: [],
+  txs: txs.map(({ hash, spends }) => ({ hash, inputs: spends.map((point) => coin(point, 0)) })),
+  ...outcomes,
 });
 
 const coin = (hash: string, value: number) => ({ hash, index: 0, value });
@@ -61,10 +90,6 @@ test('wallet__wallet_target__descriptor__encoded_subscribe', () => {
   expect(walletTarget('wpkh(x/0/*)')).toBe('/v1/account/wpkh(x%2F0%2F*)/subscribe?format=json');
 });
 
-test('wallet__wallet_socket_url__https__wss_root', () => {
-  expect(walletSocketUrl('https://node.example:8443/v1/wallet?x=1')).toBe('wss://node.example:8443/');
-});
-
 test('wallet__load_accounts__saved__saved', () => {
   const storage = memoryStorage();
   saveAccounts(['pk(a)', 'pk(b)'], storage);
@@ -81,8 +106,58 @@ test('wallet__parse_frame__account__account', () => {
   expect(parseFrame('{"descriptor":"pk(a)","height":9,"branches":[],"txs":[]}')).toEqual({ kind: 'account', account: account('pk(a)', []) });
 });
 
-test('wallet__parse_frame__hash__touched', () => {
-  expect(parseFrame('"00ff"')).toEqual({ kind: 'touched' });
+test('wallet__parse_frame__account_notification__update', () => {
+  expect(parseFrame('{"notify":"account","data":{"descriptor":"pk(a)","height":9,"branches":[],"txs":[],"removed":[{"hash":"b","reason":"unconfirmable"}]}}')).toEqual({ kind: 'update', account: account('pk(a)', []), removed: [{ hash: 'b', reason: 'unconfirmable' }] });
+});
+
+test('wallet__parse_frame__other_notification__notice', () => {
+  expect(parseFrame('{"notify":"address","data":"00ff"}')).toEqual({ kind: 'notice' });
+});
+
+test('wallet__parse_frame__empty__none', () => {
+  expect(parseFrame('')).toEqual({ kind: 'none' });
+});
+
+test('wallet__merge_account__changed_and_removed__replaced_and_dropped', () => {
+  const current = account('pk(a)', [tx({ hash: 'a' }), tx({ hash: 'b' }), tx({ hash: 'c' })]);
+  const update = { ...account('pk(a)', [tx({ hash: 'a', height: 10 }), tx({ hash: 'd' })]), height: 10 };
+  expect(mergeAccount(current, update, [{ hash: 'b', reason: 'unconfirmable' }])).toEqual({ ...account('pk(a)', [tx({ hash: 'a', height: 10 }), tx({ hash: 'c' }), tx({ hash: 'd' })]), height: 10 });
+});
+
+test('wallet__merge_accounts__unopened__unchanged', () => {
+  const opened = { 'pk(a)': account('pk(a)', [tx({ hash: 'a' })]) };
+  expect(mergeAccounts(opened, account('pk(b)', [tx({ hash: 'b' })]), [])).toEqual(opened);
+});
+
+test('wallet__merge_accounts__opened__merged', () => {
+  const opened = { 'pk(a)': account('pk(a)', [tx({ hash: 'a' })]) };
+  expect(mergeAccounts(opened, account('pk(a)', [tx({ hash: 'b' })]), [])).toEqual({ 'pk(a)': account('pk(a)', [tx({ hash: 'a' }), tx({ hash: 'b' })]) });
+});
+
+test('wallet__update_notice__no_change__null', () => {
+  expect(updateNotice(account('pk(a)', []), [], 'BTC')).toBeNull();
+});
+
+test('wallet__update_notice__received_and_sent__lines', () => {
+  const update = account('pk(a)', [tx({ outputs: [{ index: 0, value: 150_000_000 }] }), tx({ height: 10, inputs: [coin('c', 2_000)] })]);
+  expect(updateNotice(update, [], 'BTC')).toEqual({ title: 'Wallet · pk(a)', body: 'Received 1.50000000 BTC, pending\nSent 0.00002000 BTC, confirmed at 10' });
+});
+
+test('wallet__update_notice__removed__dropped_line', () => {
+  expect(updateNotice(account('pk(a)', []), [{ hash: 'b', reason: 'unconfirmable' }], 'BTC')?.body).toBe('Dropped b, unconfirmable');
+});
+
+test('wallet__update_notice__many__capped', () => {
+  const removed = ['a', 'b', 'c', 'd', 'e'].map((hash) => ({ hash, reason: 'unknown' }));
+  expect(updateNotice(account('pk(a)', []), removed, 'BTC')?.body).toBe('Dropped a, unknown\nDropped b, unknown\nDropped c, unknown\nand 2 more');
+});
+
+test('wallet__feed_targets__added_and_dropped__subscribe_and_stop', () => {
+  expect(feedTargets(['pk(a)', 'pk(b)'], ['pk(b)', 'pk(c)'])).toEqual([{ target: walletTarget('pk(c)'), added: 'pk(c)' }, { target: walletStopTarget('pk(a)') }]);
+});
+
+test('wallet__feed_targets__unchanged__none', () => {
+  expect(feedTargets(['pk(a)'], ['pk(a)'])).toEqual([]);
 });
 
 test('wallet__parse_frame__error_text__error', () => {
@@ -113,12 +188,77 @@ test('wallet__wallet_entries__receive_and_spend__net_amounts', () => {
   expect(entries.map((entry) => [entry.tx.hash, entry.amount, entry.confirmations, entry.status])).toEqual([['b', -70, 3, 'confirmed'], ['a', 100, 5, 'confirmed']]);
 });
 
-test('wallet__wallet_balance__conflicting__least_value', () => {
+test('wallet__wallet_balance__rival_spends__none_to_greater_spend', () => {
+  const conflicts = [conflict([{ hash: 'a', spends: ['c'] }, { hash: 'b', spends: ['c'] }])];
   const entries = walletEntries([
     tx({ hash: 'a', outputs: [{ index: 0, value: 8 }], inputs: [coin('c', 10)] }),
     tx({ hash: 'b', outputs: [{ index: 0, value: 4 }], inputs: [coin('c', 10)] }),
-  ], 9);
-  expect(walletBalance(entries)).toEqual({ confirmed: 0, immature: 0, pending: -6 });
+  ], 9, conflicts);
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 0, optimistic: null, expected: 0, pessimistic: null, floor: -6 });
+});
+
+test('wallet__wallet_balance__rival_receipts__none_to_greater_receipt_and_others', () => {
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }])];
+  const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
+  expect(entries.map((entry) => [entry.tx.hash, entry.status]).sort()).toEqual([['p', 'conflicting'], ['q', 'conflicting'], ['u', 'pending']]);
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 157, optimistic: null, expected: 7, pessimistic: null, floor: 0 });
+});
+
+test('wallet__wallet_balance__receipt_rivaled_by_foreign_tx__none_to_receipt', () => {
+  const conflicts = [conflict([{ hash: 'x', spends: ['c'] }, { hash: 'y', spends: ['c'] }])];
+  const entries = walletEntries([tx({ hash: 'x', outputs: [{ index: 0, value: 100 }] })], 9, conflicts);
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 100, optimistic: null, expected: 0, pessimistic: null, floor: 0 });
+});
+
+test('wallet__wallet_balance__incomplete_conflict__receipt_to_spend', () => {
+  const conflicts = [{ ...conflict([{ hash: 'a', spends: ['c'] }, { hash: 'b', spends: ['c'] }]), complete: false }];
+  const entries = walletEntries([tx({ hash: 'a', outputs: [{ index: 0, value: 8 }] }), tx({ hash: 'b', inputs: [coin('c', 10)] })], 9, conflicts);
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 8, optimistic: null, expected: 0, pessimistic: null, floor: -10 });
+});
+
+test('wallet__wallet_balance__receipt_child_of_spend__with_its_parent', () => {
+  const conflicts = [conflict([{ hash: 'a', spends: ['c'] }, { hash: 'b', spends: ['c'] }, { hash: 'k', spends: ['a'] }])];
+  const entries = walletEntries([tx({ hash: 'a', inputs: [coin('c', 5)] }), tx({ hash: 'k', outputs: [{ index: 0, value: 20 }] })], 9, conflicts);
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 15, optimistic: null, expected: 0, pessimistic: null, floor: -5 });
+});
+
+test('wallet__wallet_balance__pending_chain__receipt_without_its_spend', () => {
+  const entries = walletEntries([tx({ hash: 'r', outputs: [{ index: 0, value: 10 }] }), tx({ hash: 's', time: 1, outputs: [{ index: 1, value: 7 }], inputs: [coin('r', 10)] })], 9);
+  expect(walletBalance(entries)).toEqual({ confirmed: 0, immature: 0, ceiling: 10, optimistic: 7, expected: 7, pessimistic: 7, floor: 0 });
+});
+
+test('wallet__wallet_outcomes__rival_receipts__ceiling_expected_floor', () => {
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }])];
+  const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
+  expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['u', 'q'], value: 157, kinds: ['ceiling'] }, { txs: ['u'], value: 7, kinds: ['expected'] }, { txs: [], value: 0, kinds: ['floor'] }]);
+});
+
+test('wallet__wallet_outcomes__pool_outcomes__five_kinds', () => {
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
+  const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
+  expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['u', 'q'], value: 157, kinds: ['ceiling', 'optimistic'] }, { txs: ['u', 'p'], value: 107, kinds: ['expected', 'pessimistic'] }, { txs: [], value: 0, kinds: ['floor'] }]);
+});
+
+test('wallet__wallet_entries__pool_outcomes__expected_rival_pending', () => {
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
+  const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
+  expect(entries.map((entry) => [entry.tx.hash, entry.status]).sort()).toEqual([['p', 'expected'], ['q', 'conflicting'], ['u', 'pending']]);
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 157, optimistic: 157, expected: 107, pessimistic: 107, floor: 0 });
+});
+
+test('wallet__wallet_outcomes__incomplete_conflict__ceiling_expected_floor', () => {
+  const conflicts = [{ ...conflict([{ hash: 'a', spends: ['c'] }, { hash: 'b', spends: ['c'] }]), complete: false }];
+  const entries = walletEntries([tx({ hash: 'a', outputs: [{ index: 0, value: 8 }] }), tx({ hash: 'b', inputs: [coin('c', 10)] })], 9, conflicts);
+  expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['a'], value: 8, kinds: ['ceiling'] }, { txs: [], value: 0, kinds: ['expected'] }, { txs: ['b'], value: -10, kinds: ['floor'] }]);
+});
+
+test('wallet__wallet_outcomes__no_pending__one', () => {
+  expect(walletOutcomes(walletEntries([tx({ hash: 'a', height: 1, outputs: [{ index: 0, value: 8 }] })], 9))).toEqual([{ txs: [], value: 0, kinds: ['ceiling', 'optimistic', 'expected', 'pessimistic', 'floor'] }]);
+});
+
+test('wallet__wallet_conflicts__shared__once', () => {
+  const shared = conflict([{ hash: 'a', spends: ['c'] }, { hash: 'b', spends: ['c'] }]);
+  expect(walletConflicts([{ ...account('x', []), conflicts: [shared] }, { ...account('y', []), conflicts: [shared] }])).toEqual([shared]);
 });
 
 test('wallet__same_account__checksum_aside__true', () => {
@@ -143,4 +283,89 @@ test('wallet__move_item__up__swapped', () => {
 
 test('wallet__move_item__past_end__unchanged', () => {
   expect(moveItem(['a', 'b'], 1, 1)).toEqual(['a', 'b']);
+});
+
+test('toggleItem__present_and_absent__removed_and_added', () => {
+  expect(toggleItem(['a', 'b'], 'a')).toEqual(['b']);
+  expect(toggleItem(['b'], 'a')).toEqual(['b', 'a']);
+});
+
+test('accountName__long_key_shortened__address_kept', () => {
+  expect(accountName('pkh([73c5da0a/44h/0h/0h]xpub6BosfCnifzxcFwrSzQiqu2DBVTshkCXacvNsWGYJVVhhawA7d4R5WSWGFNbi8Aw6ZRc1brxMyWMzG3DSSSSoekkudhUd9yLb6qx39T9nMdj/0/*)#5l2aanww')).toBe('pkh([73c5da0a/44h/0h/0h]xpub6Bos…39T9nMdj/0/*)#5l2aanww');
+  expect(accountName('addr(bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297)')).toBe('addr(bc1p5d7rjq7g6rdk2yhzks9smlaqtedr4dekq08ge8ztwac72sfr9rusxg3297)');
+});
+
+test('runningTotals__overlapping_spend_groups__each_total_adds_to_the_total_below', () => {
+  const entries = walletEntries([tx({ hash: 'r1', height: 1, outputs: [{ index: 0, value: 1000 }] }), tx({ hash: 'r2', height: 2, outputs: [{ index: 0, value: 10000 }] }), tx({ hash: 's2', height: 3, inputs: [coin('r2', 10000)] }), tx({ hash: 's1', height: 4, inputs: [coin('r1', 1000)] })], 9);
+  expect(entries.map((entry) => entry.tx.hash)).toEqual(['s1', 'r1', 's2', 'r2']);
+  expect(runningTotals(entries)).toEqual([0, 1000, 0, 10000]);
+});
+
+test('runningTotals__conflicting__skipped', () => {
+  const conflicts = [conflict([{ hash: 'a', spends: ['r'] }, { hash: 'b', spends: ['r'] }])];
+  const entries = walletEntries([tx({ hash: 'r', height: 1, outputs: [{ index: 0, value: 10 }] }), tx({ hash: 'a', time: 1, outputs: [{ index: 1, value: 4 }], inputs: [coin('r', 10)] }), tx({ hash: 'b', time: 2, inputs: [coin('r', 10)] })], 9, conflicts);
+  expect(runningTotals(entries)).toEqual([null, null, 10]);
+});
+
+test('walletSummary__shared_tx__counted_once_with_latest_time', () => {
+  const tx = { hash: 'a', height: 1, position: 0, time: 50, coinbase: false, outputs: [{ index: 0, value: 7 }], inputs: [] };
+  const account = (descriptor: string) => ({ descriptor, height: 10, branches: [], txs: [tx], conflicts: [] });
+  expect(walletSummary([account('x'), account('y')])).toEqual({ balance: 7, latest: 50 });
+});
+
+test('wallet__wallet_entries__spend_chain__spends_then_receipt_newest_group_first', () => {
+  const entries = walletEntries([tx({ hash: 'p', inputs: [coin('b', 2)] }), tx({ hash: 'b', height: 5, position: 2, outputs: [{ index: 0, value: 2 }], inputs: [coin('a', 3)] }), tx({ hash: 'a', height: 5, position: 1, outputs: [{ index: 0, value: 3 }] }), tx({ hash: 'e', height: 4, outputs: [{ index: 0, value: 1 }] })], 9);
+  expect(entries.map((entry) => entry.tx.hash)).toEqual(['p', 'b', 'a', 'e']);
+});
+
+test('wallet__wallet_entries__later_block_spend__precedes_its_receipt', () => {
+  const entries = walletEntries([tx({ hash: 'u', height: 4, outputs: [{ index: 0, value: 1 }] }), tx({ hash: 's', height: 5, inputs: [coin('r', 2)] }), tx({ hash: 'r', height: 3, outputs: [{ index: 0, value: 2 }] })], 9);
+  expect(entries.map((entry) => entry.tx.hash)).toEqual(['s', 'r', 'u']);
+});
+
+test('wallet__wallet_txs__duplicate_in_one_account__listed_once', () => {
+  const duplicate = tx({ hash: 't', height: 5, outputs: [{ index: 0, value: 10 }], inputs: [coin('c', 30)] });
+  const txs = walletTxs([account('a', [duplicate, duplicate])]);
+  expect(txs).toEqual([duplicate]);
+  expect(walletBalance(walletEntries(txs, 9))).toEqual({ confirmed: -20, immature: 0, ceiling: 0, optimistic: 0, expected: 0, pessimistic: 0, floor: 0 });
+});
+
+test('wallet__posted_accounts__accounts_message__accounts', () => {
+  expect(postedAccounts({ type: WALLET_ACCOUNTS, accounts: ['addr(a)'] })).toEqual(['addr(a)']);
+});
+
+test('wallet__posted_accounts__other_message__null', () => {
+  expect(postedAccounts({ type: 'other', accounts: ['addr(a)'] })).toBeNull();
+});
+
+test('wallet__add_accounts__new_and_same__new_appended_once', () => {
+  expect(addAccounts(['addr(a)#x'], ['addr(a)#y', ' addr(b) ', 'addr(b)', ''])).toEqual(['addr(a)#x', 'addr(b)']);
+});
+
+test('wallet__format_amount__satoshis__grouped_signed', () => {
+  expect(formatAmount(-1234567, true)).toBe(`−${(1234567).toLocaleString()}`);
+});
+
+test('wallet__format_amount__coins__eight_places', () => {
+  expect(formatAmount(928, false)).toBe('0.00000928');
+});
+
+test('wallet__set_units__satoshis__accounts_added_others_kept', () => {
+  expect(setUnits(['x', 'a'], ['a', 'b'], true)).toEqual(['x', 'a', 'b']);
+});
+
+test('wallet__set_units__coins__accounts_removed_others_kept', () => {
+  expect(setUnits(['x', 'a'], ['a', 'b'], false)).toEqual(['x']);
+});
+
+test('wallet__set_units__other_checksum__same_account_replaced', () => {
+  expect(setUnits(['addr(a)#x'], ['addr(a)'], false)).toEqual([]);
+});
+
+test('wallet__in_satoshi_units__other_checksum__true', () => {
+  expect(inSatoshiUnits(['addr(a)#x'], 'addr(a)#y')).toBe(true);
+});
+
+test('wallet__split_accounts__mixed_whitespace__descriptors', () => {
+  expect(splitAccounts(' addr(a)\naddr(b)\t addr(c) ')).toEqual(['addr(a)', 'addr(b)', 'addr(c)']);
 });

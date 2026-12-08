@@ -20,13 +20,13 @@
 #define LIBBITCOIN_SERVER_UTILITIES_RIG_HPP
 
 #include <bitcoin/server/define.hpp>
-#include <bitcoin/server/utilities/extranonces.hpp>
 
 namespace libbitcoin {
 namespace server {
 
-/// A mining rig of a channel, its extranonce prefix, payout, difficulty, the jobs
-/// issued to it and the shares it has submitted. Not thread safe.
+/// A mining rig of a channel, its registration with the pool, its workers,
+/// payout, difficulty, the jobs issued to it and the shares it has submitted.
+/// Not thread safe.
 class BCS_API rig
 {
 public:
@@ -34,6 +34,13 @@ public:
 
     /// Jobs retained for share submission, the oldest dropped first.
     static constexpr size_t maximum_jobs = 16;
+
+    /// The party that built or is paid by the coinbase of a job.
+    enum class party : uint8_t
+    {
+        pool,
+        miner
+    };
 
     /// A job issued to the rig, of a held template.
     struct job
@@ -43,27 +50,65 @@ public:
         node::block_template::cptr held{};
         system::data_chunk prefix{};
         system::data_chunk suffix{};
-        system::hash_digest previous{};
-        uint32_t version{};
-        uint32_t bits{};
         uint32_t timestamp{};
         double difficulty{};
-        uint64_t value{};
+        party builder{};
+        party payee{};
     };
 
-    rig(const extranonces::prefix& prefix,
-        double difficulty) NOEXCEPT;
+    /// A worker authorized on the rig, its link terminal until the pool has
+    /// authorized it.
+    struct worker
+    {
+        std::string label{};
+        database::table::worker::address_kind kind{};
+        system::hash_digest address{};
+        database::worker_link link{};
+    };
 
-    /// The coinbase extranonce prefix of the rig.
+    /// Bytes of the client of a rig's channel.
+    static constexpr size_t maximum_client = 128;
+
+    /// The text truncated to its whole utf8 characters within the size.
+    static std::string truncate(const std::string& text, size_t size) NOEXCEPT;
+
+    /// The worker of a name, its label that after any dot if the script is
+    /// of its address, otherwise the name.
+    static worker to_worker(const std::string& name,
+        const system::chain::script& address) NOEXCEPT;
+
+    explicit rig(double difficulty) NOEXCEPT;
+
+    /// The link of the rig in the pool, terminal until registered, and the
+    /// coinbase extranonce the pool assigned.
+    const database::rig_link& link() const NOEXCEPT;
     const system::data_chunk& extranonce() const NOEXCEPT;
+    void set_registered(const database::rig_link& link,
+        const system::data_chunk& extranonce) NOEXCEPT;
 
-    /// The miners registry key of the rig.
-    const std::string& key() const NOEXCEPT;
-    void set_key(const std::string& key) NOEXCEPT;
+    /// Add a worker by its name, false if the name is a worker of the rig.
+    bool add_worker(const std::string& name, worker&& value) NOEXCEPT;
 
-    /// The script paid by the coinbase of the rig's jobs.
+    /// The link of the worker in the pool, terminal if not yet authorized by
+    /// the pool or not a worker of the rig.
+    database::worker_link to_worker(const std::string& name) const NOEXCEPT;
+    void set_worker(const std::string& name,
+        const database::worker_link& link) NOEXCEPT;
+
+    /// The name is a worker of the rig.
+    bool is_worker(const std::string& name) const NOEXCEPT;
+
+    /// The workers of the rig, by name.
+    const std::map<std::string, worker>& workers() const NOEXCEPT;
+
+    /// The link of the first worker by name, terminal if none or not yet
+    /// authorized by the pool.
+    database::worker_link first_worker() const NOEXCEPT;
+
+    /// The script and party paid by the coinbase of the rig's jobs.
     const system::chain::script& payout() const NOEXCEPT;
-    void set_payout(const system::chain::script& payout) NOEXCEPT;
+    party payee() const NOEXCEPT;
+    void set_payout(const system::chain::script& payout, party payee) NOEXCEPT;
 
     /// The share difficulty of jobs issued to the rig.
     double difficulty() const NOEXCEPT;
@@ -113,9 +158,11 @@ public:
 private:
     using entry = std::pair<uint32_t, job::cptr>;
 
-    const extranonces::prefix prefix_;
-    std::string key_{};
+    database::rig_link link_{};
+    system::data_chunk extranonce_{};
+    std::map<std::string, worker> workers_{};
     system::chain::script payout_{};
+    party payee_{};
     std::deque<entry> jobs_{};
     std::unordered_set<system::hash_digest> hashes_{};
     network::steady_clock::time_point window_;

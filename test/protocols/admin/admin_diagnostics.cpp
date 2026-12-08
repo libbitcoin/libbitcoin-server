@@ -257,7 +257,9 @@ BC_AUTO_TEST_CASE(admin__ws_log_subscribe__write__notified)
 
     write(10, "test");
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "log");
     REQUIRE_NO_THROW_TRUE(frame.at("level").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("time").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("message").is_string());
@@ -277,7 +279,9 @@ BC_AUTO_TEST_CASE(admin__ws_log_subscribe__unfiltered_level__not_notified)
     write(11, "dropped");
     write(10, "matched");
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "log");
     REQUIRE_NO_THROW_TRUE(frame.at("level").is_int64());
     BC_REQUIRE_EQUAL(frame.at("level").as_int64(), 10);
     REQUIRE_NO_THROW_TRUE(frame.at("message").is_string());
@@ -295,7 +299,7 @@ BC_AUTO_TEST_CASE(admin__ws_log_subscribe__live_level__eventually_notified)
     write(0, "sentinel");
 
     // Server self-logging may interleave; drain to the sentinel.
-    while (ws_receive_json().at("message").as_string() != "sentinel");
+    while (ws_receive_json().at("data").at("message").as_string() != "sentinel");
 }
 
 BC_AUTO_TEST_CASE(admin__ws_event_subscribe__fire__notified)
@@ -309,7 +313,9 @@ BC_AUTO_TEST_CASE(admin__ws_event_subscribe__fire__notified)
 
     fire(node::events::block_archived, 42);
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "event");
     REQUIRE_NO_THROW_TRUE(frame.at("time").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("event").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("value").is_int64());
@@ -328,7 +334,9 @@ BC_AUTO_TEST_CASE(admin__ws_event_subscribe__unfiltered_event__not_notified)
     fire(node::events::header_archived, 1);
     fire(node::events::block_archived, 2);
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "event");
     REQUIRE_NO_THROW_TRUE(frame.at("event").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("value").is_int64());
     BC_REQUIRE_EQUAL(frame.at("event").as_int64(), node::events::block_archived);
@@ -345,9 +353,198 @@ BC_AUTO_TEST_CASE(admin__ws_event_subscribe__unsubscribed__not_notified)
     fire(node::events::block_archived, 1);
     write(10, "marker");
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "log");
     REQUIRE_NO_THROW_TRUE(frame.at("message").is_string());
     BC_REQUIRE_EQUAL(frame.at("message").as_string(), "marker");
+}
+
+// mining
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(admin__mining__no_rigs__empty_rigs_and_blocks)
+{
+    const auto response = get_json("/v1/mining?format=json");
+    BC_REQUIRE(response.at("rigs").as_array().empty());
+    BC_REQUIRE(response.at("blocks").as_array().empty());
+    BC_REQUIRE_EQUAL(response.at("next").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(admin__mining__rig_with_share_and_block__rig_and_block_listed)
+{
+    const auto worker = add_worker(add_rig());
+    add_share(worker, 0, 4'000'000'000);
+    add_share(worker, database::table::share::block, 4'000'000'000);
+    const auto response = get_json("/v1/mining?format=json");
+    const auto& rig = response.at("rigs").as_array().at(0);
+    const auto& block = response.at("blocks").as_array().at(0);
+    BC_REQUIRE_EQUAL(rig.at("id").as_string(), "0");
+    BC_REQUIRE_EQUAL(rig.at("service").as_string(), "stratum_v1");
+    BC_REQUIRE_EQUAL(rig.at("transport").as_string(), "tcp");
+    BC_REQUIRE_EQUAL(rig.at("address").as_string(), "1.2.3.4:5");
+    BC_REQUIRE_EQUAL(rig.at("client").as_string(), "client");
+    BC_REQUIRE_EQUAL(rig.at("workers").as_array().at(0).as_string(), "worker");
+    BC_REQUIRE_EQUAL(rig.at("connected").as_int64(), 42'000);
+    BC_REQUIRE_EQUAL(rig.at("accepted").as_int64(), 1);
+    BC_REQUIRE_EQUAL(rig.at("rejected").as_int64(), 0);
+    BC_REQUIRE_EQUAL(rig.at("blocks").as_int64(), 1);
+    BC_REQUIRE_EQUAL(rig.at("shares").as_array().size(), 2u);
+    BC_REQUIRE_EQUAL(block.at("rig").as_string(), "0");
+    BC_REQUIRE_EQUAL(block.at("height").as_int64(), 9);
+    BC_REQUIRE_EQUAL(block.at("hash").as_string(), system::encode_hash(test::block9_hash));
+    BC_REQUIRE_EQUAL(response.at("next").as_int64(), 2);
+}
+
+BC_AUTO_TEST_CASE(admin__mining_subscribe__http__not_acceptable)
+{
+    BC_REQUIRE(get_status("/v1/mining/subscribe?format=json") == status::not_acceptable);
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig__snapshot)
+{
+    add_rig();
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/mining/subscribe");
+    BC_REQUIRE_EQUAL(snapshot.at("rigs").as_array().size(), 1u);
+    BC_REQUIRE(snapshot.at("blocks").as_array().empty());
+    BC_REQUIRE_EQUAL(snapshot.at("next").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig_registered__registered_row)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/mining/subscribe");
+    const auto link = add_rig();
+    fire(node::events::rig_registered, link.value);
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    const auto& rig = frame.at("registered");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
+    BC_REQUIRE(snapshot.at("rigs").as_array().empty());
+    BC_REQUIRE_EQUAL(rig.at("id").as_string(), "0");
+    BC_REQUIRE_EQUAL(rig.at("service").as_string(), "stratum_v1");
+    BC_REQUIRE_EQUAL(rig.at("transport").as_string(), "tcp");
+    BC_REQUIRE_EQUAL(rig.at("address").as_string(), "1.2.3.4:5");
+    BC_REQUIRE_EQUAL(rig.at("client").as_string(), "client");
+    BC_REQUIRE(rig.at("workers").as_array().empty());
+    BC_REQUIRE_EQUAL(rig.at("connected").as_int64(), 42'000);
+    BC_REQUIRE_EQUAL(rig.at("rejected").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig_deregistered__deregistered_id)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/mining/subscribe");
+    fire(node::events::rig_deregistered, 7);
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
+    BC_REQUIRE(snapshot.is_object());
+    BC_REQUIRE_EQUAL(frame.at("deregistered").as_string(), "7");
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__share_accepted__accepted_row)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/mining/subscribe");
+    const auto link = add_share(add_worker(add_rig()));
+    fire(node::events::share_accepted, link.value);
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    const auto& share = frame.at("accepted");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
+    BC_REQUIRE(snapshot.is_object());
+    BC_REQUIRE_EQUAL(share.at("share").as_int64(), 0);
+    BC_REQUIRE_EQUAL(share.at("rig").as_string(), "0");
+    BC_REQUIRE_EQUAL(share.at("worker").as_string(), "worker");
+    BC_REQUIRE_EQUAL(share.at("time").as_int64(), 43'000);
+    BC_REQUIRE_EQUAL(share.at("height").as_int64(), 10);
+    BC_REQUIRE_EQUAL(share.at("difficulty").as_double(), 1.0);
+    BC_REQUIRE_EQUAL(share.at("result").as_string(), "accepted");
+    BC_REQUIRE(!share.as_object().contains("hash"));
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__share_rejected__rejected_count_of_rig)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/mining/subscribe");
+    const auto link = add_rig();
+    query_.rig.set_rejected(link);
+    query_.rig.set_rejected(link);
+    fire(node::events::share_rejected, link.value);
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    const auto& rejected = frame.at("rejected");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
+    BC_REQUIRE(snapshot.is_object());
+    BC_REQUIRE_EQUAL(rejected.at("rig").as_string(), "0");
+    BC_REQUIRE_EQUAL(rejected.at("count").as_int64(), 2);
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__block_found__found_row_with_hash)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/mining/subscribe");
+    const auto link = add_share(add_worker(add_rig()), database::table::share::block);
+    fire(node::events::block_found, link.value);
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    const auto& block = frame.at("found");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
+    BC_REQUIRE(snapshot.is_object());
+    BC_REQUIRE_EQUAL(block.at("share").as_int64(), 0);
+    BC_REQUIRE_EQUAL(block.at("rig").as_string(), "0");
+    BC_REQUIRE_EQUAL(block.at("worker").as_string(), "worker");
+    BC_REQUIRE_EQUAL(block.at("height").as_int64(), 9);
+    BC_REQUIRE_EQUAL(block.at("result").as_string(), "submitted");
+    BC_REQUIRE_EQUAL(block.at("hash").as_string(), system::encode_hash(test::block9_hash));
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__other_event__not_notified)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/mining/subscribe");
+    fire(node::events::block_archived, 1);
+    fire(node::events::rig_deregistered, 2);
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
+    BC_REQUIRE(snapshot.is_object());
+    BC_REQUIRE_EQUAL(frame.at("deregistered").as_string(), "2");
+}
+
+BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__repeated__events_notified_once)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto first = ws_get_json("/v1/mining/subscribe");
+    const auto second = ws_get_json("/v1/mining/subscribe");
+    fire(node::events::rig_deregistered, 1);
+    fire(node::events::rig_deregistered, 2);
+    const auto notification1 = ws_receive_json();
+    const auto& frame1 = notification1.at("data");
+    const auto notification2 = ws_receive_json();
+    const auto& frame2 = notification2.at("data");
+    BC_REQUIRE_EQUAL(notification1.at("notify").as_string(), "mining");
+    BC_REQUIRE_EQUAL(notification2.at("notify").as_string(), "mining");
+    BC_REQUIRE(first.is_object());
+    BC_REQUIRE(second.is_object());
+    BC_REQUIRE_EQUAL(frame1.at("deregistered").as_string(), "1");
+    BC_REQUIRE_EQUAL(frame2.at("deregistered").as_string(), "2");
+}
+
+BC_AUTO_TEST_CASE(admin__ws_event_subscribe__pool_event_not_subscribed_to_mining__event_frame_only)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto filter = std::to_string(system::bit_right<uint64_t>(node::events::rig_deregistered));
+    const auto ack = ws_get_json("/v1/event/subscribe?filter=" + filter);
+    fire(node::events::rig_deregistered, 3);
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "event");
+    BC_REQUIRE_EQUAL(ack.at("previous").as_int64(), 0);
+    BC_REQUIRE_EQUAL(frame.at("event").as_int64(), node::events::rig_deregistered);
+    BC_REQUIRE_EQUAL(frame.at("value").as_int64(), 3);
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -380,9 +577,13 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
     BC_REQUIRE(text.find("# TYPE bs_messages_total counter\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_confirmed_height 9\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_store_bytes gauge\n") != std::string::npos);
-    BC_REQUIRE(text.find("bs_mining_channels 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_rigs gauge\nbs_mining_rigs 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_shares_total counter\nbs_mining_shares_total{result=\"accepted\"} 0\nbs_mining_shares_total{result=\"rejected\"} 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_work_total counter\nbs_mining_work_total 0\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_mining_blocks_total counter\nbs_mining_blocks_total 0\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_fee_estimate gauge\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_connections{service=\"admin\"} 1\n") != std::string::npos);
+    BC_REQUIRE(text.find("# TYPE bs_connections_limit gauge\nbs_connections_limit{service=\"admin\"} ") != std::string::npos);
     BC_REQUIRE(text.find("bs_build_info{version=\"") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_peers_inbound_limit gauge\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_difficulty gauge\n") != std::string::npos);
@@ -391,6 +592,17 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
     BC_REQUIRE(text.find("bs_store_full 0\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE process_start_time_seconds gauge\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_system_cores gauge\n") != std::string::npos);
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__format_text__pool_totals_rendered)
+{
+    BC_REQUIRE(mine());
+    const auto text = get_text("/v1/metrics?format=text");
+    BC_REQUIRE(text.find("bs_mining_rigs 1\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_shares_total{result=\"accepted\"} 1\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_shares_total{result=\"rejected\"} 1\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_work_total 4295032833\n") != std::string::npos);
+    BC_REQUIRE(text.find("bs_mining_blocks_total 1\n") != std::string::npos);
 }
 
 BC_AUTO_TEST_CASE(admin__metrics__prometheus_accept__ok)

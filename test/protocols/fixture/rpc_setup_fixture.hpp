@@ -37,8 +37,9 @@ struct rpc_setup_fixture
     /// query_.set/push_confirmed) without live p2p sync.
     void notify(node::event_value value);
 
-    /// The mining channels of the registry.
-    server::miners::channels mining_channels();
+    /// The active rigs of the mining pool, once it has handled prior calls
+    /// and the rigs have the count of shares (accepted, rejected or blocks).
+    std::vector<server::mining_view::rig> mining_rigs(size_t shares=zero);
 
     /// Submit the tx to the pool, as from a peer.
     code submit(const system::chain::transaction& tx);

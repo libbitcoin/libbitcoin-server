@@ -129,22 +129,30 @@ public:
         session_->unsubscribe_chase(key);
     }
 
-    /// Allocate a coinbase extranonce prefix, empty if exhausted.
-    inline extranonces::prefix allocate_prefix(size_t size) const NOEXCEPT
+    /// Lowest active rig of the mining pool, the count of rigs if none.
+    inline database::rig_link rig_frontier() const NOEXCEPT
     {
-        return session_->allocate_prefix(size);
-    }
-
-    /// The mining channels of the stratum services.
-    inline const miners::ptr& mining() const NOEXCEPT
-    {
-        return session_->mining();
+        return session_->rig_frontier();
     }
 
     /// The node metrics collector.
     inline const node::chaser_metrics& metrics() const NOEXCEPT
     {
         return session_->metrics();
+    }
+
+    /// The peer measures and network totals last collected.
+    inline void get_measures(
+        node::chaser_metrics::measures_handler&& handler) const NOEXCEPT
+    {
+        session_->get_measures(std::move(handler));
+    }
+
+    /// The totals of the mining pool.
+    inline void get_tally(
+        node::mining_pool::tally_handler&& handler) const NOEXCEPT
+    {
+        session_->get_tally(std::move(handler));
     }
 
     /// The number of connected channels of the service.
@@ -170,6 +178,10 @@ public:
     /// As above, handled on the channel strand (requires strand).
     void get_stranded_states(const node::tx_links_cptr& links, bool conflicts,
         node::pool_states_handler&& handler) NOEXCEPT;
+
+    /// Pool components of receipts, handled off strand (thread safe).
+    void get_components(const node::pool_receipts_cptr& receipts,
+        node::pool_components_handler&& handler) NOEXCEPT;
 
     /// Receipts of the address appended, if presented by their value.
     code get_receipts(database::pool_receipts& out,
@@ -249,6 +261,9 @@ private:
     void handle_get_stranded_states(const code& ec,
         const node::pool_states_cptr& states,
         const node::pool_states_handler& handler) NOEXCEPT;
+    void handle_get_components(const code& ec,
+        const node::pool_components_cptr& components,
+        const node::pool_components_handler& handler) NOEXCEPT;
 
     // These are thread safe.
     const configuration& config_;

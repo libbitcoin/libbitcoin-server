@@ -464,7 +464,31 @@ bool protocol_native::handle_chase(const code&,
 
             break;
         }
+        case node::chase::block_settled:
+        {
+            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            {
+                POST(do_settled);
+            }
+
+            break;
+        }
         case node::chase::reorganized:
+        {
+            const auto media = top_subscribe_.load(relaxed);
+            if (media != media_type::unknown)
+            {
+                POST(do_top, media);
+            }
+
+            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            {
+                PARALLEL(do_address_block,
+                    node::to_payload<node::chase::reorganized>(value).link);
+            }
+
+            break;
+        }
         case node::chase::headers:
         case node::chase::regressed:
         case node::chase::disorganized:

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { unwrapNotification } from './admin-contract';
 
 const nativeConfigurationSchema = z.object({
   store: z.object({
@@ -137,7 +138,7 @@ export type NativeFrame =
 
 export function parseNativeFrame(text: string): NativeFrame | null {
   try {
-    const value: unknown = JSON.parse(text) as unknown;
+    const value = unwrapNotification(JSON.parse(text) as unknown);
     const configuration = nativeConfigurationSchema.safeParse(value);
     if (configuration.success) {
       return { type: 'configuration', payload: configuration.data };

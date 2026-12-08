@@ -294,6 +294,9 @@ public:
         using base = mining_server;
         using base::base;
 
+        /// Bytes of coinbase extranonce assigned to a channel at most.
+        static constexpr size_t maximum_extranonce1 = 8;
+
         /// Validate the extranonce sizes.
         code initialize_context() NOEXCEPT override;
 
@@ -314,6 +317,9 @@ public:
     {
         using base = mining_server;
         using base::base;
+
+        /// Bytes of coinbase extranonce, assigned and rolled, at most.
+        static constexpr size_t maximum_extranonce = 16;
 
         /// Validate the extranonce sizes and initialize the noise context.
         code initialize_context() NOEXCEPT override;

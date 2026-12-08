@@ -105,6 +105,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\..\..\src\channels\channel_bitcoind.cpp">
+      <Filter>src\channels</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\channels\channel_mining.cpp">
       <Filter>src\channels</Filter>
     </ClCompile>
@@ -390,13 +393,10 @@
     <ClCompile Include="..\..\..\..\src\utilities\electrum_version.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\src\utilities\extranonces.cpp">
-      <Filter>src\utilities</Filter>
-    </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\merkle.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\..\src\utilities\miners.cpp">
+    <ClCompile Include="..\..\..\..\src\utilities\mining_view.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\native_watcher.cpp">
@@ -782,13 +782,10 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\electrum_version.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\extranonces.hpp">
-      <Filter>include\bitcoin\server\utilities</Filter>
-    </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\merkle.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\miners.hpp">
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\mining_view.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\native_watcher.hpp">

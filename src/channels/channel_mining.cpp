@@ -66,9 +66,6 @@ void channel_mining::stop_mining() NOEXCEPT
     if (active_.exchange(false))
         session_->demand_template(false);
 
-    for (const auto& entry: rigs_)
-        session_->mining()->remove(entry.second->key());
-
     rigs_.clear();
     decay_timer_->stop();
     easy_timer_->stop();
@@ -101,12 +98,42 @@ bool channel_mining::canceled(const code& ec) NOEXCEPT
     return false;
 }
 
+// private
+// The rigs registered by the channel are deregistered at its stop.
+void channel_mining::handle_stop(const code&) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    session_->deregister_rigs(registered_);
+    registered_.clear();
+}
+
 // Properties.
 // ----------------------------------------------------------------------------
+
+channel_mining::transport_t channel_mining::to_transport(bool noised,
+    bool websocket, bool secure) NOEXCEPT
+{
+    if (noised)
+        return transport_t::noise;
+
+    if (websocket)
+        return secure ? transport_t::wss : transport_t::ws;
+
+    return secure ? transport_t::tls : transport_t::tcp;
+}
 
 bool channel_mining::is_signed() const NOEXCEPT
 {
     return !session_->server_settings().signet.secrets.empty();
+}
+
+data_chunk channel_mining::job_prefix(const job& job) const NOEXCEPT
+{
+    if (!job.prefix.empty())
+        return job.prefix;
+
+    return coinbase_prefix(job.held->context.height, options_.coinbase_tag,
+        extranonce_size());
 }
 
 const network::deadline::ptr& channel_mining::authorize_timer() const NOEXCEPT
@@ -114,19 +141,157 @@ const network::deadline::ptr& channel_mining::authorize_timer() const NOEXCEPT
     return authorize_timer_;
 }
 
+// Pool.
+// ----------------------------------------------------------------------------
+
+void channel_mining::register_rig(const rig::ptr& rig, service_t service,
+    transport_t transport, const std::string& client, size_t extranonce,
+    network::result_handler&& handler) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    constexpr auto width = database::schema::rig::client;
+    registering_ = ceilinged_add(registering_, one);
+    session_->register_rig(
+        { service, transport, channel_.address(),
+            rig::truncate(client, width) }, extranonce,
+        std::bind(&channel_mining::handle_registered, self(), _1, _2, _3,
+            rig, std::move(handler), channel_.gate()));
+}
+
+// private
+void channel_mining::handle_registered(const code& ec,
+    const database::rig_link& link, const data_chunk& extranonce,
+    const rig::ptr& rig, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    network::io::post(channel_.strand(),
+        std::bind(&channel_mining::do_registered, self(), ec, link,
+            extranonce, rig, handler, gate));
+}
+
+// private
+void channel_mining::do_registered(const code& ec,
+    const database::rig_link& link, const data_chunk& extranonce,
+    const rig::ptr& rig, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    registering_ = floored_subtract(registering_, one);
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    if (channel_.stopped())
+    {
+        session_->deregister_rigs({ link.value });
+        handler(network::error::channel_stopped);
+        return;
+    }
+
+    if (!watching_)
+    {
+        watching_ = true;
+        channel_.subscribe_stop(
+            std::bind(&channel_mining::handle_stop, self(), _1));
+    }
+
+    rig->set_registered(link, extranonce);
+    registered_.push_back(link.value);
+    authorize_workers(rig, handler, gate);
+}
+
+void channel_mining::authorize_worker(const rig::ptr& rig,
+    const std::string& name, rig::worker&& worker,
+    network::result_handler&& handler) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    if (!rig->add_worker(name, std::move(worker)) ||
+        rig->link().is_terminal())
+    {
+        handler(error::success);
+        return;
+    }
+
+    authorize_workers(rig, handler, channel_.gate());
+}
+
+// private
+// Each worker not yet authorized by the pool is authorized in turn.
+void channel_mining::authorize_workers(const rig::ptr& rig,
+    const network::result_handler& handler, const gate_ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    for (const auto& [name, worker]: rig->workers())
+    {
+        if (worker.link.is_terminal())
+        {
+            session_->authorize_worker(rig->link(), worker.label, worker.kind,
+                worker.address,
+                std::bind(&channel_mining::handle_authorized, self(), _1, _2,
+                    rig, name, handler, gate));
+            return;
+        }
+    }
+
+    handler(error::success);
+}
+
+// private
+void channel_mining::handle_authorized(const code& ec,
+    const database::worker_link& link, const rig::ptr& rig,
+    const std::string& name, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    network::io::post(channel_.strand(),
+        std::bind(&channel_mining::do_authorized, self(), ec, link, rig,
+            name, handler, gate));
+}
+
+// private
+void channel_mining::do_authorized(const code& ec,
+    const database::worker_link& link, const rig::ptr& rig,
+    const std::string& name, const network::result_handler& handler,
+    const gate_ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    if (channel_.stopped())
+    {
+        handler(network::error::channel_stopped);
+        return;
+    }
+
+    rig->set_worker(name, link);
+    authorize_workers(rig, handler, gate);
+}
+
+void channel_mining::credit_share(const database::worker_link& worker,
+    bool accepted, const work& share) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    session_->credit_share(worker, accepted, share);
+}
+
+void channel_mining::found_block(const database::worker_link& worker,
+    const work& block) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    session_->found_block(worker, block);
+}
+
 // Rigs.
 // ----------------------------------------------------------------------------
 
-void channel_mining::add_rig(uint32_t id, const rig::ptr& rig,
-    miners::channel&& entry) NOEXCEPT
+void channel_mining::add_rig(uint32_t id, const rig::ptr& rig) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    entry.id = miners::to_id(channel_.identifier(), id);
-    entry.address = channel_.endpoint().to_string();
-    entry.connected = miners::now();
-    entry.difficulty = rig->difficulty();
-    rig->set_key(entry.id);
-    session_->mining()->add(std::move(entry));
     rigs_.emplace(id, rig);
 }
 
@@ -137,7 +302,9 @@ void channel_mining::remove_rig(uint32_t id) NOEXCEPT
     if (it == rigs_.end())
         return;
 
-    session_->mining()->remove(it->second->key());
+    const auto link = it->second->link().value;
+    session_->deregister_rigs({ link });
+    std::erase(registered_, link);
     rigs_.erase(it);
 }
 
@@ -151,7 +318,7 @@ rig::ptr channel_mining::find_rig(uint32_t id) const NOEXCEPT
 size_t channel_mining::rig_count() const NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    return rigs_.size();
+    return ceilinged_add(rigs_.size(), registering_);
 }
 
 // Events.
@@ -249,18 +416,9 @@ void channel_mining::do_template(const code& ec,
 
     const auto& ctx = held->context;
     const auto& bitcoin = session_->system_settings();
-    const auto height = ctx.height;
     const auto minimum = minimum_timestamp(ctx, bitcoin);
     const auto timestamp = std::max(network::unix_time(), minimum);
     const auto bits = work_required(ctx, timestamp, bitcoin);
-    const auto subsidy = block::subsidy(height,
-        bitcoin.subsidy_interval_blocks,
-        bitcoin.initial_subsidy(),
-        bitcoin.forks.bip42);
-
-    const auto value = ceilinged_add(subsidy, held->fees);
-    const auto prefix = coinbase_prefix(height, options_.coinbase_tag,
-        extranonce_size());
 
     for (const auto& entry: rigs_)
     {
@@ -271,15 +429,11 @@ void channel_mining::do_template(const code& ec,
 
         job next
         {
-            held,
-            prefix,
-            {},
-            held->previous,
-            ctx.version,
-            bits,
-            timestamp,
-            job_difficulty(rig.difficulty(), bits),
-            value
+            .held = held,
+            .timestamp = timestamp,
+            .difficulty = job_difficulty(rig.difficulty(), bits),
+            .builder = rig::party::pool,
+            .payee = rig.payee()
         };
 
         if (!set_suffix(rig, next))
@@ -288,7 +442,8 @@ void channel_mining::do_template(const code& ec,
             return;
         }
 
-        const auto clean = !current || current->previous != held->previous;
+        const auto clean = !current ||
+            current->held->previous != held->previous;
         sink_->send_job(rig, to_shared(std::move(next)), clean);
     }
 
@@ -300,23 +455,25 @@ void channel_mining::do_template(const code& ec,
 void channel_mining::refresh(rig& rig) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    session_->mining()->set_difficulty(rig.key(), rig.difficulty());
     const auto current = rig.current();
     if (!current)
         return;
 
+    const auto& ctx = current->held->context;
+    const auto& bitcoin = session_->system_settings();
+    const auto prior = work_required(ctx, current->timestamp, bitcoin);
+
     auto copy = *current;
     copy.timestamp = std::max(network::unix_time(), add1(current->timestamp));
-    copy.bits = work_required(current->held->context, copy.timestamp,
-        session_->system_settings());
-    copy.difficulty = job_difficulty(rig.difficulty(), copy.bits);
+    const auto bits = work_required(ctx, copy.timestamp, bitcoin);
+    copy.difficulty = job_difficulty(rig.difficulty(), bits);
     if (is_signed() && !set_suffix(rig, copy))
     {
         channel_.stop(system::error::invalid_signet_solution);
         return;
     }
 
-    const auto clean = copy.bits != current->bits;
+    const auto clean = bits != prior;
     sink_->send_job(rig, to_shared(std::move(copy)), clean);
 }
 
@@ -355,27 +512,29 @@ bool channel_mining::set_suffix(const rig& rig, job& job) const NOEXCEPT
 {
     const auto& held = *job.held;
     const auto& ctx = held.context;
+    const auto& bitcoin = session_->system_settings();
+    const auto value = coinbase_value(held, bitcoin);
     if (!is_signed())
     {
-        job.suffix = coinbase_suffix(ctx, job.value, rig.payout(),
-            held.commitment);
+        job.suffix = coinbase_suffix(ctx, value, rig.payout(), held.commitment);
         return true;
     }
 
-    const auto bare = coinbase_suffix(ctx.height, job.value, rig.payout(),
+    const auto bare = coinbase_suffix(ctx.height, value, rig.payout(),
         held.commitment, {});
     const chain::transaction coinbase
     {
-        coinbase_unwitnessed(job.prefix, rig.extranonce(), bare), false
+        coinbase_unwitnessed(job_prefix(job), rig.extranonce(), bare), false
     };
 
     auto txids = session_->archive().get_merkle_leaves(held.links);
     txids.front() = coinbase.hash(false);
 
     data_chunk solution{};
+    const auto bits = work_required(ctx, job.timestamp, bitcoin);
     const chain::header header
     {
-        job.version, job.previous, {}, job.timestamp, job.bits, {}
+        ctx.version, held.previous, {}, job.timestamp, bits, {}
     };
 
     if (!signet_solution(solution, header, coinbase, std::move(txids),
@@ -383,7 +542,7 @@ bool channel_mining::set_suffix(const rig& rig, job& job) const NOEXCEPT
         session_->server_settings().signet.secrets))
         return false;
 
-    job.suffix = coinbase_suffix(ctx.height, job.value, rig.payout(),
+    job.suffix = coinbase_suffix(ctx.height, value, rig.payout(),
         held.commitment, solution);
     return true;
 }
@@ -531,14 +690,14 @@ void channel_mining::suggest(rig& rig, double difficulty) NOEXCEPT
 // Blocks.
 // ----------------------------------------------------------------------------
 
-void channel_mining::set_mined(const hash_digest& hash, size_t height,
-    const std::string& key) NOEXCEPT
+void channel_mining::set_mined(const hash_digest& hash,
+    const mined& block) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    mined_.emplace(hash, std::pair{ height, key });
+    mined_.emplace(hash, block);
 }
 
-std::pair<size_t, std::string> channel_mining::take_mined(
+channel_mining::mined channel_mining::take_mined(
     const hash_digest& hash) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());

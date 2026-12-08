@@ -133,20 +133,6 @@ void protocol_bitcoind_mining::start() NOEXCEPT
     submit_t::start();
 }
 
-void protocol_bitcoind_mining::stopping(const code& ec) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (!channel_->miner().empty())
-        mining()->remove(channel_->miner());
-
-    submit_t::stopping(ec);
-}
-
-std::string protocol_bitcoind_mining::service() const NOEXCEPT
-{
-    return "bitcoind";
-}
-
 // Mining methods.
 // ----------------------------------------------------------------------------
 
@@ -411,7 +397,7 @@ void protocol_bitcoind_mining::handle_submitted(const hash_digest& hash,
         }
     }
 
-    record_submitted(hash, outcome, result);
+    credit_submitted(hash, outcome);
 
     if (outcome == submission::failed)
         send_error(error::bitcoind::internal_error);
@@ -682,10 +668,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         result.emplace("signet_challenge",
             encode_base16(bitcoin.signet_challenge.to_data(false)));
 
-    channel_->set_template(height,
-        header{ 0, {}, {}, 0, bits, 0 }.difficulty());
-    register_miner();
-
+    channel_->register_rig();
     finish_template(result);
     send_result(std::move(result));
 }
@@ -837,54 +820,27 @@ bool protocol_bitcoind_mining::longpoll_done(
     return template_generation() > poll.sequence;
 }
 
-// Miners registry.
+// Mining pool.
 // ----------------------------------------------------------------------------
-// A connection that requests a template or submits a block is a channel of
-// the registry, until it stops.
 
-void protocol_bitcoind_mining::register_miner() NOEXCEPT
+// An accepted block is a share of its own target, of a coinbase the miner
+// built and that pays the miner, and is a block found.
+void protocol_bitcoind_mining::credit_submitted(const hash_digest& hash,
+    submission outcome) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    const auto difficulty = channel_->template_difficulty();
-    if (!channel_->miner().empty())
+    if (outcome != submission::accepted)
     {
-        mining()->set_difficulty(channel_->miner(), difficulty);
+        channel_->credit_share(false, {});
         return;
     }
 
-    channel_->set_miner(miners::to_id(identifier(), {}));
-    mining()->add(
-    {
-        .id = channel_->miner(),
-        .service = service(),
-        .transport = websocket() ? miners::to_transport(false, true,
-            secure()) : (secure() ? "https" : "http"),
-        .address = opposite().to_string(),
-        .client = client(),
-        .workers = username().empty() ? string_list{} :
-            string_list{ username() },
-        .connected = miners::now(),
-        .difficulty = difficulty
-    });
-}
-
-// A submitted block is a share of the network difficulty.
-void protocol_bitcoind_mining::record_submitted(const hash_digest& hash,
-    submission outcome, const std::string& result) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    register_miner();
-
-    const auto& miner = channel_->miner();
-    const auto height = channel_->template_height();
-    const auto accepted = outcome == submission::accepted;
-    mining()->add_share(miner,
-    {
-        miners::now(), height, channel_->template_difficulty(), result
-    }, accepted);
-
-    if (accepted || outcome == submission::duplicate)
-        mining()->add_block({ hash, height, miners::now(), miner });
+    uint32_t bits{};
+    const auto& query = archive();
+    const auto link = query.to_header(hash);
+    query.get_bits(bits, link);
+    channel_->credit_share(true, { bits, query.to_parent(link), true, false });
+    channel_->found_block({ bits, link, true, false });
 }
 
 BC_POP_WARNING()

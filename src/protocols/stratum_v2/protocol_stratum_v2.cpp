@@ -205,35 +205,52 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     // A signed job (signet) leaves an extended rig no extranonce.
     const auto whole = standard || channel_->is_signed();
     const auto rolled = whole ? uint8_t{} : options_.extranonce_size;
-    const auto prefix = allocate_prefix(whole ?
-        options_.coinbase_extranonce_size() : options_.extranonce_prefix_size);
-    if (!prefix)
-    {
-        stop(network::error::oversubscribed);
-        return;
-    }
+    const auto size = whole ? options_.coinbase_extranonce_size() :
+        options_.extranonce_prefix_size;
 
     const auto id = channel_->next_rig();
     const auto floor = to_hash_difficulty(max_target);
     const auto start = channel_->start_difficulty(hash_rate);
     const auto difficulty = std::max(floor, start);
-    const auto rig = emplace_shared<v2_rig>(prefix, difficulty, id,
-        standard);
+    const auto payee = options_.payout_address.empty() ? rig::party::miner :
+        rig::party::pool;
+    const auto rig = emplace_shared<v2_rig>(difficulty, id, standard);
+
+    // The worker's own address, none if its account is not one (pooled).
+    chain::script own{};
+    const auto account = identity.substr(zero, identity.find('.'));
+    if (options_.payout_address.empty())
+        own = payout;
+    else if (output_script(own, account, p2kh_, p2sh_, witness_))
+        own = {};
 
     rig->set_max_target(max_target);
-    rig->set_payout(payout);
-    channel_->add_rig(id, rig,
-    {
-        .service = "stratum_v2",
-        .transport = miners::to_transport(channel_->noised(),
-            channel_->websocket(), channel_->secure()),
-        .client = channel_->client(),
-        .workers = { identity }
-    });
-    channel_->authorize_timer()->stop();
-
+    rig->set_payout(payout, payee);
     rig->opening = request_id;
     rig->rolled = rolled;
+    rig->add_worker(identity, server::rig::to_worker(identity, own));
+    channel_->register_rig(rig, channel_t::service_t::stratum_v2,
+        channel_t::to_transport(channel_->noised(), channel_->websocket(),
+            channel_->secure()), channel_->client(), size,
+        BIND(handle_registered, _1, rig));
+}
+
+// The rig is opened with the extranonce the pool assigned.
+void protocol_stratum_v2::handle_registered(const code& ec,
+    const v2_rig::ptr& rig) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    channel_->add_rig(rig->id, rig);
+    channel_->authorize_timer()->stop();
     channel_->start_jobs();
 }
 
@@ -351,7 +368,7 @@ void protocol_stratum_v2::submit_share(const share& share,
     if (!job)
     {
         const auto stale = rig->issued(share.job_id);
-        reject_share(*rig, stale ? "stale" : "job_not_found");
+        reject_share(rig->first_worker());
         share_failed(share, stale ? "stale-share" : "invalid-job-id");
         return;
     }
@@ -366,7 +383,7 @@ void protocol_stratum_v2::submit_share(const share& share,
     }
 
     // Version bits are rolled only within the general purpose bits (bip320).
-    const auto bits = bit_xor(share.version, job->version);
+    const auto bits = bit_xor(share.version, job->held->context.version);
     if (!is_zero(bit_and(bits, bit_not(version_rolling_mask))))
     {
         share_dropped(share, "invalid-version", error::invalid_argument);
@@ -375,8 +392,9 @@ void protocol_stratum_v2::submit_share(const share& share,
 
     code failed{};
     chain::header header{};
-    switch (check_share(*rig, *job, job->difficulty, share.version,
-        share.ntime, share.nonce, share.extranonce, header, failed))
+    switch (check_share(*rig, rig->first_worker(), *job, job->difficulty,
+        share.version, share.ntime, share.nonce, share.extranonce, header,
+        failed))
     {
         case share_outcome::invalid:
         {
@@ -403,7 +421,8 @@ void protocol_stratum_v2::submit_share(const share& share,
             };
 
             SEND(success, handle_send, _1);
-            accept_share(*rig, *job, header, share.extranonce);
+            accept_share(*rig, rig->first_worker(), *job, header,
+                share.extranonce);
             return;
         }
     }
@@ -466,18 +485,20 @@ void protocol_stratum_v2::send_job(rig& rig,
     }
 
     const auto id = rig.issue(job, clean);
+    const auto& held = *job->held;
+    const auto prefix = channel_->job_prefix(*job);
     const auto start = clean ? std::optional<uint32_t>{} :
         std::optional<uint32_t>{ job->timestamp };
 
     if (state.standard)
     {
-        const auto coinbase = coinbase_unwitnessed(job->prefix,
-            rig.extranonce(), job->suffix);
+        const auto coinbase = coinbase_unwitnessed(prefix, rig.extranonce(),
+            job->suffix);
 
         const new_mining_job standard
         {
-            state.id, id, start, job->version,
-            coinbase_root(bitcoin_hash(coinbase), job->held->branch)
+            state.id, id, start, held.context.version,
+            coinbase_root(bitcoin_hash(coinbase), held.branch)
         };
 
         SEND(standard, handle_send, _1);
@@ -487,8 +508,8 @@ void protocol_stratum_v2::send_job(rig& rig,
         const auto rolling = !channel_->is_signed();
         const new_extended_mining_job extended
         {
-            state.id, id, start, job->version, rolling, job->held->branch,
-            job->prefix, job->suffix
+            state.id, id, start, held.context.version, rolling, held.branch,
+            prefix, job->suffix
         };
 
         SEND(extended, handle_send, _1);
@@ -496,9 +517,12 @@ void protocol_stratum_v2::send_job(rig& rig,
 
     if (clean)
     {
+        const auto bits = work_required(held.context, job->timestamp,
+            system_settings());
+
         const set_new_prev_hash previous
         {
-            state.id, id, job->previous, job->timestamp, job->bits
+            state.id, id, held.previous, job->timestamp, bits
         };
 
         SEND(previous, handle_send, _1);

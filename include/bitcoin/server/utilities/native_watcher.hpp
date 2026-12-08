@@ -105,6 +105,63 @@ BCS_API code get_watched_txs(std::vector<watched_tx>& out,
     const node::query& query, const std::atomic_bool& cancel,
     const watched_account& account, size_t limit) NOEXCEPT;
 
+/// Each given tx, with its outputs and inputs of the scanned scripts of an
+/// account.
+BCS_API code get_watched_txs(std::vector<watched_tx>& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const watched_account& account, const database::tx_links& links) NOEXCEPT;
+
+/// A tx dropped from an account, with the state that drops it.
+struct watched_removal
+{
+    system::hash_digest hash{};
+    database::tx_state state{};
+};
+
+/// An outpoint left out of an address resource, with the state of its tx.
+using address_removal = std::pair<system::chain::outpoint, database::tx_state>;
+
+/// Outputs, any of which spent by another tx may conflict an account.
+using watched_spends = std::unordered_set<database::output_link::integer>;
+
+/// A pooled tx of a conflict component, with the outputs it spends.
+struct conflict_tx
+{
+    system::hash_digest hash{};
+    std::vector<system::chain::outpoint> spends{};
+};
+
+/// The pooled txs of a conflict component, complete if within its limit,
+/// with the members of its outcomes of least and greatest value to receipts,
+/// exact if every outcome is weighed, and of the outcome chosen by template.
+struct watched_conflict
+{
+    std::vector<conflict_tx> txs{};
+    bool complete{};
+    bool exact{};
+    system::hashes pessimistic{};
+    system::hashes optimistic{};
+    system::hashes expected{};
+};
+
+/// Each component with its txs and the outputs each spends.
+BCS_API code get_watched_conflicts(std::vector<watched_conflict>& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const database::pool_components& components) NOEXCEPT;
+
+/// Receipts of the confirmable pending txs: their outputs and the outputs
+/// they spend, each with its pending spenders.
+BCS_API database::pool_receipts get_watched_receipts(
+    const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT;
+
+/// Outputs spent by the confirmable pending txs and their confirmable
+/// ancestors.
+BCS_API code get_watched_spends(watched_spends& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT;
+
 /// The value of confirmed outputs not spent by a confirmed tx.
 BCS_API uint64_t get_confirmed_balance(
     const std::vector<watched_tx>& txs) NOEXCEPT;

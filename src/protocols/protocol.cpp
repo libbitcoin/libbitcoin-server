@@ -93,6 +93,24 @@ void protocol::get_stranded_states(const node::tx_links_cptr& links,
             std::move(handler)));
 }
 
+void protocol::get_components(const node::pool_receipts_cptr& receipts,
+    node::pool_components_handler&& handler) NOEXCEPT
+{
+    if (receipts->empty())
+    {
+        handler(error::success, to_shared<database::pool_components>());
+        return;
+    }
+
+    // This is a shared instance multiply-derived from network::protocol.
+    const auto self = dynamic_cast<network::protocol&>(*this)
+        .shared_from_sibling<server::protocol, network::protocol>();
+
+    get_pool_components(receipts,
+        std::bind(&protocol::handle_get_components, self, _1, _2,
+            std::move(handler)));
+}
+
 // private
 void protocol::handle_get_states(const code& ec,
     const node::pool_states_cptr& states,
@@ -107,6 +125,14 @@ void protocol::handle_get_stranded_states(const code& ec,
     const node::pool_states_handler& handler) NOEXCEPT
 {
     network::io::post(channel_->strand(), std::bind(handler, ec, states));
+}
+
+// private
+void protocol::handle_get_components(const code& ec,
+    const node::pool_components_cptr& components,
+    const node::pool_components_handler& handler) NOEXCEPT
+{
+    network::io::post(channel_->service(), std::bind(handler, ec, components));
 }
 
 code protocol::get_receipts(database::pool_receipts& out,

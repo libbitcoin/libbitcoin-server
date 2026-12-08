@@ -160,6 +160,38 @@ BC_AUTO_TEST_CASE(native_watcher__get_watched_txs__used_key__coinbase_tx)
     BC_REQUIRE(tx.inputs.empty());
 }
 
+BC_AUTO_TEST_CASE(native_watcher__get_watched_txs__links__scanned_outputs)
+{
+    server::watched_account out{};
+    std::vector<server::watched_tx> txs{};
+    out.branches.push_back({ descriptor("pk(" BLOCK1_KEY ")") });
+    BC_REQUIRE(!server::scan_branch(out.branches.front(), query_, cancel_, limit));
+    const database::tx_links links{ query_.to_tx(test::block2.transactions_ptr()->front()->hash(false)), query_.to_tx(test::block1.transactions_ptr()->front()->hash(false)) };
+    BC_REQUIRE(!server::get_watched_txs(txs, query_, cancel_, out, links));
+    BC_REQUIRE_EQUAL(txs.size(), 2u);
+    BC_REQUIRE(txs.front().hash == test::block2.transactions_ptr()->front()->hash(false));
+    BC_REQUIRE_EQUAL(txs.front().height.value(), 2u);
+    BC_REQUIRE(txs.front().outputs.empty());
+    BC_REQUIRE(txs.front().inputs.empty());
+    BC_REQUIRE(txs.back().hash == test::block1.transactions_ptr()->front()->hash(false));
+    BC_REQUIRE_EQUAL(txs.back().height.value(), 1u);
+    BC_REQUIRE_EQUAL(txs.back().time, test::block1.header().timestamp());
+    BC_REQUIRE(txs.back().coinbase);
+    BC_REQUIRE_EQUAL(txs.back().outputs.size(), 1u);
+    BC_REQUIRE_EQUAL(txs.back().outputs.front().value, 5'000'000'000u);
+    BC_REQUIRE(txs.back().outputs.front().key == out.branches.front().used.front().key);
+    BC_REQUIRE(txs.back().inputs.empty());
+}
+
+BC_AUTO_TEST_CASE(native_watcher__get_watched_txs__links_canceled__canceled)
+{
+    server::watched_account out{};
+    std::vector<server::watched_tx> txs{};
+    const database::tx_links links{ query_.to_tx(test::block1.transactions_ptr()->front()->hash(false)) };
+    cancel_ = true;
+    BC_REQUIRE_EQUAL(server::get_watched_txs(txs, query_, cancel_, out, links), database::error::query_canceled);
+}
+
 BC_AUTO_TEST_CASE(native_watcher__get_watched_links__unused__empty)
 {
     server::watched_account out{};

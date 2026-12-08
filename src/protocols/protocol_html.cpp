@@ -228,12 +228,16 @@ void protocol_html::dispatch_file(const request& request) NOEXCEPT
 // Notifiers (websocket).
 // ----------------------------------------------------------------------------
 
-void protocol_html::notify_json(system::json::value&& model,
-    const request& request) NOEXCEPT
+void protocol_html::notify_json(const std::string& type,
+    system::json::value&& model, const request& request) NOEXCEPT
 {
     BC_ASSERT(stranded() && websocket());
     response response{ status::ok, request.version() };
-    response.body() = json_value{ .model = std::move(model) };
+    response.body() = json_value{ .model =
+    {
+        { "notify", type },
+        { "data", std::move(model) }
+    } };
     NOTIFY(std::move(response), handle_complete, _1, error::success);
 }
 
@@ -252,14 +256,6 @@ void protocol_html::notify_chunk(system::data_chunk&& bytes,
     BC_ASSERT(stranded() && websocket());
     response response{ status::ok, request.version() };
     response.body() = std::move(bytes);
-    NOTIFY(std::move(response), handle_complete, _1, error::success);
-}
-
-void protocol_html::notify_empty(const request& request) NOEXCEPT
-{
-    BC_ASSERT(stranded() && websocket());
-    response response{ status::ok, request.version() };
-    response.body() = empty_value{};
     NOTIFY(std::move(response), handle_complete, _1, error::success);
 }
 

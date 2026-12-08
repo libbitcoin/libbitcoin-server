@@ -7,6 +7,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 const hostSchema = z.object({
   admin: z.object({
+    accounts: z.array(z.string()),
     cores: z.number().int().positive(),
     memory: z.number().int().nonnegative(),
     disk: z.number().int().nonnegative().nullable(),
@@ -40,6 +41,8 @@ export interface AdminMetricSignal {
   rate?: 'second' | 'poll';
   scale?: number;
   base?: AdminMetricBase;
+  // The signal of the configured limit of this one.
+  limit?: string;
 }
 
 function resource(
@@ -190,14 +193,12 @@ export const ADMIN_METRIC_SIGNALS: readonly AdminMetricSignal[] = [
     'Free space on the database volume.'
   ),
   {
-    ...resource(
-      'metrics:pool-storage',
-      'Pool byte size',
-      'bs_pool_bytes',
-      'disk',
-      'Pool storage as a percent of the database volume.'
-    ),
+    id: 'metrics:pool-storage',
+    label: 'Pool byte size',
+    payloadKind: 'bytes',
     category: 'pool',
+    description: 'Size of the pool tables and their indexes in the store.',
+    metric: 'bs_pool_bytes',
   },
   {
     id: 'metrics:store-head',
@@ -351,8 +352,23 @@ export const ADMIN_METRIC_SIGNALS: readonly AdminMetricSignal[] = [
     description: `Client connections to the ${name} service.`,
     metric: 'bs_connections',
     labels: { service },
+    limit: `metrics:connections-limit-${service}`,
+  })),
+  ...SERVICES.map(([service, name]): AdminMetricSignal => ({
+    id: `metrics:connections-limit-${service}`,
+    label: `${name} connection limit`,
+    payloadKind: 'count',
+    category: 'services',
+    description: `Configured maximum connections to the ${name} service.`,
+    metric: 'bs_connections_limit',
+    labels: { service },
   })),
 ];
+
+/** The signal of the configured limit of a signal, if it has one. */
+export function adminMetricLimit(id: string): string | undefined {
+  return ADMIN_METRIC_SIGNALS.find((signal) => signal.id === id)?.limit;
+}
 
 export function adminMetricBase(id: string): AdminMetricBase | undefined {
   return ADMIN_METRIC_SIGNALS.find((signal) => signal.id === id)?.base;

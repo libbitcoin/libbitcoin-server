@@ -72,34 +72,37 @@ protected:
     {
     }
 
-    /// Check the share of the job at the difficulty, with the extranonce
-    /// rolled by the miner, setting its header (requires strand).
-    share_outcome check_share(rig& rig, const job& job,
-        double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
+    /// Check the worker's share of the job at the difficulty, with the
+    /// extranonce rolled by the miner, setting its header (requires strand).
+    share_outcome check_share(rig& rig, const database::worker_link& worker,
+        const job& job, double difficulty, uint32_t version,
+        uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& rolled, system::chain::header& out,
         code& ec) NOEXCEPT;
 
-    /// Check the share of the job at the difficulty, with the coinbase
-    /// (without witness) of the miner, setting its header (requires strand).
-    share_outcome check_coinbase(rig& rig, const job& job,
-        double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
+    /// Check the worker's share of the job at the difficulty, with the
+    /// coinbase (without witness) of the miner, setting its header (requires
+    /// strand).
+    share_outcome check_coinbase(rig& rig, const database::worker_link& worker,
+        const job& job, double difficulty, uint32_t version,
+        uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
 
-    /// Record a share refused before it is checked (requires strand).
-    void reject_share(const rig& rig,
-        const std::string& result) NOEXCEPT;
+    /// Count a worker's share refused before it is checked (requires strand).
+    void reject_share(const database::worker_link& worker) NOEXCEPT;
 
-    /// Submit the block of an accepted share if it mines one, and retarget
-    /// the rig (requires strand).
-    void accept_share(rig& rig, const job& job,
-        const system::chain::header& header,
+    /// Submit the block of the worker's accepted share if it mines one, and
+    /// retarget the rig (requires strand).
+    void accept_share(rig& rig, const database::worker_link& worker,
+        const job& job, const system::chain::header& header,
         const system::data_chunk& rolled) NOEXCEPT;
 
-    /// Submit the block of an accepted share of the miner's coinbase (without
-    /// witness) if it mines one, and retarget the rig (requires strand).
-    void accept_coinbase(rig& rig, const job& job,
-        const system::chain::header& header,
+    /// Submit the block of the worker's accepted share of the miner's
+    /// coinbase (without witness) if it mines one, and retarget the rig
+    /// (requires strand).
+    void accept_coinbase(rig& rig, const database::worker_link& worker,
+        const job& job, const system::chain::header& header,
         const system::data_chunk& coinbase) NOEXCEPT;
 
     /// The outcome of a block mined by a rig.
@@ -107,16 +110,19 @@ protected:
         submission outcome, const code& ec) NOEXCEPT override;
 
 private:
-    void submit_mined(const rig& rig,
+    using work = channel_mining::work;
+
+    work to_work(const rig& rig, uint32_t target,
+        const database::header_link& header) const NOEXCEPT;
+    void submit_mined(const rig& rig, const database::worker_link& worker,
         const system::chain::header& header, const job& job,
         const system::data_chunk& unwitnessed) NOEXCEPT;
     share_outcome to_outcome(rig& rig, const job& job,
         double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
-    void record_share(const rig& rig, const job& job,
-        double difficulty, const system::chain::header& header,
-        share_outcome outcome) NOEXCEPT;
+    void credit_share(const rig& rig, const database::worker_link& worker,
+        const job& job, double difficulty, share_outcome outcome) NOEXCEPT;
 
     // These are thread safe.
     const settings::mining_server& options_;

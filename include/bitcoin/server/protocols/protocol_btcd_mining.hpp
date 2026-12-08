@@ -45,7 +45,6 @@ public:
     }
 
 protected:
-    std::string service() const NOEXCEPT override;
     void finish_template(network::rpc::object_t& out) const NOEXCEPT override;
     void do_mining_info(const code& ec, size_t pooled,
         const gate_t::ptr& gate) NOEXCEPT override;

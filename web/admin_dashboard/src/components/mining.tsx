@@ -12,7 +12,7 @@ import {
   retain,
   type FleetSlots,
 } from '@/lib/mining/fleet';
-import type { AdminMiningFrame, MiningChannel } from '@/lib/admin-contract';
+import type { AdminMiningFrame, MiningRig } from '@/lib/admin-contract';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { formatInteger } from '@/lib/format';
@@ -24,7 +24,7 @@ import {
   formatShortRelativeTime,
 } from '@/lib/mining/format';
 
-// The node's mining console: the channels of its mining services, by
+// The node's mining console: the rigs of its mining services, by
 // service, the detail of the one chosen, and the blocks they found.
 export function Mining({ metrics, explorer }: {
   metrics: Pick<WorkerMetricsStore, 'subscribeMining' | 'getMining'>;
@@ -36,31 +36,31 @@ export function Mining({ metrics, explorer }: {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   const [focus, setFocus] = useState<string | null>(null);
   const now = useCurrentTime();
-  const channels = useMemo(() => mining?.channels ?? [], [mining]);
-  const channel = channels.find((entry) => entry.id === chosen) ?? channels[0];
-  const fleet = channels.reduce((sum, entry) => sum + entry.hashrate, 0);
-  // The list is by hashrate: services by their total, channels within each.
-  const ranked = [...channels].sort((a, b) => b.hashrate - a.hashrate || a.id.localeCompare(b.id));
+  const rigs = useMemo(() => mining?.rigs ?? [], [mining]);
+  const rig = rigs.find((entry) => entry.id === chosen) ?? rigs[0];
+  const fleet = rigs.reduce((sum, entry) => sum + entry.hashrate, 0);
+  // The list is by hashrate: services by their total, rigs within each.
+  const ranked = [...rigs].sort((a, b) => b.hashrate - a.hashrate || a.id.localeCompare(b.id));
   const totals = new Map<string, number>();
-  for (const entry of channels) totals.set(entry.service, (totals.get(entry.service) ?? 0) + entry.hashrate);
+  for (const entry of rigs) totals.set(entry.service, (totals.get(entry.service) ?? 0) + entry.hashrate);
   const services = [...totals.keys()].sort(
     (a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b)
   );
 
-  // Pins and hidden channels are forgotten as their channels close.
+  // Pins and hidden rigs are forgotten as their rigs close.
   useEffect(() => {
-    setPinned((current) => retain(current, channels));
-    setHidden((current) => retain(current, channels));
-  }, [channels]);
+    setPinned((current) => retain(current, rigs));
+    setHidden((current) => retain(current, rigs));
+  }, [rigs]);
 
-  // Slots persist across frames, so a channel keeps its color while connected.
+  // Slots persist across frames, so a rig keeps its color while connected.
   const previous = useRef<FleetSlots>({});
   const slots = useMemo(() => {
-    previous.current = assignSlots(previous.current, channels, pinned);
+    previous.current = assignSlots(previous.current, rigs, pinned);
     return previous.current;
-  }, [channels, pinned]);
-  const series = useMemo(() => fleetSeries(channels, slots, hidden), [channels, slots, hidden]);
-  const names = useMemo(() => new Map(channels.map((entry) => [entry.id, channelName(entry)])), [channels]);
+  }, [rigs, pinned]);
+  const series = useMemo(() => fleetSeries(rigs, slots, hidden), [rigs, slots, hidden]);
+  const names = useMemo(() => new Map(rigs.map((entry) => [entry.id, rigName(entry)])), [rigs]);
   const colors = Object.keys(slots).length;
   const toggle = (set: ReadonlySet<string>, key: string) => {
     const next = new Set(set);
@@ -73,15 +73,15 @@ export function Mining({ metrics, explorer }: {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-accent text-2xl font-semibold">Mining</h1>
-          <p className="text-textMuted text-sm">The channels of the node&apos;s mining services.</p>
+          <p className="text-textMuted text-sm">The rigs of the node&apos;s mining services.</p>
         </div>
         <p className="text-textMuted text-sm">
           Fleet <strong className="text-textPrimary text-lg tabular-nums">{formatHashrate(fleet)}</strong> ·{' '}
-          {formatInteger(channels.length)} active
+          {formatInteger(rigs.length)} active
         </p>
       </header>
 
-      {channels.length === 0 ? (
+      {rigs.length === 0 ? (
         <p className="border-accent/30 bg-surface/80 text-textMuted rounded-2xl border p-5 text-sm">
           {mining ? 'No miners connected.' : 'Waiting for the mining feed…'}
         </p>
@@ -96,9 +96,9 @@ export function Mining({ metrics, explorer }: {
                 Fleet hashrate
               </h2>
               <p className="text-textMuted text-sm">
-                {colors < channels.length
-                  ? `The ${String(FLEET_COLORS)} largest or pinned channels in color, the other ${String(channels.length - colors)} summed.`
-                  : 'Each channel in color, stacked to the fleet.'}
+                {colors < rigs.length
+                  ? `The ${String(FLEET_COLORS)} largest or pinned rigs in color, the other ${String(rigs.length - colors)} summed.`
+                  : 'Each rig in color, stacked to the fleet.'}
               </p>
             </div>
             <FleetChart series={series} names={names} hidden={hidden} focus={focus} onFocus={setFocus} />
@@ -106,15 +106,15 @@ export function Mining({ metrics, explorer }: {
 
           <div className="flex flex-wrap items-start gap-6">
             <nav
-              aria-labelledby="mining-channels-title"
+              aria-labelledby="mining-rigs-title"
               className="border-accent/30 bg-surface/80 flex min-w-0 flex-[1_1_380px] flex-col gap-1 rounded-2xl border p-2"
             >
-              <h2 id="mining-channels-title" className="text-accent px-3 pt-3 pb-1 text-lg font-semibold">
-                Channels
+              <h2 id="mining-rigs-title" className="text-accent px-3 pt-3 pb-1 text-lg font-semibold">
+                Rigs
               </h2>
               <SeriesRow
                 label="Fleet"
-                detail={`${String(channels.length)} channels`}
+                detail={`${String(rigs.length)} rigs`}
                 color="var(--theme-text-primary)"
                 rate={formatHashrate(fleet)}
                 visible={!hidden.has(FLEET)}
@@ -125,10 +125,10 @@ export function Mining({ metrics, explorer }: {
               {series.others > 0 && (
                 <SeriesRow
                   label="Other"
-                  detail={`${String(series.others)} channels`}
+                  detail={`${String(series.others)} rigs`}
                   color="var(--theme-text-muted)"
                   rate={formatHashrate(
-                    channels
+                    rigs
                       .filter((entry) => slots[entry.id] === undefined && !hidden.has(entry.id))
                       .reduce((sum, entry) => sum + entry.hashrate, 0)
                   )}
@@ -152,11 +152,11 @@ export function Mining({ metrics, explorer }: {
                       const key = slot === undefined ? OTHER : entry.id;
                       const isPinned = pinned.has(entry.id);
                       return (
-                        <ChannelRow
+                        <RigRow
                           key={entry.id}
-                          dot={channelDot(entry)}
+                          dot={rigDot(entry)}
                           color={bandColor(slot)}
-                          current={channel?.id === entry.id}
+                          current={rig?.id === entry.id}
                           dimmed={hidden.has(entry.id) || (focus !== null && focus !== key)}
                           onClick={() => {
                             setChosen(entry.id);
@@ -164,7 +164,7 @@ export function Mining({ metrics, explorer }: {
                           onFocus={(on) => {
                             setFocus(on ? key : null);
                           }}
-                          name={channelName(entry)}
+                          name={rigName(entry)}
                           detail={`${entry.client || 'unknown client'} · ${entry.transport}${slot === undefined ? ' · in other' : ''}`}
                           rate={formatHashrate(entry.hashrate)}
                           pinned={isPinned}
@@ -184,7 +184,7 @@ export function Mining({ metrics, explorer }: {
             </nav>
 
             <section className="min-w-0 flex-[999_1_560px] space-y-4">
-              {channel && <ChannelDetail channel={channel} now={now} />}
+              {rig && <RigDetail rig={rig} now={now} />}
             </section>
           </div>
         </>
@@ -203,18 +203,18 @@ function resultColor(result: string): string {
   return result === 'invalid' ? 'text-rose-300' : 'text-amber-300';
 }
 
-// The status of a channel, green once it has submitted a block, else as its
+// The status of a rig, green once it has submitted a block, else as its
 // most recent share.
-function channelDot(channel: MiningChannel): string {
-  if (channel.blocks > 0) return 'bg-emerald-300';
-  const result = channel.shares[0]?.result ?? 'accepted';
+function rigDot(rig: MiningRig): string {
+  if (rig.blocks > 0) return 'bg-emerald-300';
+  const result = rig.shares[0]?.result ?? 'accepted';
   if (result === 'accepted' || result === 'submitted') return 'bg-sky-300';
   return result === 'invalid' ? 'bg-rose-300' : 'bg-amber-300';
 }
 
-// The workers of a channel, or its address without any.
-function channelName(channel: MiningChannel): string {
-  return channel.workers.length > 0 ? channel.workers.join(', ') : channel.address;
+// The workers of a rig, or its address without any.
+function rigName(rig: MiningRig): string {
+  return rig.workers.length > 0 ? rig.workers.join(', ') : rig.address;
 }
 
 function EyeIcon({ open }: { open: boolean }) {
@@ -249,7 +249,7 @@ function EyeIcon({ open }: { open: boolean }) {
 const ICON_BUTTON = 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition';
 
 // A summed series of the fleet chart (the fleet, or other), laid out as a
-// channel: its name in its chart color, its detail and rate, and a button to
+// rig: its name in its chart color, its detail and rate, and a button to
 // hide it from the chart.
 function SeriesRow({
   label,
@@ -304,10 +304,10 @@ function SeriesRow({
   );
 }
 
-// A channel of the list, its name in its chart color (the list is the chart's
+// A rig of the list, its name in its chart color (the list is the chart's
 // legend): its status, detail and rate (choosing it), and buttons to pin its
 // color and to hide it from the fleet chart.
-function ChannelRow({
+function RigRow({
   dot,
   color,
   current,
@@ -423,47 +423,40 @@ function Detail({
   );
 }
 
-// A template (gbt) channel submits blocks, not shares, so has no hashrate.
-function isTemplate(channel: MiningChannel): boolean {
-  return channel.service === 'bitcoind' || channel.service === 'btcd';
+// A template (gbt) rig submits blocks, not shares, so has no hashrate.
+function isTemplate(rig: MiningRig): boolean {
+  return rig.service === 'bitcoind' || rig.service === 'btcd';
 }
 
-function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }) {
-  const history = channel.history.map(([time, rate]) => ({ time, rate }));
-  const rejections = Object.entries(channel.rejections);
-  const template = isTemplate(channel);
+function RigDetail({ rig, now }: { rig: MiningRig; now: number }) {
+  const history = rig.history.map(([time, rate]) => ({ time, rate }));
+  const template = isTemplate(rig);
   return (
     <>
       <div className="border-accent/30 bg-surface/80 space-y-5 rounded-2xl border p-5">
         <div className="min-w-0">
-          <h3 className="text-accent truncate text-xl font-semibold">{channelName(channel)}</h3>
+          <h3 className="text-accent truncate text-xl font-semibold">{rigName(rig)}</h3>
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-4">
-          <Detail label="Service" value={channel.service} />
-          <Detail label="Transport" value={channel.transport} />
-          <Detail label="Address" value={channel.address} mono />
-          <Detail label="Connected" value={`${formatDuration((now - channel.connected) / 1000)} ago`} />
-          <Detail label="Client" value={channel.client || 'unknown'} wide />
+          <Detail label="Service" value={rig.service} />
+          <Detail label="Transport" value={rig.transport} />
+          <Detail label="Address" value={rig.address} mono />
+          <Detail label="Connected" value={`${formatDuration((now - rig.connected) / 1000)} ago`} />
+          <Detail label="Client" value={rig.client || 'unknown'} wide />
         </dl>
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-          <Stat label="Hashrate" value={formatHashrate(channel.hashrate)} />
-          <Stat label="Difficulty" value={formatDifficulty(channel.difficulty)} />
-          <Stat label="Accepted" value={formatInteger(channel.accepted)} />
-          <Stat label="Rejected" value={formatInteger(channel.rejected)} />
-          <Stat label="Blocks" value={formatInteger(channel.blocks)} />
+          <Stat label="Hashrate" value={formatHashrate(rig.hashrate)} />
+          <Stat label="Difficulty" value={formatDifficulty(rig.difficulty)} />
+          <Stat label="Accepted" value={formatInteger(rig.accepted)} />
+          <Stat label="Rejected" value={formatInteger(rig.rejected)} />
+          <Stat label="Blocks" value={formatInteger(rig.blocks)} />
         </dl>
-        {rejections.length > 0 && (
-          <p className="text-textMuted text-xs">
-            Rejected by reason:{' '}
-            {rejections.map(([reason, count]) => `${reason} ${formatInteger(count)}`).join(' · ')}
-          </p>
-        )}
         {!template && <HashrateChart history={history} span={1800} />}
       </div>
 
       <div className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
         <h3 className="text-accent mb-3 text-lg font-semibold">{template ? 'Recent blocks' : 'Recent shares'}</h3>
-        {channel.shares.length === 0 ? (
+        {rig.shares.length === 0 ? (
           <p className="text-textMuted text-sm">{template ? 'No block submitted yet.' : 'No share submitted yet.'}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -477,7 +470,7 @@ function ChannelDetail({ channel, now }: { channel: MiningChannel; now: number }
                 </tr>
               </thead>
               <tbody>
-                {channel.shares.map((share, index) => (
+                {rig.shares.map((share, index) => (
                   <tr key={`${String(share.time)}-${String(index)}`} className="border-accent/10 border-t">
                     <td className="py-1 pr-4 whitespace-nowrap">{formatShortRelativeTime(share.time / 1000, now)}</td>
                     <td className="py-1 pr-4">{share.height === 0 ? '—' : formatInteger(share.height)}</td>
@@ -511,7 +504,7 @@ function Blocks({
   now: number;
   explorer?: string;
 }) {
-  const names = new Map(mining.channels.map((channel) => [channel.id, channelName(channel)]));
+  const names = new Map(mining.rigs.map((rig) => [rig.id, rigName(rig)]));
   const [copy, setCopy] = useState<{
     hash: string;
     status: 'copying' | 'copied' | 'failed';
@@ -543,7 +536,7 @@ function Blocks({
               <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Height</th>
               <th className="w-px py-1 pr-4 font-normal whitespace-nowrap">Found</th>
               <th className="py-1 pr-4 font-normal">Hash</th>
-              <th className="w-px py-1 font-normal whitespace-nowrap">Channel</th>
+              <th className="w-px py-1 font-normal whitespace-nowrap">Rig</th>
             </tr>
           </thead>
           <tbody>
@@ -612,7 +605,7 @@ function Blocks({
                   </div>
                 </td>
                 <td className="py-1 whitespace-nowrap">
-                  {names.get(block.channel) ?? block.channel}
+                  {names.get(block.rig) ?? block.rig}
                 </td>
               </tr>
             ))}

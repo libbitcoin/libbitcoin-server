@@ -40,8 +40,8 @@ export function PinIcon({ size = 16 }: { size?: number }) {
 }
 
 // The hash rate of the fleet over the span (seconds) ending at its last
-// sample: the colored channels and other stacked (or as lines), their sum the
-// fleet. The channel list is its legend: hovering a band highlights it there.
+// sample: the colored rigs and other stacked (or as lines), their sum the
+// fleet. The rig list is its legend: hovering a band highlights it there.
 export function FleetChart({
   series,
   names,

@@ -139,9 +139,42 @@ void rpc_setup_fixture::notify(node::event_value value)
     server_.notify(system::error::success, value);
 }
 
-server::miners::channels rpc_setup_fixture::mining_channels()
+// The shares of the rigs, accepted, rejected and blocks.
+static size_t shares_of(
+    const std::vector<server::mining_view::rig>& rigs) NOEXCEPT
 {
-    return server_.mining()->get_channels(server::miners::now());
+    uint64_t out{};
+    for (const auto& rig: rigs)
+        out += rig.accepted + rig.rejected + rig.blocks;
+
+    return system::possible_narrow_cast<size_t>(out);
+}
+
+// A share credited from a channel after its response is awaited briefly.
+std::vector<server::mining_view::rig> rpc_setup_fixture::mining_rigs(
+    size_t shares)
+{
+    using namespace std::chrono;
+    using view = server::mining_view;
+    const auto expires = steady_clock::now() + seconds(5);
+
+    // A worker of no rig is not authorized, which the pool answers in turn.
+    std::promise<code> settled{};
+    server_.authorize_worker({}, {}, {}, {}, [&](const code& ec,
+        const database::worker_link&) NOEXCEPT
+    {
+        settled.set_value(ec);
+    });
+
+    settled.get_future().get();
+    auto rigs = view::read(query_, server_.rig_frontier(), {}, view::now()).rigs;
+    while (shares_of(rigs) < shares && steady_clock::now() < expires)
+    {
+        std::this_thread::sleep_for(milliseconds(10));
+        rigs = view::read(query_, server_.rig_frontier(), {}, view::now()).rigs;
+    }
+
+    return rigs;
 }
 
 code rpc_setup_fixture::submit(const system::chain::transaction& tx)

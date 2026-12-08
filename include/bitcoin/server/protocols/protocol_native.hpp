@@ -300,6 +300,7 @@ protected:
     void do_template(node::height_t height, media_type media) NOEXCEPT;
     void do_address(const database::tx_links& txs) NOEXCEPT;
     void do_address_block(node::header_t link) NOEXCEPT;
+    void do_settled() NOEXCEPT;
 
 private:
     static constexpr uint8_t text = to_value(media_type::text_plain);
@@ -323,6 +324,8 @@ private:
         size_t height{};
         watched_account account{};
         std::vector<watched_tx> txs{};
+        std::vector<watched_conflict> conflicts{};
+        watched_spends spends{};
     };
 
     using account_ptr = std::shared_ptr<account_state>;
@@ -331,11 +334,44 @@ private:
 
     struct account_subscription
     {
+        std::string descriptor{};
         watched_branch branch{};
         uint32_t gap{};
         uint32_t pending{};
         bool expanding{};
+        bool updating{};
+        bool queued{};
+        system::hashes touched{};
+        std::unordered_set<database::tx_link::integer> unconfirmed{};
+        std::vector<system::hashes> conflicts{};
+        watched_spends spends{};
     };
+
+    struct account_update
+    {
+        std::string name{};
+        watched_account account{};
+        system::hashes touched{};
+        database::tx_links unconfirmed{};
+        size_t touches{};
+        size_t height{};
+        std::vector<watched_tx> txs{};
+        std::vector<watched_conflict> conflicts{};
+        watched_spends spends{};
+    };
+
+    struct address_subscription
+    {
+        bool turbo{};
+        bool conflicts{};
+        database::pool_outcome outcome{};
+        database::outpoints outpoints{};
+        bool unconfirmed{};
+        bool scanning{};
+        bool queued{};
+    };
+
+    using update_ptr = std::shared_ptr<account_update>;
 
     struct tx_detail
     {
@@ -387,7 +423,7 @@ private:
 
     void do_get_address(uint8_t media, bool turbo, bool conflicts,
         database::pool_outcome outcome, const system::hash_cptr& hash,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_confirmed(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_unconfirmed(uint8_t media, bool turbo,
@@ -397,9 +433,22 @@ private:
         const node::pool_states_cptr& states, uint8_t media,
         const std::shared_ptr<database::outpoints>& set,
         const std::shared_ptr<database::pending_outputs>& pending,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec, uint8_t media,
-        const database::outpoints& set, const gate_t::ptr& gate) NOEXCEPT;
+        const database::outpoints& set, bool unconfirmed,
+        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
+    void subscribed_address(const code& ec, const system::hash_digest& key,
+        const database::outpoints& set, bool unconfirmed) NOEXCEPT;
+    void update_address(const system::hash_digest& key) NOEXCEPT;
+    void do_update_address(const system::hash_cptr& key, bool turbo,
+        bool conflicts, database::pool_outcome outcome) NOEXCEPT;
+    void finish_update_address(const code& ec,
+        const node::pool_states_cptr& states, const system::hash_cptr& key,
+        const std::shared_ptr<database::outpoints>& set,
+        const std::shared_ptr<database::pending_outputs>& pending) NOEXCEPT;
+    void complete_update_address(const code& ec, const system::hash_cptr& key,
+        const database::outpoints& set,
+        const std::vector<address_removal>& states, bool unconfirmed) NOEXCEPT;
 
     void do_get_address_balance(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
@@ -417,6 +466,10 @@ private:
         const node::pool_states_cptr& states, uint8_t media,
         const account_ptr& state, account_view view,
         const gate_t::ptr& gate) NOEXCEPT;
+    void handle_account_components(const code& ec,
+        const node::pool_components_cptr& components, uint8_t media,
+        const account_ptr& state, account_view view,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_account(const code& ec, uint8_t media,
         const account_ptr& state, account_view view,
         const gate_t::ptr& gate) NOEXCEPT;
@@ -425,10 +478,25 @@ private:
     void release_address(const system::hash_digest& key) NOEXCEPT;
     void hold_touches() NOEXCEPT;
     database::address_touches release_touches() NOEXCEPT;
-    void replay_touches(const database::address_touches& touches,
+    void replay_touches(const std::string& name,
+        const database::address_touches& touches,
         const watched_branch& branch) NOEXCEPT;
     bool subscribe_account(const account_state& state, uint8_t media) NOEXCEPT;
     void unsubscribe_account(const std::string& name) NOEXCEPT;
+    void update_accounts(const database::address_touches& touches) NOEXCEPT;
+    void update_account(const std::string& name,
+        const system::hashes& touched) NOEXCEPT;
+    void do_update_account(const update_ptr& update) NOEXCEPT;
+    void handle_update_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const update_ptr& update) NOEXCEPT;
+    void handle_update_components(const code& ec,
+        const node::pool_components_cptr& components,
+        const node::pool_states_cptr& states,
+        const update_ptr& update) NOEXCEPT;
+    void complete_update_account(const code& ec,
+        const node::pool_states_cptr& states,
+        const update_ptr& update) NOEXCEPT;
     void advance_accounts(const database::address_touches& touches) NOEXCEPT;
     void expand_account(const std::string& name, uint32_t next) NOEXCEPT;
     void do_expand_account(const std::string& name, const branch_ptr& delta,
@@ -553,7 +621,8 @@ private:
     std::atomic<media_type> address_subscribe_{ media_type::unknown };
 
     // These are protected by strand.
-    std::unordered_set<system::hash_digest> address_subscriptions_{};
+    std::unordered_map<system::hash_digest, address_subscription>
+        address_subscriptions_{};
     std::unordered_map<system::hash_digest, size_t> address_holders_{};
     std::unordered_map<std::string, account_subscription> accounts_{};
     database::address_touches held_touches_{};

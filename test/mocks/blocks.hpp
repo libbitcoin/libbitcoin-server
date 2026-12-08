@@ -90,6 +90,7 @@ extern const system::chain::block mock_block11;
 extern const system::chain::block mock_block12;
 extern const system::chain::transaction rival_low;
 extern const system::chain::transaction rival_high;
+extern const system::chain::transaction rival_foreign;
 
 extern const system::chain::transaction mock_tx13;
 extern const system::chain::block mock_block13;
@@ -120,6 +121,7 @@ bool setup_ten_block_pooled_address_store(query_t& query) NOEXCEPT;
 bool setup_ten_block_rival_address_store(query_t& query) NOEXCEPT;
 bool setup_ten_block_rival_address_store(query_t& query,
     const system::settings& settings) NOEXCEPT;
+bool setup_ten_block_single_rival_store(query_t& query) NOEXCEPT;
 bool setup_broadcast_store(query_t& query) NOEXCEPT;
 bool setup_cluster_store(query_t& query) NOEXCEPT;
 bool setup_unassociated_store(query_t& query) NOEXCEPT;

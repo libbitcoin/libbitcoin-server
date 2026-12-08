@@ -201,16 +201,16 @@ export function TransactionPage() {
           <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
             {identifier.length > 8 ? `${identifier.slice(0, 8)}…` : identifier || '—'}
           </h1>
+          <div className="mt-1 flex items-center gap-2">
+            <p className="text-textPrimary font-mono text-xs break-all">{identifier || '—'}</p>
+            {identifier && <CopyButton value={identifier} label="Copy txid" />}
+          </div>
           <p className="text-textMuted mt-2 text-sm">{receivedLine}</p>
           <div className="mt-2">
             <StatusPill status={status} />
           </div>
         </div>
         <div className="flex min-w-0 flex-col items-end gap-3">
-          <div className="flex items-center gap-2">
-            <p className="text-textPrimary font-mono text-xs break-all">{identifier || '—'}</p>
-            {identifier && <CopyButton value={identifier} label="Copy txid" />}
-          </div>
           <div className="flex min-h-[2.375rem] items-center">
             {tx && <SaveBookmarkButton target={{ kind: 'transaction', txid: identifier }} />}
           </div>

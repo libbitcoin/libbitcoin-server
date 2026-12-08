@@ -51,19 +51,15 @@ void session::demand_wire_block(bool demand) const NOEXCEPT
     node_.demand_wire_block(demand);
 }
 
-extranonces::prefix session::allocate_prefix(size_t size) const NOEXCEPT
-{
-    return node_.allocate_prefix(size);
-}
-
-const miners::ptr& session::mining() const NOEXCEPT
-{
-    return node_.mining();
-}
-
 const node::chaser_metrics& session::metrics() const NOEXCEPT
 {
     return node_.metrics();
+}
+
+void session::get_measures(
+    node::chaser_metrics::measures_handler&& handler) const NOEXCEPT
+{
+    node_.get_measures(std::move(handler));
 }
 
 size_t session::connections(service value) const NOEXCEPT

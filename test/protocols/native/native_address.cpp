@@ -175,14 +175,6 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__notify_data__paying_tx)
     BC_REQUIRE_EQUAL(ws_receive(), to_chunk(coinbase1().hash(false)));
 }
 
-BC_AUTO_TEST_CASE(native__ws_address_subscribe__notify_json__paying_tx)
-{
-    BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE_EQUAL(ws_get_json("/v1/address/" + funded() + "/subscribe?format=json").as_array().front(), value_from(outpoint1()));
-    notify(node::chases::transaction{ query_.to_tx(coinbase1().hash(false)).value });
-    BC_REQUIRE_EQUAL(test::parse_json(to_string(ws_receive())).as_string(), encode_hash(coinbase1().hash(false)));
-}
-
 BC_AUTO_TEST_CASE(native__ws_address_subscribe__unrelated_tx__not_notified)
 {
     BC_REQUIRE(!ws_upgrade());
@@ -218,6 +210,41 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__maximum_subscriptions__bad_reque
     BC_REQUIRE(!ws_get_text("/v1/address/" + funded() + "/subscribe?format=text").empty());
     BC_REQUIRE(!ws_get_text("/v1/address/" + funded() + "/subscribe?format=text").empty());
     BC_REQUIRE(ws_get_text("/v1/address/" + funded2() + "/subscribe?format=text").starts_with("Bad Request"));
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(native_address_unconfirmed_tests, native_unconfirmed_coinbase_setup_fixture)
+
+BC_AUTO_TEST_CASE(native__ws_address_subscribe__confirmed_receipt__added_outpoint)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/address/" + funded() + "/subscribe?format=json").empty());
+    notify(node::chases::transaction{ query_.to_tx(coinbase1().hash(false)).value });
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    notify(node::chases::block{ query_.to_header(test::block1.hash()).value });
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    const auto& data = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "address");
+    BC_REQUIRE_EQUAL(data.at("address").as_string(), funded());
+    BC_REQUIRE_EQUAL(data.at("outpoints").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(data.at("outpoints").at(0), value_from(outpoint1()));
+    BC_REQUIRE(data.at("removed").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(native__ws_address_subscribe__reorganized_receipt__removed_outpoint)
+{
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/address/" + funded() + "/subscribe?format=json").as_array().front(), value_from(outpoint1()));
+    BC_REQUIRE(query_.pop_confirmed());
+    notify(node::chases::reorganized{ query_.to_header(test::block1.hash()).value });
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    const auto& removed = notification.at("data").at("removed");
+    BC_REQUIRE(notification.at("data").at("outpoints").as_array().empty());
+    BC_REQUIRE_EQUAL(removed.as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(removed.at(0).at("point"), value_from(outpoint1().point()));
+    BC_REQUIRE_EQUAL(removed.at(0).at("reason").as_string(), "unknown");
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -283,9 +310,9 @@ static std::string spent() NOEXCEPT
 BC_AUTO_TEST_CASE(native__ws_address_subscribe__spending_tx__notified)
 {
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE(!ws_get_text("/v1/address/" + spent() + "/subscribe?format=json").empty());
+    BC_REQUIRE(!ws_get_text("/v1/address/" + spent() + "/subscribe?format=text").empty());
     notify(node::chases::transaction{ query_.to_tx(pooled_parent().hash(false)).value });
-    BC_REQUIRE_EQUAL(test::parse_json(to_string(ws_receive())).as_string(), encode_hash(pooled_parent().hash(false)));
+    BC_REQUIRE_EQUAL(to_string(ws_receive()), encode_base16(pooled_parent().hash(false)));
 }
 
 BC_AUTO_TEST_CASE(native__address_unconfirmed__json__unconfirmed_outputs)

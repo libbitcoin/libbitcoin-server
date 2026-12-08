@@ -32,6 +32,21 @@ using namespace std::placeholders;
 
 constexpr auto relaxed = std::memory_order_relaxed;
 
+static std::vector<hashes> to_hashes(
+    const std::vector<watched_conflict>& conflicts) NOEXCEPT
+{
+    std::vector<hashes> out{};
+    out.reserve(conflicts.size());
+    for (const auto& conflict: conflicts)
+    {
+        auto& members = out.emplace_back();
+        for (const auto& tx: conflict.txs)
+            members.push_back(tx.hash);
+    }
+
+    return out;
+}
+
 BC_PUSH_WARNING(NO_INCOMPLETE_SWITCH)
 
 // handle_get_account...
@@ -197,24 +212,58 @@ void protocol_native::handle_account_states(const code& ec,
 {
     BC_ASSERT(!stranded());
 
-    if (!ec)
+    if (ec || view == account_view::balance)
     {
-        std::erase_if(state->txs, [&](watched_tx& tx) NOEXCEPT
-        {
-            if (tx.height.has_value())
-                return false;
-
-            const auto state = states->find(tx.link.value);
-            if (state == states->end() ||
-                state->second.state != database::tx_state::confirmable)
-                return true;
-
-            tx.time = state->second.time;
-            return false;
-        });
+        POST(complete_get_account, ec, media, state, view, gate);
+        return;
     }
 
-    POST(complete_get_account, ec, media, state, view, gate);
+    std::erase_if(state->txs, [&](watched_tx& tx) NOEXCEPT
+    {
+        if (tx.height.has_value())
+            return false;
+
+        const auto state = states->find(tx.link.value);
+        if (state == states->end() ||
+            state->second.state != database::tx_state::confirmable)
+            return true;
+
+        tx.time = state->second.time;
+        return false;
+    });
+
+    if (view == account_view::subscribe)
+    {
+        if (const auto fault = get_watched_spends(state->spends, archive(),
+            stopping_, state->txs, *states))
+        {
+            POST(complete_get_account, fault, media, state, view, gate);
+            return;
+        }
+    }
+
+    const auto receipts = to_shared(get_watched_receipts(state->txs, *states));
+    get_components(receipts, BIND(handle_account_components, _1, _2, media,
+        state, view, gate));
+}
+
+void protocol_native::handle_account_components(const code& ec,
+    const node::pool_components_cptr& components, uint8_t media,
+    const account_ptr& state, account_view view,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    if (ec)
+    {
+        POST(complete_get_account, ec, media, state, view, gate);
+        return;
+    }
+
+    const auto result = get_watched_conflicts(state->conflicts, archive(),
+        stopping_, *components);
+
+    POST(complete_get_account, result, media, state, view, gate);
 }
 
 void protocol_native::complete_get_account(const code& ec, uint8_t media,
@@ -278,15 +327,23 @@ void protocol_native::complete_get_account(const code& ec, uint8_t media,
 
             break;
         }
+        case account_view::all:
+        case account_view::unsubscribe:
+        {
+            break;
+        }
     }
 
     const auto& prefixes = server_settings().wallet;
     send_json(account_json(state->descriptor, state->height, state->account,
-        state->txs, prefixes.p2kh_prefix, prefixes.p2sh_prefix,
-        prefixes.witness_prefix));
+        state->txs, state->conflicts, prefixes.p2kh_prefix,
+        prefixes.p2sh_prefix, prefixes.witness_prefix));
 
     if (subscribing)
-        replay_touches(touches, state->account.branches.front());
+    {
+        const auto& branch = state->account.branches.front();
+        replay_touches(branch.descriptor.encoded(), touches, branch);
+    }
 }
 
 // subscriptions
@@ -330,8 +387,9 @@ database::address_touches protocol_native::release_touches() NOEXCEPT
     return touches;
 }
 
-// Touches held over a scan are notified for the keys it found.
-void protocol_native::replay_touches(const database::address_touches& touches,
+// Touches held over a scan update the account for the keys it found.
+void protocol_native::replay_touches(const std::string& name,
+    const database::address_touches& touches,
     const watched_branch& branch) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -341,10 +399,13 @@ void protocol_native::replay_touches(const database::address_touches& touches,
         return branch.keys.contains(key);
     };
 
-    const auto media = address_subscribe_.load(relaxed);
-    for (const auto& [hash, keys]: touches)
-        if (std::any_of(keys.cbegin(), keys.cend(), found))
-            notify_touch(media, hash);
+    hashes touched{};
+    for (const auto& touch: touches)
+        if (std::any_of(touch.keys.cbegin(), touch.keys.cend(), found))
+            touched.push_back(touch.hash);
+
+    if (!touched.empty())
+        update_account(name, touched);
 
     advance_accounts(touches);
 }
@@ -371,7 +432,17 @@ bool protocol_native::subscribe_account(const account_state& state,
         for (const auto& key: branch.keys)
             hold_address(key.first);
 
-        accounts_.emplace(name, account_subscription{ branch, state.gap });
+        account_subscription subscription{ state.descriptor, branch,
+            state.gap };
+
+        for (const auto& tx: state.txs)
+            if (!tx.height.has_value())
+                subscription.unconfirmed.insert(tx.link.value);
+
+        subscription.conflicts = to_hashes(state.conflicts);
+        subscription.spends = state.spends;
+
+        accounts_.emplace(name, std::move(subscription));
     }
 
     address_subscribe_.store(static_cast<media_type>(media), relaxed);
@@ -392,6 +463,267 @@ void protocol_native::unsubscribe_account(const std::string& name) NOEXCEPT
     accounts_.erase(state);
 }
 
+void protocol_native::do_settled() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    for (const auto& [name, state]: accounts_)
+        if (!state.unconfirmed.empty())
+            update_account(name, {});
+
+    if (address_subscribe_.load(relaxed) != media_type::application_json)
+        return;
+
+    for (const auto& [key, state]: address_subscriptions_)
+        if (state.unconfirmed)
+            update_address(key);
+}
+
+void protocol_native::update_accounts(
+    const database::address_touches& touches) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    for (const auto& [name, state]: accounts_)
+    {
+        const auto found = [&](const hash_digest& key) NOEXCEPT
+        {
+            return state.branch.keys.contains(key);
+        };
+
+        const auto spent = [&](database::output_link::integer output) NOEXCEPT
+        {
+            return state.spends.contains(output);
+        };
+
+        hashes touched{};
+        auto conflicted = false;
+        for (const auto& touch: touches)
+        {
+            if (std::any_of(touch.keys.cbegin(), touch.keys.cend(), found))
+                touched.push_back(touch.hash);
+            else if (std::any_of(touch.spends.cbegin(), touch.spends.cend(),
+                spent))
+                conflicted = true;
+        }
+
+        if (!touched.empty() || conflicted)
+            update_account(name, touched);
+    }
+}
+
+// Updates of an account are sequential, with its unconfirmed txs rechecked.
+void protocol_native::update_account(const std::string& name,
+    const hashes& touched) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    auto& state = accounts_.at(name);
+    state.touched.insert(state.touched.end(), touched.cbegin(),
+        touched.cend());
+
+    if (state.updating)
+    {
+        state.queued = true;
+        return;
+    }
+
+    state.updating = true;
+    const auto update = emplace_shared<account_update>();
+    update->name = name;
+    update->account.branches.push_back(state.branch);
+    update->touched = std::move(state.touched);
+    state.touched.clear();
+    for (const auto link: state.unconfirmed)
+        update->unconfirmed.emplace_back(link);
+
+    PARALLEL(do_update_account, update);
+}
+
+void protocol_native::do_update_account(const update_ptr& update) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    const auto& query = archive();
+    database::tx_links links{};
+    std::unordered_set<database::tx_link::integer> unique{};
+    for (const auto& hash: update->touched)
+    {
+        const auto link = query.to_tx(hash);
+        if (!link.is_terminal() && unique.insert(link.value).second)
+            links.push_back(link);
+    }
+
+    update->touches = links.size();
+    for (const auto& link: update->unconfirmed)
+        if (unique.insert(link).second)
+            links.push_back(link);
+
+    if (const auto ec = get_watched_txs(update->txs, query, stopping_,
+        update->account, links))
+    {
+        POST(complete_update_account, ec, node::pool_states_cptr{}, update);
+        return;
+    }
+
+    update->height = query.get_top_confirmed();
+    const auto pending = to_shared<database::tx_links>();
+    for (const auto& tx: update->txs)
+        if (!tx.height.has_value())
+            pending->push_back(tx.link);
+
+    get_states(pending, true, BIND(handle_update_states, _1, _2, update));
+}
+
+void protocol_native::handle_update_states(const code& ec,
+    const node::pool_states_cptr& states, const update_ptr& update) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    if (ec)
+    {
+        POST(complete_update_account, ec, states, update);
+        return;
+    }
+
+    if (const auto fault = get_watched_spends(update->spends, archive(),
+        stopping_, update->txs, *states))
+    {
+        POST(complete_update_account, fault, states, update);
+        return;
+    }
+
+    const auto receipts = to_shared(get_watched_receipts(update->txs, *states));
+    get_components(receipts, BIND(handle_update_components, _1, _2, states,
+        update));
+}
+
+void protocol_native::handle_update_components(const code& ec,
+    const node::pool_components_cptr& components,
+    const node::pool_states_cptr& states, const update_ptr& update) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    if (ec)
+    {
+        POST(complete_update_account, ec, states, update);
+        return;
+    }
+
+    const auto result = get_watched_conflicts(update->conflicts, archive(),
+        stopping_, *components);
+
+    POST(complete_update_account, result, states, update);
+}
+
+static void set_used(watched_branch& branch, const hash_digest& key) NOEXCEPT
+{
+    const auto found = branch.keys.find(key);
+    if (found == branch.keys.end())
+        return;
+
+    const auto used = [&](const watched_script& script) NOEXCEPT
+    {
+        return script.key == key;
+    };
+
+    if (std::any_of(branch.used.cbegin(), branch.used.cend(), used))
+        return;
+
+    const auto index = found->second;
+    for (const auto& script: branch.descriptor.scripts(index))
+        if (script.hash() == key)
+            branch.used.emplace_back(index, script, key);
+
+    branch.next = std::max(branch.next, add1(index));
+}
+
+// A touched tx is notified, as is an unconfirmed tx that changes state.
+void protocol_native::complete_update_account(const code& ec,
+    const node::pool_states_cptr& states, const update_ptr& update) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    const auto subscription = accounts_.find(update->name);
+    if (subscription == accounts_.end())
+        return;
+
+    auto& state = subscription->second;
+    state.updating = false;
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    std::vector<watched_tx> changed{};
+    std::vector<watched_removal> removed{};
+    for (size_t index{}; index < update->txs.size(); ++index)
+    {
+        auto& tx = update->txs.at(index);
+        const auto key = tx.link.value;
+        const auto touched = index < update->touches;
+        if (tx.height.has_value())
+        {
+            state.unconfirmed.erase(key);
+            changed.push_back(std::move(tx));
+            continue;
+        }
+
+        const auto found = states->find(key);
+        const auto status = found == states->end() ?
+            database::tx_state::unknown : found->second.state;
+
+        if (status == database::tx_state::confirmable)
+        {
+            tx.time = found->second.time;
+            if (state.unconfirmed.insert(key).second || touched)
+                changed.push_back(std::move(tx));
+        }
+        else if (status != database::tx_state::confirmed)
+        {
+            if (is_nonzero(state.unconfirmed.erase(key)) || touched)
+                removed.emplace_back(tx.hash, status);
+        }
+    }
+
+    for (const auto& tx: changed)
+    {
+        for (const auto& output: tx.outputs)
+            set_used(state.branch, output.key);
+
+        for (const auto& input: tx.inputs)
+            set_used(state.branch, input.key);
+    }
+
+    auto conflicts = to_hashes(update->conflicts);
+    const auto conflicted = conflicts != state.conflicts;
+    state.conflicts = std::move(conflicts);
+    state.spends = std::move(update->spends);
+
+    if (!changed.empty() || !removed.empty() || conflicted)
+    {
+        const auto& prefixes = server_settings().wallet;
+        update->account.branches.front() = state.branch;
+        notify_json("account", account_json(state.descriptor, update->height,
+            update->account, changed, update->conflicts, removed,
+            prefixes.p2kh_prefix, prefixes.p2sh_prefix,
+            prefixes.witness_prefix));
+    }
+
+    if (state.queued)
+    {
+        state.queued = false;
+        update_account(update->name, {});
+    }
+}
+
 // A touch at or past an account's next index extends its window.
 void protocol_native::advance_accounts(
     const database::address_touches& touches) NOEXCEPT
@@ -403,7 +735,7 @@ void protocol_native::advance_accounts(
         auto next = state.branch.next;
         for (const auto& touch: touches)
         {
-            for (const auto& key: touch.second)
+            for (const auto& key: touch.keys)
             {
                 const auto found = state.branch.keys.find(key);
                 if (found != state.branch.keys.end())
@@ -486,6 +818,9 @@ void protocol_native::complete_expand_account(const code& ec,
         if (branch.keys.insert(key).second)
             hold_address(key.first);
 
+    branch.used.insert(branch.used.end(), delta->used.cbegin(),
+        delta->used.cend());
+
     branch.next = std::max(branch.next, delta->next);
     branch.end = std::max(branch.end, delta->end);
     if (address_holders_.size() > options().maximum_subscriptions)
@@ -494,11 +829,10 @@ void protocol_native::complete_expand_account(const code& ec,
         return;
     }
 
-    const auto media = address_subscribe_.load(relaxed);
-    for (const auto& hash: *found)
-        notify_touch(media, hash);
+    if (!found->empty())
+        update_account(name, *found);
 
-    replay_touches(touches, *delta);
+    replay_touches(name, touches, *delta);
     expand_account(name, state.pending);
 }
 
