@@ -9,7 +9,7 @@ export function NotFoundPage() {
   const message = error?.message ?? 'This page could not be found.';
 
   return (
-    <div className="text-textPrimary space-y-4 py-10">
+    <div className="text-textPrimary space-y-4">
       <div>
         <p className={PAGE_LABEL}>Error</p>
         <h1 tabIndex={-1} className={PAGE_TITLE}>

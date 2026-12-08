@@ -10,7 +10,7 @@ import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import { addressPath, blockByHeightPath, dashboardPath, transactionOutputPath } from '@/lib/utils/routes';
 import { PAGE_IDENTIFIER, PAGE_LABEL, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import { inferAddressType } from '@/lib/utils/address';
-import { formatAmount, inSatoshiUnits, setUnits, SATOSHI_UNIT, walletUnspent, type WalletAccount } from '@/lib/wallet';
+import { formatAmount, inSatoshiUnits, satoshiUnit, setUnits, walletUnspent, type WalletAccount } from '@/lib/wallet';
 import { AccountCard, FeedError, FeedStatus, useAccountFeed, useCoinUnit, useSatoshis } from '@/routes/wallet';
 import {
   lookupLibbitcoinAddressAlias,
@@ -112,7 +112,7 @@ export function AddressPage() {
         inSatoshis={inSatoshis}
         onUnit={toggleUnit}
       />
-      {account && <UnspentList account={account} unit={inSatoshis ? SATOSHI_UNIT : unit} inSatoshis={inSatoshis} />}
+      {account && <UnspentList account={account} unit={inSatoshis ? satoshiUnit(unit) : unit} inSatoshis={inSatoshis} />}
     </div>
   );
 }

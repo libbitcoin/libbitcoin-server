@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import {
   accountName,
   coinUnit,
+  satoshiUnit,
   walletConflicts,
   formatCoins,
   WALLET_ACCOUNTS,
@@ -172,6 +173,10 @@ test('wallet__format_coins__coin__eight_places', () => {
 
 test('wallet__coin_unit__networks__prefixed', () => {
   expect([coinUnit('bitcoin', 'mainnet'), coinUnit('bitcoin', 'testnet4'), coinUnit('litecoin', 'regtest')]).toEqual(['BTC', 'tBTC', 'tLTC']);
+});
+
+test('wallet__satoshi_unit__test_networks__prefixed', () => {
+  expect([satoshiUnit('BTC'), satoshiUnit('tBTC'), satoshiUnit('tLTC')]).toEqual(['SAT', 'tSAT', 'tSAT']);
 });
 
 test('wallet__wallet_txs__shared_tx__merged_once', () => {
@@ -406,4 +411,8 @@ test('wallet__in_satoshi_units__other_checksum__true', () => {
 
 test('wallet__split_accounts__mixed_whitespace__descriptors', () => {
   expect(splitAccounts(' addr(a)\naddr(b)\t addr(c) ')).toEqual(['addr(a)', 'addr(b)', 'addr(c)']);
+});
+
+test('wallet__split_accounts__addresses__addr_descriptors', () => {
+  expect(splitAccounts('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa wpkh(xpub/0/*)')).toEqual(['addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)', 'wpkh(xpub/0/*)']);
 });

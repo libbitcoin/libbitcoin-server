@@ -155,6 +155,36 @@ BC_AUTO_TEST_CASE(admin__native_configuration__json__admin)
     BC_REQUIRE(admin.at("disk").is_number());
 }
 
+BC_AUTO_TEST_CASE(admin__native_configuration__payout_address__payout_account)
+{
+    config_.server.stratum_v1.connections = 1;
+    config_.server.stratum_v1.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    config_.server.stratum_sl.connections = 1;
+    config_.server.stratum_sl.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    const auto response = get_json("/v1/configuration?format=json");
+    const auto& accounts = response.at("admin").at("accounts").as_array();
+    BC_REQUIRE_EQUAL(accounts.size(), 1u);
+    BC_REQUIRE_EQUAL(accounts.at(0).as_string(), "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)");
+}
+
+BC_AUTO_TEST_CASE(admin__native_configuration__disabled_payout_address__empty)
+{
+    config_.server.stratum_v2.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    const auto response = get_json("/v1/configuration?format=json");
+    BC_REQUIRE(response.at("admin").at("accounts").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(admin__native_configuration__wallet_accounts__payout_ignored)
+{
+    config_.server.wallet.accounts = { "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)" };
+    config_.server.stratum_v1.connections = 1;
+    config_.server.stratum_v1.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    const auto response = get_json("/v1/configuration?format=json");
+    const auto& accounts = response.at("admin").at("accounts").as_array();
+    BC_REQUIRE_EQUAL(accounts.size(), 1u);
+    BC_REQUIRE_EQUAL(accounts.at(0).as_string(), "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)");
+}
+
 BC_AUTO_TEST_CASE(admin__native_top__default__not_acceptable)
 {
     BC_REQUIRE(get_status("/v1/top") == status::not_acceptable);

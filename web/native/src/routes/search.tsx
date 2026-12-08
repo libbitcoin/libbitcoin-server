@@ -122,7 +122,7 @@ export function SearchPage() {
 
   if (classification.type === 'unknown') {
     return (
-      <div className="text-textPrimary space-y-4 py-10">
+      <div className="text-textPrimary space-y-4">
         <div>
           <p className={PAGE_LABEL}>Search</p>
           <h1 tabIndex={-1} className={PAGE_TITLE}>
@@ -154,7 +154,7 @@ export function SearchPage() {
 
     if (blockLookup.isSuccess && transactionLookup.isSuccess) {
       return (
-        <div className="text-textPrimary space-y-4 py-10">
+        <div className="text-textPrimary space-y-4">
           <div>
             <p className={PAGE_LABEL}>Search</p>
             <h1 tabIndex={-1} className={PAGE_TITLE}>
@@ -184,7 +184,7 @@ export function SearchPage() {
 
     if (blockMissing && transactionMissing) {
       return (
-        <div className="text-textPrimary space-y-4 py-10">
+        <div className="text-textPrimary space-y-4">
           <div>
             <p className={PAGE_LABEL}>Search</p>
             <h1 tabIndex={-1} className={PAGE_TITLE}>
@@ -203,7 +203,7 @@ export function SearchPage() {
 
     const retrying = blockLookup.isFetching || transactionLookup.isFetching;
     return (
-      <div className="text-textPrimary space-y-4 py-10">
+      <div className="text-textPrimary space-y-4">
         <div>
           <p className={PAGE_LABEL}>Search</p>
           <h1 tabIndex={-1} className={PAGE_TITLE}>

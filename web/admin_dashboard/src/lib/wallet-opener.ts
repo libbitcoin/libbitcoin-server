@@ -13,7 +13,7 @@ export function walletAnswer(data: unknown, accounts: readonly string[]) {
 /** Open the native wallet, posting it the configured accounts when it is ready. */
 export function openWallet(explorer: string, accounts: readonly string[]): void {
   const origin = new URL(explorer).origin;
-  const target = window.open(`${explorer}/v1/wallet`, 'libbitcoin-wallet');
+  const target = window.open(`${explorer}/v1/wallet`, '_blank');
   if (!target) return;
   const answer = (event: MessageEvent) => {
     if (event.source !== target || event.origin !== origin) return;

@@ -19,7 +19,7 @@ import {
   addAccounts,
   splitAccounts,
   coinUnit,
-  SATOSHI_UNIT,
+  satoshiUnit,
   formatAmount,
   loadSatoshis,
   saveSatoshis,
@@ -156,19 +156,14 @@ export function WalletHeader({
   status: ReactNode;
 }) {
   const summary = useMemo(() => (accounts.length > 0 ? walletSummary(accounts) : undefined), [accounts]);
+  const balance = summary?.balance ?? 0;
   return (
     <header className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <p className={PAGE_LABEL}>{label}</p>
         <h1 tabIndex={-1} className={`${PAGE_TITLE} tabular-nums`}>
-          {summary ? (
-            <>
-              {formatAmount(summary.balance, inSatoshis)}{' '}
-              <UnitToggle unit={inSatoshis ? SATOSHI_UNIT : unit} onToggle={onUnit} className="text-base font-normal" />
-            </>
-          ) : (
-            '—'
-          )}
+          {formatAmount(balance, inSatoshis)}{' '}
+          <UnitToggle unit={inSatoshis ? satoshiUnit(unit) : unit} onToggle={onUnit} className="text-base font-normal" />
         </h1>
         <p className={PAGE_SUBTITLE}>
           {pending > 0 ? (
@@ -180,7 +175,7 @@ export function WalletHeader({
           ) : summary ? (
             'No transactions yet'
           ) : (
-            '—'
+            '0 accounts'
           )}
         </p>
       </div>
@@ -290,8 +285,8 @@ export function WalletPage() {
             const end = event.currentTarget.selectionEnd ?? input.length;
             setInput(`${input.slice(0, start)}${splitAccounts(pasted).join(' ')}${input.slice(end)}`);
           }}
-          placeholder="wpkh(xpub…/0/*)"
-          aria-label="Account descriptor"
+          placeholder="Descriptor, address, or script hash"
+          aria-label="Descriptor, address, or script hash"
           autoComplete="off"
           autoCorrect="off"
           autoCapitalize="off"
@@ -383,7 +378,7 @@ export function AccountCard({
   const balance = useMemo(() => walletBalance(entries, conflicts), [entries, conflicts]);
   const outcomes = useMemo(() => walletOutcomes(entries, conflicts), [entries, conflicts]);
   const receive = account?.branches[0]?.next_address ?? '';
-  const shown = inSatoshis ? SATOSHI_UNIT : unit;
+  const shown = inSatoshis ? satoshiUnit(unit) : unit;
   const format = (satoshis: number) => formatAmount(satoshis, inSatoshis);
   const toggleUnit = onUnit;
 

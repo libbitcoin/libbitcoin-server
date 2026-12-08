@@ -182,6 +182,24 @@ void protocol_native::handle_get_configuration(const code& ec,
 
     if (administrative())
     {
+        auto accounts = wallet.accounts;
+        const auto payout = [&](const auto& service) NOEXCEPT
+        {
+            if (!service.enabled() || service.payout_address.empty())
+                return;
+
+            auto account = "addr(" + service.payout_address + ")";
+            if (!system::contains(accounts, account))
+                accounts.push_back(std::move(account));
+        };
+
+        if (accounts.empty())
+        {
+            payout(services.stratum_v1);
+            payout(services.stratum_v2);
+            payout(services.stratum_sl);
+        }
+
         uint64_t capacity{};
         const auto disk = database::file::capacity(capacity,
             database_settings().path) ? json::value(capacity) :
@@ -189,7 +207,7 @@ void protocol_native::handle_get_configuration(const code& ec,
 
         model.emplace("admin", json::object
         {
-            { "accounts", json::value_from(wallet.accounts) },
+            { "accounts", json::value_from(accounts) },
             { "cores", database::cores() },
             { "memory", database::physical_memory() },
             { "disk", disk }

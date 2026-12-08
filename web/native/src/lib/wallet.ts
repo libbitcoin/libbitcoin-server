@@ -290,8 +290,10 @@ export function formatCoins(satoshis: number): string {
   return `${satoshis < 0 ? '−' : ''}${whole.toLocaleString()}.${fraction}`;
 }
 
-/** The unit of an amount shown in satoshis. */
-export const SATOSHI_UNIT = 'SAT';
+/** The unit of an amount shown in satoshis, test networks prefixed as the coin unit. */
+export function satoshiUnit(unit: string): string {
+  return unit.startsWith('t') ? 'tSAT' : 'SAT';
+}
 
 /** An amount of satoshis, in satoshis or else in the coin unit. */
 export function formatAmount(satoshis: number, inSatoshis: boolean): string {
@@ -754,9 +756,12 @@ export function feedTargets(
   ];
 }
 
-/** The descriptors of whitespace-separated text. */
+/** The descriptors of whitespace-separated text, each address as addr(address). */
 export function splitAccounts(text: string): string[] {
-  return text.split(/\s+/u).filter(Boolean);
+  return text
+    .split(/\s+/u)
+    .filter(Boolean)
+    .map((item) => (item.includes('(') ? item : `addr(${item})`));
 }
 
 // Accounts on a channel of the client's socket, each subscribed once on each
