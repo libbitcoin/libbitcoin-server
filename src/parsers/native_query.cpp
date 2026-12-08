@@ -106,29 +106,6 @@ bool native_query(rpc::request_t& out, const std::string& target,
             return false;
     }
 
-    // Conflicts is optional<true> (where applicable), so only set if false.
-    if (const auto conflicts = query.find(token::conflicts);
-        conflicts != query.cend())
-    {
-        if (is_false(conflicts->second))
-            params[token::conflicts] = false;
-        else if (!is_true(conflicts->second))
-            return false;
-    }
-
-    // Balance is optional<expected> (where applicable), so only set if not.
-    if (const auto balance = query.find(token::balance);
-        balance != query.cend())
-    {
-        using outcome = database::pool_outcome;
-        if (balance->second == token::balances::pessimistic)
-            params[token::balance] = to_value(outcome::pessimistic);
-        else if (balance->second == token::balances::optimistic)
-            params[token::balance] = to_value(outcome::optimistic);
-        else if (balance->second != token::balances::expected)
-            return false;
-    }
-
     if (const auto gap = query.find(token::gap); gap != query.cend())
     {
         uint32_t value{};

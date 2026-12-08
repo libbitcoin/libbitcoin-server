@@ -148,10 +148,12 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
         if (segment == segments.size())
             return error::missing_hash;
 
-        const auto base16 = to_hash(segments[segment++]);
-        if (!base16) return error::invalid_hash;
+        const auto token = segments[segment++];
+        if (const auto base16 = to_hash(token))
+            params["hash"] = base16;
+        else
+            params["address"] = std::string{ token };
 
-        params["hash"] = base16;
         if (segment == segments.size())
         {
             method = "address";

@@ -172,8 +172,8 @@ protected:
         uint8_t version, uint8_t media,
         const system::hash_cptr& hash) NOEXCEPT;
     void handle_get_tx_details(const code& ec, interface::tx_details,
-        uint8_t version, uint8_t media, const system::hash_cptr& hash,
-        bool conflicts) NOEXCEPT;
+        uint8_t version, uint8_t media,
+        const system::hash_cptr& hash) NOEXCEPT;
     void handle_get_tx_subscribe(const code& ec, interface::tx_subscribe,
         uint8_t version, uint8_t media, bool stop) NOEXCEPT;
     void handle_post_tx_broadcast(const code& ec, interface::tx_broadcast,
@@ -217,21 +217,19 @@ protected:
 
     void handle_get_address(const code& ec, interface::address,
         uint8_t version, uint8_t media, const system::hash_cptr& hash,
-        bool turbo, bool conflicts, uint8_t balance) NOEXCEPT;
+        bool turbo) NOEXCEPT;
     void handle_get_address_confirmed(const code& ec,
         interface::address_confirmed, uint8_t version, uint8_t media,
         const system::hash_cptr& hash, bool turbo) NOEXCEPT;
     void handle_get_address_unconfirmed(const code& ec,
         interface::address_unconfirmed, uint8_t version, uint8_t media,
-        const system::hash_cptr& hash, bool turbo, bool conflicts,
-        uint8_t balance) NOEXCEPT;
+        const system::hash_cptr& hash, bool turbo) NOEXCEPT;
     void handle_get_address_balance(const code& ec,
         interface::address_balance, uint8_t version, uint8_t media,
         const system::hash_cptr& hash, bool turbo) NOEXCEPT;
     void handle_get_address_subscribe(const code& ec,
         interface::address_subscribe, uint8_t version, uint8_t media,
-        const system::hash_cptr& hash, bool turbo, bool conflicts,
-        uint8_t balance, bool stop) NOEXCEPT;
+        const system::hash_cptr& hash, bool turbo, bool stop) NOEXCEPT;
 
     void handle_get_account(const code& ec, interface::account,
         uint8_t version, uint8_t media, const std::string& descriptor,
@@ -260,7 +258,7 @@ protected:
         interface::template_subscribe, uint8_t version, uint8_t media,
         bool stop) NOEXCEPT;
     void handle_get_fees(const code& ec, interface::fees,
-        uint8_t version, uint8_t media, bool conflicts) NOEXCEPT;
+        uint8_t version, uint8_t media) NOEXCEPT;
 
     void handle_get_headers(const code& ec, interface::headers,
         uint8_t version, uint8_t media) NOEXCEPT;
@@ -283,11 +281,10 @@ protected:
         interface::txs_confirmed_details, uint8_t version,
         uint8_t media) NOEXCEPT;
     void handle_get_txs_unconfirmed(const code& ec,
-        interface::txs_unconfirmed, uint8_t version, uint8_t media,
-        bool conflicts) NOEXCEPT;
+        interface::txs_unconfirmed, uint8_t version, uint8_t media) NOEXCEPT;
     void handle_get_txs_unconfirmed_details(const code& ec,
-        interface::txs_unconfirmed_details, uint8_t version, uint8_t media,
-        bool conflicts) NOEXCEPT;
+        interface::txs_unconfirmed_details, uint8_t version,
+        uint8_t media) NOEXCEPT;
 
 protected:
     using media_type = network::http::media_type;
@@ -363,10 +360,16 @@ private:
     struct address_subscription
     {
         bool turbo{};
-        bool conflicts{};
-        database::pool_outcome outcome{};
         database::outpoints outpoints{};
+        address_heights heights{};
         bool unconfirmed{};
+        bool scanning{};
+        bool queued{};
+    };
+
+    struct output_subscription
+    {
+        system::json::value value{};
         bool scanning{};
         bool queued{};
     };
@@ -421,13 +424,12 @@ private:
     // Completion handlers (for asynchronous query).
     // ------------------------------------------------------------------------
 
-    void do_get_address(uint8_t media, bool turbo, bool conflicts,
-        database::pool_outcome outcome, const system::hash_cptr& hash,
-        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
+    void do_get_address(uint8_t media, bool turbo,
+        const system::hash_cptr& hash, const system::hash_cptr& subscribed,
+        const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_confirmed(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_unconfirmed(uint8_t media, bool turbo,
-        bool conflicts, database::pool_outcome outcome,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void finish_get_address(const code& ec,
         const node::pool_states_cptr& states, uint8_t media,
@@ -435,20 +437,39 @@ private:
         const std::shared_ptr<database::pending_outputs>& pending,
         const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec, uint8_t media,
-        const database::outpoints& set, bool unconfirmed,
-        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
+        const database::outpoints& set, const address_heights& heights,
+        bool unconfirmed, const system::hash_cptr& subscribed,
+        const gate_t::ptr& gate) NOEXCEPT;
     void subscribed_address(const code& ec, const system::hash_digest& key,
-        const database::outpoints& set, bool unconfirmed) NOEXCEPT;
+        const database::outpoints& set, const address_heights& heights,
+        bool unconfirmed) NOEXCEPT;
     void update_address(const system::hash_digest& key) NOEXCEPT;
-    void do_update_address(const system::hash_cptr& key, bool turbo,
-        bool conflicts, database::pool_outcome outcome) NOEXCEPT;
+    void do_update_address(const system::hash_cptr& key,
+        bool turbo) NOEXCEPT;
     void finish_update_address(const code& ec,
         const node::pool_states_cptr& states, const system::hash_cptr& key,
         const std::shared_ptr<database::outpoints>& set,
         const std::shared_ptr<database::pending_outputs>& pending) NOEXCEPT;
     void complete_update_address(const code& ec, const system::hash_cptr& key,
-        const database::outpoints& set,
+        const database::outpoints& set, const address_heights& heights,
         const std::vector<address_removal>& states, bool unconfirmed) NOEXCEPT;
+    address_heights to_heights(const database::outpoints& set) const NOEXCEPT;
+
+    void update_outputs() NOEXCEPT;
+    void update_output(const system::chain::point& point) NOEXCEPT;
+    void do_output_tx(node::transaction_t link) NOEXCEPT;
+    void notify_output_tx(const system::hash_digest& hash,
+        const system::chain::points& points) NOEXCEPT;
+    void do_scan_output(const system::chain::point& point,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_scan_output(const code& ec,
+        const node::pool_states_cptr& states,
+        const system::chain::point& point,
+        const std::shared_ptr<output_snapshot>& output,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_scan_output(const code& ec,
+        const system::chain::point& point, const system::json::value& value,
+        bool found, const gate_t::ptr& gate) NOEXCEPT;
 
     void do_get_address_balance(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
@@ -540,8 +561,7 @@ private:
         const std::shared_ptr<system::json::object>& details,
         const gate_t::ptr& gate) NOEXCEPT;
 
-    void get_txs_unconfirmed(bool details, uint8_t media,
-        bool conflicts) NOEXCEPT;
+    void get_txs_unconfirmed(bool details, uint8_t media) NOEXCEPT;
     void handle_txs_unconfirmed(const code& ec,
         const node::tx_links_cptr& links, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
@@ -567,6 +587,8 @@ private:
 
     static media_type to_media(bool stop, uint8_t media) NOEXCEPT;
     static bool takes_body(const std::string& method) NOEXCEPT;
+    code to_target(network::rpc::request_t& out,
+        const std::string_view& path) const NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;
     static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
 
@@ -615,7 +637,6 @@ private:
     std::atomic<media_type> tx_subscribe_{ media_type::unknown };
     std::atomic<media_type> template_subscribe_{ media_type::unknown };
 
-    // TODO: map of outpoints (notify on spenders).
     std::atomic_bool output_subscribe_{};
 
     std::atomic<media_type> address_subscribe_{ media_type::unknown };
@@ -624,6 +645,8 @@ private:
     std::unordered_map<system::hash_digest, address_subscription>
         address_subscriptions_{};
     std::unordered_map<system::hash_digest, size_t> address_holders_{};
+    std::unordered_map<system::chain::point, output_subscription>
+        output_subscriptions_{};
     std::unordered_map<std::string, account_subscription> accounts_{};
     database::address_touches held_touches_{};
     size_t touch_holders_{};

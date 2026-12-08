@@ -48,12 +48,103 @@ static std::string tx2_hash() NOEXCEPT
     return encode_hash(tx2().hash(false));
 }
 
+static std::string coinbase_hash(const chain::block& block) NOEXCEPT
+{
+    return encode_hash(block.transactions_ptr()->front()->hash(false));
+}
+
+// A spender as the output resource presents it.
+static json::value spender(const chain::transaction& tx, uint32_t index,
+    const json::value& height) NOEXCEPT
+{
+    return json::object
+    {
+        { "hash", encode_hash(tx.hash(false)) },
+        { "index", index },
+        { "height", height }
+    };
+}
+
 BC_FIXTURE_TEST_SUITE(native_tests, native_ten_block_setup_fixture)
 
 BC_AUTO_TEST_CASE(native__outputs__unknown__not_found)
 {
     const auto hash = encode_hash(null_hash);
     BC_REQUIRE_EQUAL(get_status("/v1/output/" + hash + "?format=data"), http::status::not_found);
+}
+
+// output/subscribe
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__unspent__height_no_spenders)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto response = ws_get_json("/v1/output/" + coinbase_hash(test::block9) + "/0/subscribe?format=json");
+    BC_REQUIRE_EQUAL(response.at("hash").as_string(), coinbase_hash(test::block9));
+    BC_REQUIRE_EQUAL(response.at("index").to_number<uint32_t>(), 0u);
+    BC_REQUIRE_EQUAL(response.at("height").to_number<size_t>(), 9u);
+    BC_REQUIRE(response.at("spenders").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__unknown__not_found)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/output/" + encode_hash(null_hash) + "/0/subscribe?format=json").starts_with("Not Found"));
+}
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__index_above_count__not_found)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/output/" + coinbase_hash(test::block9) + "/1/subscribe?format=json").starts_with("Not Found"));
+}
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__maximum_subscriptions__bad_request)
+{
+    config_.server.native.maximum_subscriptions = 1;
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(!ws_get_text("/v1/output/" + coinbase_hash(test::block9) + "/0/subscribe?format=json").empty());
+    BC_REQUIRE(ws_get_text("/v1/output/" + coinbase_hash(test::block8) + "/0/subscribe?format=json").starts_with("Bad Request"));
+}
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__reorganized__removed)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/output/" + coinbase_hash(test::block9) + "/0/subscribe?format=json").at("height").to_number<size_t>(), 9u);
+    BC_REQUIRE(query_.pop_confirmed());
+    notify(node::chases::reorganized{ query_.to_header(test::block9.hash()).value });
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    const auto& data = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "output");
+    BC_REQUIRE_EQUAL(data.at("hash").as_string(), coinbase_hash(test::block9));
+    BC_REQUIRE_EQUAL(data.at("index").to_number<uint32_t>(), 0u);
+    BC_REQUIRE_EQUAL(data.at("removed").as_string(), "unknown");
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(native_rival_tests, native_rival_address_setup_fixture)
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__pooled_rivals__both_spenders)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto response = ws_get_json("/v1/output/" + coinbase_hash(test::block5) + "/0/subscribe?format=json");
+    const auto& spenders = response.at("spenders").as_array();
+    BC_REQUIRE_EQUAL(response.at("height").to_number<size_t>(), 5u);
+    BC_REQUIRE_EQUAL(spenders.size(), 2u);
+    BC_REQUIRE(contains(spenders, spender(test::rival_low, 0, nullptr)));
+    BC_REQUIRE(contains(spenders, spender(test::rival_high, 0, nullptr)));
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(native_single_rival_tests, native_single_rival_setup_fixture)
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__unpooled_spender__not_presented)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto response = ws_get_json("/v1/output/" + coinbase_hash(test::block5) + "/0/subscribe?format=json");
+    BC_REQUIRE_EQUAL(response.at("spenders").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(response.at("spenders").at(0), spender(test::rival_low, 0, nullptr));
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -189,9 +280,18 @@ BC_AUTO_TEST_CASE(native__output_spenders__unspent__not_found)
 // output/subscribe
 // ----------------------------------------------------------------------------
 
-BC_AUTO_TEST_CASE(native__output_subscribe__data__output)
+BC_AUTO_TEST_CASE(native__output_subscribe__data__not_acceptable)
 {
-    BC_REQUIRE_EQUAL(get_data("/v1/output/" + tx1_hash() + "/0/subscribe?format=data"), base16_chunk("18000000000000000179"));
+    BC_REQUIRE_EQUAL(get_status("/v1/output/" + tx1_hash() + "/0/subscribe?format=data"), http::status::not_acceptable);
+}
+
+BC_AUTO_TEST_CASE(native__ws_output_subscribe__confirmed_spender__heights)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto response = ws_get_json("/v1/output/" + tx1_hash() + "/0/subscribe?format=json");
+    BC_REQUIRE_EQUAL(response.at("height").to_number<size_t>(), 1u);
+    BC_REQUIRE_EQUAL(response.at("spenders").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(response.at("spenders").at(0), spender(tx2(), 0, 2u));
 }
 
 BC_AUTO_TEST_CASE(native__ws_output_subscribe__stop__empty)
