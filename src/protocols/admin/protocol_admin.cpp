@@ -531,25 +531,36 @@ void protocol_admin::send_metrics(const estimates& rates) NOEXCEPT
 
 void protocol_admin::render_services(std::string& out) const NOEXCEPT
 {
-    constexpr std::array services
+    const auto& settings = server_settings();
+    const std::array services
     {
-        std::pair{ service::admin, "admin" },
-        std::pair{ service::native, "native" },
-        std::pair{ service::bitcoind, "bitcoind" },
-        std::pair{ service::btcd, "btcd" },
-        std::pair{ service::electrum, "electrum" },
-        std::pair{ service::sparrow, "sparrow" },
-        std::pair{ service::esplora, "esplora" },
-        std::pair{ service::stratum_v1, "stratum_v1" },
-        std::pair{ service::stratum_v2, "stratum_v2" },
-        std::pair{ service::stratum_sl, "stratum_sl" },
-        std::pair{ service::zmq, "zmq" }
+        std::tuple{ service::admin, "admin", settings.admin.connections },
+        std::tuple{ service::native, "native", settings.native.connections },
+        std::tuple{ service::bitcoind, "bitcoind",
+            settings.bitcoind.connections },
+        std::tuple{ service::btcd, "btcd", settings.btcd.connections },
+        std::tuple{ service::electrum, "electrum",
+            settings.electrum.connections },
+        std::tuple{ service::sparrow, "sparrow", settings.sparrow.connections },
+        std::tuple{ service::esplora, "esplora", settings.esplora.connections },
+        std::tuple{ service::stratum_v1, "stratum_v1",
+            settings.stratum_v1.connections },
+        std::tuple{ service::stratum_v2, "stratum_v2",
+            settings.stratum_v2.connections },
+        std::tuple{ service::stratum_sl, "stratum_sl",
+            settings.stratum_sl.connections },
+        std::tuple{ service::zmq, "zmq", settings.zmq.connections }
     };
 
     out += "# TYPE bs_connections gauge\n";
-    for (const auto& [value, name]: services)
+    for (const auto& [value, name, limit]: services)
         out += std::format("bs_connections{{service=\"{}\"}} {}\n", name,
             connections(value));
+
+    out += "# TYPE bs_connections_limit gauge\n";
+    for (const auto& [value, name, limit]: services)
+        out += std::format("bs_connections_limit{{service=\"{}\"}} {}\n",
+            name, limit);
 }
 
 // Satoshis per virtual kilobyte, absent where not estimable.
