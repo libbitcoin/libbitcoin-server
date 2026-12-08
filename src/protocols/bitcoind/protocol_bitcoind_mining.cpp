@@ -343,7 +343,7 @@ void protocol_bitcoind_mining::handle_submit_block(const code& ec,
         return;
     }
 
-    submit_block(header, block, options().trust_blocks, gate());
+    submit_block(header, block, false, gate());
 }
 
 // bip22: null when accepted, otherwise duplicate, inconclusive or reject token.

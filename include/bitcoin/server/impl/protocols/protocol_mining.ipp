@@ -264,8 +264,8 @@ void CLASS::submit_mined(const rig& rig, const database::worker_link& worker,
         return;
     }
 
-    this->submit_block(to_shared<chain::header>(header), block,
-        !options_.check_blocks, this->gate());
+    this->submit_block(to_shared<chain::header>(header), block, true,
+        this->gate());
 }
 
 // The block is the template with the miner's valid header, so a block that
