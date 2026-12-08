@@ -151,7 +151,6 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\telemetry-dashboard.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\theme-select.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\time-series-chart.tsx" />
-    <None Include="..\..\..\..\web\admin_dashboard\src\components\wallet.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\index.css" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-client.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\admin-contract.ts" />
@@ -190,14 +189,16 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\theme.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\use-current-time.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\use-telemetry.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet-opener.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet-prefixes.ts" />
-    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\worker-metrics-store.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\main.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\themes.css" />
     <None Include="..\..\..\..\web\admin_dashboard\src\vite-env.d.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\tailwind.config.js" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-contract.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-metrics.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\chart-config.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\dashboard-view.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\endpoints.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\fee-histogram.test.ts" />
@@ -209,7 +210,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\prometheus.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts" />
-    <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet-opener.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.json" />
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.node.json" />
     <None Include="..\..\..\..\web\admin_dashboard\vite.config.ts" />

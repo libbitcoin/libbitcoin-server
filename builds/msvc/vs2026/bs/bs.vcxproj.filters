@@ -265,9 +265,6 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\time-series-chart.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
-    <None Include="..\..\..\..\web\admin_dashboard\src\components\wallet.tsx">
-      <Filter>web\admin_dashboard\src\components</Filter>
-    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\index.css">
       <Filter>web\admin_dashboard\src</Filter>
     </None>
@@ -382,10 +379,10 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\use-telemetry.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
-    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet-prefixes.ts">
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet-opener.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
-    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet.ts">
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\wallet-prefixes.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\worker-metrics-store.ts">
@@ -404,6 +401,12 @@
       <Filter>web\admin_dashboard</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-contract.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-metrics.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\chart-config.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\dashboard-view.test.ts">
@@ -439,7 +442,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
-    <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet.test.ts">
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet-opener.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.json">
