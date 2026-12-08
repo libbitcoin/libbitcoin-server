@@ -107,7 +107,7 @@ settings::settings(system::chain::selection context,
     admin.binds.emplace_back(system::ip::ipv4::loopback(), 0_u16);
     native.connections = 100;
     native.binds.emplace_back(system::ip::ipv4::loopback(), 0_u16);
-    native.advertise.emplace_back("http", "localhost", 0_u16);
+    native.advertise.emplace_back("localhost", 0_u16);
 
     // Admin may accumulate a large amount of log backlog.
     admin.maximum_backlog = 1024 * network::megabyte;

@@ -188,7 +188,7 @@ BC_AUTO_TEST_CASE(server__native_server__defaults__expected)
     BC_REQUIRE(server.hosts.empty());
     BC_REQUIRE(server.host_names().empty());
     BC_REQUIRE_EQUAL(server.advertise.size(), 1u);
-    BC_REQUIRE_EQUAL(server.advertise.front().scheme(), "http");
+    BC_REQUIRE(server.advertise.front().scheme().empty());
     BC_REQUIRE_EQUAL(server.advertise.front().host(), "localhost");
     BC_REQUIRE_EQUAL(server.advertise.front().port(), 0u);
 
