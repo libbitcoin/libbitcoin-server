@@ -479,9 +479,17 @@ export function isFirstHeaderFrame(frame: AdminFrame): boolean {
   return isAdminEventFrame(frame) && frame.event === 0 && frame.value === 1;
 }
 
+// The data of a notification (enveloped by its type), else the response.
+export function unwrapNotification(value: unknown): unknown {
+  return value && typeof value === 'object' && !Array.isArray(value) && 'notify' in value && 'data' in value
+    ? value.data
+    : value;
+}
+
 export function parseAdminFrame(text: string): AdminFrame | null {
   try {
-    const value: unknown = JSON.parse(text) as unknown;
+    const parsed: unknown = JSON.parse(text) as unknown;
+    const value = unwrapNotification(parsed);
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     // Select a schema directly instead of testing every union branch per event.
     const schema =

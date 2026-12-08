@@ -7,6 +7,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 const hostSchema = z.object({
   admin: z.object({
+    accounts: z.array(z.string()),
     cores: z.number().int().positive(),
     memory: z.number().int().nonnegative(),
     disk: z.number().int().nonnegative().nullable(),

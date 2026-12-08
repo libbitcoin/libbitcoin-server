@@ -1,9 +1,18 @@
 import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
-import { walletPath } from '@/lib/utils/routes';
-import { linkedDescriptor } from '@/lib/wallet';
-import { AccountCard, FeedError, FeedStatus, useAccountFeed, useCoinUnit } from '@/routes/wallet';
+import { inSatoshiUnits, linkedDescriptor, setUnits } from '@/lib/wallet';
+import {
+  AccountCard,
+  FeedError,
+  FeedStatus,
+  WalletHeader,
+  loadedAccounts,
+  useAccountFeed,
+  useCoinUnit,
+  useSatoshis,
+  useWalletSatoshis,
+} from '@/routes/wallet';
 
 // An account of a descriptor, scanned by the node and kept current while open.
 export function AccountPage() {
@@ -13,25 +22,30 @@ export function AccountPage() {
   const descriptor = linkedDescriptor(path);
   const accounts = useMemo(() => [descriptor], [descriptor]);
   const { live, phase, opened, error } = useAccountFeed(accounts);
+  const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
+  const [satoshis, setSatoshis] = useSatoshis();
+  const [pageSatoshis, setPageSatoshis] = useWalletSatoshis();
+  const inSatoshis = inSatoshiUnits(satoshis, descriptor);
+  const toggleUnit = () => {
+    setSatoshis(setUnits(satoshis, [descriptor], !inSatoshiUnits(satoshis, descriptor)));
+  };
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
-            Account
-          </h1>
-          <p className="text-textMuted text-sm">
-            A watch-only account, by its public descriptor. ·{' '}
-            <Link to={walletPath()} className="text-accent hover:text-accentSecondary">
-              Wallet
-            </Link>
-          </p>
-        </div>
-        <FeedStatus live={live} phase={phase} />
-      </header>
+      <WalletHeader
+        label="Account"
+        accounts={loaded}
+        pending={accounts.length - loaded.length}
+        unit={unit}
+        inSatoshis={pageSatoshis}
+        onUnit={() => {
+          setPageSatoshis(!pageSatoshis);
+          setSatoshis(setUnits(satoshis, accounts, !pageSatoshis));
+        }}
+        status={<FeedStatus live={live} phase={phase} />}
+      />
       <FeedError error={error} />
-      <AccountCard descriptor={descriptor} account={opened[descriptor]} unit={unit} />
+      <AccountCard descriptor={descriptor} account={opened[descriptor]} unit={unit} inSatoshis={inSatoshis} onUnit={toggleUnit} />
     </div>
   );
 }

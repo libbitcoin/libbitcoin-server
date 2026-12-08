@@ -46,3 +46,11 @@ test('admin_contract__parse_admin_frame__mining_without_last_share__mining_frame
 test('admin_contract__parse_admin_frame__mining_invalid_channel__null', () => {
   expect(parseAdminFrame(JSON.stringify({ channels: [{ id: 'x' }], blocks: [] }))).toBeNull();
 });
+
+test('parseAdminFrame__log_notification__unwrapped', () => {
+  expect(parseAdminFrame(JSON.stringify({ notify: 'log', data: { level: 1, time: 2, message: 'm' } }))).toEqual({ level: 1, time: 2, message: 'm' });
+});
+
+test('parseAdminFrame__ack_response__unchanged', () => {
+  expect(parseAdminFrame(JSON.stringify({ previous: 0 }))).toEqual({ previous: 0 });
+});
