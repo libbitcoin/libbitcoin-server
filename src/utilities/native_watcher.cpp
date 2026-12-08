@@ -361,6 +361,44 @@ database::pool_receipts get_watched_receipts(
     return out;
 }
 
+code get_watched_spends(watched_spends& out, const node::query& query,
+    const std::atomic_bool& cancel, const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT
+{
+    out.clear();
+    std::unordered_set<database::tx_link::integer> spenders{};
+    for (const auto& tx: txs)
+    {
+        if (cancel)
+            return database::error::query_canceled;
+
+        if (tx.height.has_value())
+            continue;
+
+        const auto found = states.find(tx.link.value);
+        if (found == states.end() ||
+            found->second.state != database::tx_state::confirmable)
+            continue;
+
+        database::tx_links ancestors{};
+        if (!query.pool.get_confirmable_ancestors(ancestors, tx.link, true))
+            return database::error::integrity;
+
+        spenders.insert(tx.link.value);
+        spenders.insert(ancestors.cbegin(), ancestors.cend());
+    }
+
+    for (const auto spender: spenders)
+    {
+        const database::tx_link link{ spender };
+        for (const auto output: query.to_prevouts(link))
+            if (output != database::output_link::terminal)
+                out.insert(output);
+    }
+
+    return error::success;
+}
+
 uint64_t get_confirmed_balance(const std::vector<watched_tx>& txs) NOEXCEPT
 {
     std::set<std::pair<hash_digest, uint32_t>> spent{};

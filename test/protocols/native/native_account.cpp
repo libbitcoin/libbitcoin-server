@@ -227,3 +227,28 @@ BC_AUTO_TEST_CASE(native__account__rival_receipts__outcomes)
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(native_account_foreign_rival_tests, native_single_rival_setup_fixture)
+
+static std::string receipt_target() NOEXCEPT
+{
+    const auto& output = *test::rival_low.outputs_ptr()->front();
+    return "/v1/account/raw(" + system::encode_base16(output.script().to_data(false)) + ")/subscribe?format=json";
+}
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__foreign_rival__conflict)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_json(receipt_target()).at("conflicts").as_array().empty());
+    BC_REQUIRE(test::pool_tx(query_, test::rival_foreign, 10));
+    notify(node::chases::transaction{ query_.to_tx(test::rival_foreign.hash(false)).value });
+    const auto notification = test::parse_json(system::to_string(ws_receive()));
+    const auto& data = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "account");
+    BC_REQUIRE(data.at("txs").as_array().empty());
+    BC_REQUIRE(data.at("removed").as_array().empty());
+    BC_REQUIRE_EQUAL(data.at("conflicts").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(data.at("conflicts").at(0).at("txs").as_array().size(), 2u);
+}
+
+BC_AUTO_TEST_SUITE_END()

@@ -121,6 +121,9 @@ struct watched_removal
 /// An outpoint left out of an address resource, with the state of its tx.
 using address_removal = std::pair<system::chain::outpoint, database::tx_state>;
 
+/// Outputs, any of which spent by another tx may conflict an account.
+using watched_spends = std::unordered_set<database::output_link::integer>;
+
 /// A pooled tx of a conflict component, with the outputs it spends.
 struct conflict_tx
 {
@@ -149,6 +152,13 @@ BCS_API code get_watched_conflicts(std::vector<watched_conflict>& out,
 /// Receipts of the confirmable pending txs: their outputs and the outputs
 /// they spend, each with its pending spenders.
 BCS_API database::pool_receipts get_watched_receipts(
+    const std::vector<watched_tx>& txs,
+    const database::pool_states& states) NOEXCEPT;
+
+/// Outputs spent by the confirmable pending txs and their confirmable
+/// ancestors.
+BCS_API code get_watched_spends(watched_spends& out,
+    const node::query& query, const std::atomic_bool& cancel,
     const std::vector<watched_tx>& txs,
     const database::pool_states& states) NOEXCEPT;
 

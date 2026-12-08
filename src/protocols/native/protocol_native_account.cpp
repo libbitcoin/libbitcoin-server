@@ -232,6 +232,16 @@ void protocol_native::handle_account_states(const code& ec,
         return false;
     });
 
+    if (view == account_view::subscribe)
+    {
+        if (const auto fault = get_watched_spends(state->spends, archive(),
+            stopping_, state->txs, *states))
+        {
+            POST(complete_get_account, fault, media, state, view, gate);
+            return;
+        }
+    }
+
     const auto receipts = to_shared(get_watched_receipts(state->txs, *states));
     get_components(receipts, BIND(handle_account_components, _1, _2, media,
         state, view, gate));
@@ -390,9 +400,9 @@ void protocol_native::replay_touches(const std::string& name,
     };
 
     hashes touched{};
-    for (const auto& [hash, keys]: touches)
-        if (std::any_of(keys.cbegin(), keys.cend(), found))
-            touched.push_back(hash);
+    for (const auto& touch: touches)
+        if (std::any_of(touch.keys.cbegin(), touch.keys.cend(), found))
+            touched.push_back(touch.hash);
 
     if (!touched.empty())
         update_account(name, touched);
@@ -430,6 +440,7 @@ bool protocol_native::subscribe_account(const account_state& state,
                 subscription.unconfirmed.insert(tx.link.value);
 
         subscription.conflicts = to_hashes(state.conflicts);
+        subscription.spends = state.spends;
 
         accounts_.emplace(name, std::move(subscription));
     }
@@ -483,12 +494,23 @@ void protocol_native::update_accounts(
             return state.branch.keys.contains(key);
         };
 
-        hashes touched{};
-        for (const auto& [hash, keys]: touches)
-            if (std::any_of(keys.cbegin(), keys.cend(), found))
-                touched.push_back(hash);
+        const auto spent = [&](database::output_link::integer output) NOEXCEPT
+        {
+            return state.spends.contains(output);
+        };
 
-        if (!touched.empty())
+        hashes touched{};
+        auto conflicted = false;
+        for (const auto& touch: touches)
+        {
+            if (std::any_of(touch.keys.cbegin(), touch.keys.cend(), found))
+                touched.push_back(touch.hash);
+            else if (std::any_of(touch.spends.cbegin(), touch.spends.cend(),
+                spent))
+                conflicted = true;
+        }
+
+        if (!touched.empty() || conflicted)
             update_account(name, touched);
     }
 }
@@ -564,6 +586,13 @@ void protocol_native::handle_update_states(const code& ec,
     if (ec)
     {
         POST(complete_update_account, ec, states, update);
+        return;
+    }
+
+    if (const auto fault = get_watched_spends(update->spends, archive(),
+        stopping_, update->txs, *states))
+    {
+        POST(complete_update_account, fault, states, update);
         return;
     }
 
@@ -676,6 +705,7 @@ void protocol_native::complete_update_account(const code& ec,
     auto conflicts = to_hashes(update->conflicts);
     const auto conflicted = conflicts != state.conflicts;
     state.conflicts = std::move(conflicts);
+    state.spends = std::move(update->spends);
 
     if (!changed.empty() || !removed.empty() || conflicted)
     {
@@ -705,7 +735,7 @@ void protocol_native::advance_accounts(
         auto next = state.branch.next;
         for (const auto& touch: touches)
         {
-            for (const auto& key: touch.second)
+            for (const auto& key: touch.keys)
             {
                 const auto found = state.branch.keys.find(key);
                 if (found != state.branch.keys.end())

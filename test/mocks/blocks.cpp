@@ -364,6 +364,15 @@ bool setup_ten_block_rival_address_store(query_t& query) NOEXCEPT
         pool_tx(query, rival_high, 10);
 }
 
+// Only the low rival is pooled, and the foreign rival is archived.
+bool setup_ten_block_single_rival_store(query_t& query) NOEXCEPT
+{
+    return setup_ten_block_store(query) &&
+        query.set(rival_low) &&
+        query.set(rival_foreign) &&
+        pool_tx(query, rival_low, 10);
+}
+
 // As above, pooled under flags and height of next block.
 bool setup_ten_block_rival_address_store(query_t& query,
     const system::settings& settings) NOEXCEPT
@@ -418,6 +427,30 @@ const transaction rival_high
         {
             0x05,
             script::to_pay_key_hash_pattern({ 0x04 })
+        }
+    },
+    0x00
+};
+
+const transaction rival_foreign
+{
+    0x01,
+    inputs
+    {
+        input
+        {
+            point{ block5.transactions_ptr()->front()->hash(false), 0x00 },
+            script{},
+            witness{},
+            0x07
+        }
+    },
+    outputs
+    {
+        output
+        {
+            0x04,
+            script::to_pay_key_hash_pattern({ 0x05 })
         }
     },
     0x00

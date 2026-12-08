@@ -325,6 +325,7 @@ private:
         watched_account account{};
         std::vector<watched_tx> txs{};
         std::vector<watched_conflict> conflicts{};
+        watched_spends spends{};
     };
 
     using account_ptr = std::shared_ptr<account_state>;
@@ -343,6 +344,7 @@ private:
         system::hashes touched{};
         std::unordered_set<database::tx_link::integer> unconfirmed{};
         std::vector<system::hashes> conflicts{};
+        watched_spends spends{};
     };
 
     struct account_update
@@ -355,6 +357,7 @@ private:
         size_t height{};
         std::vector<watched_tx> txs{};
         std::vector<watched_conflict> conflicts{};
+        watched_spends spends{};
     };
 
     struct address_subscription

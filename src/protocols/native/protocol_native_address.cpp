@@ -548,8 +548,8 @@ void protocol_native::notify_address(
     if (media == media_type::application_json)
     {
         std::unordered_set<hash_digest> touched{};
-        for (const auto& [hash, keys]: touches)
-            for (const auto& key: keys)
+        for (const auto& touch: touches)
+            for (const auto& key: touch.keys)
                 if (address_subscriptions_.contains(key))
                     touched.insert(key);
 
@@ -563,9 +563,10 @@ void protocol_native::notify_address(
             return address_subscriptions_.contains(key);
         };
 
-        for (const auto& [hash, keys]: touches)
-            if (std::any_of(keys.cbegin(), keys.cend(), subscribed))
-                notify_touch(media, hash);
+        for (const auto& touch: touches)
+            if (std::any_of(touch.keys.cbegin(), touch.keys.cend(),
+                subscribed))
+                notify_touch(media, touch.hash);
     }
 
     update_accounts(touches);
