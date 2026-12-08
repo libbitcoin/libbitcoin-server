@@ -675,7 +675,7 @@ jobs:
             program: selector
             include-symbols: false
 
-    uses: ./.github/workflows/guix-verified-build.yml
+    uses: ./.github/workflows/guix-assume-cache-verified-build.yml
     with:
       basename:               ${{ matrix.basename }}
       host:                   ${{ matrix.host }}
@@ -690,9 +690,6 @@ jobs:
       program:                ${{ matrix.program }}
       deployment-target:      ${{ matrix.deployment-target }}
       include-symbols:        ${{ github.event.inputs.include-symbols == 'default' && matrix.include-symbols || github.event.inputs.include-symbols == 'true' }}
-      skip-resolve:           true
-      skip-ensure-toolchain:  true
-      skip-ensure-sdk:        true
       ref-database:           ${{ needs.validate-tags.outputs.database }}
       ref-network:            ${{ needs.validate-tags.outputs.network }}
       ref-node:               ${{ needs.validate-tags.outputs.node }}
