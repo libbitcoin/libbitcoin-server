@@ -384,7 +384,7 @@ void protocol_native::notify_touch(media_type media,
             notify_text(encode_base16(hash));
             return;
         case json:
-            notify_json(value_from(encode_hash(hash)));
+            notify_json("address", value_from(encode_hash(hash)));
             return;
     }
 }

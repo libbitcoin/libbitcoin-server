@@ -257,7 +257,9 @@ BC_AUTO_TEST_CASE(admin__ws_log_subscribe__write__notified)
 
     write(10, "test");
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "log");
     REQUIRE_NO_THROW_TRUE(frame.at("level").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("time").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("message").is_string());
@@ -277,7 +279,9 @@ BC_AUTO_TEST_CASE(admin__ws_log_subscribe__unfiltered_level__not_notified)
     write(11, "dropped");
     write(10, "matched");
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "log");
     REQUIRE_NO_THROW_TRUE(frame.at("level").is_int64());
     BC_REQUIRE_EQUAL(frame.at("level").as_int64(), 10);
     REQUIRE_NO_THROW_TRUE(frame.at("message").is_string());
@@ -295,7 +299,7 @@ BC_AUTO_TEST_CASE(admin__ws_log_subscribe__live_level__eventually_notified)
     write(0, "sentinel");
 
     // Server self-logging may interleave; drain to the sentinel.
-    while (ws_receive_json().at("message").as_string() != "sentinel");
+    while (ws_receive_json().at("data").at("message").as_string() != "sentinel");
 }
 
 BC_AUTO_TEST_CASE(admin__ws_event_subscribe__fire__notified)
@@ -309,7 +313,9 @@ BC_AUTO_TEST_CASE(admin__ws_event_subscribe__fire__notified)
 
     fire(node::events::block_archived, 42);
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "event");
     REQUIRE_NO_THROW_TRUE(frame.at("time").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("event").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("value").is_int64());
@@ -328,7 +334,9 @@ BC_AUTO_TEST_CASE(admin__ws_event_subscribe__unfiltered_event__not_notified)
     fire(node::events::header_archived, 1);
     fire(node::events::block_archived, 2);
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "event");
     REQUIRE_NO_THROW_TRUE(frame.at("event").is_int64());
     REQUIRE_NO_THROW_TRUE(frame.at("value").is_int64());
     BC_REQUIRE_EQUAL(frame.at("event").as_int64(), node::events::block_archived);
@@ -345,7 +353,9 @@ BC_AUTO_TEST_CASE(admin__ws_event_subscribe__unsubscribed__not_notified)
     fire(node::events::block_archived, 1);
     write(10, "marker");
 
-    const auto frame = ws_receive_json();
+    const auto notification = ws_receive_json();
+    const auto& frame = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "log");
     REQUIRE_NO_THROW_TRUE(frame.at("message").is_string());
     BC_REQUIRE_EQUAL(frame.at("message").as_string(), "marker");
 }

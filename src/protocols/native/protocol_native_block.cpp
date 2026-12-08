@@ -182,7 +182,7 @@ void protocol_native::do_top(media_type media) NOEXCEPT
             notify_text(encode_base16(to_tops()));
             return;
         case json:
-            notify_json(to_tops_json());
+            notify_json("top", to_tops_json());
             return;
     }
 }
@@ -770,7 +770,7 @@ void protocol_native::do_block(node::header_t link, media_type media) NOEXCEPT
             notify_text(encode_base16(hash));
             return;
         case json:
-            notify_json(value_from(encode_hash(hash)));
+            notify_json("block", value_from(encode_hash(hash)));
             return;
     }
 }

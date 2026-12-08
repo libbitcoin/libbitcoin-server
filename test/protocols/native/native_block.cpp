@@ -386,7 +386,9 @@ BC_AUTO_TEST_CASE(native__ws_top_subscribe__notify_json__expected)
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
     notify(node::chases::block{ node::header_t{ 10 } });
 
-    BC_REQUIRE(is_tops(test::parse_json(to_string(ws_receive())), test::mock_block10.header(), 10, test::genesis.header(), 0));
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "top");
+    BC_REQUIRE(is_tops(notification.at("data"), test::mock_block10.header(), 10, test::genesis.header(), 0));
 }
 
 // dispatch
@@ -1120,8 +1122,9 @@ BC_AUTO_TEST_CASE(native__ws_block_subscribe__notify_json__expected)
     BC_REQUIRE(query_.push_confirmed(link, true));
     notify(node::chases::block{ link.value });
 
-    const auto response = test::parse_json(to_string(ws_receive()));
-    BC_REQUIRE_EQUAL(response.as_string(), encode_hash(test::mock_block10.hash()));
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "block");
+    BC_REQUIRE_EQUAL(notification.at("data").as_string(), encode_hash(test::mock_block10.hash()));
 }
 
 BC_AUTO_TEST_SUITE_END()

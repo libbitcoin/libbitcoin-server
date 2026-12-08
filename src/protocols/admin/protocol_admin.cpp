@@ -348,7 +348,7 @@ void protocol_admin::do_log(uint8_t level, uint64_t zulu,
     if (stopped())
         return;
 
-    notify_json(
+    notify_json("log",
     {
         { "level", level },
         { "time", zulu },
@@ -364,7 +364,7 @@ void protocol_admin::do_event(uint8_t event_, uint64_t zulu,
     if (stopped())
         return;
 
-    notify_json(
+    notify_json("event",
     {
         { "event", event_ },
         { "value", value_ },
@@ -396,7 +396,7 @@ void protocol_admin::do_mining(const code& ec) NOEXCEPT
     {
         mining_generation_ = generation;
         mining_checks_ = zero;
-        notify_json(mining_snapshot());
+        notify_json("mining", mining_snapshot());
     }
 
     start_mining();
