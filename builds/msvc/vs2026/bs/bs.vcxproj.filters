@@ -331,6 +331,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\format.ts">
       <Filter>web\admin_dashboard\src\lib\mining</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\state.ts">
+      <Filter>web\admin_dashboard\src\lib\mining</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\native-client.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
@@ -431,6 +434,9 @@
       <Filter>web\admin_dashboard\test\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\format.test.ts">
+      <Filter>web\admin_dashboard\test\lib\mining</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\state.test.ts">
       <Filter>web\admin_dashboard\test\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts">
