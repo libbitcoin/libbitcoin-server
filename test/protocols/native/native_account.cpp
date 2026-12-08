@@ -218,10 +218,10 @@ BC_AUTO_TEST_CASE(native__account__rival_receipts__outcomes)
     const auto low = system::encode_hash(test::rival_low.hash(false));
     const auto high = system::encode_hash(test::rival_high.hash(false));
     BC_REQUIRE(conflict.at("exact").as_bool());
-    BC_REQUIRE_EQUAL(conflict.at("least").as_array().size(), 1u);
-    BC_REQUIRE_EQUAL(conflict.at("least").at(0).as_string(), low);
-    BC_REQUIRE_EQUAL(conflict.at("most").as_array().size(), 1u);
-    BC_REQUIRE_EQUAL(conflict.at("most").at(0).as_string(), high);
+    BC_REQUIRE_EQUAL(conflict.at("pessimistic").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(conflict.at("pessimistic").at(0).as_string(), low);
+    BC_REQUIRE_EQUAL(conflict.at("optimistic").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(conflict.at("optimistic").at(0).as_string(), high);
     BC_REQUIRE_EQUAL(conflict.at("expected").as_array().size(), 1u);
     BC_REQUIRE_EQUAL(conflict.at("expected").at(0).as_string(), low);
 }

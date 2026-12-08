@@ -139,8 +139,8 @@ struct watched_conflict
     std::vector<conflict_tx> txs{};
     bool complete{};
     bool exact{};
-    system::hashes least{};
-    system::hashes most{};
+    system::hashes pessimistic{};
+    system::hashes optimistic{};
     system::hashes expected{};
 };
 

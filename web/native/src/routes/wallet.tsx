@@ -658,9 +658,9 @@ function OutcomeItem({
 
 const OUTCOME_TEXT: Record<OutcomeKind, string> = {
   ceiling: 'Ceiling',
-  max: 'Max',
+  optimistic: 'Max',
   expected: 'Expected',
-  min: 'Min',
+  pessimistic: 'Min',
   floor: 'Floor',
 };
 

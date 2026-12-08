@@ -25,8 +25,8 @@ const conflictTxSchema = z.object({ hash: z.string(), inputs: z.array(inputSchem
 const conflictSchema = z.object({
   complete: z.boolean(),
   exact: z.boolean().default(false),
-  least: z.array(z.string()).default([]),
-  most: z.array(z.string()).default([]),
+  pessimistic: z.array(z.string()).default([]),
+  optimistic: z.array(z.string()).default([]),
   expected: z.array(z.string()).default([]),
   txs: z.array(conflictTxSchema),
 });
@@ -55,7 +55,7 @@ export type WalletConflict = z.infer<typeof conflictSchema>;
  * not), the pool's outcomes of most and least value to the receipts, the
  * outcome the template chooses, and the floor (sends confirm, receipts do
  * not). Conflicts are resolved by the pool in all but ceiling and floor. */
-export type OutcomeKind = 'ceiling' | 'max' | 'expected' | 'min' | 'floor';
+export type OutcomeKind = 'ceiling' | 'optimistic' | 'expected' | 'pessimistic' | 'floor';
 
 /** Pending wallet txs that confirm in an outcome, the value they add, and
  * the outcomes it is. */
@@ -78,9 +78,9 @@ export interface WalletBalance {
   confirmed: number;
   immature: number;
   ceiling: number;
-  max: number | null;
+  optimistic: number | null;
   expected: number;
-  min: number | null;
+  pessimistic: number | null;
   floor: number;
 }
 
@@ -505,8 +505,8 @@ function confirming(
   return confirms;
 }
 
-const most = (conflict: WalletConflict) => (conflict.exact ? conflict.most : null);
-const least = (conflict: WalletConflict) => (conflict.exact ? conflict.least : null);
+const optimistic = (conflict: WalletConflict) => (conflict.exact ? conflict.optimistic : null);
+const pessimistic = (conflict: WalletConflict) => (conflict.exact ? conflict.pessimistic : null);
 const expected = (conflict: WalletConflict) => conflict.expected;
 
 // The outcomes of the pending txs of the entries, most value first, each
@@ -531,9 +531,9 @@ export function walletOutcomes(entries: readonly WalletEntry[], conflicts: reado
   };
 
   add(best.txs, 'ceiling');
-  add(confirming(nodes, conflicts, most), 'max');
+  add(confirming(nodes, conflicts, optimistic), 'optimistic');
   add(confirming(nodes, conflicts, expected), 'expected');
-  add(confirming(nodes, conflicts, least), 'min');
+  add(confirming(nodes, conflicts, pessimistic), 'pessimistic');
   add(worst.txs, 'floor');
   return [...outcomes.values()].sort((a, b) => b.value - a.value);
 }
@@ -653,9 +653,9 @@ export function walletBalance(entries: readonly WalletEntry[], conflicts: readon
     confirmed: sum('confirmed'),
     immature: sum('immature'),
     ceiling: best.value,
-    max: value(confirming(nodes, conflicts, most)),
+    optimistic: value(confirming(nodes, conflicts, optimistic)),
     expected: sum('pending') + sum('expected'),
-    min: value(confirming(nodes, conflicts, least)),
+    pessimistic: value(confirming(nodes, conflicts, pessimistic)),
     floor: worst.value,
   };
 }

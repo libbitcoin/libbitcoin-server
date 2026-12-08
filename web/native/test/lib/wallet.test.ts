@@ -57,8 +57,8 @@ const account = (descriptor: string, txs: WalletTx[]): WalletAccount => ({
 const conflict = (txs: { hash: string; spends: string[] }[], outcomes: Partial<WalletConflict> = {}): WalletConflict => ({
   complete: true,
   exact: false,
-  least: [],
-  most: [],
+  pessimistic: [],
+  optimistic: [],
   expected: [],
   txs: txs.map(({ hash, spends }) => ({ hash, inputs: spends.map((point) => coin(point, 0)) })),
   ...outcomes,
@@ -194,37 +194,37 @@ test('wallet__wallet_balance__rival_spends__none_to_greater_spend', () => {
     tx({ hash: 'a', outputs: [{ index: 0, value: 8 }], inputs: [coin('c', 10)] }),
     tx({ hash: 'b', outputs: [{ index: 0, value: 4 }], inputs: [coin('c', 10)] }),
   ], 9, conflicts);
-  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 0, max: null, expected: 0, min: null, floor: -6 });
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 0, optimistic: null, expected: 0, pessimistic: null, floor: -6 });
 });
 
 test('wallet__wallet_balance__rival_receipts__none_to_greater_receipt_and_others', () => {
   const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }])];
   const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
   expect(entries.map((entry) => [entry.tx.hash, entry.status]).sort()).toEqual([['p', 'conflicting'], ['q', 'conflicting'], ['u', 'pending']]);
-  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 157, max: null, expected: 7, min: null, floor: 0 });
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 157, optimistic: null, expected: 7, pessimistic: null, floor: 0 });
 });
 
 test('wallet__wallet_balance__receipt_rivaled_by_foreign_tx__none_to_receipt', () => {
   const conflicts = [conflict([{ hash: 'x', spends: ['c'] }, { hash: 'y', spends: ['c'] }])];
   const entries = walletEntries([tx({ hash: 'x', outputs: [{ index: 0, value: 100 }] })], 9, conflicts);
-  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 100, max: null, expected: 0, min: null, floor: 0 });
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 100, optimistic: null, expected: 0, pessimistic: null, floor: 0 });
 });
 
 test('wallet__wallet_balance__incomplete_conflict__receipt_to_spend', () => {
   const conflicts = [{ ...conflict([{ hash: 'a', spends: ['c'] }, { hash: 'b', spends: ['c'] }]), complete: false }];
   const entries = walletEntries([tx({ hash: 'a', outputs: [{ index: 0, value: 8 }] }), tx({ hash: 'b', inputs: [coin('c', 10)] })], 9, conflicts);
-  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 8, max: null, expected: 0, min: null, floor: -10 });
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 8, optimistic: null, expected: 0, pessimistic: null, floor: -10 });
 });
 
 test('wallet__wallet_balance__receipt_child_of_spend__with_its_parent', () => {
   const conflicts = [conflict([{ hash: 'a', spends: ['c'] }, { hash: 'b', spends: ['c'] }, { hash: 'k', spends: ['a'] }])];
   const entries = walletEntries([tx({ hash: 'a', inputs: [coin('c', 5)] }), tx({ hash: 'k', outputs: [{ index: 0, value: 20 }] })], 9, conflicts);
-  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 15, max: null, expected: 0, min: null, floor: -5 });
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 15, optimistic: null, expected: 0, pessimistic: null, floor: -5 });
 });
 
 test('wallet__wallet_balance__pending_chain__receipt_without_its_spend', () => {
   const entries = walletEntries([tx({ hash: 'r', outputs: [{ index: 0, value: 10 }] }), tx({ hash: 's', time: 1, outputs: [{ index: 1, value: 7 }], inputs: [coin('r', 10)] })], 9);
-  expect(walletBalance(entries)).toEqual({ confirmed: 0, immature: 0, ceiling: 10, max: 7, expected: 7, min: 7, floor: 0 });
+  expect(walletBalance(entries)).toEqual({ confirmed: 0, immature: 0, ceiling: 10, optimistic: 7, expected: 7, pessimistic: 7, floor: 0 });
 });
 
 test('wallet__wallet_outcomes__rival_receipts__ceiling_expected_floor', () => {
@@ -234,16 +234,16 @@ test('wallet__wallet_outcomes__rival_receipts__ceiling_expected_floor', () => {
 });
 
 test('wallet__wallet_outcomes__pool_outcomes__five_kinds', () => {
-  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, least: ['p'], most: ['q'], expected: ['p'] })];
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
   const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
-  expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['u', 'q'], value: 157, kinds: ['ceiling', 'max'] }, { txs: ['u', 'p'], value: 107, kinds: ['expected', 'min'] }, { txs: [], value: 0, kinds: ['floor'] }]);
+  expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['u', 'q'], value: 157, kinds: ['ceiling', 'optimistic'] }, { txs: ['u', 'p'], value: 107, kinds: ['expected', 'pessimistic'] }, { txs: [], value: 0, kinds: ['floor'] }]);
 });
 
 test('wallet__wallet_entries__pool_outcomes__expected_rival_pending', () => {
-  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, least: ['p'], most: ['q'], expected: ['p'] })];
+  const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
   const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
   expect(entries.map((entry) => [entry.tx.hash, entry.status]).sort()).toEqual([['p', 'expected'], ['q', 'conflicting'], ['u', 'pending']]);
-  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 157, max: 157, expected: 107, min: 107, floor: 0 });
+  expect(walletBalance(entries, conflicts)).toEqual({ confirmed: 0, immature: 0, ceiling: 157, optimistic: 157, expected: 107, pessimistic: 107, floor: 0 });
 });
 
 test('wallet__wallet_outcomes__incomplete_conflict__ceiling_expected_floor', () => {
@@ -253,7 +253,7 @@ test('wallet__wallet_outcomes__incomplete_conflict__ceiling_expected_floor', () 
 });
 
 test('wallet__wallet_outcomes__no_pending__one', () => {
-  expect(walletOutcomes(walletEntries([tx({ hash: 'a', height: 1, outputs: [{ index: 0, value: 8 }] })], 9))).toEqual([{ txs: [], value: 0, kinds: ['ceiling', 'max', 'expected', 'min', 'floor'] }]);
+  expect(walletOutcomes(walletEntries([tx({ hash: 'a', height: 1, outputs: [{ index: 0, value: 8 }] })], 9))).toEqual([{ txs: [], value: 0, kinds: ['ceiling', 'optimistic', 'expected', 'pessimistic', 'floor'] }]);
 });
 
 test('wallet__wallet_conflicts__shared__once', () => {
@@ -327,7 +327,7 @@ test('wallet__wallet_txs__duplicate_in_one_account__listed_once', () => {
   const duplicate = tx({ hash: 't', height: 5, outputs: [{ index: 0, value: 10 }], inputs: [coin('c', 30)] });
   const txs = walletTxs([account('a', [duplicate, duplicate])]);
   expect(txs).toEqual([duplicate]);
-  expect(walletBalance(walletEntries(txs, 9))).toEqual({ confirmed: -20, immature: 0, ceiling: 0, max: 0, expected: 0, min: 0, floor: 0 });
+  expect(walletBalance(walletEntries(txs, 9))).toEqual({ confirmed: -20, immature: 0, ceiling: 0, optimistic: 0, expected: 0, pessimistic: 0, floor: 0 });
 });
 
 test('wallet__posted_accounts__accounts_message__accounts', () => {

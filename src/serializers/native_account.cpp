@@ -131,8 +131,8 @@ json::value account_json(const std::string& descriptor, size_t height,
         {
             { "complete", conflict.complete },
             { "exact", conflict.exact },
-            { "least", to_array(conflict.least) },
-            { "most", to_array(conflict.most) },
+            { "pessimistic", to_array(conflict.pessimistic) },
+            { "optimistic", to_array(conflict.optimistic) },
             { "expected", to_array(conflict.expected) },
             { "txs", std::move(members) }
         });

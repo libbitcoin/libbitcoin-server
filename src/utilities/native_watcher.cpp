@@ -286,8 +286,8 @@ code get_watched_conflicts(std::vector<watched_conflict>& out,
                 target.push_back(query.get_tx_key(link));
         };
 
-        to_hashes(conflict.least, component.least);
-        to_hashes(conflict.most, component.most);
+        to_hashes(conflict.pessimistic, component.pessimistic);
+        to_hashes(conflict.optimistic, component.optimistic);
         to_hashes(conflict.expected, component.expected);
         for (const database::tx_link link: component.txs)
         {
