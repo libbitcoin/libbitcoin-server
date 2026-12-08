@@ -64,46 +64,68 @@ void CLASS::stopping(const code& ec) NOEXCEPT
 
 TEMPLATE
 void CLASS::submit_block(const header_cptr& header, const block_cptr& block,
-    bool trusted, const gate_t::ptr& gate) NOEXCEPT
+    bool milestone, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     using namespace std::placeholders;
+    using namespace database;
 
-    const auto link = this->archive().to_header(header->hash());
+    const auto& query = this->archive();
+    const auto hash = header->hash();
+    const auto link = query.to_header(hash);
     if (!link.is_terminal())
     {
-        accept_block(block, link, gate);
-        return;
+        const auto state = query.get_block_state(link);
+        if (is_associated(state))
+        {
+            const auto confirmed = query.is_confirmed_block(link);
+            const auto valid = is_validated(state) || confirmed;
+            const auto duplicate = valid ? submission::duplicate :
+                submission::duplicate_inconclusive;
+
+            const auto invalid = is_unconfirmable(state);
+            const auto outcome = invalid ? submission::duplicate_invalid :
+                duplicate;
+
+            handle_submitted(hash, outcome, {});
+            return;
+        }
+
+        if (is_unconfirmable(state))
+        {
+            handle_submitted(hash, submission::duplicate_invalid, {});
+            return;
+        }
     }
 
-    this->organize_submitted(header, trusted,
+    this->organize_submitted(header, block, milestone,
         this->template bind<CLASS>(&CLASS::handle_organize_block,
-            _1, _2, block, gate));
+            _1, _2, hash, gate));
 }
 
 TEMPLATE
 void CLASS::handle_organize_block(const code& ec, size_t,
-    const block_cptr& block, const gate_t::ptr& gate) NOEXCEPT
+    const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT
 {
     if (this->stopped())
         return;
 
-    POST(do_organize_block, ec, block, gate);
+    POST(do_organize_block, ec, hash, gate);
 }
 
-// The header of a weak branch is cached, not archived, so its block is not.
+// A block is archived with its header, so a weak branch is archived or not.
 TEMPLATE
-void CLASS::do_organize_block(const code& ec, const block_cptr& block,
+void CLASS::do_organize_block(const code& ec, const system::hash_digest& hash,
     const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     using namespace system::error;
+    using namespace database;
 
     if (this->stopped())
         return;
 
     // An unknown header is unconfirmable only by its parent.
-    const auto hash = block->hash();
     if (ec == database::error::block_unconfirmable)
     {
         handle_submitted(hash, submission::bad_parent, ec);
@@ -122,149 +144,31 @@ void CLASS::do_organize_block(const code& ec, const block_cptr& block,
         return;
     }
 
-    const auto link = this->archive().to_header(hash);
-    if (link.is_terminal())
+    // A block off the candidate chain is not awaited.
+    const auto& query = this->archive();
+    const auto link = query.to_header(hash);
+    if (link.is_terminal() || !query.is_candidate_header(link))
     {
         handle_submitted(hash, submission::inconclusive, {});
         return;
     }
 
-    accept_block(block, link, gate);
-}
-
-// A body that does not match its header is rejected, and leaves no state.
-TEMPLATE
-void CLASS::accept_block(const block_cptr& block,
-    const database::header_link& link, const gate_t::ptr& gate) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace database;
-    using namespace std::placeholders;
-
-    const auto& query = this->archive();
-    const auto hash = block->hash();
+    // Validation may have completed before the block is held.
     const auto state = query.get_block_state(link);
-    if (is_associated(state))
-    {
-        const auto confirmed = query.is_confirmed_block(link);
-        const auto valid = is_validated(state) || confirmed;
-        const auto duplicate = valid ? submission::duplicate :
-            submission::duplicate_inconclusive;
-
-        const auto invalid = is_unconfirmable(state);
-        const auto outcome = invalid ? submission::duplicate_invalid :
-            duplicate;
-
-        handle_submitted(hash, outcome, {});
-        return;
-    }
-
     if (is_unconfirmable(state))
     {
-        handle_submitted(hash, submission::duplicate_invalid, {});
+        handle_submitted(hash, submission::rejected, {});
         return;
     }
 
-    system::chain::context ctx{};
-    if (!query.get_context(ctx, link))
+    if (is_confirmable(state) || query.is_confirmed_block(link))
     {
-        handle_submitted(hash, submission::failed, database::error::integrity);
+        handle_submitted(hash, submission::accepted, {});
         return;
     }
 
-    if (const auto failed = block->check_guard())
-    {
-        handle_submitted(hash, submission::rejected, failed);
-        return;
-    }
-
-    if (const auto failed = block->check_guard(ctx))
-    {
-        handle_submitted(hash, submission::rejected, failed);
-        return;
-    }
-
-    // A block of an archived header off the candidate chain is not awaited.
-    const auto candidate = query.is_candidate_header(link);
-    if (candidate && !submit_->set_submitted(link, hash, gate))
-    {
+    if (!submit_->set_submitted(link, hash, gate))
         handle_submitted(hash, submission::duplicate_inconclusive, {});
-        return;
-    }
-
-    // A bypassed block of a pruned node does not store its witness.
-    code stored{};
-    const auto height = ctx.height;
-    const auto bypass = is_bypass(state);
-    const auto prune = bypass && this->node_settings().limited_blocks;
-    const auto strong = is_any(state, checkpointed);
-    if (!this->archive_block
-    (
-        stored,
-        block,
-        link,
-        strong,
-        bypass,
-        height,
-        prune,
-        this->template bind<CLASS>(&CLASS::handle_archive_block, _1, hash,
-            height, link, candidate)
-    )) return;
-
-    handle_archive_block(stored, hash, height, link, candidate);
-}
-
-// Block archived meanwhile by another channel is awaited as submitted, and
-// failure to store one is a fault, whether or not channel has stopped.
-TEMPLATE
-void CLASS::handle_archive_block(const code& ec,
-    const system::hash_digest& hash, size_t height,
-    const database::header_link& link, bool candidate) NOEXCEPT
-{
-    if (!ec)
-    {
-        if (candidate)
-            this->notify(ec, node::chases::checked{ height });
-
-        this->fire(node::events::block_archived, height);
-    }
-    else if ((ec != node::error::duplicate_block) &&
-        (ec != network::error::service_stopped))
-    {
-        LOGF("Failure storing block [" << system::encode_hash(hash) << ":"
-            << height << "] " << ec.message());
-        this->fault(ec);
-    }
-
-    if (this->stopped())
-        return;
-
-    POST(do_archive_block, ec, hash, link, candidate);
-}
-
-TEMPLATE
-void CLASS::do_archive_block(const code& ec, const system::hash_digest& hash,
-    const database::header_link& link, bool candidate) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-
-    if (this->stopped())
-        return;
-
-    const auto failed = ec && (ec != node::error::duplicate_block);
-    if (candidate)
-    {
-        if (failed)
-            complete(link, submission::failed, ec);
-    }
-    else if (failed)
-    {
-        handle_submitted(hash, submission::failed, ec);
-    }
-    else
-    {
-        handle_submitted(hash, submission::inconclusive, {});
-    }
 }
 
 // Events.
