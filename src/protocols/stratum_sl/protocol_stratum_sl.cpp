@@ -369,7 +369,7 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
 
     const auto& extranonce = share.miner_extranonce;
     const auto script = coinbase.head.size() + extranonce.size() +
-        graffiti.size();
+        coinbase.graffiti.size() + graffiti.size();
     if (script < chain::min_coinbase_size ||
         script > chain::max_coinbase_size)
     {
@@ -631,7 +631,8 @@ bool protocol_stratum_sl::to_template(coinbase_template& out,
     }
 
     const auto& held = *job.held;
-    out.head = coinbase_head(held.context.height, options_.coinbase_tag);
+    out.head = coinbase_head(held.context.height);
+    out.graffiti = to_chunk(options_.coinbase_tag);
     out.script_size = zero;
     if (is_zero(options_.miner_outputs))
         return true;
@@ -652,9 +653,9 @@ size_t protocol_stratum_sl::weight_budget(const coinbase_template& coinbase,
         chain::point::serialized_size() + two * sizeof(uint32_t);
     const auto witnessed = job.held->context.is_enabled(
         chain::flags::bip141_rule);
-    const auto size = fixed + variable_size(coinbase.head.size()) +
-        coinbase.head.size() + variable_size(coinbase.outputs) +
-        coinbase.vouts.size();
+    const auto script = coinbase.head.size() + coinbase.graffiti.size();
+    const auto size = fixed + variable_size(script) + script +
+        variable_size(coinbase.outputs) + coinbase.vouts.size();
     const auto weight = size * weight_factor +
         (witnessed ? coinbase_witness_size : zero);
 
@@ -662,14 +663,14 @@ size_t protocol_stratum_sl::weight_budget(const coinbase_template& coinbase,
         weight);
 }
 
-// The template graffiti and script tail are empty.
+// The script tail is empty.
 data_chunk protocol_stratum_sl::to_coinbase(const coinbase_template& coinbase,
     const submit_share& share) NOEXCEPT
 {
     const auto& extranonce = share.miner_extranonce;
     const auto& graffiti = share.miner_graffiti;
     const auto script = coinbase.head.size() + extranonce.size() +
-        graffiti.size();
+        coinbase.graffiti.size() + graffiti.size();
 
     data_chunk out{};
     write::bytes::data sink{ out };
@@ -680,6 +681,7 @@ data_chunk protocol_stratum_sl::to_coinbase(const coinbase_template& coinbase,
     sink.write_variable(script);
     sink.write_bytes(coinbase.head);
     sink.write_bytes(extranonce);
+    sink.write_bytes(coinbase.graffiti);
     sink.write_bytes(graffiti);
     sink.write_4_bytes_little_endian(coinbase.sequence);
     sink.write_variable(coinbase.outputs + share.miner_vout_count);
@@ -711,6 +713,7 @@ bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
     out.coinbase_sequence = coinbase.sequence;
     out.coinbase_lock_time = coinbase.lock_time;
     out.script_sig_head = coinbase.head;
+    out.template_graffiti = coinbase.graffiti;
     out.template_vout_count = possible_narrow_cast<uint16_t>(coinbase.outputs);
     out.template_vouts = coinbase.vouts;
     out.merkle_path = job.held->branch;
