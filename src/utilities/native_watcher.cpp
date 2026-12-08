@@ -91,6 +91,20 @@ code scan_branch(watched_branch& branch, const node::query& query,
 // get_watched_links, get_watched_txs
 // ----------------------------------------------------------------------------
 
+static bool set_confirmation(watched_tx& tx, const node::query& query) NOEXCEPT
+{
+    tx.hash = query.get_tx_key(tx.link);
+    tx.coinbase = query.is_coinbase(tx.link);
+
+    size_t height{};
+    if (!query.get_tx_height(height, tx.link))
+        return true;
+
+    tx.height = height;
+    return query.get_tx_position(tx.position, tx.link) &&
+        query.get_timestamp(tx.time, query.to_confirmed(height));
+}
+
 code get_watched_links(database::tx_links& out, const node::query& query,
     const std::atomic_bool& cancel, const watched_account& account,
     size_t limit) NOEXCEPT
@@ -128,6 +142,7 @@ code get_watched_links(database::tx_links& out, const node::query& query,
 
     return error::success;
 }
+
 code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
     const std::atomic_bool& cancel, const watched_account& account,
     size_t limit) NOEXCEPT
@@ -184,19 +199,69 @@ code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
         if (cancel)
             return database::error::query_canceled;
 
-        tx.hash = query.get_tx_key(tx.link);
-        tx.coinbase = query.is_coinbase(tx.link);
-
-        size_t height{};
-        if (query.get_tx_height(height, tx.link))
-        {
-            tx.height = height;
-            if (!query.get_tx_position(tx.position, tx.link) ||
-                !query.get_timestamp(tx.time, query.to_confirmed(height)))
-                return database::error::integrity;
-        }
+        if (!set_confirmation(tx, query))
+            return database::error::integrity;
 
         std::ranges::sort(tx.outputs, {}, &watched_output::index);
+    }
+
+    return error::success;
+}
+
+code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
+    const std::atomic_bool& cancel, const watched_account& account,
+    const database::tx_links& links) NOEXCEPT
+{
+    out.clear();
+    out.reserve(links.size());
+    const auto watched = [&](const hash_digest& key) NOEXCEPT
+    {
+        return std::ranges::any_of(account.branches,
+            [&](const watched_branch& branch) NOEXCEPT
+            {
+                return branch.keys.contains(key);
+            });
+    };
+
+    for (const auto& link: links)
+    {
+        if (cancel)
+            return database::error::query_canceled;
+
+        auto& tx = out.emplace_back();
+        tx.link = link;
+        for (const auto& output: query.to_outputs(link))
+        {
+            const auto script = query.get_output_script(output);
+            if (!script)
+                return database::error::integrity;
+
+            const auto key = script->hash();
+            if (!watched(key))
+                continue;
+
+            const auto outpoint = query.get_outpoint(output);
+            tx.outputs.emplace_back(outpoint.point().index(),
+                outpoint.value(), *script, key);
+        }
+
+        // A coinbase has no prevout script.
+        for (const auto& prevout: query.to_prevouts(link))
+        {
+            const auto script = query.get_output_script(prevout);
+            if (!script)
+                continue;
+
+            const auto key = script->hash();
+            if (!watched(key))
+                continue;
+
+            const auto outpoint = query.get_outpoint(prevout);
+            tx.inputs.emplace_back(outpoint.point(), outpoint.value(), key);
+        }
+
+        if (!set_confirmation(tx, query))
+            return database::error::integrity;
     }
 
     return error::success;

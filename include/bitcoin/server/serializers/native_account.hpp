@@ -31,6 +31,13 @@ BCS_API system::json::value account_json(const std::string& descriptor,
     const std::vector<watched_tx>& txs, uint8_t p2kh, uint8_t p2sh,
     const std::string& witness) NOEXCEPT;
 
+/// The account resource of the changed and removed txs of a descriptor.
+BCS_API system::json::value account_json(const std::string& descriptor,
+    size_t height, const watched_account& account,
+    const std::vector<watched_tx>& txs,
+    const std::vector<watched_removal>& removed, uint8_t p2kh, uint8_t p2sh,
+    const std::string& witness) NOEXCEPT;
+
 } // namespace server
 } // namespace libbitcoin
 

@@ -105,6 +105,19 @@ BCS_API code get_watched_txs(std::vector<watched_tx>& out,
     const node::query& query, const std::atomic_bool& cancel,
     const watched_account& account, size_t limit) NOEXCEPT;
 
+/// Each given tx, with its outputs and inputs of the scanned scripts of an
+/// account.
+BCS_API code get_watched_txs(std::vector<watched_tx>& out,
+    const node::query& query, const std::atomic_bool& cancel,
+    const watched_account& account, const database::tx_links& links) NOEXCEPT;
+
+/// A tx dropped from an account, with the state that drops it.
+struct watched_removal
+{
+    system::hash_digest hash{};
+    database::tx_state state{};
+};
+
 /// The value of confirmed outputs not spent by a confirmed tx.
 BCS_API uint64_t get_confirmed_balance(
     const std::vector<watched_tx>& txs) NOEXCEPT;

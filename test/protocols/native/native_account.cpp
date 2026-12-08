@@ -23,6 +23,7 @@ namespace http = network::http;
 
 // Block 1 coinbase pays its key (p2pk), with the parentheses url encoded.
 #define BLOCK1_PK "pk%280496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858ee%29"
+#define BLOCK3_PK "pk%280494b9d3e76c5b1629ecf97fff95d7a4bbdac87cc26099ada28066c6ff1eb9191223cd897194a08d0c2726c5747f1db49e8cf90e75dc3e3550ae9b30086f3cd5aa%29"
 #define XPUB_A "xpub661MyMwAqRbcFWohJWt7PHsFEJfZAvw9ZxwQoDa4SoMgsDDM1T7WK3u9E4edkC4ugRnZ8E4xDZRpk8Rnts3Nbt97dPwT52CwBdDWroaZf8U"
 
 BC_FIXTURE_TEST_SUITE(native_tests, native_ten_block_setup_fixture)
@@ -107,6 +108,77 @@ BC_AUTO_TEST_CASE(native__ws_account_subscribe__stop__empty)
 {
     BC_REQUIRE(!ws_upgrade());
     BC_REQUIRE(ws_get_text("/v1/account/" BLOCK1_PK "/subscribe?stop=true").empty());
+}
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__confirmed_touch__account_tx)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/account/" BLOCK1_PK "/subscribe?format=json").at("txs").as_array().size(), 1u);
+    notify(node::chases::transaction{ query_.to_tx(test::block1.transactions_ptr()->front()->hash(false)).value });
+    const auto notification = test::parse_json(system::to_string(ws_receive()));
+    const auto& data = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "account");
+    BC_REQUIRE_EQUAL(data.at("descriptor").as_string(), "pk(0496b538e853519c726a2c91e61ec11600ae1390813a627c66fb8be7947be63c52da7589379515d4e0a604f8141781e62294721166bf621e73a82cbf2342c858ee)");
+    BC_REQUIRE_EQUAL(data.at("height").to_number<uint64_t>(), 9u);
+    BC_REQUIRE_EQUAL(data.at("branches").at(0).at("used").to_number<uint64_t>(), 1u);
+    BC_REQUIRE_EQUAL(data.at("txs").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(data.at("txs").at(0).at("hash").as_string(), system::encode_hash(test::block1.transactions_ptr()->front()->hash(false)));
+    BC_REQUIRE_EQUAL(data.at("txs").at(0).at("height").to_number<uint64_t>(), 1u);
+    BC_REQUIRE_EQUAL(data.at("txs").at(0).at("outputs").at(0).at("value").to_number<uint64_t>(), 5'000'000'000u);
+    BC_REQUIRE(data.at("removed").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__unrelated_touch__not_notified)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/account/" BLOCK1_PK "/subscribe?format=json").at("txs").as_array().size(), 1u);
+    notify(node::chases::transaction{ query_.to_tx(test::block2.transactions_ptr()->front()->hash(false)).value });
+    notify(node::chases::transaction{ query_.to_tx(test::block1.transactions_ptr()->front()->hash(false)).value });
+    BC_REQUIRE_EQUAL(test::parse_json(system::to_string(ws_receive())).at("data").at("txs").at(0).at("height").to_number<uint64_t>(), 1u);
+}
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__reorganized__account_tx)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/account/" BLOCK1_PK "/subscribe?format=json").at("txs").as_array().size(), 1u);
+    notify(node::chases::reorganized{ query_.to_header(test::block1.hash()).value });
+    BC_REQUIRE_EQUAL(test::parse_json(system::to_string(ws_receive())).at("data").at("txs").at(0).at("hash").as_string(), system::encode_hash(test::block1.transactions_ptr()->front()->hash(false)));
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(native_account_unconfirmed_tests, native_unconfirmed_coinbase_setup_fixture)
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__unpooled_touch__removed)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_json("/v1/account/" BLOCK1_PK "/subscribe?format=json").at("txs").as_array().empty());
+    notify(node::chases::transaction{ query_.to_tx(test::block1.transactions_ptr()->front()->hash(false)).value });
+    const auto notification = test::parse_json(system::to_string(ws_receive()));
+    const auto& data = notification.at("data");
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "account");
+    BC_REQUIRE(data.at("txs").as_array().empty());
+    BC_REQUIRE_EQUAL(data.at("removed").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(data.at("removed").at(0).at("hash").as_string(), system::encode_hash(test::block1.transactions_ptr()->front()->hash(false)));
+    BC_REQUIRE_EQUAL(data.at("removed").at(0).at("reason").as_string(), "unknown");
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(native_account_pooled_tests, native_pooled_address_setup_fixture)
+
+BC_AUTO_TEST_CASE(native__ws_account_subscribe__pooled_spend__unconfirmed_tx)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(!ws_get_json("/v1/account/" BLOCK3_PK "/subscribe?format=json").at("txs").as_array().empty());
+    notify(node::chases::transaction{ query_.to_tx(test::mock_block11.transactions_ptr()->front()->hash(false)).value });
+    const auto notification = test::parse_json(system::to_string(ws_receive()));
+    const auto& data = notification.at("data");
+    BC_REQUIRE_EQUAL(data.at("txs").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(data.at("txs").at(0).at("hash").as_string(), system::encode_hash(test::mock_block11.transactions_ptr()->front()->hash(false)));
+    BC_REQUIRE(data.at("txs").at(0).at("height").is_null());
+    BC_REQUIRE_EQUAL(data.at("txs").at(0).at("inputs").as_array().size(), 1u);
+    BC_REQUIRE(data.at("removed").as_array().empty());
 }
 
 BC_AUTO_TEST_SUITE_END()

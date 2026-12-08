@@ -360,13 +360,14 @@ void protocol_native::notify_address(
 
     const auto subscribed = [this](const hash_digest& key) NOEXCEPT
     {
-        return address_holders_.contains(key);
+        return address_subscriptions_.contains(key);
     };
 
     for (const auto& [hash, keys]: touches)
         if (std::any_of(keys.cbegin(), keys.cend(), subscribed))
             notify_touch(media, hash);
 
+    update_accounts(touches);
     advance_accounts(touches);
 }
 

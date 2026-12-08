@@ -102,6 +102,44 @@ json::value account_json(const std::string& descriptor, size_t height,
     };
 }
 
+static std::string to_reason(database::tx_state state) NOEXCEPT
+{
+    switch (state)
+    {
+        case database::tx_state::confirmed:
+            return "confirmed";
+        case database::tx_state::confirmable:
+            return "confirmable";
+        case database::tx_state::unconfirmable:
+            return "unconfirmable";
+        case database::tx_state::unknown:
+        default:
+            return "unknown";
+    }
+}
+
+json::value account_json(const std::string& descriptor, size_t height,
+    const watched_account& account, const std::vector<watched_tx>& txs,
+    const std::vector<watched_removal>& removed, uint8_t p2kh, uint8_t p2sh,
+    const std::string& witness) NOEXCEPT
+{
+    json::array removals{};
+    for (const auto& removal: removed)
+    {
+        removals.push_back(json::object
+        {
+            { "hash", encode_hash(removal.hash) },
+            { "reason", to_reason(removal.state) }
+        });
+    }
+
+    auto model = account_json(descriptor, height, account, txs, p2kh, p2sh,
+        witness);
+
+    model.as_object()["removed"] = std::move(removals);
+    return model;
+}
+
 BC_POP_WARNING()
 
 } // namespace server

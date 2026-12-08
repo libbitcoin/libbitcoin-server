@@ -300,6 +300,7 @@ protected:
     void do_template(node::height_t height, media_type media) NOEXCEPT;
     void do_address(const database::tx_links& txs) NOEXCEPT;
     void do_address_block(node::header_t link) NOEXCEPT;
+    void do_settled() NOEXCEPT;
 
 private:
     static constexpr uint8_t text = to_value(media_type::text_plain);
@@ -331,11 +332,29 @@ private:
 
     struct account_subscription
     {
+        std::string descriptor{};
         watched_branch branch{};
         uint32_t gap{};
         uint32_t pending{};
         bool expanding{};
+        bool updating{};
+        bool queued{};
+        system::hashes touched{};
+        std::unordered_set<database::tx_link::integer> unconfirmed{};
     };
+
+    struct account_update
+    {
+        std::string name{};
+        watched_account account{};
+        system::hashes touched{};
+        database::tx_links unconfirmed{};
+        size_t touches{};
+        size_t height{};
+        std::vector<watched_tx> txs{};
+    };
+
+    using update_ptr = std::shared_ptr<account_update>;
 
     struct tx_detail
     {
@@ -425,10 +444,21 @@ private:
     void release_address(const system::hash_digest& key) NOEXCEPT;
     void hold_touches() NOEXCEPT;
     database::address_touches release_touches() NOEXCEPT;
-    void replay_touches(const database::address_touches& touches,
+    void replay_touches(const std::string& name,
+        const database::address_touches& touches,
         const watched_branch& branch) NOEXCEPT;
     bool subscribe_account(const account_state& state, uint8_t media) NOEXCEPT;
     void unsubscribe_account(const std::string& name) NOEXCEPT;
+    void update_accounts(const database::address_touches& touches) NOEXCEPT;
+    void update_account(const std::string& name,
+        const system::hashes& touched) NOEXCEPT;
+    void do_update_account(const update_ptr& update) NOEXCEPT;
+    void handle_update_states(const code& ec,
+        const node::pool_states_cptr& states,
+        const update_ptr& update) NOEXCEPT;
+    void complete_update_account(const code& ec,
+        const node::pool_states_cptr& states,
+        const update_ptr& update) NOEXCEPT;
     void advance_accounts(const database::address_touches& touches) NOEXCEPT;
     void expand_account(const std::string& name, uint32_t next) NOEXCEPT;
     void do_expand_account(const std::string& name, const branch_ptr& delta,
