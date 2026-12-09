@@ -671,6 +671,93 @@ pytest test_robustness_*.py test_longrun.py \
 The full robustness run takes about 1 h 45 min. `test_longrun.py` runs
 whole-set scans that occupy the server for minutes.
 
+### perf.py — Performance
+
+Not a pytest suite: a measurement of about 110 queries over native, Esplora,
+bitcoind RPC and REST, btcd, Electrum, Sparrow, admin and stratum v1, to
+disclose the performance change between two builds or configurations of a
+mainnet node.
+
+Most queries address historical data that does not change (block 900,000,
+its transaction 1,000, the first SegWit block, and addresses with about 2,
+230 and 68,000 transactions), in three tiers: `light`, `medium` and `heavy`
+(a fifth of the samples). These are read again and again, so after their
+first request they come from the page cache; the first request of each query
+is recorded on its own. The `cold` tier reads raw blocks over five
+interfaces, every sample a different random block of heights 600,000 to
+890,000 (about 1–2 MB each, so the fixed cost of a request does not
+dominate), so that each read is likely to come from disk; it is reported in
+milliseconds per MB.
+
+```bash
+# on the node's host, twice per build, with the same options and label
+python3 perf.py run --label bs-<old> --out old-1.json --bs-pid <pid> \
+  --config /path/to/bs.cfg --store /path/to/store --esplora-port=3002 ...
+python3 perf.py run --label bs-<old> --out old-2.json ...
+# switch the node to the new build, then
+python3 perf.py run --label bs-<new> --out new-1.json ...
+python3 perf.py run --label bs-<new> --out new-2.json ...
+
+python3 perf.py compare --base old-1.json old-2.json --new new-1.json new-2.json
+python3 perf.py report old-1.json old-2.json new-1.json new-2.json -o perf.html
+```
+
+The host and port options are those of the pytest suites above. `--config`
+reads the `[bitcoind]` and `[btcd]` credentials from the node's
+configuration. `--bs-pid` adds the node's CPU time per request (from
+`/proc`, less the idle rate measured first) and its resident memory.
+`--store` records how much of the store is in the page cache at the start
+(`fincore`).
+
+| Phase | What it measures |
+|---|---|
+| latency | every query alone on one keep-alive connection per service, `--iterations` samples (default 60) in `--rounds` interleaved rounds after `--warmup` passes; the first warm-up request of each query is kept as its first request |
+| cold | `--cold` blocks (default 20) per cold query, interleaved across services, from a `--seed` (default: the time) |
+| throughput | per service, `--concurrency` clients (default 8) cycle its light queries for `--duration` seconds (default 20): requests per second, latency, CPU per request |
+
+The runs of one build differ from each other by more than the samples within
+a run do (by up to 20%, on brunella, for some queries), so `compare` takes
+several runs per side. A query is marked `SLOWER` or `faster` only when the
+median of the run medians moves by more than `--threshold` (default 10%) and
+`--min-delta` (default 0.1 ms), every new run's median lies beyond every base
+run's median, and the pooled samples differ at `--alpha` (default 0.001,
+Mann-Whitney). With two runs per side, three same-build splittings of four
+runs flagged at most one of 82 queries. `compare BASE NEW` with one run per
+side works too, but then the noise between runs is not excluded. The CPU
+change is shown, not judged: the node's background work makes it noisy.
+Queries marked `~` follow the top or the tx pool and are not judged.
+`--fail-on-regression` exits 1 when a query got slower, failed, or a
+service's throughput dropped.
+
+`report` draws the runs, oldest first, as one HTML page: per query, the
+median with the 10th to 90th percentile of the following requests and the
+first request of each run, on a shared log scale, the cold reads on their
+own scale, and throughput per service. Consecutive runs with the same label
+are one build, and each build is compared with the one before it by the rule
+above.
+
+A run takes about 5 minutes. Run every build on the same host, with the node
+current and otherwise idle, and compare two runs of one build first to see
+the noise of the host.
+
+---|---|
+| latency | every query alone on one keep-alive connection per service, `--iterations` samples (default 60) in `--rounds` interleaved rounds after `--warmup` passes |
+| throughput | per service, `--concurrency` clients (default 8) cycle its light queries for `--duration` seconds (default 20): requests per second, latency, CPU per request |
+
+`compare` reports the change of each query's median, the Mann-Whitney
+p-value of the two sample sets, and the change of CPU per request. A query
+is marked `SLOWER` or `faster` only when the change exceeds `--threshold`
+(default 10%) and `--min-delta` (default 0.1 ms) at `--alpha` (default
+0.001). The CPU change is shown, not judged: the node's background work
+makes it noisy. Queries marked `~` follow the top
+or the tx pool and are not judged. `--fail-on-regression` exits 1 when a
+query got slower, failed, or a service's throughput dropped.
+
+A run takes about 5 minutes (longer while the store is not in the page
+cache: the first pass reads large blocks from disk). Run both builds on the same host, with the node
+current and otherwise idle, one after the other; compare two runs of the same
+build first to see the noise of the host.
+
 ---
 
 ## Electrum protocol versions
