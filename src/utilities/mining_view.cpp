@@ -126,6 +126,7 @@ static std::string to_service(database::table::rig::service value) NOEXCEPT
         case service::stratum_v2: return "stratum_v2";
         case service::stratum_sl: return "stratum_sl";
         case service::bitcoind: return "bitcoind";
+        case service::btcd: return "btcd";
     }
 
     return {};
