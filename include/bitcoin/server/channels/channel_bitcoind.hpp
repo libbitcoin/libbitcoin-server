@@ -20,7 +20,6 @@
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_BITCOIND_HPP
 
 #include <bitcoin/server/channels/channel_rpc.hpp>
-#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/error/error.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
@@ -32,13 +31,19 @@ namespace server {
 /// Channel for the bitcoind service (universal json-rpc).
 class BCS_API channel_bitcoind
   : public channel_rpc,
-    public channel_submit,
     protected network::tracker<channel_bitcoind>
 {
 public:
     typedef std::shared_ptr<channel_bitcoind> ptr;
     using options_t = settings::bitcoind_server;
     using work = node::mining_pool::work;
+
+    /// A submitted block, its gate held until its outcome is reported.
+    struct pending
+    {
+        system::hash_digest hash;
+        gate_t::ptr gate;
+    };
 
     inline channel_bitcoind(const std::shared_ptr<server::session>& session,
         const network::logger& log,
@@ -97,6 +102,55 @@ public:
     /// first, and count one not archived as rejected (requires strand).
     void credit_share(const work& share,
         network::result_handler&& handler) NOEXCEPT;
+
+    /// Hold the submitted block to its outcome, false if it is held (requires
+    /// strand).
+    inline bool set_submitted(const database::header_link& link,
+        const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        return submitted_.emplace(link.value, pending{ hash, gate }).second;
+    }
+
+    /// True if a submitted block is held (requires strand).
+    inline bool has_submitted() const NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        return !submitted_.empty();
+    }
+
+    /// The submitted blocks held (requires strand).
+    inline std::vector<database::header_link> get_submitted() const NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        std::vector<database::header_link> out{};
+        out.reserve(submitted_.size());
+        for (const auto& entry: submitted_)
+            out.emplace_back(entry.first);
+
+        return out;
+    }
+
+    /// Release the submitted block, empty if it is not held (requires strand).
+    inline std::optional<pending> take_submitted(
+        const database::header_link& link) NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        const auto it = submitted_.find(link.value);
+        if (it == submitted_.end())
+            return {};
+
+        const auto out = it->second;
+        submitted_.erase(it);
+        return out;
+    }
+
+    /// Release the submitted blocks (requires strand).
+    inline void clear_submitted() NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        submitted_.clear();
+    }
 
     /// Retain request in dispatch as non-handshake opener, dispatched again
     /// (under its own gate) when channel resumes reader.
@@ -217,6 +271,7 @@ private:
     database::worker_link worker_{};
     uint32_t rejected_{};
     bool watching_{};
+    std::unordered_map<database::header_link::integer, pending> submitted_{};
     network::http::request_ptr current_{};
     network::http::request_ptr opener_{};
 };
