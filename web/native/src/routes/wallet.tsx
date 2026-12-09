@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AddressQRCode } from '@/components/qr-code';
 import { CopyButton } from '@/components/copy-button';
 import { RelativeTime } from '@/components/relative-time';
-import { Spinner } from '@/components/spinner';
+import { Spinner, SpinnerIcon } from '@/components/spinner';
 import { useBlockchainClient, type TransactionSizes } from '@/lib/api/client';
 import { formatTimestamp } from '@/lib/utils/format';
 import { useServerConfiguration, useTransactionSizes } from '@/lib/hooks/useBlockchainData';
@@ -221,7 +221,7 @@ function AccountPending({ load }: { load?: AccountLoad }) {
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-textMuted text-sm">An account with a long history can take minutes to load.</p>
           <button type="button" className={ACTION} onClick={load.cancel}>
-            Stop
+            Cancel
           </button>
         </div>
       )}
@@ -509,7 +509,16 @@ export function AccountCard({
       </span>
       <span className="flex shrink-0 items-center gap-4">
         {total === undefined ? (
-          <span className="text-textMuted text-sm">{refused || load?.failure !== undefined || load?.phase === 'unavailable' ? 'Unavailable' : 'Loading…'}</span>
+          <span className="text-textMuted text-sm">
+            {refused || load?.failure !== undefined || load?.phase === 'unavailable' ? (
+              'Unavailable'
+            ) : (
+              <>
+                <SpinnerIcon className="mr-1.5 h-3.5 w-3.5" />
+                Loading…
+              </>
+            )}
+          </span>
         ) : (
           <span className={`${tone} text-sm tabular-nums`}>
             {total}{' '}

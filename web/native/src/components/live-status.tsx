@@ -1,3 +1,4 @@
+import { SpinnerIcon } from '@/components/spinner';
 import { useBlockchainEventStatus } from '@/lib/hooks/useBlockchainData';
 
 export type LiveState = 'live' | 'connecting' | 'reconnecting' | 'polling';
@@ -13,10 +14,14 @@ const LIVE_TEXT: Record<LiveState, string> = {
 export function LiveStatus({ state }: { state: LiveState }) {
   return (
     <p className="text-textMuted flex items-center gap-2 text-sm">
-      <span
-        aria-hidden="true"
-        className={`inline-block h-2 w-2 rounded-full ${state === 'live' ? 'bg-emerald-400' : 'bg-amber-400'}`}
-      />
+      {state === 'connecting' || state === 'reconnecting' ? (
+        <SpinnerIcon className="h-3 w-3" />
+      ) : (
+        <span
+          aria-hidden="true"
+          className={`inline-block h-2 w-2 rounded-full ${state === 'live' ? 'bg-emerald-400' : 'bg-amber-400'}`}
+        />
+      )}
       {LIVE_TEXT[state]}
     </p>
   );

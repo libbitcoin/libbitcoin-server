@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'react';
+import { Spinner } from '@/components/spinner';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { classifySearchQuery } from '@/lib/utils/search';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
@@ -250,7 +251,7 @@ export function SearchPage() {
             void Promise.all(retries);
           }}
         >
-          {retrying ? 'Retrying…' : 'Retry lookup'}
+          {retrying ? <Spinner label="Retrying…" /> : 'Retry lookup'}
         </button>
       </div>
     );

@@ -121,7 +121,7 @@ export function DashboardPage() {
                 {formatNumber(latestBlock.height, { maximumFractionDigits: 0 })}
               </Link>
             ) : blocksLoading ? (
-              'Loading…'
+              <Spinner label="Loading…" />
             ) : (
               '—'
             )
@@ -178,7 +178,7 @@ export function DashboardPage() {
                     {formatNumber(latestBlock.height, { maximumFractionDigits: 0 })}
                   </Link>
                 ) : blocksLoading ? (
-                  'Loading…'
+                  <Spinner label="Loading…" />
                 ) : (
                   '—'
                 )}
@@ -197,8 +197,10 @@ export function DashboardPage() {
                   <>
                     <RelativeTime timestamp={latestBlock.timestamp} /> · {formatTimestamp(latestBlock.timestamp)}
                   </>
+                ) : blocksLoading ? (
+                  <Spinner label="Waiting for block data…" />
                 ) : (
-                  'Waiting for block data'
+                  'Block data unavailable'
                 )}
               </p>
             </div>
@@ -279,7 +281,7 @@ export function DashboardPage() {
                   }}
                   className="text-accent hover:text-accentSecondary disabled:opacity-50"
                 >
-                  {configurationFetching ? 'Retrying…' : 'Retry configuration'}
+                  {configurationFetching ? <Spinner label="Retrying…" /> : 'Retry configuration'}
                 </button>
               </div>
             )}

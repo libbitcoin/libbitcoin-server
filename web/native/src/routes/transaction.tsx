@@ -2,6 +2,7 @@ import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { CopyButton } from '@/components/copy-button';
 import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { StatusPill } from '@/components/status-pill';
+import { SpinnerIcon } from '@/components/spinner';
 import { LiveStatus } from '@/components/live-status';
 import { useOutputFeed } from '@/lib/hooks/useOutputFeed';
 import type { OutputPoint } from '@/lib/output-feed';
@@ -355,7 +356,14 @@ export function TransactionPage() {
                 disabled={spendsQuery.isFetching}
                 className="text-accent hover:text-accentSecondary text-xs disabled:cursor-wait disabled:opacity-60"
               >
-                {spendsQuery.isFetching ? 'Checking spend status…' : 'Refresh spend status'}
+                {spendsQuery.isFetching ? (
+                  <>
+                    <SpinnerIcon className="mr-1.5 h-3 w-3" />
+                    Checking spend status…
+                  </>
+                ) : (
+                  'Refresh spend status'
+                )}
               </button>
             )}
           </header>
