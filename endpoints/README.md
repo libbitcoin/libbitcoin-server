@@ -295,7 +295,9 @@ Tested:
   with a reject reason), `submitheader` (known, unknown parent,
   undecodable), and `getprioritisedtransactions`/`prioritisetransaction`
   (`-33`). On regtest a block is built from the template, mined and
-  submitted, and becomes the top.
+  submitted, and becomes the top; another is submitted on a kept connection
+  and the admin mining snapshot shows it as the one share of that
+  connection's rig, a duplicate changing nothing.
 - **Raw transactions:** `getrawtransaction` (raw, verbose, coinbase, SegWit,
   unknown), `sendrawtransaction` (invalid hex, malformed, and with
   `BITCOIND_ALLOW_BROADCAST=1` a known transaction)
