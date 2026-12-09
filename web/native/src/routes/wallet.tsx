@@ -6,7 +6,7 @@ import { AddressQRCode } from '@/components/qr-code';
 import { CopyButton } from '@/components/copy-button';
 import { RelativeTime } from '@/components/relative-time';
 import { Spinner, SpinnerIcon } from '@/components/spinner';
-import { useBlockchainClient, type TransactionSizes } from '@/lib/api/client';
+import { useBlockchainClient, useTurbo, type TransactionSizes } from '@/lib/api/client';
 import { formatTimestamp } from '@/lib/utils/format';
 import { useServerConfiguration, useTransactionSizes } from '@/lib/hooks/useBlockchainData';
 import { formatTemplateRate } from '@/lib/utils/pool-template';
@@ -101,12 +101,16 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
   const [feed, setFeed] = useState<AccountFeed>();
   const client = useBlockchainClient();
   const coinUnit = useCoinUnit();
+  const { turbo } = useTurbo();
+  const { data: configuration } = useServerConfiguration();
   const unit = useRef(coinUnit);
   const rejected = useRef(onRejected);
+  const parallel = useRef(true);
   useEffect(() => {
     unit.current = coinUnit;
     rejected.current = onRejected;
-  }, [coinUnit, onRejected]);
+    parallel.current = turbo && configuration?.turbo !== false;
+  }, [coinUnit, onRejected, turbo, configuration]);
   useEffect(() => {
     const opening = openAccountFeed(
       client,
@@ -133,7 +137,8 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
           setError(frame.text);
         }
       },
-      setPhase
+      setPhase,
+      () => parallel.current
     );
     setFeed(opening);
     return () => {

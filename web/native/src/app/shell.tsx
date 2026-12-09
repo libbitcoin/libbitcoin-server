@@ -30,9 +30,9 @@ export function AppShell() {
   useLayoutEffect(() => {
     if (!configuration) return;
     const parameters = new URLSearchParams(location.search);
-    const turboUrl = turboActive && isAddressPath(location.pathname);
-    if ((parameters.get('turbo') === 'true') === turboUrl) return;
-    if (turboUrl) parameters.set('turbo', 'true');
+    const serial = !turboActive && isAddressPath(location.pathname);
+    if (parameters.get('turbo') === (serial ? 'false' : null)) return;
+    if (serial) parameters.set('turbo', 'false');
     else parameters.delete('turbo');
     const search = parameters.toString();
     void navigate(

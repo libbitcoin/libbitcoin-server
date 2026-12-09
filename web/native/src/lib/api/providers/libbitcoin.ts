@@ -341,8 +341,8 @@ export async function fetchJson<T>(
   let url = normalized.includes('?')
     ? `${baseUrl}${normalized}`
     : `${baseUrl}${normalized}?format=json`;
-  if (turbo) {
-    url += url.includes('?') ? '&turbo=true' : '?turbo=true';
+  if (turbo === false) {
+    url += url.includes('?') ? '&turbo=false' : '?turbo=false';
   }
 
   // Independently cancellable requests must not share another caller's lifetime.

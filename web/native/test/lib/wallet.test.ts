@@ -594,6 +594,18 @@ test('wallet__decode_account__trailing_bytes__throws', () => {
   expect(() => decodeAccount(new Uint8Array([...new Uint8Array(accountData()), 0]).buffer)).toThrow('The account data has trailing bytes.');
 });
 
+test('wallet__wallet_target__no_turbo__turbo_false', () => {
+  expect(walletTarget('wpkh(x/0/*)', false)).toBe('/v1/account/wpkh(x%2F0%2F*)/subscribe?format=data&turbo=false');
+});
+
+test('wallet__open_account_feed__no_turbo__subscribed_with_turbo_false', () => {
+  const socket = fakeSocket();
+  const feed = openAccountFeed(socket.client, quiet, quiet, () => false);
+  socket.connect();
+  feed.set(['addr(x)']);
+  expect(socket.sent).toEqual([walletTarget('addr(x)', false)]);
+});
+
 test('wallet__refusal__statuses__rejected_or_failed', () => {
   expect([refusal('pk(a)', 'Bad Request').kind, refusal('pk(a)', 'Not Implemented').kind, refusal('pk(a)', 'Internal Server Error').kind]).toEqual(['rejected', 'failed', 'failed']);
 });

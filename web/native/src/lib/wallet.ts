@@ -252,8 +252,8 @@ export function accountName(descriptor: string): string {
   return descriptor.replace(/[A-Za-z0-9]{63,}/gu, (key) => `${key.slice(0, 8)}…${key.slice(-8)}`);
 }
 
-export function walletTarget(descriptor: string): string {
-  return `/v1/account/${encodeURIComponent(descriptor)}/subscribe?format=data`;
+export function walletTarget(descriptor: string, turbo = true): string {
+  return `/v1/account/${encodeURIComponent(descriptor)}/subscribe?format=data${turbo ? '' : '&turbo=false'}`;
 }
 
 /** The native target that ends the subscription of an account descriptor. */
@@ -959,10 +959,11 @@ export function refusal(descriptor: string, text: string): WalletFrame {
 // those wanted: each added account subscribed, each dropped one stopped.
 export function feedTargets(
   subscribed: readonly string[],
-  wanted: readonly string[]
+  wanted: readonly string[],
+  turbo = true
 ): { target: string; added?: string }[] {
   return [
-    ...wanted.filter((account) => !subscribed.includes(account)).map((added) => ({ target: walletTarget(added), added })),
+    ...wanted.filter((account) => !subscribed.includes(account)).map((added) => ({ target: walletTarget(added, turbo), added })),
     ...subscribed.filter((account) => !wanted.includes(account)).map((dropped) => ({ target: walletStopTarget(dropped) })),
   ];
 }
@@ -984,7 +985,8 @@ export function splitAccounts(text: string): string[] {
 export function openAccountFeed(
   client: Pick<BlockchainClient, 'openChannel'>,
   listener: (frame: WalletFrame) => void,
-  status: (phase: WalletPhase) => void
+  status: (phase: WalletPhase) => void,
+  turbo: () => boolean = () => true
 ): AccountFeed {
   let send: SocketSend | undefined;
   let stopped = false;
@@ -1047,7 +1049,7 @@ export function openAccountFeed(
   const sync = () => {
     if (send === undefined) return;
     const allowed = wanted.filter((account) => !refused.includes(account) && !failed.includes(account));
-    for (const { target, added } of feedTargets(subscribed, allowed)) {
+    for (const { target, added } of feedTargets(subscribed, allowed, turbo())) {
       if (added === undefined) {
         send(target, () => undefined);
         continue;

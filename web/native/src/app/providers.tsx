@@ -10,10 +10,10 @@ function readLocalStorage(key: string): string | null {
   return window_?.localStorage.getItem(key) ?? null;
 }
 
-function readTurboParameter(): boolean {
+function readTurboParameter(): string | null {
   const window_ = (globalThis as unknown as { window?: Window }).window;
   const search = window_?.location.search ?? '';
-  return new URLSearchParams(search).get('turbo') === 'true';
+  return new URLSearchParams(search).get('turbo');
 }
 
 function writeLocalStorage(key: string, value: string) {
@@ -22,9 +22,11 @@ function writeLocalStorage(key: string, value: string) {
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
-  const [turbo, setTurbo] = useState(
-    () => readTurboParameter() || readLocalStorage('turboEnabled') !== 'false'
-  );
+  const [turbo, setTurbo] = useState(() => {
+    const parameter = readTurboParameter();
+    if (parameter !== null) return parameter !== 'false';
+    return readLocalStorage('turboEnabled') !== 'false';
+  });
   const [queryClient] = useState(
     () =>
       new QueryClient({
