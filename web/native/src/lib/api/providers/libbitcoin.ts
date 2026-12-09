@@ -1349,7 +1349,13 @@ export function createLibbitcoinClient({
     async getTransactionSizes(txid: string): Promise<TransactionSizes> {
       const path = `/v1/tx/${txid}/details?format=json`;
       const details = await fetchJson<TxDetailsResponse>(baseUrl, path);
-      return { virtual: details.virtual, weight: details.weight, fee: details.fee };
+      return {
+        virtual: details.virtual,
+        weight: details.weight,
+        fee: details.fee,
+        value: details.value,
+        spend: details.spend,
+      };
     },
 
     async getHeaderTops(): Promise<HeaderTop[]> {

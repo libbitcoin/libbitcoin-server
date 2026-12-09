@@ -582,10 +582,11 @@ export function useTransactionOutputSpends(txid: string, outputIndices: number[]
   });
 }
 
-export function useTransactionSizes(txid: string) {
+export function useTransactionSizes(txid: string, enabled = true) {
   return useBlockchainQuery<TransactionSizes>({
     queryKey: ['transaction', txid, 'sizes'],
     queryFn: (client) => client.getTransactionSizes(txid),
+    enabled,
     staleTime: Infinity,
     retry: false,
   });

@@ -70,11 +70,14 @@ export interface HeaderTop {
   chain?: 'confirmed' | 'candidate';
 }
 
-/** The sizes and fee of a tx, the fee absent where it is not known. */
+/** The sizes and fee of a tx, with the total value of its inputs and of its
+ * outputs, each absent where it is not known. */
 export interface TransactionSizes {
   virtual: number;
   weight: number;
   fee?: number;
+  value?: number;
+  spend?: number;
 }
 
 /** A header of a branch: of a weak branch, or of the candidate lead. */

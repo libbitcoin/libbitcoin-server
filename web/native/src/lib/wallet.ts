@@ -571,20 +571,6 @@ export function walletUnspent(account: WalletAccount): WalletUnspent[] {
     .sort((a, b) => (b.height ?? Infinity) - (a.height ?? Infinity) || a.hash.localeCompare(b.hash) || a.index - b.index);
 }
 
-/** The outcomes each tx of a conflict confirms in: the pool's for every tx,
- * the ceiling and floor for txs of the outcomes. */
-export function conflictKinds(conflict: WalletConflict, outcomes: readonly WalletOutcome[]): Map<string, OutcomeKind[]> {
-  const bound = (kind: OutcomeKind) => outcomes.find((outcome) => outcome.kinds.includes(kind))?.txs ?? [];
-  const sets: [OutcomeKind, readonly string[]][] = [
-    ['ceiling', bound('ceiling')],
-    ['optimistic', optimistic(conflict) ?? []],
-    ['expected', expected(conflict)],
-    ['pessimistic', pessimistic(conflict) ?? []],
-    ['floor', bound('floor')],
-  ];
-  return new Map(conflict.txs.map((tx) => [tx.hash, sets.filter(([, txs]) => txs.includes(tx.hash)).map(([kind]) => kind)]));
-}
-
 // Each tx with its net amount to the wallet and its status. Pending txs of a
 // conflict are expected if they confirm in the outcome the template chooses,
 // and pending txs that do not are conflicting.
@@ -608,7 +594,7 @@ export function walletEntries(txs: readonly WalletTx[], height: number, conflict
     if (entry.status === 'pending')
       entry.status = !confirms.has(entry.tx.hash) ? 'conflicting' : conflicted.has(entry.tx.hash) ? 'expected' : 'pending';
 
-  return spendOrder(chronological(entries));
+  return chronological(entries).reverse();
 }
 
 // Confirmed by height and position, then pending by arrival, each after its
@@ -631,44 +617,79 @@ function chronological(entries: readonly WalletEntry[]): WalletEntry[] {
   return ordered;
 }
 
-// Txs linked by spends, each group in the given order, groups by first tx.
-function spendGroups(ordered: readonly WalletEntry[]): WalletEntry[][] {
-  const parent = new Map(ordered.map((entry) => [entry.tx.hash, entry.tx.hash]));
-  const root = (hash: string) => {
-    let top = hash;
-    for (let next = parent.get(top); next !== undefined && next !== top; next = parent.get(top)) top = next;
-    return top;
-  };
-  for (const entry of ordered)
-    for (const input of entry.tx.inputs) if (parent.has(input.hash)) parent.set(root(input.hash), root(entry.tx.hash));
-
-  const groups = new Map<string, WalletEntry[]>();
-  for (const entry of ordered) {
-    const key = root(entry.tx.hash);
-    const group = groups.get(key);
-    if (group) group.push(entry);
-    else groups.set(key, [entry]);
-  }
-  return [...groups.values()];
+/** Whether a balance holds unconfirmed or immature value. */
+export function isTainted(balance: WalletBalance): boolean {
+  return balance.immature !== 0 || balance.ceiling !== 0 || balance.floor !== 0;
 }
 
-// Spend groups, each newest first and placed by its latest tx, newest first.
-function spendOrder(ordered: readonly WalletEntry[]): WalletEntry[] {
-  const indexes = new Map(ordered.map((entry, index) => [entry, index]));
-  const latest = (group: readonly WalletEntry[]) => indexes.get(group[group.length - 1]) ?? 0;
-  return spendGroups(ordered)
-    .sort((a, b) => latest(b) - latest(a))
-    .flatMap((group) => [...group].reverse());
-}
-
-// The balance of accounts, each tx once, and the time of their latest tx.
-export function walletSummary(accounts: readonly WalletAccount[]): { balance: number; latest: number | null } {
+// The balance of accounts, each tx once, whether tainted, and the time of
+// their latest tx.
+export function walletSummary(accounts: readonly WalletAccount[]): { balance: number; tainted: boolean; latest: number | null } {
   const height = accounts.reduce((top, account) => Math.max(top, account.height), 0);
   const conflicts = walletConflicts(accounts);
   const entries = walletEntries(walletTxs(accounts), height, conflicts);
   const balance = walletBalance(entries, conflicts);
   const latest = entries.reduce((time, entry) => Math.max(time, entry.tx.time), 0);
-  return { balance: balance.confirmed + balance.immature, latest: latest > 0 ? latest : null };
+  return { balance: balance.confirmed + balance.immature, tainted: isTainted(balance), latest: latest > 0 ? latest : null };
+}
+
+/** The spends of a coin, by row: the coin's row if listed, else its point if
+ * contested, its lane, whether conflicting txs spend it, and those of them not
+ * listed. */
+export interface SpendGroup {
+  coin: number | null;
+  point: string | null;
+  spends: number[];
+  lane: number;
+  contested: boolean;
+  outside: string[];
+}
+
+// The spends of each listed coin, by row, and of each unlisted coin that
+// conflicting txs spend. The spends of a coin share a lane, the lowest free
+// over their span.
+export function spendGroups(rows: readonly WalletEntry[], conflicts: readonly WalletConflict[] = []): SpendGroup[] {
+  const indexes = new Map(rows.map((entry, index) => [entry.tx.hash, index]));
+  const rivals = new Map<string, Set<string>>();
+  for (const conflict of conflicts)
+    for (const tx of conflict.txs)
+      for (const input of tx.inputs) rivals.set(pointOf(input), (rivals.get(pointOf(input)) ?? new Set()).add(tx.hash));
+  const contested = [...rivals].filter(([, txs]) => txs.size > 1);
+
+  const spends = new Map<number, Set<number>>();
+  rows.forEach((entry, spend) => {
+    for (const input of entry.tx.inputs) {
+      const coin = indexes.get(input.hash);
+      if (coin !== undefined) spends.set(coin, (spends.get(coin) ?? new Set()).add(spend));
+    }
+  });
+
+  const unlisted = (txs: Set<string>) => [...txs].filter((hash) => !indexes.has(hash));
+  const listed = [...spends].map(([coin, set]) => {
+    const points = contested.filter(([point]) => point.startsWith(`${rows[coin].tx.hash}:`));
+    const outside = [...new Set(points.flatMap(([, txs]) => unlisted(txs)))];
+    return { coin, point: null, spends: [...set], contested: points.length > 0, outside };
+  });
+  const others = contested.flatMap(([point, txs]) => {
+    if (indexes.has(point.slice(0, point.lastIndexOf(':')))) return [];
+    const found = [...txs].flatMap((hash) => {
+      const row = indexes.get(hash);
+      return row === undefined ? [] : [row];
+    });
+    return found.length === 0 ? [] : [{ coin: null, point, spends: found, contested: true, outside: unlisted(txs) }];
+  });
+
+  const span = (group: { coin: number | null; spends: number[] }) => [...group.spends, ...(group.coin === null ? [] : [group.coin])];
+  const ends: number[] = [];
+  return [...listed, ...others]
+    .map((group) => ({ ...group, top: Math.min(...span(group)), bottom: Math.max(...span(group)) }))
+    .sort((a, b) => a.top - b.top || a.bottom - b.bottom)
+    .map(({ top, bottom, ...group }) => {
+      let lane = ends.findIndex((end) => end < top);
+      if (lane < 0) lane = ends.push(bottom) - 1;
+      else ends[lane] = bottom;
+      return { ...group, lane };
+    });
 }
 
 // The balance after each entry, from the last entry up, conflicting
@@ -765,7 +786,8 @@ export function splitAccounts(text: string): string[] {
 }
 
 // Accounts on a channel of the client's socket, each subscribed once on each
-// connection and stopped when dropped, each frame to the listener.
+// connection and stopped when dropped, each frame to the listener. An account
+// the server refuses is not subscribed again until it is dropped and set.
 export function openAccountFeed(
   client: Pick<BlockchainClient, 'openChannel'>,
   listener: (frame: WalletFrame) => void,
@@ -775,11 +797,13 @@ export function openAccountFeed(
   let stopped = false;
   let wanted: readonly string[] = [];
   let subscribed: readonly string[] = [];
+  let refused: readonly string[] = [];
 
   const receive = (frame: WalletFrame, added?: string) => {
     if (stopped) return;
     if (frame.kind === 'error' && added !== undefined) {
       subscribed = subscribed.filter((account) => account !== added);
+      refused = [...refused, added];
       listener({ kind: 'rejected', descriptor: added, text: frame.text });
       return;
     }
@@ -788,11 +812,12 @@ export function openAccountFeed(
 
   const sync = () => {
     if (send === undefined) return;
-    for (const { target, added } of feedTargets(subscribed, wanted))
+    const allowed = wanted.filter((account) => !refused.includes(account));
+    for (const { target, added } of feedTargets(subscribed, allowed))
       send(target, (text) => {
         receive(parseFrame(text), added);
       });
-    subscribed = wanted;
+    subscribed = allowed;
   };
 
   status('connecting');
@@ -815,6 +840,7 @@ export function openAccountFeed(
   return {
     set: (accounts) => {
       wanted = accounts;
+      refused = refused.filter((account) => accounts.includes(account));
       sync();
     },
     close: () => {

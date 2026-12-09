@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LiveStatus } from '@/components/live-status';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AddressQRCode } from '@/components/qr-code';
 import { CopyButton } from '@/components/copy-button';
 import { RelativeTime } from '@/components/relative-time';
 import { Spinner } from '@/components/spinner';
-import { useBlockchainClient } from '@/lib/api/client';
+import { useBlockchainClient, type TransactionSizes } from '@/lib/api/client';
 import { formatTimestamp } from '@/lib/utils/format';
-import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
+import { useServerConfiguration, useTransactionSizes } from '@/lib/hooks/useBlockchainData';
+import { formatTemplateRate } from '@/lib/utils/pool-template';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
-import { accountPath, addressPath, transactionPath } from '@/lib/utils/routes';
+import { accountPath, addressPath, transactionOutputPath, transactionPath } from '@/lib/utils/routes';
 import { notifyBrowser } from '@/lib/utils/notify';
 import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
@@ -27,11 +28,12 @@ import {
   inSatoshiUnits,
   loadWalletSatoshis,
   saveWalletSatoshis,
-  conflictKinds,
   loadAccounts,
   loadCollapsed,
   moveItem,
   runningTotals,
+  spendGroups,
+  type SpendGroup,
   saveAccounts,
   saveCollapsed,
   mergeAccounts,
@@ -40,6 +42,7 @@ import {
   type AccountFeed,
   toggleItem,
   updateNotice,
+  isTainted,
   walletBalance,
   walletEntries,
   walletOutcomes,
@@ -50,12 +53,17 @@ import {
   type WalletAccount,
   type WalletConflict,
   type WalletEntry,
+  type WalletTx,
   type WalletOutcome,
   type WalletPhase,
 } from '@/lib/wallet';
 
 const CARD = 'border-accent/30 bg-surface/80 rounded-2xl border p-5';
 const TX_PAGE = 50;
+const NORMAL = 'text-sky-300';
+const RECEIVED = 'text-emerald-300';
+const SPENT = 'text-violet-300';
+const CAUTION = 'text-amber-300';
 const INPUT =
   'border-accent/30 bg-background text-textPrimary focus:border-accent min-w-0 flex-1 rounded-md border px-3 py-2 font-mono text-sm';
 const ACTION =
@@ -72,6 +80,7 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
   const [phase, setPhase] = useState<WalletPhase>('connecting');
   const [opened, setOpened] = useState<Record<string, WalletAccount>>({});
   const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState<readonly string[]>([]);
   const [feed, setFeed] = useState<AccountFeed>();
   const client = useBlockchainClient();
   const coinUnit = useCoinUnit();
@@ -92,7 +101,8 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
           const notice = updateNotice(frame.account, frame.removed, unit.current);
           if (notice) notifyBrowser(notice.title, notice.body, () => undefined);
         } else if (frame.kind === 'rejected') {
-          setError(`Not a valid account: ${accountName(frame.descriptor)}`);
+          setError(`The node refused ${accountName(frame.descriptor)} (${frame.text}).`);
+          setRefused((current) => [...current, frame.descriptor]);
           rejected.current?.(frame.descriptor);
         } else if (frame.kind === 'error') {
           setError(frame.text);
@@ -109,7 +119,7 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
     feed?.set(accounts);
   }, [feed, accounts]);
 
-  return { live: phase === 'connected' && accounts.length > 0, phase, opened, error, setError };
+  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, error, setError };
 }
 
 /** Whether the feed is live, or connecting. */
@@ -162,7 +172,7 @@ export function WalletHeader({
       <div>
         <p className={PAGE_LABEL}>{label}</p>
         <h1 tabIndex={-1} className={`${PAGE_TITLE} tabular-nums`}>
-          {formatAmount(balance, inSatoshis)}{' '}
+          {braced(formatAmount(balance, inSatoshis), summary?.tainted ?? false)}{' '}
           <UnitToggle unit={inSatoshis ? satoshiUnit(unit) : unit} onToggle={onUnit} className="text-base font-normal" />
         </h1>
         <p className={PAGE_SUBTITLE}>
@@ -212,7 +222,7 @@ export function WalletPage() {
   const [satoshis, setSatoshis] = useSatoshis();
   const [walletSatoshis, setWalletSatoshis] = useWalletSatoshis();
   const [input, setInput] = useState('');
-  const { live, phase, opened, error, setError } = useAccountFeed(accounts, (descriptor) => {
+  const { live, phase, opened, refused, error, setError } = useAccountFeed(accounts, (descriptor) => {
     setAccounts((current) => current.filter((account) => account !== descriptor));
   });
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
@@ -305,6 +315,7 @@ export function WalletPage() {
           key={descriptor}
           descriptor={descriptor}
           account={opened[descriptor]}
+          refused={refused.includes(descriptor)}
           unit={unit}
           inSatoshis={inSatoshiUnits(satoshis, descriptor)}
           onUnit={() => {
@@ -346,6 +357,7 @@ export function WalletPage() {
 export function AccountCard({
   descriptor,
   account,
+  refused = false,
   address,
   unit,
   inSatoshis,
@@ -359,6 +371,7 @@ export function AccountCard({
 }: {
   descriptor: string;
   account?: WalletAccount;
+  refused?: boolean;
   address?: string;
   unit: string;
   inSatoshis: boolean;
@@ -382,9 +395,10 @@ export function AccountCard({
   const format = (satoshis: number) => formatAmount(satoshis, inSatoshis);
   const toggleUnit = onUnit;
 
-  const total = account && format(balance.confirmed + balance.immature);
+  const tainted = isTainted(balance);
+  const total = account && braced(format(balance.confirmed + balance.immature), tainted);
   const held = balance.confirmed + balance.immature;
-  const tone = !account ? 'text-textPrimary' : held < 0 ? 'text-rose-400' : held > 0 ? 'text-accent' : 'text-textPrimary';
+  const tone = !account ? 'text-textPrimary' : held < 0 ? SPENT : held > 0 ? 'text-accent' : 'text-textPrimary';
   const title = (
     <>
       <span className={`${tone} min-w-0 font-mono text-xs break-all`} title={descriptor}>
@@ -462,32 +476,22 @@ export function AccountCard({
           </div>
 
           {account === undefined ? (
-            <p className="text-textMuted text-sm">Scanning…</p>
+            !refused && <p className="text-textMuted text-sm">Scanning…</p>
           ) : (
             <>
               <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <div aria-label="Balance">
-                  <p className="text-textMuted text-sm">Balance</p>
+                  <p className="text-textMuted text-sm">{tainted ? 'Balance (with caveats)' : 'Balance'}</p>
                   <p className="text-accent text-3xl font-semibold tabular-nums">
                     {linked ? (
                       <Link to={accountPath(descriptor)} className="hover:text-accentSecondary" title="Account page">
-                        {format(balance.confirmed + balance.immature)}
+                        {braced(format(balance.confirmed + balance.immature), tainted)}
                       </Link>
                     ) : (
-                      format(balance.confirmed + balance.immature)
+                      braced(format(balance.confirmed + balance.immature), tainted)
                     )}{' '}
                     <UnitToggle unit={shown} onToggle={toggleUnit} className="text-base font-normal" />
                   </p>
-                  <div className="text-textMuted mt-2 space-y-0.5 text-sm tabular-nums">
-                    {(balance.ceiling !== 0 || balance.floor !== 0) && (
-                      <p>
-                        {signed(balance.expected, inSatoshis)} pending expected
-                        {balance.floor !== balance.ceiling &&
-                          ` · ${signed(balance.floor, inSatoshis)} to ${signed(balance.ceiling, inSatoshis)} possible`}
-                      </p>
-                    )}
-                    {balance.immature !== 0 && <p>{format(balance.immature)} unspendable (immature coinbase)</p>}
-                  </div>
                   <ul className="text-textMuted mt-3 space-y-0.5 font-mono text-xs">
                     {address !== undefined ? (
                       <li className="flex items-center gap-1">
@@ -527,13 +531,10 @@ export function AccountCard({
                   outcomes={outcomes}
                   entries={entries}
                   held={held}
-                  unit={shown}
                   inSatoshis={inSatoshis}
-                  onUnit={toggleUnit}
                 />
               )}
 
-              {conflicts.length > 0 && <ConflictList conflicts={conflicts} entries={entries} outcomes={outcomes} inSatoshis={inSatoshis} />}
 
               <div>
                 <h3 className="text-accent mb-3 text-lg font-semibold">
@@ -542,7 +543,7 @@ export function AccountCard({
                 {entries.length === 0 ? (
                   <p className="text-textMuted text-sm">No transactions yet.</p>
                 ) : (
-                  <TransactionList entries={entries} unit={shown} inSatoshis={inSatoshis} onUnit={toggleUnit} />
+                  <TransactionList entries={entries} conflicts={conflicts} unit={shown} inSatoshis={inSatoshis} onUnit={toggleUnit} />
                 )}
               </div>
             </>
@@ -559,30 +560,35 @@ function OutcomeList({
   outcomes,
   entries,
   held,
-  unit,
   inSatoshis,
-  onUnit,
 }: {
   outcomes: readonly WalletOutcome[];
   entries: readonly WalletEntry[];
   held: number;
-  unit: string;
   inSatoshis: boolean;
-  onUnit: () => void;
 }) {
+  const values = [0, ...outcomes.map((outcome) => outcome.value)];
+  const low = Math.min(...values);
+  const span = Math.max(...values) - low || 1;
+  const at = (value: number) => ((value - low) / span) * 100;
+  const sorted = [...outcomes].sort((a, b) => b.value - a.value);
+  const negative = low < 0;
+
   return (
     <div>
       <h3 className="text-accent mb-3 text-lg font-semibold">{outcomes.length.toLocaleString()} Outcomes</h3>
-      <ul className="space-y-3">
-        {outcomes.map((outcome) => (
+      <ul className="border-accent/20 divide-accent/10 @container divide-y rounded-lg border px-4">
+        {sorted.map((outcome) => (
           <OutcomeItem
             key={outcome.txs.join()}
             outcome={outcome}
             entries={entries}
             held={held}
-            unit={unit}
+            from={at(Math.min(0, outcome.value))}
+            to={at(Math.max(0, outcome.value))}
+            zero={at(0)}
+            negative={outcome.value < 0 || (outcome.value === 0 && negative)}
             inSatoshis={inSatoshis}
-            onUnit={onUnit}
           />
         ))}
       </ul>
@@ -594,16 +600,20 @@ function OutcomeItem({
   outcome,
   entries,
   held,
-  unit,
+  from,
+  to,
+  zero,
+  negative,
   inSatoshis,
-  onUnit,
 }: {
   outcome: WalletOutcome;
   entries: readonly WalletEntry[];
   held: number;
-  unit: string;
+  from: number;
+  to: number;
+  zero: number;
+  negative: boolean;
   inSatoshis: boolean;
-  onUnit: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const confirms = new Set(outcome.txs);
@@ -614,50 +624,55 @@ function OutcomeItem({
   const format = (satoshis: number) => formatAmount(satoshis, inSatoshis);
 
   return (
-    <li className="border-accent/20 rounded-lg border px-4 py-3">
+    <li className="py-2">
       <button
         type="button"
-        aria-expanded={open}
+        aria-expanded={rows.length > 0 ? open : undefined}
+        disabled={rows.length === 0}
         onClick={() => {
           setOpen(!open);
         }}
-        className="flex w-full items-baseline justify-between gap-4 text-left"
+        className="grid w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-4 text-left @xl:grid-cols-[9rem_minmax(0,1fr)_11rem_1rem]"
+        title={`${rows.length.toLocaleString()} of ${pending.length.toLocaleString()} unconfirmed`}
       >
-        <span className="text-sm">
-          {label}{' '}
-          <span className="text-textMuted">
-            · {rows.length.toLocaleString()} of {pending.length.toLocaleString()} pending confirm
-          </span>
+        <span className="truncate text-sm">{label}</span>
+        <span className="relative hidden h-4 @xl:block">
+          <span className="bg-textMuted/40 absolute inset-y-0 w-px" style={{ left: `${String(zero)}%` }} />
+          <span
+            className={`absolute inset-y-0.5 rounded-sm ${negative ? 'bg-violet-300' : 'bg-emerald-300'}`}
+            style={{ left: `${String(from)}%`, width: `max(${String(to - from)}%, 2px)` }}
+          />
         </span>
-        <span className="flex items-baseline gap-2">
-          <span className="tabular-nums">{format(held + outcome.value)}</span>
+        <span className="text-right tabular-nums">{format(held + outcome.value)}</span>
+        {rows.length > 0 ? (
           <ChevronDownIcon aria-hidden="true" className={`text-accent h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
-        </span>
+        ) : (
+          <span />
+        )}
       </button>
-      {open && (
-        <ul className="divide-accent/10 mt-3 divide-y text-xs">
+      {open && rows.length > 0 && (
+        <ul className="divide-accent/10 mt-2 mb-1 divide-y text-xs">
           {rows.map((entry, index) => (
-            <li key={entry.tx.hash} className="flex items-baseline justify-between gap-4 py-1.5">
-              <Link to={transactionPath(entry.tx.hash)} className="text-accent hover:text-accentSecondary font-mono" title={entry.tx.hash}>
-                {shortHash(entry.tx.hash)}
+            <li key={entry.tx.hash} className="grid grid-cols-[minmax(0,1fr)_auto_1rem] items-baseline gap-4 py-1.5 @xl:grid-cols-[9rem_minmax(0,1fr)_11rem_1rem]">
+              <Link
+                to={transactionPath(entry.tx.hash)}
+                className={`text-accent hover:text-accentSecondary min-w-0 truncate font-mono @xl:col-start-2 ${negative ? 'text-right' : ''}`}
+              >
+                {entry.tx.hash}
               </Link>
-              <span className="flex gap-4 tabular-nums">
-                <span className={entry.amount < 0 ? 'text-rose-400' : undefined}>{signed(entry.amount, inSatoshis)}</span>
+              <span className="flex justify-end gap-3 tabular-nums">
+                <span className={entry.amount < 0 ? SPENT : undefined}>{signed(entry.amount, inSatoshis)}</span>
                 <span className="text-textMuted">{format(totals[index])}</span>
               </span>
             </li>
           ))}
-          <li className="text-textMuted flex items-baseline justify-between gap-4 py-1.5">
-            <span>Balance</span>
-            <span className="tabular-nums">
-              {format(held)} <UnitToggle unit={unit} onToggle={onUnit} className="text-xs" />
-            </span>
-          </li>
         </ul>
       )}
     </li>
   );
 }
+
+const signed = (value: number, inSatoshis: boolean) => `${value > 0 ? '+' : ''}${formatAmount(value, inSatoshis)}`;
 
 const OUTCOME_TEXT: Record<OutcomeKind, string> = {
   ceiling: 'Ceiling',
@@ -667,150 +682,130 @@ const OUTCOME_TEXT: Record<OutcomeKind, string> = {
   floor: 'Floor',
 };
 
-// Each conflict of pending txs, with the txs and coins that conflict.
-function ConflictList({
-  conflicts,
-  entries,
-  outcomes,
-  inSatoshis,
-}: {
-  conflicts: readonly WalletConflict[];
-  entries: readonly WalletEntry[];
-  outcomes: readonly WalletOutcome[];
-  inSatoshis: boolean;
-}) {
-  return (
-    <div>
-      <h3 className="mb-3 text-lg font-semibold text-amber-300">
-        {conflicts.length.toLocaleString()} Conflict{conflicts.length === 1 ? '' : 's'}
-      </h3>
-      <ul className="space-y-3">
-        {conflicts.map((conflict) => (
-          <ConflictItem
-            key={conflict.txs.map((tx) => tx.hash).join()}
-            conflict={conflict}
-            entries={entries}
-            outcomes={outcomes}
-            inSatoshis={inSatoshis}
-          />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-const shortHash = (hash: string) => `${hash.slice(0, 8)}…${hash.slice(-8)}`;
-const signed = (value: number, inSatoshis: boolean) => `${value > 0 ? '+' : ''}${formatAmount(value, inSatoshis)}`;
-
-function ConflictItem({
-  conflict,
-  entries,
-  outcomes,
-  inSatoshis,
-}: {
-  conflict: WalletConflict;
-  entries: readonly WalletEntry[];
-  outcomes: readonly WalletOutcome[];
-  inSatoshis: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const amounts = new Map(entries.map((entry) => [entry.tx.hash, entry.amount]));
-  const kinds = conflictKinds(conflict, outcomes);
-  const spenders = new Map<string, number>();
-  for (const tx of conflict.txs)
-    for (const input of tx.inputs) {
-      const point = `${input.hash}:${String(input.index)}`;
-      spenders.set(point, (spenders.get(point) ?? 0) + 1);
-    }
-  const contested = [...spenders.values()].filter((count) => count > 1).length;
-
-  return (
-    <li className="rounded-lg border border-amber-300/30 px-4 py-3">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-        }}
-        className="flex w-full items-baseline justify-between gap-4 text-left"
-      >
-        <span className="text-textMuted text-sm">
-          {conflict.txs.length.toLocaleString()} transactions · {contested.toLocaleString()} coin{contested === 1 ? '' : 's'}{' '}
-          spent by more than one{conflict.complete ? '' : ' · more not shown'}
-          {conflict.exact ? '' : ' · not every outcome weighed'}
-        </span>
-        <ChevronDownIcon aria-hidden="true" className={`h-4 w-4 shrink-0 text-amber-300 transition-transform ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div className="mt-3 text-xs">
-          <ul className="divide-accent/10 divide-y">
-            {conflict.txs.map((tx) => (
-              <li key={tx.hash} className="py-2">
-                <p className="flex items-center gap-2">
-                  <Link to={transactionPath(tx.hash)} className="text-accent hover:text-accentSecondary font-mono" title={tx.hash}>
-                    {shortHash(tx.hash)}
-                  </Link>
-                  <TxAmount amount={amounts.get(tx.hash)} inSatoshis={inSatoshis} />
-                  <span className="ml-auto">
-                    {(kinds.get(tx.hash) ?? []).map((kind) => OUTCOME_TEXT[kind]).join(' · ') || (
-                      <span className="text-textMuted">no outcome</span>
-                    )}
-                  </span>
-                </p>
-                <ul className="text-textMuted mt-1 space-y-0.5 font-mono">
-                  {tx.inputs.map((input) => {
-                    const point = `${input.hash}:${String(input.index)}`;
-                    const contested = (spenders.get(point) ?? 0) > 1;
-                    return (
-                      <li key={point} className={contested ? 'text-amber-300' : undefined}>
-                        spends {shortHash(input.hash)}:{input.index}
-                        {contested && <span className="font-sans"> · also spent by another</span>}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </li>
-  );
-}
-
-// The net amount of a conflict tx to the account, or other if not its tx.
-function TxAmount({ amount, inSatoshis }: { amount: number | undefined; inSatoshis: boolean }) {
-  if (amount === undefined) return <span className="text-textMuted">other</span>;
-  return <span className={`tabular-nums ${amount < 0 ? 'text-rose-400' : ''}`}>{signed(amount, inSatoshis)}</span>;
-}
-
 // The txs of an account, most recent first, a page at a time.
 function TransactionList({
   entries,
+  conflicts,
   unit,
   inSatoshis,
   onUnit,
 }: {
   entries: readonly WalletEntry[];
+  conflicts: readonly WalletConflict[];
   unit: string;
   inSatoshis: boolean;
   onUnit: () => void;
 }) {
   const [shown, setShown] = useState(TX_PAGE);
-  const totals = useMemo(() => runningTotals(entries), [entries]);
+  const totals = useMemo(() => {
+    const running = runningTotals(entries);
+    return new Map(entries.map((entry, index) => [entry, running[index]]));
+  }, [entries]);
+  const [oldest, setOldest] = useState(false);
+  const ordered = useMemo(() => (oldest ? [...entries].reverse() : entries), [entries, oldest]);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [compact, setCompact] = useState(false);
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const measure = () => {
+      setCompact(frame.offsetWidth < COMPACT_WIDTH);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
+  const groups = useMemo(
+    () =>
+      spendGroups(ordered, conflicts)
+        .filter((group) => Math.min(...group.spends, group.coin ?? Infinity) < shown)
+        .map((group) => (compact ? { ...group, lane: 0 } : group)),
+    [ordered, conflicts, shown, compact]
+  );
+  const lanes = groups.reduce((most, group) => Math.max(most, group.lane + 1), 0);
+  const stub = groups.some((group) => group.contested && group.outside.length > 0) ? STUB_WIDTH : 0;
+  const gutter = Math.max(SORT_WIDTH, LANE_WIDTH * lanes + LANE_WIDTH + stub);
+  const indent = { paddingLeft: gutter + 16 };
+  const listRef = useRef<HTMLUListElement>(null);
+  const rowRefs = useRef<(HTMLLIElement | null)[]>([]);
+  const [layout, setLayout] = useState<{ centers: number[]; height: number }>({ centers: [], height: 0 });
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const measure = () => {
+      const centers = rowRefs.current.map((row) => {
+        const anchor = row?.querySelector<HTMLElement>('[data-anchor]');
+        return anchor ? anchor.offsetTop + anchor.offsetHeight / 2 : 0;
+      });
+      setLayout({ centers, height: list.offsetHeight });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => {
+      observer.disconnect();
+    };
+  }, [ordered, shown, gutter]);
+  const navigate = useNavigate();
+  const revealed = useRef<number | null>(null);
+  const reveal = (row: number) => {
+    if (row < shown) {
+      rowRefs.current[row]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    revealed.current = row;
+    setShown(Math.ceil((row + 1) / TX_PAGE) * TX_PAGE);
+  };
+  useEffect(() => {
+    const row = revealed.current;
+    if (row === null || row >= shown) return;
+    revealed.current = null;
+    rowRefs.current[row]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [shown, layout]);
   const remaining = entries.length - shown;
   return (
     <>
       <div className={TABLE_FRAME}>
-        <div className={`${TABLE_HEADER} flex justify-between gap-4 px-4 py-3`}>
+        <div ref={frameRef} className="@container min-w-[16rem]">
+        <div className={`${TABLE_HEADER} ${LEDGER_COLUMNS} ${LEDGER_PADDING} relative py-3`} style={indent}>
+          <button
+            type="button"
+            onClick={() => {
+              setOldest(!oldest);
+            }}
+            className="hover:text-accent absolute inset-y-0 left-0 flex items-center justify-center"
+            style={{ width: gutter + 16 }}
+            title={oldest ? 'Oldest first' : 'Newest first'}
+          >
+            <ChevronDownIcon aria-hidden="true" strokeWidth={2.5} className={`h-3.5 w-3.5 transition-transform ${oldest ? 'rotate-180' : ''}`} />
+          </button>
           <span>Transaction</span>
-          <span className="text-right">Amount / Balance</span>
+          <span className={NARROW}>Date / Time</span>
+          <span className={`${WIDE} text-right`}>Fee rate</span>
+          <span className="text-right">
+            Amount <UnitToggle unit={unit} onToggle={onUnit} className="normal-case" />
+          </span>
+          <span className={`${MEDIUM} text-right`}>Balance</span>
+          <span />
         </div>
-        <ul className="divide-accent/10 divide-y px-4">
-          {entries.slice(0, shown).map((entry, index) => (
-            <TransactionRow key={entry.tx.hash} entry={entry} total={totals[index]} unit={unit} inSatoshis={inSatoshis} onUnit={onUnit} />
+        <ul ref={listRef} className={`divide-accent/10 ${LEDGER_PADDING} relative divide-y`} style={indent}>
+          {lanes > 0 && <SpendLines groups={groups} rows={ordered} layout={layout} gutter={gutter} shown={shown} onRow={reveal} onPath={navigate} />}
+          {ordered.slice(0, shown).map((entry, index) => (
+            <TransactionRow
+              key={entry.tx.hash}
+              entry={entry}
+              total={totals.get(entry) ?? null}
+              inSatoshis={inSatoshis}
+              rowRef={(row) => {
+                rowRefs.current[index] = row;
+              }}
+            />
           ))}
         </ul>
+        </div>
       </div>
       {remaining > 0 && (
         <button
@@ -846,58 +841,308 @@ function exportAccount(account: WalletAccount) {
   }
 }
 
+const LANE_WIDTH = 10;
+const CORNER = 4;
+const FORK = 5;
+const STUB_WIDTH = 16;
+const SORT_WIDTH = 12;
+const HIT_WIDTH = 8;
+const LINE = 'text-gray-600';
+
+// Lines in the gutter from each spend to the coin it spends, a coin below the
+// shown rows reached at the bottom edge. Conflicting spends of a coin meet at
+// a diamond, hollow if the coin is not listed, with a dashed stub if a
+// conflicting tx is not listed.
+function SpendLines({
+  groups,
+  rows,
+  layout,
+  gutter,
+  shown,
+  onRow,
+  onPath,
+}: {
+  groups: readonly SpendGroup[];
+  rows: readonly WalletEntry[];
+  layout: { centers: number[]; height: number };
+  gutter: number;
+  shown: number;
+  onRow: (row: number) => void;
+  onPath: (path: string) => void;
+}) {
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const focused = selected ?? hovered;
+  useEffect(() => {
+    if (selected === null) return;
+    const clear = () => {
+      setSelected(null);
+    };
+    document.addEventListener('click', clear);
+    return () => {
+      document.removeEventListener('click', clear);
+    };
+  }, [selected]);
+  const end = gutter + 12;
+  const y = (index: number) => (index < shown ? layout.centers[index] ?? 0 : layout.height);
+  const at = (value: number) => String(value);
+  const pointPath = (point: string) => {
+    const split = point.lastIndexOf(':');
+    return transactionOutputPath(point.slice(0, split), Number(point.slice(split + 1)));
+  };
+  return (
+    <svg aria-hidden="true" className="pointer-events-none absolute top-0 left-0" width={end} height={layout.height}>
+      {groups.map((group) => {
+        const key = `${String(group.lane)}:${String(group.coin)}:${group.spends.join()}`;
+        const hidden = focused !== null && focused !== key;
+        const x = gutter - LANE_WIDTH * (group.lane + 1);
+        const visible = group.spends.filter((spend) => spend < shown);
+        const joined = group.coin !== null && group.coin < shown;
+        const anchor = visible.find((spend) => rows[spend].status === 'expected') ?? Math.min(...visible);
+        const meet = group.coin === null ? y(anchor) : y(group.coin);
+        const branch = (spend: number) => {
+          const from = y(spend);
+          if (group.coin === null && spend === anchor) return `M ${at(end)} ${at(from)} H ${at(x + FORK)}`;
+          const down = meet >= from ? 1 : -1;
+          const target = group.coin === null ? meet - down * FORK : meet;
+          return [
+            `M ${at(end)} ${at(from)}`,
+            `H ${at(x + CORNER)}`,
+            `Q ${at(x)} ${at(from)} ${at(x)} ${at(from + down * CORNER)}`,
+            joined
+              ? `V ${at(target - down * CORNER)} Q ${at(x)} ${at(target)} ${at(x + CORNER)} ${at(target)} H ${at(end)}`
+              : `V ${at(target)}`,
+          ].join(' ');
+        };
+        const jump = (spend: number, clicked: number) => {
+          if (group.coin === null) {
+            if (group.point !== null) onPath(pointPath(group.point));
+            return;
+          }
+          const far = Math.abs(y(spend) - clicked) >= Math.abs(y(group.coin) - clicked) ? spend : group.coin;
+          onRow(far);
+        };
+        const hover = {
+          onMouseEnter: () => {
+            setHovered(key);
+          },
+          onMouseLeave: () => {
+            setHovered(null);
+          },
+          style: { pointerEvents: hidden ? ('none' as const) : ('stroke' as const), cursor: 'pointer' },
+        };
+        const diamond = `M ${at(x)} ${at(meet - FORK)} L ${at(x + FORK)} ${at(meet)} L ${at(x)} ${at(meet + FORK)} L ${at(x - FORK)} ${at(meet)} Z`;
+        const stub = `M ${at(x - FORK)} ${at(meet)} H 2`;
+        const drawn = group.spends
+          .filter((spend) => spend < shown || joined)
+          .sort((a, b) => Number(rows[b].status === 'conflicting') - Number(rows[a].status === 'conflicting'));
+        return (
+          <g key={key} style={{ opacity: hidden ? 0 : 1, transition: 'opacity 120ms' }}>
+            {drawn.map((spend) => (
+              <path
+                key={spend}
+                d={branch(spend)}
+                className={LINE}
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                opacity={0.8}
+              />
+            ))}
+            {joined && !group.contested && <circle cx={end} cy={meet} r={2.5} className={LINE} fill="currentColor" />}
+            {group.contested && (group.coin === null ? visible.length > 0 : joined) && (
+              <g className={CAUTION}>
+                {group.outside.length > 0 && (
+                  <>
+                    <path d={stub} fill="none" stroke="currentColor" strokeWidth={1.5} strokeDasharray="3 3" className={LINE} />
+                    <path d={`M 6 ${at(meet - 3)} L 2 ${at(meet)} L 6 ${at(meet + 3)}`} fill="none" stroke="currentColor" strokeWidth={1.5} className={LINE} />
+                    <path
+                      d={stub}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={HIT_WIDTH}
+                      {...hover}
+                      onClick={(event) => {
+                        event.nativeEvent.stopPropagation();
+                        setSelected(key);
+                        onPath(transactionPath(group.outside[0]));
+                      }}
+                    />
+                  </>
+                )}
+                <path d={diamond} fill={group.coin === null ? 'none' : 'currentColor'} stroke="currentColor" strokeWidth={1.5} />
+              </g>
+            )}
+            {drawn.map((spend) => (
+              <path
+                key={`hit:${String(spend)}`}
+                d={branch(spend)}
+                fill="none"
+                stroke="transparent"
+                strokeWidth={HIT_WIDTH}
+                {...hover}
+                onClick={(event) => {
+                  event.nativeEvent.stopPropagation();
+                  setSelected(key);
+                  const top = event.currentTarget.ownerSVGElement?.getBoundingClientRect().top ?? 0;
+                  jump(spend, event.clientY - top);
+                }}
+              />
+            ))}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+// A balance in brackets if tainted by unconfirmed or immature value.
+function braced(amount: string, tainted: boolean): string {
+  return tainted ? `[${amount}]` : amount;
+}
+
+const LEDGER_COLUMNS =
+  'grid grid-cols-[minmax(4.5rem,1fr)_6rem_1rem] @md:grid-cols-[6rem_minmax(4.5rem,1fr)_7rem_1.25rem] @3xl:grid-cols-[6rem_minmax(7rem,1fr)_8.5rem_8rem_2rem] @4xl:grid-cols-[6rem_minmax(7rem,1fr)_5.5rem_8.5rem_8rem_2rem] items-center gap-x-2 @3xl:gap-x-3';
+const NARROW = 'hidden @md:block';
+const MEDIUM = 'hidden @3xl:block';
+const WIDE = 'hidden @4xl:block';
+const LEDGER_PADDING = 'pr-3 @md:pr-4';
+const COMPACT_WIDTH = 576;
+
 const STATUS_TEXT: Record<TxStatus, string> = {
-  confirmed: '',
+  confirmed: 'Confirmed',
   immature: 'Immature',
-  pending: 'Pending',
-  expected: 'Pending · expected over a conflicting payment',
-  conflicting: 'Pending · conflicts with another payment',
+  pending: 'Unconfirmed',
+  expected: 'Expected',
+  conflicting: 'Conflict',
 };
+
+// A send of one coin links that coin, a receipt of one output that output,
+// any other tx the tx.
+function entryPath({ tx, amount }: WalletEntry): string {
+  const [input] = tx.inputs;
+  const [output] = tx.outputs;
+  if (amount < 0 && tx.inputs.length === 1) return transactionOutputPath(input.hash, input.index);
+  if (amount >= 0 && tx.inputs.length === 0 && tx.outputs.length === 1) return transactionOutputPath(tx.hash, output.index);
+  return transactionPath(tx.hash);
+}
 
 function TransactionRow({
   entry,
   total,
-  unit,
   inSatoshis,
-  onUnit,
+  rowRef,
 }: {
   entry: WalletEntry;
   total: number | null;
-  unit: string;
   inSatoshis: boolean;
-  onUnit: () => void;
+  rowRef: (row: HTMLLIElement | null) => void;
 }) {
   const { tx, amount, confirmations, status } = entry;
   const label = tx.coinbase ? 'Mined' : amount > 0 ? 'Received' : amount < 0 ? 'Sent' : 'Moved';
-  const when = tx.time > 0 ? new Date(tx.time * 1000).toLocaleString() : '';
-  const count = `${confirmations.toLocaleString()} confirmation${confirmations === 1 ? '' : 's'}`;
-  const detail =
-    status === 'confirmed' ? count : status === 'immature' ? `${STATUS_TEXT.immature} · ${count}` : STATUS_TEXT[status];
-  const tone = amount > 0 ? 'text-accent' : amount < 0 ? 'text-amber-300' : 'text-textMuted';
+  const when = tx.time > 0 ? new Date(tx.time * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '';
+  const [open, setOpen] = useState(false);
+  const sizes = useTransactionSizes(tx.hash, tx.height === null || open);
+  const fee = sizes.data?.fee;
+  const rate = tx.height === null && fee !== undefined && sizes.data ? `${formatTemplateRate(fee / sizes.data.virtual)} sat/vB` : '';
+  const tone = tx.height === null ? CAUTION : tx.coinbase ? NORMAL : amount > 0 ? RECEIVED : amount < 0 ? SPENT : 'text-textMuted';
+  const depth = tx.height === null ? 0 : confirmations;
+  const path = entryPath(entry);
 
   return (
-    <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3" title={tx.hash}>
+    <li
+      ref={rowRef}
+      className={`${LEDGER_COLUMNS} py-3`}
+      title={tx.hash}
+      onClick={(event) => {
+        if (!(event.target as Element).closest('a, button, dl')) setOpen(!open);
+      }}
+    >
       <div className="min-w-0">
-        <p className={`font-medium ${tone}`}>{label}</p>
-        <p className="text-textMuted text-xs">
-          {when}
-          {when && ' · '}
-          <span className={status === 'conflicting' ? 'text-amber-300' : undefined}>{detail}</span>
-        </p>
+        <Link to={path} data-anchor className={`font-medium ${tone}`}>
+          {label}
+        </Link>
+        <p className="text-textMuted text-xs whitespace-nowrap tabular-nums @md:hidden">{when}</p>
       </div>
-      <div className="ml-auto grid grid-cols-[auto_auto] items-baseline gap-x-1 text-right tabular-nums">
-        <p className={`${tone} ${status === 'conflicting' ? 'opacity-70' : ''}`}>
-          {amount > 0 ? '+' : ''}
-          {formatAmount(amount, inSatoshis)}
-        </p>
-        <UnitToggle unit={unit} onToggle={onUnit} className="text-left text-xs" />
-        {total !== null && (
-          <p className="text-textMuted text-xs opacity-80">
-            {formatAmount(total, inSatoshis)}
-          </p>
-        )}
-      </div>
+      <p className={`${NARROW} text-textMuted min-w-0 text-sm tabular-nums @3xl:truncate`}>{when}</p>
+      <p className={`${WIDE} text-textMuted text-right text-sm tabular-nums`}>{rate}</p>
+      <Link to={path} className={`text-right text-sm tabular-nums @md:text-base ${tone} ${status === 'conflicting' ? 'opacity-70' : ''}`}>
+        {amount > 0 ? '+' : ''}
+        {formatAmount(amount, inSatoshis)}
+      </Link>
+      <p className={`${MEDIUM} text-textMuted text-right text-sm tabular-nums`}>{total !== null && formatAmount(total, inSatoshis)}</p>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => {
+          setOpen(!open);
+        }}
+        className="flex justify-end"
+        title={open ? 'Hide details' : 'Show details'}
+      >
+        <ChevronDownIcon aria-hidden="true" className={`text-accent h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && <LedgerBreakdown tx={tx} status={status} confirmations={depth} sizes={sizes.data} inSatoshis={inSatoshis} />}
     </li>
+  );
+}
+
+// What a tx spent and paid: this account's coins and outputs, others' inputs
+// and outputs by difference from the tx totals, and the fee.
+function LedgerBreakdown({
+  tx,
+  status,
+  confirmations,
+  sizes,
+  inSatoshis,
+}: {
+  tx: WalletTx;
+  status: TxStatus;
+  confirmations: number;
+  sizes: TransactionSizes | undefined;
+  inSatoshis: boolean;
+}) {
+  const format = (satoshis: number) => formatAmount(satoshis, inSatoshis);
+  const spent = tx.inputs.reduce((sum, input) => sum + input.value, 0);
+  const kept = tx.outputs.reduce((sum, output) => sum + output.value, 0);
+  const others = !tx.coinbase && sizes?.value !== undefined ? sizes.value - spent : 0;
+  const paid = sizes?.spend !== undefined ? sizes.spend - kept : 0;
+  const fee = !tx.coinbase ? sizes?.fee : undefined;
+  const coins = (label: string, items: { hash: string; index: number; value: number }[]) => (
+    <>
+      <dt className="text-textMuted">{label}</dt>
+      <dd className="text-right tabular-nums">{format(items.reduce((sum, item) => sum + item.value, 0))}</dd>
+      {items.map((item) => (
+        <Fragment key={`${item.hash}:${String(item.index)}`}>
+          <dd className="min-w-0 truncate pl-4 font-mono text-xs">
+            <Link to={transactionOutputPath(item.hash, item.index)} className="text-accent hover:text-accentSecondary">
+              {`${item.hash}:${String(item.index)}`}
+            </Link>
+          </dd>
+          <dd className="text-textMuted text-right text-xs tabular-nums">{format(item.value)}</dd>
+        </Fragment>
+      ))}
+    </>
+  );
+  const line = (label: string, value: number) => (
+    <>
+      <dt className="text-textMuted">{label}</dt>
+      <dd className="text-right tabular-nums">{format(value)}</dd>
+    </>
+  );
+
+  return (
+    <dl className="bg-accent/5 col-span-full mt-2 @md:col-start-2 @md:col-end-[-1] mb-1 grid max-w-3xl min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-1 justify-self-start rounded-lg px-4 py-3 text-sm">
+      <dt className="text-textMuted">Status</dt>
+      <dd className="text-right">{STATUS_TEXT[status]}</dd>
+      <dt className="text-textMuted">Confirmations</dt>
+      <dd className="text-right tabular-nums">{confirmations.toLocaleString()}</dd>
+      {spent > 0 && coins('Coins spent', tx.inputs)}
+      {others > 0 && line('Inputs of others', others)}
+      {kept > 0 && coins(spent > 0 ? 'Change' : 'Received', tx.outputs.map((output) => ({ hash: tx.hash, ...output })))}
+      {paid > 0 && line('Paid to others', paid)}
+      {fee !== undefined && fee > 0 && line('Fee', fee)}
+    </dl>
   );
 }
 
