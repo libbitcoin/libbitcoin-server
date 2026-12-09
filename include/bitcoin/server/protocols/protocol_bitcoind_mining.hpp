@@ -138,9 +138,8 @@ private:
     virtual void do_mining_info(const code& ec, size_t pooled,
         const gate_t::ptr& gate) NOEXCEPT;
 
-    // The block is organized by its header, checked and archived by the mining
-    // pool as a share of the channel, and its gate held until it is answered
-    // (bip22), once it is confirmable or not.
+    // Block is archived by mining pool as channel share, gate held until
+    // answered (bip22) as confirmable or not.
     void submit_block(const header_cptr& header, const block_cptr& block,
         const gate_t::ptr& gate) NOEXCEPT;
     void organize_block(const header_cptr& header, const block_cptr& block,

@@ -38,7 +38,7 @@ public:
     using options_t = settings::bitcoind_server;
     using work = node::mining_pool::work;
 
-    /// A submitted block, its gate held until its outcome is reported.
+    /// Submitted block, gate held until outcome is reported.
     struct pending
     {
         system::hash_digest hash;
@@ -103,8 +103,7 @@ public:
     void credit_share(const work& share,
         network::result_handler&& handler) NOEXCEPT;
 
-    /// Hold the submitted block to its outcome, false if it is held (requires
-    /// strand).
+    /// Hold submitted block to outcome, false if held (requires strand).
     inline bool set_submitted(const database::header_link& link,
         const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT
     {
@@ -112,14 +111,14 @@ public:
         return submitted_.emplace(link.value, pending{ hash, gate }).second;
     }
 
-    /// True if a submitted block is held (requires strand).
+    /// True if any submitted block is held (requires strand).
     inline bool has_submitted() const NOEXCEPT
     {
         BC_ASSERT(stranded());
         return !submitted_.empty();
     }
 
-    /// The submitted blocks held (requires strand).
+    /// Submitted blocks held (requires strand).
     inline std::vector<database::header_link> get_submitted() const NOEXCEPT
     {
         BC_ASSERT(stranded());
@@ -131,7 +130,7 @@ public:
         return out;
     }
 
-    /// Release the submitted block, empty if it is not held (requires strand).
+    /// Release submitted block, empty if not held (requires strand).
     inline std::optional<pending> take_submitted(
         const database::header_link& link) NOEXCEPT
     {
@@ -145,7 +144,7 @@ public:
         return out;
     }
 
-    /// Release the submitted blocks (requires strand).
+    /// Release all submitted blocks (requires strand).
     inline void clear_submitted() NOEXCEPT
     {
         BC_ASSERT(stranded());
