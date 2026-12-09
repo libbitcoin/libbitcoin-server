@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CopyButton } from '@/components/copy-button';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
@@ -8,6 +8,7 @@ import { useBlockchainClient } from '@/lib/api/client';
 import {
   fetchGraphSpenders,
   fetchGraphTransaction,
+  type GraphPoint,
   type GraphTransaction,
 } from '@/lib/api/transaction-graph';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
@@ -57,6 +58,8 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
   const selected = ids.includes(selection) ? selection : root;
   const [edgeId, setEdgeId] = useState<string>();
   const [notice, setNotice] = useState('');
+  const [autoDiscover, setAutoDiscover] = useState(true);
+  const [hidden, setHidden] = useState<string[]>([]);
   const queries = useQueries({
     queries: ids.map((txid) => ({
       queryKey: [endpoint, 'transaction-graph', txid],
@@ -95,19 +98,59 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       )
     : undefined;
   const selectedQuery = queries[ids.indexOf(selected)];
-  const busy = queries.some((query) => query.isFetching);
+  const discovery = useDirectConnections(
+    endpoint,
+    selected,
+    selectedQuery.data,
+    autoDiscover,
+    queue
+  );
+  const directIds = useMemo(
+    () =>
+      [
+        ...new Set([
+          ...(selectedQuery.data?.coinbase
+            ? []
+            : (selectedQuery.data?.inputs?.map((point) => point.hash) ?? [])),
+          ...(discovery.data?.pages.flatMap((page) =>
+            page.flatMap((result) => result.spenders?.map((point) => point.hash) ?? [])
+          ) ?? []),
+        ]),
+      ].filter((id) => id !== selected && !/^0{64}$/u.test(id)),
+    [selected, selectedQuery.data, discovery.data]
+  );
+  const checked = discovery.data?.pages.reduce((sum, page) => sum + page.length, 0) ?? 0;
+  const failed =
+    discovery.data?.pages.reduce(
+      (sum, page) => sum + page.filter((result) => result.failed).length,
+      0
+    ) ?? 0;
+  const omitted = directIds.filter((id) => !ids.includes(id) && !hidden.includes(id)).length;
+  const suppressed = directIds.filter((id) => hidden.includes(id)).length;
+  const busy = queries.some((query) => query.isFetching) || (autoDiscover && discovery.isFetching);
   const errors = queries.filter((query) => query.isError).length;
-  const setIds = (next: string[]) => {
-    void navigate(
-      {
-        pathname: transactionGraphPath(root).split('#')[0],
-        search: location.search,
-        hash: transactionGraphPath(root, next).split('#')[1] ?? '',
-      },
-      { replace: true }
-    );
-  };
+  const setIds = useCallback(
+    (next: string[]) => {
+      void navigate(
+        {
+          pathname: transactionGraphPath(root).split('#')[0],
+          search: location.search,
+          hash: transactionGraphPath(root, next).split('#')[1] ?? '',
+        },
+        { replace: true }
+      );
+    },
+    [navigate, root, location.search]
+  );
+  useEffect(() => {
+    // Network results arrive after the selection event; keep the shareable URL in sync.
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
+    if (!autoDiscover) return;
+    const next = graphNodes(root, [...ids, ...directIds.filter((id) => !hidden.includes(id))]);
+    if (next.length > ids.length) setIds(next);
+  }, [autoDiscover, directIds, hidden, ids, root, setIds]);
   const add = (candidates: string[]) => {
+    setHidden((current) => current.filter((id) => !candidates.includes(id)));
     const next = graphNodes(root, [...ids, ...candidates]);
     if (next.length === ids.length && candidates.some((id) => !ids.includes(id))) {
       setNotice(
@@ -147,8 +190,8 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           </p>
           <h1 className="text-accent text-3xl font-semibold">Transaction graph</h1>
           <p className="text-textMuted mt-2 max-w-2xl text-sm">
-            Follow inputs back to their parents and outputs forward to known spenders. Select a card
-            to expand its connections.
+            Direct parents and known spenders are discovered automatically for the selected
+            transaction. Select another card to explore its immediate connections.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -186,6 +229,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
             disabled={busy}
             onClick={() => {
               for (const query of queries) void query.refetch();
+              if (autoDiscover && selectedQuery.data?.outputs?.length) void discovery.refetch();
             }}
           >
             Refresh
@@ -193,16 +237,94 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           <button
             type="button"
             className={HEADER_ACTION}
-            disabled={ids.length === 1}
+            disabled={ids.length === 1 && hidden.length === 0}
             onClick={() => {
               select(root);
               setIds([root]);
+              setHidden([]);
               setNotice('');
             }}
           >
             Reset graph
           </button>
         </div>
+      </div>
+      <div className="border-accent/25 bg-surface space-y-2 rounded-lg border p-3 text-sm">
+        <label className="flex cursor-pointer items-center gap-2">
+          <input
+            type="checkbox"
+            className="accent-accent"
+            checked={autoDiscover}
+            onChange={(event) => {
+              setAutoDiscover(event.target.checked);
+              if (!event.target.checked)
+                void queryClient.cancelQueries({
+                  queryKey: [endpoint, 'transaction-graph-discovery', selected],
+                });
+            }}
+          />
+          Automatically discover direct connections
+        </label>
+        <p role="status" className="text-textMuted">
+          {autoDiscover ? (
+            selectedQuery.data ? (
+              <>
+                {discovery.isFetching
+                  ? 'Discovering direct connections'
+                  : 'Direct connection discovery'}
+                {' · '}
+                {formatHash(selected, 6)}
+                {' · '}
+                {selectedQuery.data.outputs === null
+                  ? 'Outputs unavailable'
+                  : `${String(checked)} / ${String(selectedQuery.data.outputs.length)} outputs checked`}
+                {' · '}
+                {directIds.length} direct transactions found.
+                {selectedQuery.data.inputs === null &&
+                  !selectedQuery.data.coinbase &&
+                  ' Parents unavailable.'}
+                {(failed > 0 || discovery.isError) &&
+                  ` Discovery incomplete: ${failed > 0 ? `${String(failed)} output lookups failed` : 'a lookup failed'}.`}
+              </>
+            ) : selectedQuery.isError ? (
+              'Transaction data unavailable; retry the transaction to discover its connections.'
+            ) : (
+              'Waiting for transaction data…'
+            )
+          ) : (
+            'Automatic discovery paused.'
+          )}
+        </p>
+        {autoDiscover && omitted > 0 && ids.length >= GRAPH_NODE_LIMIT && (
+          <p className="text-accentSecondary">
+            {omitted} more direct transactions found. The graph is limited to {GRAPH_NODE_LIMIT}{' '}
+            transactions; remove transactions or choose Start here to explore further.
+          </p>
+        )}
+        {autoDiscover && suppressed > 0 && (
+          <p className="text-textMuted">
+            {suppressed} removed transactions kept hidden. Reset graph to include them again.
+          </p>
+        )}
+        {autoDiscover &&
+          selectedQuery.data &&
+          (failed > 0 ||
+            discovery.isError ||
+            selectedQuery.data.inputs === null ||
+            selectedQuery.data.outputs === null) && (
+            <button
+              type="button"
+              className={HEADER_ACTION}
+              disabled={busy}
+              onClick={() => {
+                if (selectedQuery.data.inputs === null || selectedQuery.data.outputs === null)
+                  void selectedQuery.refetch();
+                if (selectedQuery.data.outputs?.length) void discovery.refetch();
+              }}
+            >
+              Retry discovery
+            </button>
+          )}
       </div>
       {(notice || truncated || errors > 0) && (
         <p
@@ -222,6 +344,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           edges={edges}
           selected={selected}
           selectedEdge={selectedEdge?.id}
+          autoFit={autoDiscover}
           onSelect={select}
           onSelectEdge={(edge) => {
             setSelection(edge.to);
@@ -355,6 +478,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
                 type="button"
                 className={HEADER_ACTION}
                 onClick={() => {
+                  setHidden((current) => [...current, selected]);
                   setIds(ids.filter((id) => id !== selected));
                   select(root);
                 }}
@@ -374,6 +498,58 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       </p>
     </div>
   );
+}
+
+/** Scan every output in small batches; only the selected transaction expands automatically. */
+function useDirectConnections(
+  endpoint: string,
+  txid: string,
+  tx: GraphTransaction | undefined,
+  enabled: boolean,
+  queue: ReturnType<typeof graphRequestQueue>
+) {
+  const queryClient = useQueryClient();
+  const count = tx?.outputs?.length ?? 0;
+  const query = useInfiniteQuery({
+    queryKey: [endpoint, 'transaction-graph-discovery', txid, count],
+    initialPageParam: 0,
+    queryFn: ({ pageParam, signal }) =>
+      Promise.all(
+        Array.from({ length: Math.min(GRAPH_BATCH_SIZE, count - pageParam) }, (_, offset) => {
+          const index = pageParam + offset;
+          const key = [endpoint, 'transaction-graph-spenders', txid, index];
+          return queue(async () => {
+            try {
+              const spenders = await fetchGraphSpenders(endpoint, txid, index, signal);
+              signal.throwIfAborted();
+              queryClient.setQueryData(key, spenders);
+              return { index, spenders, failed: false };
+            } catch {
+              signal.throwIfAborted();
+              return {
+                index,
+                spenders: queryClient.getQueryData<GraphPoint[]>(key) ?? null,
+                failed: true,
+              };
+            }
+          }, signal);
+        })
+      ),
+    getNextPageParam: (lastPage, _pages, start) =>
+      start + lastPage.length < count ? start + lastPage.length : undefined,
+    enabled: enabled && count > 0,
+    staleTime: REFRESH_MS,
+    refetchInterval: enabled ? REFRESH_MS : false,
+    retry: false,
+  });
+  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
+  const pages = query.data?.pages.length ?? 0;
+  useEffect(() => {
+    // Continue when each asynchronous batch completes, including immediately cached responses.
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
+    if (enabled && hasNextPage && !isFetching && !isError) void fetchNextPage();
+  }, [enabled, hasNextPage, isFetching, isError, fetchNextPage, pages]);
+  return query;
 }
 
 function TransactionInspector({

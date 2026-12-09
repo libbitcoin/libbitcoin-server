@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { GraphTransaction } from '@/lib/api/transaction-graph';
 import { formatHash, formatNumber, formatSats } from '@/lib/utils/format';
 import { HEADER_ACTION } from '@/lib/utils/styles';
@@ -35,6 +35,7 @@ export function TransactionGraph({
   edges,
   selected,
   selectedEdge,
+  autoFit = false,
   onSelect,
   onSelectEdge,
 }: {
@@ -43,12 +44,14 @@ export function TransactionGraph({
   edges: GraphEdge[];
   selected: string;
   selectedEdge?: string;
+  autoFit?: boolean;
   onSelect: (txid: string) => void;
   onSelectEdge: (edge: GraphEdge) => void;
 }) {
   const marker = useId();
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; moved: boolean } | null>(null);
+  const adjustedView = useRef(false);
   const [view, setView] = useState(initialView);
   const [showAmounts, setShowAmounts] = useState(false);
   const [size, setSize] = useState({ width: 1000, height: 650 });
@@ -134,6 +137,7 @@ export function TransactionGraph({
     });
   }, [edges, positions, showAmounts]);
   const zoom = (factor: number) => {
+    adjustedView.current = true;
     setView((current) => {
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor));
       return {
@@ -144,6 +148,7 @@ export function TransactionGraph({
     });
   };
   const center = () => {
+    adjustedView.current = true;
     const point = positions.get(selected) ?? { x: 0, y: 0 };
     setView((current) => ({
       ...current,
@@ -151,7 +156,7 @@ export function TransactionGraph({
       y: HEIGHT / 2 - (point.y + GRAPH_CARD_HEIGHT / 2) * current.zoom,
     }));
   };
-  const fit = () => {
+  const fit = useCallback(() => {
     const points = [...positions.values()];
     const left = Math.min(...points.map((point) => point.x));
     const top = Math.min(
@@ -169,7 +174,12 @@ export function TransactionGraph({
       x: (WIDTH - (left + right) * scale) / 2,
       y: (HEIGHT - (top + bottom) * scale) / 2,
     });
-  };
+  }, [positions, connections, WIDTH, HEIGHT]);
+  useEffect(() => {
+    // Follow asynchronous layout changes until the user takes control of the viewport.
+    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
+    if (autoFit && !adjustedView.current) fit();
+  }, [autoFit, fit]);
   return (
     <div className="border-accent/25 bg-background relative min-w-0 overflow-hidden rounded-xl border">
       <div className="border-accent/20 bg-surface/90 flex flex-wrap items-center justify-between gap-2 border-b p-3">
@@ -209,7 +219,14 @@ export function TransactionGraph({
           >
             +
           </button>
-          <button type="button" className={HEADER_ACTION} onClick={fit}>
+          <button
+            type="button"
+            className={HEADER_ACTION}
+            onClick={() => {
+              adjustedView.current = false;
+              fit();
+            }}
+          >
             Fit graph
           </button>
           <button type="button" className={HEADER_ACTION} onClick={center}>
@@ -240,6 +257,7 @@ export function TransactionGraph({
           const dy = event.clientY - current.y;
           if (!current.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
           current.moved = true;
+          adjustedView.current = true;
           event.currentTarget.setPointerCapture(event.pointerId);
           const rect = event.currentTarget.getBoundingClientRect();
           const scale = Math.min(rect.width / WIDTH, rect.height / HEIGHT);
@@ -280,6 +298,7 @@ export function TransactionGraph({
             event.preventDefault();
             zoom(1 / 1.25);
           } else if (Object.hasOwn(delta, event.key)) {
+            adjustedView.current = true;
             event.preventDefault();
             const [x, y] = delta[event.key];
             setView((value) => ({ ...value, x: value.x + x, y: value.y + y }));
@@ -357,12 +376,14 @@ export function TransactionGraph({
                     (group.x + GRAPH_OUTPUT_WIDTH) * view.zoom + view.x > WIDTH ||
                     (group.y - group.height / 2) * view.zoom + view.y < 0 ||
                     (group.y + group.height / 2) * view.zoom + view.y > HEIGHT
-                  )
+                  ) {
+                    adjustedView.current = true;
                     setView((current) => ({
                       ...current,
                       x: WIDTH / 2 - (group.x + GRAPH_OUTPUT_WIDTH / 2) * current.zoom,
                       y: HEIGHT / 2 - group.y * current.zoom,
                     }));
+                  }
                 }}
               >
                 <title>{`${group.from}:${String(group.output)} · ${String(group.spenders.length)} spending transactions shown`}</title>
@@ -429,6 +450,7 @@ export function TransactionGraph({
                     point.y * view.zoom + view.y < 0 ||
                     (point.y + GRAPH_CARD_HEIGHT) * view.zoom + view.y > HEIGHT
                   ) {
+                    adjustedView.current = true;
                     setView((value) => ({
                       ...value,
                       x: WIDTH / 2 - (point.x + GRAPH_CARD_WIDTH / 2) * value.zoom,
@@ -490,7 +512,7 @@ export function TransactionGraph({
         </g>
       </svg>
       <p className="text-textMuted border-accent/20 border-t px-3 py-2 text-xs">
-        Drag to pan · select a transaction or connection · use Fit graph after expanding
+        Drag to pan · select a transaction or connection · use Fit graph to see all connections
       </p>
     </div>
   );
