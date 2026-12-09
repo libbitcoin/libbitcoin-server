@@ -44,7 +44,8 @@ import {
   walletOutcomes,
   walletSummary,
   walletTxs,
-  type OutcomeKind,
+  outcomeNames,
+  type OutcomeName,
   type TxStatus,
   type WalletAccount,
   type WalletConflict,
@@ -554,6 +555,7 @@ export function AccountCard({
                   outcomes={outcomes}
                   entries={entries}
                   held={held}
+                  conflicted={conflicts.length > 0}
                   inSatoshis={inSatoshis}
                 />
               )}
@@ -577,65 +579,75 @@ export function AccountCard({
   );
 }
 
-// Each outcome of the pending txs, as a ledger of the txs that confirm in it
-// up from the balance.
+// The outcomes of the pending txs on the range from the least to the most,
+// then each as a ledger of the txs that confirm in it up from the balance.
 function OutcomeList({
   outcomes,
   entries,
   held,
+  conflicted,
   inSatoshis,
 }: {
   outcomes: readonly WalletOutcome[];
   entries: readonly WalletEntry[];
   held: number;
+  conflicted: boolean;
   inSatoshis: boolean;
 }) {
-  const values = [0, ...outcomes.map((outcome) => outcome.value)];
+  const named = outcomes.map((outcome) => ({ outcome, names: outcomeNames(outcome, conflicted) }));
+  const points = [
+    ...named.map(({ outcome, names }) => ({ value: outcome.value, names })),
+    ...(outcomes.some((outcome) => outcome.value === 0) ? [] : [{ value: 0, names: ['confirmed' as const] }]),
+  ];
+  const values = points.map((point) => point.value);
   const low = Math.min(...values);
   const span = Math.max(...values) - low || 1;
   const at = (value: number) => ((value - low) / span) * 100;
-  const sorted = [...outcomes].sort((a, b) => b.value - a.value);
-  const negative = low < 0;
+  const sorted = [...named].sort((a, b) => b.outcome.value - a.outcome.value);
 
   return (
     <div>
       <h3 className="text-accent mb-3 text-lg font-semibold">{outcomes.length.toLocaleString()} Outcomes</h3>
-      <ul className="border-accent/20 divide-accent/10 @container divide-y rounded-lg border px-4">
-        {sorted.map((outcome) => (
-          <OutcomeItem
-            key={outcome.txs.join()}
-            outcome={outcome}
-            entries={entries}
-            held={held}
-            from={at(Math.min(0, outcome.value))}
-            to={at(Math.max(0, outcome.value))}
-            zero={at(0)}
-            negative={outcome.value < 0 || (outcome.value === 0 && negative)}
-            inSatoshis={inSatoshis}
-          />
-        ))}
-      </ul>
+      <div className="border-accent/20 @container rounded-lg border px-4">
+        <div className="bg-accent/40 relative mx-1 mt-5 mb-14 h-px">
+          {points.map((point) => {
+            const left = at(point.value);
+            const place = left <= 0 ? 'left-0 text-left' : left >= 100 ? 'right-0 text-right' : '-translate-x-1/2 text-center';
+            return (
+              <div key={point.value} className="absolute top-0" style={{ left: `${String(left)}%` }}>
+                <span className="bg-accent absolute -top-1.5 h-3 w-px" />
+                <span className={`absolute top-3 text-xs whitespace-nowrap ${place}`}>
+                  <span className="block">{outcomeLabel(point.names)}</span>
+                  <span className="text-textMuted block tabular-nums">{formatAmount(held + point.value, inSatoshis)}</span>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+        <ul className={`divide-accent/10 border-accent/10 grid gap-x-4 divide-y border-t ${OUTCOME_COLUMNS}`}>
+          {sorted.map(({ outcome, names }) => (
+            <OutcomeItem key={outcome.txs.join()} outcome={outcome} label={outcomeLabel(names)} entries={entries} held={held} inSatoshis={inSatoshis} />
+          ))}
+        </ul>
+      </div>
     </div>
   );
 }
 
+const OUTCOME_COLUMNS = 'grid-cols-[minmax(0,1fr)_auto_1rem] @xl:grid-cols-[max-content_minmax(0,1fr)_11rem_1rem]';
+const SUBGRID = 'col-span-full grid grid-cols-subgrid';
+
 function OutcomeItem({
   outcome,
+  label,
   entries,
   held,
-  from,
-  to,
-  zero,
-  negative,
   inSatoshis,
 }: {
   outcome: WalletOutcome;
+  label: string;
   entries: readonly WalletEntry[];
   held: number;
-  from: number;
-  to: number;
-  zero: number;
-  negative: boolean;
   inSatoshis: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -643,11 +655,10 @@ function OutcomeItem({
   const pending = entries.filter((entry) => entry.tx.height === null);
   const rows = pending.filter((entry) => confirms.has(entry.tx.hash));
   const totals = rows.reduceRight<number[]>((after, entry) => [(after[0] ?? held) + entry.amount, ...after], []);
-  const label = outcome.kinds.map((kind) => OUTCOME_TEXT[kind]).join(' · ');
   const format = (satoshis: number) => formatAmount(satoshis, inSatoshis);
 
   return (
-    <li className="py-2">
+    <li className={`py-2 ${SUBGRID}`}>
       <button
         type="button"
         aria-expanded={rows.length > 0 ? open : undefined}
@@ -655,16 +666,12 @@ function OutcomeItem({
         onClick={() => {
           setOpen(!open);
         }}
-        className="grid w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-4 text-left @xl:grid-cols-[9rem_minmax(0,1fr)_11rem_1rem]"
+        className={`items-center text-left ${SUBGRID}`}
         title={`${rows.length.toLocaleString()} of ${pending.length.toLocaleString()} unconfirmed`}
       >
         <span className="truncate text-sm">{label}</span>
-        <span className="relative hidden h-4 @xl:block">
-          <span className="bg-textMuted/40 absolute inset-y-0 w-px" style={{ left: `${String(zero)}%` }} />
-          <span
-            className={`absolute inset-y-0.5 rounded-sm ${negative ? 'bg-violet-300' : 'bg-emerald-300'}`}
-            style={{ left: `${String(from)}%`, width: `max(${String(to - from)}%, 2px)` }}
-          />
+        <span className={`hidden text-right text-sm tabular-nums @xl:block ${outcome.value < 0 ? SPENT : outcome.value > 0 ? RECEIVED : 'text-textMuted'}`}>
+          {signed(outcome.value, inSatoshis)}
         </span>
         <span className="text-right tabular-nums">{format(held + outcome.value)}</span>
         {rows.length > 0 ? (
@@ -674,13 +681,10 @@ function OutcomeItem({
         )}
       </button>
       {open && rows.length > 0 && (
-        <ul className="divide-accent/10 mt-2 mb-1 divide-y text-xs">
+        <ul className={`divide-accent/10 mt-2 mb-1 divide-y text-xs ${SUBGRID}`}>
           {rows.map((entry, index) => (
-            <li key={entry.tx.hash} className="grid grid-cols-[minmax(0,1fr)_auto_1rem] items-baseline gap-4 py-1.5 @xl:grid-cols-[9rem_minmax(0,1fr)_11rem_1rem]">
-              <Link
-                to={transactionPath(entry.tx.hash)}
-                className={`text-accent hover:text-accentSecondary min-w-0 truncate font-mono @xl:col-start-2 ${negative ? 'text-right' : ''}`}
-              >
+            <li key={entry.tx.hash} className={`items-baseline py-1.5 ${SUBGRID}`}>
+              <Link to={transactionPath(entry.tx.hash)} className="text-accent hover:text-accentSecondary min-w-0 truncate font-mono @xl:col-start-2">
                 {entry.tx.hash}
               </Link>
               <span className="flex justify-end gap-3 tabular-nums">
@@ -697,13 +701,16 @@ function OutcomeItem({
 
 const signed = (value: number, inSatoshis: boolean) => `${value > 0 ? '+' : ''}${formatAmount(value, inSatoshis)}`;
 
-const OUTCOME_TEXT: Record<OutcomeKind, string> = {
+const OUTCOME_TEXT: Record<OutcomeName, string> = {
+  confirmed: 'Confirmed',
   ceiling: 'Ceiling',
   optimistic: 'Max',
   expected: 'Expected',
   pessimistic: 'Min',
   floor: 'Floor',
 };
+
+const outcomeLabel = (names: readonly OutcomeName[]) => names.map((name) => OUTCOME_TEXT[name]).join(' · ');
 
 // The txs of an account, most recent first, a page at a time.
 function TransactionList({

@@ -57,6 +57,8 @@ export type WalletConflict = z.infer<typeof conflictSchema>;
  * not). Conflicts are resolved by the pool in all but ceiling and floor. */
 export type OutcomeKind = 'ceiling' | 'optimistic' | 'expected' | 'pessimistic' | 'floor';
 
+export type OutcomeName = 'confirmed' | OutcomeKind;
+
 /** Pending wallet txs that confirm in an outcome, the value they add, and
  * the outcomes it is. */
 export interface WalletOutcome {
@@ -673,6 +675,14 @@ export function walletOutcomes(entries: readonly WalletEntry[], conflicts: reado
   add(confirming(nodes, conflicts, pessimistic), 'pessimistic');
   add(worst.txs, 'floor');
   return [...outcomes.values()].sort((a, b) => b.value - a.value);
+}
+
+/** The names of an outcome: max and min only under conflict, and a bound at
+ * the confirmed balance named as the confirmed balance. */
+export function outcomeNames(outcome: WalletOutcome, conflicted: boolean): OutcomeName[] {
+  const kinds = outcome.kinds.filter((kind) => conflicted || (kind !== 'optimistic' && kind !== 'pessimistic'));
+  if (outcome.value !== 0) return kinds;
+  return ['confirmed', ...kinds.filter((kind) => kind !== 'ceiling' && kind !== 'floor')];
 }
 
 /** An output of an account that no confirmed tx spends. */

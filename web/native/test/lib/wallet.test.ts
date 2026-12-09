@@ -32,6 +32,7 @@ import {
   walletBalance,
   walletEntries,
   walletOutcomes,
+  outcomeNames,
   walletUnspent,
   walletSummary,
   isTainted,
@@ -378,6 +379,18 @@ test('wallet__wallet_outcomes__pool_outcomes__five_kinds', () => {
   const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
   const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
   expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['u', 'q'], value: 157, kinds: ['ceiling', 'optimistic'] }, { txs: ['u', 'p'], value: 107, kinds: ['expected', 'pessimistic'] }, { txs: [], value: 0, kinds: ['floor'] }]);
+});
+
+test('wallet__outcome_names__no_conflict__max_min_dropped', () => {
+  expect(outcomeNames({ txs: ['a'], value: -5, kinds: ['optimistic', 'expected', 'pessimistic', 'floor'] }, false)).toEqual(['expected', 'floor']);
+});
+
+test('wallet__outcome_names__bound_at_balance__confirmed', () => {
+  expect(outcomeNames({ txs: [], value: 0, kinds: ['ceiling'] }, true)).toEqual(['confirmed']);
+});
+
+test('wallet__outcome_names__conflict__max_min_kept', () => {
+  expect(outcomeNames({ txs: ['a'], value: 5, kinds: ['ceiling', 'optimistic'] }, true)).toEqual(['ceiling', 'optimistic']);
 });
 
 test('wallet__wallet_unspent__confirmed_spend__excluded', () => {
