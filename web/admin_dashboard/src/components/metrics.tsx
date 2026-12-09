@@ -1,7 +1,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { formatTimestamp } from '@/lib/format';
 import { sampleKey } from '@/lib/prometheus';
-import type { AdminMetricsState } from '@/lib/admin-metrics';
+import { METRICS_DISABLED, type AdminMetricsState } from '@/lib/admin-metrics';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
 import { HEADER_ACTION, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/styles';
 
@@ -72,7 +72,7 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
           {poll.status === 'loading'
             ? 'Loading metrics…'
             : poll.status === 'disabled'
-              ? 'Metrics are disabled; set enable = true under [metrics] in the node configuration.'
+              ? METRICS_DISABLED
               : `Metrics unavailable: ${poll.message}`}
         </p>
       ) : families.length === 0 ? (

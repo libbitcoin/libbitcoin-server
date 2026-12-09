@@ -52,6 +52,7 @@ interface OverviewProps {
   explorer: string | undefined;
   host: AdminHost | null;
   metrics: MetricsSnapshot;
+  metricsDisabled: boolean;
   native: NativeTelemetry;
   sync: ChainSync | null;
   onMetrics: () => void;
@@ -65,7 +66,7 @@ const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 9, label: 'Block reorganized' },
 ];
 
-export function Overview({ adminStatus, endpoints, explorer, host, metrics, native, sync, onMetrics }: OverviewProps) {
+export function Overview({ adminStatus, endpoints, explorer, host, metrics, metricsDisabled, native, sync, onMetrics }: OverviewProps) {
   const configuration = native.configuration;
   const pooling = configuration?.network?.relay === true && sync?.blocksRemaining === 0;
   const activity = detectNodeActivity(metrics, 10, pooling);
@@ -182,7 +183,7 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, nati
         />
       </dl>
 
-      <TelemetryDashboard metrics={metrics} host={host} />
+      <TelemetryDashboard metrics={metrics} metricsDisabled={metricsDisabled} host={host} />
 
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="border-accent/30 bg-surface/80 overflow-hidden rounded-2xl border">

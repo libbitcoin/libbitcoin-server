@@ -222,6 +222,7 @@ export function App() {
             adminStatus={adminStatus}
             endpoints={endpoints}
             host={host}
+            metricsDisabled={adminMetrics.status === 'disabled'}
             explorer={explorer}
             metrics={snapshot}
             native={native}
