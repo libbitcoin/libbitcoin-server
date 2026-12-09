@@ -152,7 +152,12 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
     cancel: () => feed?.cancel(descriptor),
   });
 
-  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, load, error, setError };
+  const pending =
+    phase === 'unavailable'
+      ? 0
+      : accounts.filter((descriptor) => !(descriptor in opened) && !(descriptor in failed) && !refused.includes(descriptor)).length;
+
+  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, pending, load, error, setError };
 }
 
 /** Whether the feed is live, or connecting. */
@@ -317,7 +322,7 @@ export function WalletPage() {
   const [satoshis, setSatoshis] = useSatoshis();
   const [walletSatoshis, setWalletSatoshis] = useWalletSatoshis();
   const [input, setInput] = useState('');
-  const { live, phase, opened, refused, load, error, setError } = useAccountFeed(accounts, (descriptor) => {
+  const { live, phase, opened, refused, pending, load, error, setError } = useAccountFeed(accounts, (descriptor) => {
     setAccounts((current) => current.filter((account) => account !== descriptor));
   });
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
@@ -366,7 +371,7 @@ export function WalletPage() {
       <WalletHeader
         label="Wallet"
         accounts={loaded}
-        pending={accounts.length - loaded.length}
+        pending={pending}
         unit={unit}
         inSatoshis={walletSatoshis}
         onUnit={() => {
@@ -504,7 +509,7 @@ export function AccountCard({
       </span>
       <span className="flex shrink-0 items-center gap-4">
         {total === undefined ? (
-          <span className="text-textMuted text-sm">Loading…</span>
+          <span className="text-textMuted text-sm">{refused || load?.failure !== undefined || load?.phase === 'unavailable' ? 'Unavailable' : 'Loading…'}</span>
         ) : (
           <span className={`${tone} text-sm tabular-nums`}>
             {total}{' '}
