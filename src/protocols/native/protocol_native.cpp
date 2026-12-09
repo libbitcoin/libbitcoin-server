@@ -123,11 +123,11 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_address_subscribe, _1, _2, _3, _4, _5, _6, _7);
 
     // Account methods.
-    SUBSCRIBE_NATIVE(handle_get_account, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_account_confirmed, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_account_unconfirmed, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_account_balance, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_account_subscribe, _1, _2, _3, _4, _5, _6, _7);
+    SUBSCRIBE_NATIVE(handle_get_account, _1, _2, _3, _4, _5, _6, _7);
+    SUBSCRIBE_NATIVE(handle_get_account_confirmed, _1, _2, _3, _4, _5, _6, _7);
+    SUBSCRIBE_NATIVE(handle_get_account_unconfirmed, _1, _2, _3, _4, _5, _6, _7);
+    SUBSCRIBE_NATIVE(handle_get_account_balance, _1, _2, _3, _4, _5, _6, _7);
+    SUBSCRIBE_NATIVE(handle_get_account_subscribe, _1, _2, _3, _4, _5, _6, _7, _8);
 
     // Fee methods.
     SUBSCRIBE_NATIVE(handle_get_template, _1, _2, _3, _4, _5);

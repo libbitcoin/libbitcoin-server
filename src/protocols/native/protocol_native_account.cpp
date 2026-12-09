@@ -53,71 +53,73 @@ BC_PUSH_WARNING(NO_INCOMPLETE_SWITCH)
 // ----------------------------------------------------------------------------
 
 void protocol_native::handle_get_account(const code& ec, interface::account,
-    uint8_t, uint8_t media, const std::string& descriptor, uint32_t gap) NOEXCEPT
+    uint8_t, uint8_t media, const std::string& descriptor, uint32_t gap,
+    bool turbo) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (stopped(ec))
         return;
 
-    get_account_view(media, descriptor, gap, account_view::all);
+    get_account_view(media, descriptor, gap, turbo, account_view::all);
 }
 
 void protocol_native::handle_get_account_confirmed(const code& ec,
     interface::account_confirmed, uint8_t, uint8_t media,
-    const std::string& descriptor, uint32_t gap) NOEXCEPT
+    const std::string& descriptor, uint32_t gap, bool turbo) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (stopped(ec))
         return;
 
-    get_account_view(media, descriptor, gap, account_view::confirmed);
+    get_account_view(media, descriptor, gap, turbo, account_view::confirmed);
 }
 
 void protocol_native::handle_get_account_unconfirmed(const code& ec,
     interface::account_unconfirmed, uint8_t, uint8_t media,
-    const std::string& descriptor, uint32_t gap) NOEXCEPT
+    const std::string& descriptor, uint32_t gap, bool turbo) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (stopped(ec))
         return;
 
-    get_account_view(media, descriptor, gap, account_view::unconfirmed);
+    get_account_view(media, descriptor, gap, turbo,
+        account_view::unconfirmed);
 }
 
 void protocol_native::handle_get_account_balance(const code& ec,
     interface::account_balance, uint8_t, uint8_t media,
-    const std::string& descriptor, uint32_t gap) NOEXCEPT
+    const std::string& descriptor, uint32_t gap, bool turbo) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (stopped(ec))
         return;
 
-    get_account_view(media, descriptor, gap, account_view::balance);
+    get_account_view(media, descriptor, gap, turbo, account_view::balance);
 }
 
 void protocol_native::handle_get_account_subscribe(const code& ec,
     interface::account_subscribe, uint8_t, uint8_t media,
-    const std::string& descriptor, uint32_t gap, bool stop) NOEXCEPT
+    const std::string& descriptor, uint32_t gap, bool turbo, bool stop) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     if (stopped(ec))
         return;
 
-    get_account_view(media, descriptor, gap, stop ? account_view::unsubscribe :
-        account_view::subscribe);
+    get_account_view(media, descriptor, gap, turbo, stop ?
+        account_view::unsubscribe : account_view::subscribe);
 }
 
 // private
 // ----------------------------------------------------------------------------
 
 protocol_native::account_state::account_state(const std::string& expression,
-    uint32_t gap, const system::wallet::context& context) NOEXCEPT
-  : descriptor{ expression }, gap{ gap }
+    uint32_t gap, bool turbo, const system::wallet::context& context) NOEXCEPT
+  : descriptor{ expression }, gap{ gap }, turbo{ turbo }
 {
     const system::wallet::descriptor watched{ expression, context };
     account.branches.emplace_back(watched);
@@ -130,7 +132,8 @@ bool protocol_native::account_state::is_valid() const NOEXCEPT
 }
 
 void protocol_native::get_account_view(uint8_t media,
-    const std::string& descriptor, uint32_t gap, account_view view) NOEXCEPT
+    const std::string& descriptor, uint32_t gap, bool turbo,
+    account_view view) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -147,7 +150,7 @@ void protocol_native::get_account_view(uint8_t media,
     }
 
     const auto state = emplace_shared<account_state>(descriptor, gap,
-        server_settings().wallet.to_context());
+        turbo && turbo_, server_settings().wallet.to_context());
 
     if (!state->is_valid())
     {
@@ -181,7 +184,7 @@ void protocol_native::do_get_account(uint8_t media, const account_ptr& state,
     const auto limit = options().maximum_history;
     watched_walks walks{};
     if (const auto ec = scan_branch(walks, state->account.branches.front(),
-        query, stopping_, limit, state->gap, turbo_))
+        query, stopping_, limit, state->gap, state->turbo))
     {
         POST(complete_get_account, ec, media, state, view, gate);
         return;
@@ -190,7 +193,7 @@ void protocol_native::do_get_account(uint8_t media, const account_ptr& state,
     if (view == account_view::balance)
     {
         const auto ec = get_watched_balance(state->balance, query, stopping_,
-            state->account, walks, limit, turbo_);
+            state->account, walks, limit, state->turbo);
 
         POST(complete_get_account, ec, media, state, view, gate);
         return;
@@ -198,9 +201,9 @@ void protocol_native::do_get_account(uint8_t media, const account_ptr& state,
 
     const auto ec = view == account_view::unconfirmed ?
         get_unconfirmed_txs(state->txs, query, stopping_, state->account,
-            walks, limit, turbo_) :
+            walks, limit, state->turbo) :
         get_watched_txs(state->txs, query, stopping_, state->account, walks,
-            limit, turbo_);
+            limit, state->turbo);
 
     if (ec)
     {
@@ -459,7 +462,7 @@ bool protocol_native::subscribe_account(const account_state& state) NOEXCEPT
             hold_address(key.first);
 
         account_subscription subscription{ state.descriptor, branch,
-            state.gap };
+            state.gap, state.turbo };
 
         for (const auto& tx: state.txs)
             if (!tx.height.has_value())
@@ -560,6 +563,7 @@ void protocol_native::update_account(const std::string& name,
     state.updating = true;
     const auto update = emplace_shared<account_update>();
     update->name = name;
+    update->turbo = state.turbo;
     update->account.branches.push_back(state.branch);
     update->touched = std::move(state.touched);
     state.touched.clear();
@@ -589,7 +593,7 @@ void protocol_native::do_update_account(const update_ptr& update) NOEXCEPT
             links.push_back(link);
 
     if (const auto ec = get_watched_txs(update->txs, query, stopping_,
-        update->account, links, turbo_))
+        update->account, links, update->turbo))
     {
         POST(complete_update_account, ec, node::pool_states_cptr{}, update);
         return;
@@ -787,11 +791,11 @@ void protocol_native::expand_account(const std::string& name,
         watched_scripts{}, state.pending, branch.end);
 
     hold_touches();
-    PARALLEL(do_expand_account, name, delta, state.gap);
+    PARALLEL(do_expand_account, name, delta, state.gap, state.turbo);
 }
 
 void protocol_native::do_expand_account(const std::string& name,
-    const branch_ptr& delta, uint32_t gap) NOEXCEPT
+    const branch_ptr& delta, uint32_t gap, bool turbo) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
@@ -800,7 +804,7 @@ void protocol_native::do_expand_account(const std::string& name,
     const auto found = emplace_shared<hashes>();
     watched_walks walks{};
     if (const auto ec = scan_branch(walks, *delta, query, stopping_, limit,
-        gap, turbo_))
+        gap, turbo))
     {
         POST(complete_expand_account, ec, name, delta, found);
         return;
@@ -810,7 +814,7 @@ void protocol_native::do_expand_account(const std::string& name,
     account.branches.emplace_back(*delta);
     database::tx_links links{};
     const auto ec = get_watched_links(links, query, stopping_, account, walks,
-        limit, turbo_);
+        limit, turbo);
     for (const auto& link: links)
         found->push_back(query.get_tx_key(link));
 
