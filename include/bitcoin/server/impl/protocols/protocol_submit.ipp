@@ -64,7 +64,7 @@ void CLASS::stopping(const code& ec) NOEXCEPT
 
 TEMPLATE
 void CLASS::submit_block(const header_cptr& header, const block_cptr& block,
-    bool milestone, const gate_t::ptr& gate) NOEXCEPT
+    const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     using namespace std::placeholders;
@@ -98,13 +98,13 @@ void CLASS::submit_block(const header_cptr& header, const block_cptr& block,
         }
     }
 
-    this->organize_submitted(header, block, milestone,
+    organize_block(header, block,
         this->template bind<CLASS>(&CLASS::handle_organize_block,
-            _1, _2, hash, gate));
+            _1, hash, gate));
 }
 
 TEMPLATE
-void CLASS::handle_organize_block(const code& ec, size_t,
+void CLASS::handle_organize_block(const code& ec,
     const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT
 {
     if (this->stopped())

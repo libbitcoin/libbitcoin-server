@@ -343,11 +343,26 @@ void protocol_bitcoind_mining::handle_submit_block(const code& ec,
         return;
     }
 
-    submit_block(header, block, false, gate());
+    submit_block(header, block, gate());
+}
+
+// A block is a share of its own target, of a coinbase the miner built and
+// that pays the miner.
+void protocol_bitcoind_mining::organize_block(const header_cptr& header,
+    const block_cptr& block, network::result_handler&& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto parent = archive().to_header(header->previous_block_hash());
+    channel_->credit_share(
+        {
+            header->bits(), parent, true, false,
+            to_shared(node::mining_pool::solution{ header, block, {}, {} })
+        },
+        std::move(handler));
 }
 
 // bip22: null when accepted, otherwise duplicate, inconclusive or reject token.
-void protocol_bitcoind_mining::handle_submitted(const hash_digest& hash,
+void protocol_bitcoind_mining::handle_submitted(const hash_digest&,
     submission outcome, const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -396,8 +411,6 @@ void protocol_bitcoind_mining::handle_submitted(const hash_digest& hash,
             break;
         }
     }
-
-    credit_submitted(hash, outcome);
 
     if (outcome == submission::failed)
         send_error(error::bitcoind::internal_error);
@@ -817,29 +830,6 @@ bool protocol_bitcoind_mining::longpoll_done(
     const longpoll& poll) const NOEXCEPT
 {
     return template_generation() > poll.sequence;
-}
-
-// Mining pool.
-// ----------------------------------------------------------------------------
-
-// An accepted block is a share of its own target, of a coinbase the miner
-// built and that pays the miner, and is a block found.
-void protocol_bitcoind_mining::credit_submitted(const hash_digest& hash,
-    submission outcome) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (outcome != submission::accepted)
-    {
-        channel_->reject_share();
-        return;
-    }
-
-    uint32_t bits{};
-    const auto& query = archive();
-    const auto link = query.to_header(hash);
-    query.get_bits(bits, link);
-    channel_->credit_share({ bits, query.to_parent(link), true, false });
-    channel_->found_block({ bits, link, true, false });
 }
 
 BC_POP_WARNING()

@@ -1072,20 +1072,20 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__block_target__block_confir
     BC_REQUIRE_EQUAL(previous->prev_hash, mined.second);
 }
 
-BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__block_target__share_and_block_credited)
+BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__block_target__share_credited_as_block)
 {
     const auto started = start_extended();
     const auto mined = mine(started);
     send_message(to_share(started, mined.first, 1));
     const auto accepted = receive_message<submit_shares_success>();
     const auto top = confirmed(1);
-    const auto rigs = mining_rigs(2);
+    const auto rigs = mining_rigs(1);
     BC_REQUIRE(started.previous);
     BC_REQUIRE(accepted);
     BC_REQUIRE(top);
     BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
     BC_REQUIRE_EQUAL(rigs.front().blocks, 1u);
-    BC_REQUIRE_EQUAL(rigs.front().shares.size(), 2u);
+    BC_REQUIRE_EQUAL(rigs.front().shares.size(), 1u);
     BC_REQUIRE(rigs.front().shares.front().block);
 }
 

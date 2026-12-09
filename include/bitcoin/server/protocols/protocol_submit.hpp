@@ -55,8 +55,8 @@ enum class submission
 };
 
 /// Block submission, common shape of protocols that submit blocks. The block
-/// is organized by its header, checked and archived, and its outcome reported
-/// once it is confirmable or not.
+/// is organized by its header, checked and archived by the mining pool, and
+/// its outcome reported once it is confirmable or not.
 template <typename Base>
 class protocol_submit
   : public Base
@@ -82,10 +82,14 @@ protected:
     {
     }
 
-    /// Submit the block, its gate held to the outcome (requires strand), a
-    /// block valid by construction organized as a milestone.
+    /// Submit the block, its gate held to the outcome (requires strand).
     void submit_block(const header_cptr& header, const block_cptr& block,
-        bool milestone, const gate_t::ptr& gate) NOEXCEPT;
+        const gate_t::ptr& gate) NOEXCEPT;
+
+    /// Organize the block and archive it, as a share of the mining pool.
+    virtual void organize_block(const header_cptr& header,
+        const block_cptr& block,
+        network::result_handler&& handler) NOEXCEPT = 0;
 
     /// The outcome of the submitted block, with its code if rejected.
     virtual void handle_submitted(const system::hash_digest& hash,
@@ -97,7 +101,7 @@ protected:
 
 private:
     // Submit block completions (bounced to the channel strand).
-    void handle_organize_block(const code& ec, size_t height,
+    void handle_organize_block(const code& ec,
         const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_organize_block(const code& ec, const system::hash_digest& hash,
         const gate_t::ptr& gate) NOEXCEPT;

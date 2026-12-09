@@ -290,10 +290,7 @@ mining_view mining_view::read(const node::query& query,
             rig.shares.push_back(share);
 
         if (found)
-        {
             ++rig.blocks;
-            continue;
-        }
 
         if (is_zero(rig.accepted++))
             rig.difficulty = difficulty;

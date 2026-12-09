@@ -153,7 +153,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
         {
             // A share is valid work, whatever the outcome of a block it mines.
             send_result(true);
-            accept_share(rig, worker_name, *job, header, roll);
+            retarget(rig);
             return;
         }
     }

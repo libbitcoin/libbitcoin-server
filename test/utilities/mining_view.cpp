@@ -244,12 +244,12 @@ BC_AUTO_TEST_CASE(mining_view__read__before_since__excluded)
     BC_REQUIRE_EQUAL(read(10, start + 5u).rigs.front().accepted, 1u);
 }
 
-BC_AUTO_TEST_CASE(mining_view__read__block_row__block_of_rig_not_accepted)
+BC_AUTO_TEST_CASE(mining_view__read__block_row__block_of_rig_and_accepted)
 {
     const auto link = add_rig("client", "worker", start + 1u, 8);
     add_share(worker_of(link), start + 2u, 9, database::table::share::block);
     const auto out = read(3);
-    BC_REQUIRE_EQUAL(out.rigs.front().accepted, 1u);
+    BC_REQUIRE_EQUAL(out.rigs.front().accepted, 2u);
     BC_REQUIRE_EQUAL(out.rigs.front().blocks, 1u);
     BC_REQUIRE_EQUAL(out.rigs.front().shares.size(), 2u);
     BC_REQUIRE(out.rigs.front().shares.front().block);

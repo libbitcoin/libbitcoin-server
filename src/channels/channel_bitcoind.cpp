@@ -35,73 +35,24 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // Pool.
 // ----------------------------------------------------------------------------
 
-void channel_bitcoind::credit_share(const work& share) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    forward({ credit::type::share, share });
-}
-
-void channel_bitcoind::reject_share() NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    forward({ credit::type::rejected, {} });
-}
-
-void channel_bitcoind::found_block(const work& block) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    forward({ credit::type::block, block });
-}
-
-// private
-// A block follows the share that registers the channel.
-void channel_bitcoind::forward(const credit& item) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (registering_)
-    {
-        credits_.push_back(item);
-        return;
-    }
-
-    switch (item.kind)
-    {
-        case credit::type::share:
-        {
-            if (worker_.is_terminal())
-                register_rig(item.value);
-            else
-                session()->credit_share(worker_, item.value);
-
-            break;
-        }
-        case credit::type::block:
-        {
-            session()->found_block(worker_, item.value);
-            break;
-        }
-        case credit::type::rejected:
-        {
-            if (rig_.is_terminal())
-                rejected_ = ceilinged_add(rejected_, 1_u32);
-            else
-                session()->reject_share(rig_);
-
-            break;
-        }
-    }
-}
-
-// private
 // The worker is named for the credential username that authorized the channel.
-void channel_bitcoind::register_rig(const work& share) NOEXCEPT
+void channel_bitcoind::credit_share(const work& share,
+    network::result_handler&& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using transport = node::mining_pool::transport_t;
     constexpr auto client = database::schema::rig::client;
     constexpr auto name = database::schema::worker::name;
 
-    registering_ = true;
+    if (!worker_.is_terminal())
+    {
+        session()->credit_share(worker_, share,
+            std::bind(&channel_bitcoind::handle_credited,
+                shared_from_base<channel_bitcoind>(), _1,
+                std::move(handler)));
+        return;
+    }
+
     const auto clear = websocket() ? transport::ws : transport::http;
     const auto sealed = websocket() ? transport::wss : transport::https;
     session()->register_rig(
@@ -110,37 +61,37 @@ void channel_bitcoind::register_rig(const work& share) NOEXCEPT
             rejected_ },
         { rig::truncate(username_, name), {}, {} }, share,
         std::bind(&channel_bitcoind::handle_registered,
-            shared_from_base<channel_bitcoind>(), _1, _2, _3));
+            shared_from_base<channel_bitcoind>(), _1, _2, _3,
+            std::move(handler)));
 }
 
 // private
 void channel_bitcoind::handle_registered(const code& ec,
-    const database::rig_link& link,
-    const database::worker_link& worker) NOEXCEPT
+    const database::rig_link& link, const database::worker_link& worker,
+    const network::result_handler& handler) NOEXCEPT
 {
     network::io::post(strand(),
         std::bind(&channel_bitcoind::do_registered,
-            shared_from_base<channel_bitcoind>(), ec, link, worker));
+            shared_from_base<channel_bitcoind>(), ec, link, worker,
+            handler));
 }
 
 // private
-// Work held is dropped if the pool does not register the channel.
 void channel_bitcoind::do_registered(const code& ec,
-    const database::rig_link& link,
-    const database::worker_link& worker) NOEXCEPT
+    const database::rig_link& link, const database::worker_link& worker,
+    const network::result_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    registering_ = false;
-
     if (ec)
     {
-        credits_.clear();
+        do_credited(ec, handler);
         return;
     }
 
     if (stopped())
     {
         session()->deregister_rigs({ link.value });
+        handler(network::error::channel_stopped);
         return;
     }
 
@@ -153,9 +104,33 @@ void channel_bitcoind::do_registered(const code& ec,
             shared_from_base<channel_bitcoind>(), _1));
     }
 
-    const auto credits = std::exchange(credits_, {});
-    for (const auto& item: credits)
-        forward(item);
+    handler(ec);
+}
+
+// private
+void channel_bitcoind::handle_credited(const code& ec,
+    const network::result_handler& handler) NOEXCEPT
+{
+    network::io::post(strand(),
+        std::bind(&channel_bitcoind::do_credited,
+            shared_from_base<channel_bitcoind>(), ec, handler));
+}
+
+// private
+// A block not archived is a rejected share, unless it is a duplicate.
+void channel_bitcoind::do_credited(const code& ec,
+    const network::result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (ec && ec != node::error::duplicate_header)
+    {
+        if (rig_.is_terminal())
+            rejected_ = ceilinged_add(rejected_, 1_u32);
+        else
+            session()->reject_share(rig_);
+    }
+
+    handler(ec);
 }
 
 // private

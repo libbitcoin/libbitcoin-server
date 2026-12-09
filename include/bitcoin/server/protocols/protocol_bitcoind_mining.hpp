@@ -62,6 +62,10 @@ protected:
         std::tuple_element_t<0, rpc_interface::get_network_hash_ps::
             args_native>::default_value());
 
+    /// Submit the block to the mining pool as a share of the channel.
+    void organize_block(const header_cptr& header, const block_cptr& block,
+        network::result_handler&& handler) NOEXCEPT override;
+
     /// Answer the submitted block (bip22).
     void handle_submitted(const system::hash_digest& hash,
         submission outcome, const code& ec) NOEXCEPT override;
@@ -142,9 +146,6 @@ private:
     void do_longpoll_complete(const code& ec,
         const longpoll::ptr& poll) NOEXCEPT;
     bool longpoll_done(const longpoll& poll) const NOEXCEPT;
-
-    void credit_submitted(const system::hash_digest& hash,
-        submission outcome) NOEXCEPT;
 
     // This is mostly thread safe, and used in a thread safe manner.
     const channel_bitcoind::ptr channel_;

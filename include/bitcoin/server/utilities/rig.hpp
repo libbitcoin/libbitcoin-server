@@ -60,14 +60,13 @@ public:
     };
 
     /// A worker authorized on the rig, its link terminal until registered
-    /// with the pool and its blocks found held until then.
+    /// with the pool.
     struct worker
     {
         std::string label{};
         database::table::worker::address_kind kind{};
         system::hash_digest address{};
         database::worker_link link{};
-        std::vector<work> found{};
     };
 
     /// Bytes of the client of a rig's channel.

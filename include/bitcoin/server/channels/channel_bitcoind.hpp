@@ -92,17 +92,11 @@ public:
         username_ = username;
     }
 
-    /// Credit an accepted share to the channel's worker, registering the
-    /// channel with the pool as a rig of one worker by its first (requires
-    /// strand).
-    void credit_share(const work& share) NOEXCEPT;
-
-    /// Count a rejected share against the channel's rig (requires strand).
-    void reject_share() NOEXCEPT;
-
-    /// Record a block found by the channel's worker, once the block is
-    /// archived (requires strand).
-    void found_block(const work& block) NOEXCEPT;
+    /// Credit the share of a submitted block to the channel's worker,
+    /// registering the channel with the pool as a rig of one worker by its
+    /// first, and count one not archived as rejected (requires strand).
+    void credit_share(const work& share,
+        network::result_handler&& handler) NOEXCEPT;
 
     /// Retain request in dispatch as non-handshake opener, dispatched again
     /// (under its own gate) when channel resumes reader.
@@ -199,27 +193,17 @@ protected:
     }
 
 private:
-    // Work held while the pool registers the channel.
-    struct credit
-    {
-        enum class type : uint8_t
-        {
-            share,
-            block,
-            rejected
-        };
-
-        type kind{};
-        work value{};
-    };
-
     void handle_registered(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker) NOEXCEPT;
+        const database::worker_link& worker,
+        const network::result_handler& handler) NOEXCEPT;
     void do_registered(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker) NOEXCEPT;
+        const database::worker_link& worker,
+        const network::result_handler& handler) NOEXCEPT;
+    void handle_credited(const code& ec,
+        const network::result_handler& handler) NOEXCEPT;
+    void do_credited(const code& ec,
+        const network::result_handler& handler) NOEXCEPT;
     void handle_stop(const code& ec) NOEXCEPT;
-    void forward(const credit& item) NOEXCEPT;
-    void register_rig(const work& share) NOEXCEPT;
 
     // These are thread safe.
     const bool error_status_;
@@ -231,9 +215,7 @@ private:
     std::string username_{};
     database::rig_link rig_{};
     database::worker_link worker_{};
-    std::vector<credit> credits_{};
     uint32_t rejected_{};
-    bool registering_{};
     bool watching_{};
     network::http::request_ptr current_{};
     network::http::request_ptr opener_{};

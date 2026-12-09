@@ -364,26 +364,50 @@ database::share_link admin_setup_fixture::add_share(
     return query_.rig.set_share(worker, to_share(query_, outcome, time));
 }
 
+// Mainnet block 10 (the next block of the store), as the miner's block.
+static node::mining_pool::work to_block10(test::query_t& query)
+{
+    using pool = node::mining_pool;
+    auto data = base16_chunk(
+        "010000000508085c47cc849eb80ea905cc7800a3be674ffc57263cf210c59d8d"
+        "00000000112ba175a1e04b14ba9e7ea5f76ab640affeef5ec98173ac9799a852"
+        "fa39add320cd6649ffff001d1e2de565"
+        "01"
+        "01000000010000000000000000000000000000000000000000000000000000"
+        "000000000000ffffffff0704ffff001d0136ffffffff0100f2052a0100000043"
+        "4104fcc2888ca91cf0103d8c5797c256bf976e81f280205d002d85b9b622ed1a"
+        "6f820866c7b5fe12285cfa78c035355d752fc94a398b67597dc4fbb5b3868164"
+        "25ddac00000000");
+
+    const auto header = std::make_shared<const chain::header>(data);
+    return
+    {
+        header->bits(), query.to_confirmed(9), true, false,
+        std::make_shared<const pool::solution>(pool::solution
+        {
+            header, std::make_shared<const chain::view::block>(
+                std::move(data), true), {}, {}
+        })
+    };
+}
+
+// A rig registered with the share of a block found, and a share rejected.
 bool admin_setup_fixture::mine()
 {
     using pool = node::mining_pool;
-    const pool::work work{ 0x1d00ffff, query_.to_confirmed(9), false, false };
 
-    database::rig_link rig{};
-    std::promise<database::worker_link> registered{};
+    std::promise<database::rig_link> registered{};
     server_.register_rig({ pool::service_t::stratum_v1,
         pool::transport_t::tcp, network::config::address{ "1.2.3.4:5" },
         "client", {}, 42, 0 }, { "worker", pool::address_kind::none,
-        null_hash }, work, [&](const code&, const database::rig_link& link,
-            const database::worker_link& worker) NOEXCEPT
+        null_hash }, to_block10(query_),
+        [&](const code&, const database::rig_link& link,
+            const database::worker_link&) NOEXCEPT
         {
-            rig = link;
-            registered.set_value(worker);
+            registered.set_value(link);
         });
 
-    const auto worker = registered.get_future().get();
-    server_.reject_share(rig);
-    server_.found_block(worker, work);
+    server_.reject_share(registered.get_future().get());
 
     std::promise<code> settled{};
     server_.get_tally([&](const code& ec, const pool::tally&) NOEXCEPT

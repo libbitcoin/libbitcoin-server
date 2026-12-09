@@ -112,13 +112,11 @@ node::protocol
 server::protocol → node::protocol
 ├── protocol_stratum_v2_setup          → network::protocol (handshake)
 ├── protocol_sl                        → network::protocol
-│   └── protocol_submit<Base>
-│       └── protocol_mining<Base>
-│           └── protocol_stratum_sl
+│   └── protocol_mining<Base>
+│       └── protocol_stratum_sl
 ├── protocol_sv2                       → network::protocol
-│   └── protocol_submit<Base>
-│       └── protocol_mining<Base>
-│           └── protocol_stratum_v2
+│   └── protocol_mining<Base>
+│       └── protocol_stratum_v2
 ├── protocol_zmq                       → network::protocol_rpc<channel_zmq>
 └── protocol_http                      → network::protocol_http
     ├── protocol_esplora
@@ -134,9 +132,8 @@ server::protocol → node::protocol
     │   ╞══ protocol_rpc<stratum_v1_handshake>
     │   │   └── protocol_stratum_v1_handshake (handshake, attached first)
     │   ╘══ protocol_rpc<stratum_v1>
-    │       └── protocol_submit<Base>
-    │           └── protocol_mining<Base>
-    │               └── protocol_stratum_v1
+    │       └── protocol_mining<Base>
+    │           └── protocol_stratum_v1
     └── protocol_bitcoind (common base and terminal default responder)
         ├── protocol_bitcoind_dispatch<Interface>
         │   ╞══ protocol_bitcoind_dispatch<bitcoind_blockchain>

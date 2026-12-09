@@ -192,17 +192,6 @@ void channel_mining::reject_share(rig& rig) NOEXCEPT
         session_->reject_share(rig.link());
 }
 
-void channel_mining::found_block(rig& rig, const std::string& name,
-    const work& block) NOEXCEPT
-{
-    BC_ASSERT(channel_.stranded());
-    auto& worker = rig.get_worker(name);
-    if (worker.link.is_terminal())
-        worker.found.push_back(block);
-    else
-        session_->found_block(worker.link, block);
-}
-
 // private
 void channel_mining::handle_rig(const code& ec,
     const database::rig_link& link, const database::worker_link& worker,
@@ -274,10 +263,7 @@ void channel_mining::set_worker(rig& rig, const std::string& name,
     const database::worker_link& link) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    auto& worker = rig.get_worker(name);
-    worker.link = link;
-    for (const auto& block: std::exchange(worker.found, {}))
-        session_->found_block(link, block);
+    rig.get_worker(name).link = link;
 }
 
 // Rigs.
@@ -683,29 +669,6 @@ void channel_mining::suggest(rig& rig, double difficulty) NOEXCEPT
     BC_ASSERT(channel_.stranded());
     if (rig.suggest(difficulty, options_.minimum_difficulty))
         refresh(rig);
-}
-
-// Blocks.
-// ----------------------------------------------------------------------------
-
-void channel_mining::set_mined(const hash_digest& hash,
-    const mined& block) NOEXCEPT
-{
-    BC_ASSERT(channel_.stranded());
-    mined_.emplace(hash, block);
-}
-
-channel_mining::mined channel_mining::take_mined(
-    const hash_digest& hash) NOEXCEPT
-{
-    BC_ASSERT(channel_.stranded());
-    const auto it = mined_.find(hash);
-    if (it == mined_.end())
-        return {};
-
-    auto out = std::move(it->second);
-    mined_.erase(it);
-    return out;
 }
 
 BC_POP_WARNING()

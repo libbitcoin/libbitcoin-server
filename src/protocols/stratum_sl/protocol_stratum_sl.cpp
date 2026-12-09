@@ -310,7 +310,7 @@ void protocol_stratum_sl::submit_closed(sl_rig& session,
     const auto outcome = check_share(session, worker, job, difficulty,
         share.version, share.ntime, share.nonce, rolled, header, failed);
     if (respond(session, share, outcome, known, header, failed))
-        accept_share(session, worker, job, header, rolled);
+        retarget(session);
 }
 
 // The open coinbase adds the miner's extranonce, graffiti and outputs, within
@@ -404,7 +404,7 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
     const auto outcome = check_coinbase(session, worker, job, difficulty,
         share.version, share.ntime, share.nonce, tx, header, failed);
     if (respond(session, share, outcome, known, header, failed))
-        accept_coinbase(session, worker, job, header, tx);
+        retarget(session);
 }
 
 // A share is valid work, whatever the outcome of a block it mines.

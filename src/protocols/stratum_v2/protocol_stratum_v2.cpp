@@ -406,8 +406,7 @@ void protocol_stratum_v2::submit_share(const share& share,
             };
 
             SEND(success, handle_send, _1);
-            accept_share(*rig, rig->first_worker(), *job, header,
-                share.extranonce);
+            retarget(*rig);
             return;
         }
     }

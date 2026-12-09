@@ -21,7 +21,7 @@
 
 #include <bitcoin/server/channels/channels.hpp>
 #include <bitcoin/server/define.hpp>
-#include <bitcoin/server/protocols/protocol_submit.hpp>
+#include <bitcoin/server/protocols/protocol.hpp>
 #include <bitcoin/server/settings.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
 
@@ -45,10 +45,10 @@ enum class share_outcome
 };
 
 /// Mining, common shape of protocols that issue the jobs of their channel to
-/// its mining rigs, check their shares and submit the blocks they mine.
+/// its mining rigs and check their shares.
 template <typename Base>
 class protocol_mining
-  : public protocol_submit<Base>,
+  : public Base,
     public channel_mining::notifier
 {
 public:
@@ -59,7 +59,7 @@ public:
     void stopping(const code& ec) NOEXCEPT override;
 
 protected:
-    using base = protocol_submit<Base>;
+    using base = Base;
     using base::log;
     using job = rig::job;
 
@@ -93,37 +93,22 @@ protected:
     /// strand).
     void reject_share(rig& rig) NOEXCEPT;
 
-    /// Submit the block of the worker's accepted share if it mines one, and
-    /// retarget the rig (requires strand).
-    void accept_share(rig& rig, const std::string& worker,
-        const job& job, const system::chain::header& header,
-        const system::data_chunk& rolled) NOEXCEPT;
-
-    /// Submit the block of the worker's accepted share of the miner's
-    /// coinbase (without witness) if it mines one, and retarget the rig
-    /// (requires strand).
-    void accept_coinbase(rig& rig, const std::string& worker,
-        const job& job, const system::chain::header& header,
-        const system::data_chunk& coinbase) NOEXCEPT;
-
-    /// The outcome of a block mined by a rig.
-    void handle_submitted(const system::hash_digest& hash,
-        submission outcome, const code& ec) NOEXCEPT override;
+    /// Retarget the rig for its accepted share (requires strand).
+    void retarget(rig& rig) NOEXCEPT;
 
 private:
     using work = channel_mining::work;
 
     work to_work(const rig& rig, uint32_t target,
         const database::header_link& header) const NOEXCEPT;
-    void submit_mined(rig& rig, const std::string& worker,
-        const system::chain::header& header, const job& job,
-        const system::data_chunk& unwitnessed) NOEXCEPT;
     share_outcome to_outcome(rig& rig, const job& job,
         double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
     void credit_share(rig& rig, const std::string& worker,
-        const job& job, double difficulty, share_outcome outcome) NOEXCEPT;
+        const job& job, double difficulty, share_outcome outcome,
+        const system::chain::header& header,
+        const system::data_chunk& coinbase) NOEXCEPT;
 
     // These are thread safe.
     const settings::mining_server& options_;
