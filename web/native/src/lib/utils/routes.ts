@@ -1,3 +1,5 @@
+import { graphNodes } from './transaction-graph';
+
 export function dashboardPath() {
   return '/v1';
 }
@@ -70,6 +72,13 @@ export function blockByHeightPath(height: number | string) {
 
 export function transactionPath(txid: string) {
   return `/v1/tx/${encodeURIComponent(txid)}`;
+}
+
+export function transactionGraphPath(txid: string, nodes: readonly string[] = []) {
+  const others = graphNodes(txid, nodes).filter((id) => id !== txid.toLowerCase());
+  // eslint-disable-next-line unicorn/no-array-sort -- The sites target ES2022.
+  others.sort();
+  return `${transactionPath(txid)}/graph${others.length > 0 ? `#nodes=${others.join(',')}` : ''}`;
 }
 
 export function transactionInputPath(txid: string, inputIndex: number) {

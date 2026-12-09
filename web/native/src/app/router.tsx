@@ -10,6 +10,7 @@ import { AppShell } from './shell';
 import { DashboardPage } from '@/routes/dashboard';
 import { BlockPage } from '@/routes/block';
 import { TransactionPage } from '@/routes/transaction';
+import { TransactionGraphPage } from '@/routes/transaction-graph';
 import { AddressPage } from '@/routes/address';
 import { SearchPage } from '@/routes/search';
 import { NotFoundPage } from '@/routes/not-found';
@@ -89,6 +90,7 @@ const router = createBrowserRouter(
         ))
       )}
       <Route path="v1/tx/:txid" element={<TransactionPage />} />
+      <Route path="v1/tx/:txid/graph" element={<TransactionGraphPage />} />
       <Route path="v1/tx/:txid/header" element={<TransactionPage />} />
       <Route path="v1/tx/:txid/details" element={<TransactionPage />} />
       <Route path="v1/input/:txid" element={<TransactionPage />} />

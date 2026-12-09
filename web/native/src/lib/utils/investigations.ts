@@ -8,7 +8,9 @@ import {
   transactionInputPath,
   transactionOutputPath,
   transactionPath,
+  transactionGraphPath,
 } from './routes';
+import { GRAPH_NODE_LIMIT } from './transaction-graph';
 
 export const INVESTIGATIONS_STORAGE_KEY = 'savedInvestigations';
 export const INBOX_ID = 'bookmarks';
@@ -33,6 +35,7 @@ const id = z.string().min(1).max(100);
 export const bookmarkTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('block'), hash, height: z.number().int().nonnegative().optional() }),
   z.object({ kind: z.literal('transaction'), txid: hash }),
+  z.object({ kind: z.literal('graph'), txid: hash, nodes: z.array(hash).max(GRAPH_NODE_LIMIT) }),
   z.object({ kind: z.literal('address'), address, displayAddress: address.optional() }),
   z.object({ kind: z.literal('input'), txid: hash, index }),
   z.object({ kind: z.literal('output'), txid: hash, index }),
@@ -114,6 +117,9 @@ export function bookmarkPath(target: BookmarkTarget) {
     case 'transaction': {
       return transactionPath(target.txid);
     }
+    case 'graph': {
+      return transactionGraphPath(target.txid, target.nodes);
+    }
     case 'address': {
       return addressPath(target.address);
     }
@@ -133,7 +139,9 @@ export function bookmarkIdentity(target: BookmarkTarget, source: BookmarkSource)
 export function bookmarkIdentifier(target: BookmarkTarget) {
   if (target.kind === 'block') return target.hash;
   if (target.kind === 'address') return target.displayAddress ?? target.address;
-  return target.kind === 'transaction' ? target.txid : `${target.txid}:${String(target.index)}`;
+  return target.kind === 'transaction' || target.kind === 'graph'
+    ? target.txid
+    : `${target.txid}:${String(target.index)}`;
 }
 
 export function defaultBookmarkLabel(target: BookmarkTarget) {

@@ -65,7 +65,7 @@ export function BookmarkDialog({
       </div>
       {children}
     </dialog>,
-    document.body
+    document.fullscreenElement ?? document.body
   );
 }
 

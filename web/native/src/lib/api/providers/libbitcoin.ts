@@ -337,7 +337,12 @@ function applyTxDetails(
   };
 }
 
-async function fetchJson<T>(baseUrl: string, path: string, turbo?: boolean): Promise<T> {
+export async function fetchJson<T>(
+  baseUrl: string,
+  path: string,
+  turbo?: boolean,
+  signal?: AbortSignal
+): Promise<T> {
   const normalized = path.startsWith('/') ? path : `/${path}`;
   let url = normalized.includes('?')
     ? `${baseUrl}${normalized}`
@@ -346,7 +351,9 @@ async function fetchJson<T>(baseUrl: string, path: string, turbo?: boolean): Pro
     url += url.includes('?') ? '&turbo=true' : '?turbo=true';
   }
 
-  const existing = inFlightRequests.get(url);
+  // Independently cancellable requests must not share another caller's lifetime.
+  signal?.throwIfAborted();
+  const existing = signal ? undefined : inFlightRequests.get(url);
   if (existing) {
     return existing as Promise<T>;
   }
@@ -365,7 +372,7 @@ async function fetchJson<T>(baseUrl: string, path: string, turbo?: boolean): Pro
       });
   const request = (async () => {
     const response = await fetch(url, {
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
       headers: {
         Accept: 'application/json',
       },
@@ -391,13 +398,13 @@ async function fetchJson<T>(baseUrl: string, path: string, turbo?: boolean): Pro
   // on timeout even if the transport is slow to react to cancellation.
   const promise = deadline ? Promise.race([request, deadline]) : request;
 
-  inFlightRequests.set(url, promise);
+  if (!signal) inFlightRequests.set(url, promise);
 
   try {
     return await promise;
   } finally {
     clearTimeout(timeout);
-    inFlightRequests.delete(url);
+    if (!signal) inFlightRequests.delete(url);
   }
 }
 
