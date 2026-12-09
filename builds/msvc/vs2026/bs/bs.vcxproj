@@ -264,6 +264,7 @@
     <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useBlockchainData.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useNow.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useOutputFeed.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\usePageTitle.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\usePaginatedList.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useSwipeNavigation.ts" />
@@ -279,6 +280,7 @@
     <None Include="..\..\..\..\web\native\src\lib\mining\stratum.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\sv2.ts" />
     <None Include="..\..\..\..\web\native\src\lib\mining\template.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\output-feed.ts" />
     <None Include="..\..\..\..\web\native\src\lib\theme.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\address.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\block-line.ts" />
@@ -337,6 +339,7 @@
     <None Include="..\..\..\..\web\native\test\lib\mining\sl.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\sv2.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\template.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\output-feed.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\block-line.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\coinbase.test.ts" />

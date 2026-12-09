@@ -604,6 +604,9 @@
     <None Include="..\..\..\..\web\native\src\lib\hooks\useNow.ts">
       <Filter>web\native\src\lib\hooks</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useOutputFeed.ts">
+      <Filter>web\native\src\lib\hooks</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\lib\hooks\usePageTitle.ts">
       <Filter>web\native\src\lib\hooks</Filter>
     </None>
@@ -648,6 +651,9 @@
     </None>
     <None Include="..\..\..\..\web\native\src\lib\mining\template.ts">
       <Filter>web\native\src\lib\mining</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\output-feed.ts">
+      <Filter>web\native\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\theme.ts">
       <Filter>web\native\src\lib</Filter>
@@ -822,6 +828,9 @@
     </None>
     <None Include="..\..\..\..\web\native\test\lib\mining\template.test.ts">
       <Filter>web\native\test\lib\mining</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\output-feed.test.ts">
+      <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts">
       <Filter>web\native\test\lib\utils</Filter>
