@@ -140,8 +140,7 @@ void protocol_native::get_account_view(uint8_t media,
         return;
     }
 
-    if (media != json && view != account_view::balance &&
-        view != account_view::unsubscribe)
+    if (media != json && media != data && media != text)
     {
         send_not_acceptable();
         return;
@@ -167,7 +166,7 @@ void protocol_native::get_account_view(uint8_t media,
     if (view == account_view::subscribe)
     {
         hold_touches();
-        address_subscribe_.store(static_cast<media_type>(media), relaxed);
+        address_subscribe_.store(media_type::application_json, relaxed);
     }
 
     PARALLEL(do_get_account, media, state, view, gate());
@@ -315,7 +314,7 @@ void protocol_native::complete_get_account(const code& ec, uint8_t media,
         }
         case account_view::subscribe:
         {
-            if (!subscribe_account(*state, media))
+            if (!subscribe_account(*state))
             {
                 send_bad_request();
                 return;
@@ -349,9 +348,23 @@ void protocol_native::complete_get_account(const code& ec, uint8_t media,
     }
 
     const auto& prefixes = server_settings().wallet;
-    send_json(account_json(state->descriptor, state->height, state->account,
-        state->txs, state->conflicts, prefixes.p2kh_prefix,
-        prefixes.p2sh_prefix, prefixes.witness_prefix));
+    if (media == json)
+    {
+        send_json(account_json(state->descriptor, state->height,
+            state->account, state->txs, state->conflicts, prefixes.p2kh_prefix,
+            prefixes.p2sh_prefix, prefixes.witness_prefix));
+    }
+    else
+    {
+        auto out = account_data(state->descriptor, state->height,
+            state->account, state->txs, state->conflicts, prefixes.p2kh_prefix,
+            prefixes.p2sh_prefix, prefixes.witness_prefix);
+
+        if (media == data)
+            send_chunk(std::move(out));
+        else
+            send_text(encode_base16(out));
+    }
 
     if (subscribing)
     {
@@ -424,8 +437,7 @@ void protocol_native::replay_touches(const std::string& name,
     advance_accounts(touches);
 }
 
-bool protocol_native::subscribe_account(const account_state& state,
-    uint8_t media) NOEXCEPT
+bool protocol_native::subscribe_account(const account_state& state) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -459,7 +471,7 @@ bool protocol_native::subscribe_account(const account_state& state,
         accounts_.emplace(name, std::move(subscription));
     }
 
-    address_subscribe_.store(static_cast<media_type>(media), relaxed);
+    address_subscribe_.store(media_type::application_json, relaxed);
     return true;
 }
 

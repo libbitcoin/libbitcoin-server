@@ -503,7 +503,7 @@ private:
     void replay_touches(const std::string& name,
         const database::address_touches& touches,
         const watched_branch& branch) NOEXCEPT;
-    bool subscribe_account(const account_state& state, uint8_t media) NOEXCEPT;
+    bool subscribe_account(const account_state& state) NOEXCEPT;
     void unsubscribe_account(const std::string& name) NOEXCEPT;
     void update_accounts(const database::address_touches& touches) NOEXCEPT;
     void update_account(const std::string& name,
