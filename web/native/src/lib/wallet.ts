@@ -285,6 +285,7 @@ export function parseFrame(text: string): WalletFrame {
 }
 
 const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, '0'));
+const HEX_CODES = HEX.flatMap((pair) => [pair.charCodeAt(0), pair.charCodeAt(1)]);
 const HASH_SIZE = 32;
 const UNCONFIRMED = 0xffff_ffff;
 
@@ -316,11 +317,15 @@ export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
     const start = take(size);
     return text.decode(bytes.subarray(start, start + size));
   };
+  const codes = new Array<number>(2 * HASH_SIZE);
   const hash = () => {
     const start = take(HASH_SIZE);
-    let out = '';
-    for (let index = start + HASH_SIZE - 1; index >= start; index--) out += HEX[bytes[index]];
-    return out;
+    for (let index = 0; index < HASH_SIZE; index++) {
+      const byte = bytes[start + HASH_SIZE - 1 - index];
+      codes[2 * index] = HEX_CODES[2 * byte];
+      codes[2 * index + 1] = HEX_CODES[2 * byte + 1];
+    }
+    return String.fromCharCode.apply(null, codes);
   };
   const hashes = () => Array.from({ length: variable() }, hash);
 
@@ -349,12 +354,13 @@ export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
     const position = variable();
     const time = word();
     const coinbase = byte() !== 0;
-    const outputs = Array.from({ length: variable() }, () => {
-      const output = { index: variable(), value: variable() };
+    const outputs: WalletTx['outputs'] = [];
+    for (let remaining = variable(); remaining > 0; remaining--) {
+      outputs.push({ index: variable(), value: variable() });
       key();
-      return output;
-    });
-    const inputs = Array.from({ length: variable() }, () => {
+    }
+    const inputs: WalletTx['inputs'] = [];
+    for (let remaining = variable(); remaining > 0; remaining--) {
       const tx = variable();
       if (tx > count) throw new RangeError('The account data names an unknown tx.');
       const input = { hash: tx === 0 ? hash() : '', index: variable(), value: variable() };
@@ -363,8 +369,8 @@ export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
         links.push(tx - 1);
       }
       key();
-      return input;
-    });
+      inputs.push(input);
+    }
     txs.push({
       hash: txHash,
       height: txHeight === UNCONFIRMED ? null : txHeight,
@@ -681,23 +687,34 @@ export interface WalletUnspent {
 /** The outputs of the txs of an account that no confirmed tx spends, each
  * marked if a pending tx spends it, most recent receipt first. */
 export function walletUnspent(account: WalletAccount): WalletUnspent[] {
-  const spent = new Set<string>();
-  const spending = new Set<string>();
+  const spent = new Map<string, number | number[]>();
+  const spending = new Map<string, number | number[]>();
   for (const tx of account.txs)
-    for (const input of tx.inputs) (tx.height === null ? spending : spent).add(pointOf(input));
+    for (const input of tx.inputs) {
+      const points = tx.height === null ? spending : spent;
+      const indexes = points.get(input.hash);
+      if (indexes === undefined) points.set(input.hash, input.index);
+      else if (typeof indexes === 'number') points.set(input.hash, [indexes, input.index]);
+      else indexes.push(input.index);
+    }
 
-  return account.txs
-    .flatMap((tx) =>
-      tx.outputs.map((output) => ({
-        hash: tx.hash,
-        index: output.index,
-        value: output.value,
-        height: tx.height,
-        spending: spending.has(pointOf({ hash: tx.hash, index: output.index })),
-      }))
-    )
-    .filter((output) => !spent.has(pointOf(output)))
-    .sort((a, b) => (b.height ?? Infinity) - (a.height ?? Infinity) || a.hash.localeCompare(b.hash) || a.index - b.index);
+  const has = (points: Map<string, number | number[]>, hash: string, index: number) => {
+    const indexes = points.get(hash);
+    return typeof indexes === 'number' ? indexes === index : (indexes?.includes(index) ?? false);
+  };
+  const unspent: WalletUnspent[] = [];
+  for (const tx of account.txs)
+    for (const output of tx.outputs)
+      if (!has(spent, tx.hash, output.index))
+        unspent.push({
+          hash: tx.hash,
+          index: output.index,
+          value: output.value,
+          height: tx.height,
+          spending: has(spending, tx.hash, output.index),
+        });
+
+  return unspent.sort((a, b) => (b.height ?? Infinity) - (a.height ?? Infinity) || a.hash.localeCompare(b.hash) || a.index - b.index);
 }
 
 // Each tx with its net amount to the wallet and its status. Pending txs of a
@@ -782,28 +799,31 @@ export function spendGroups(
   conflicts: readonly WalletConflict[] = [],
   limit = Infinity
 ): SpendGroup[] {
-  const indexes = new Map(rows.map((entry, index) => [entry.tx.hash, index]));
+  const indexes = new Map<string, number>();
+  rows.forEach((entry, index) => indexes.set(entry.tx.hash, index));
   const rivals = new Map<string, Set<string>>();
   for (const conflict of conflicts)
     for (const tx of conflict.txs)
       for (const input of tx.inputs) rivals.set(pointOf(input), (rivals.get(pointOf(input)) ?? new Set()).add(tx.hash));
   const contested = [...rivals].filter(([, txs]) => txs.size > 1);
 
-  const first = new Map<number, number>();
+  const coins: number[] = [];
+  const spenders: number[] = [];
+  const first = new Int32Array(rows.length).fill(-1);
   rows.forEach((entry, spend) => {
     for (const input of entry.tx.inputs) {
       const coin = indexes.get(input.hash);
-      if (coin !== undefined && !first.has(coin)) first.set(coin, spend);
+      if (coin === undefined) continue;
+      coins.push(coin);
+      spenders.push(spend);
+      if (first[coin] < 0) first[coin] = spend;
     }
   });
 
   const spends = new Map<number, Set<number>>();
-  rows.forEach((entry, spend) => {
-    for (const input of entry.tx.inputs) {
-      const coin = indexes.get(input.hash);
-      if (coin !== undefined && Math.min(coin, first.get(coin) ?? Infinity) < limit)
-        spends.set(coin, (spends.get(coin) ?? new Set()).add(spend));
-    }
+  coins.forEach((coin, at) => {
+    if (Math.min(coin, first[coin]) < limit)
+      spends.set(coin, (spends.get(coin) ?? new Set()).add(spenders[at]));
   });
 
   const unlisted = (txs: Set<string>) => [...txs].filter((hash) => !indexes.has(hash));
