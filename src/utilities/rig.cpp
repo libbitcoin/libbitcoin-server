@@ -75,9 +75,41 @@ rig::worker rig::to_worker(const std::string& name,
     return out;
 }
 
+data_chunk rig::to_extranonce(uint64_t channel, size_t size) NOEXCEPT
+{
+    const auto bytes = to_little_endian(channel);
+    data_chunk out(size, 0x00);
+    std::copy_n(bytes.begin(), std::min(size, bytes.size()), out.begin());
+    return out;
+}
+
+data_chunk rig::to_extranonce(uint64_t channel, uint32_t id,
+    size_t size) NOEXCEPT
+{
+    const auto bytes = to_little_endian(id);
+    auto out = to_extranonce(channel, size - bytes.size());
+    out.insert(out.end(), bytes.begin(), bytes.end());
+    return out;
+}
+
 rig::rig(double difficulty) NOEXCEPT
   : window_(network::steady_clock::now()), difficulty_(difficulty)
 {
+}
+
+const rig::registration& rig::identity() const NOEXCEPT
+{
+    return identity_;
+}
+
+const data_chunk& rig::extranonce() const NOEXCEPT
+{
+    return identity_.extranonce;
+}
+
+void rig::set_identity(registration&& identity) NOEXCEPT
+{
+    identity_ = std::move(identity);
 }
 
 const database::rig_link& rig::link() const NOEXCEPT
@@ -85,11 +117,14 @@ const database::rig_link& rig::link() const NOEXCEPT
     return link_;
 }
 
-void rig::set_registered(const database::rig_link& link,
-    const data_chunk& extranonce) NOEXCEPT
+void rig::set_link(const database::rig_link& link) NOEXCEPT
 {
     link_ = link;
-    extranonce_ = extranonce;
+}
+
+void rig::reject() NOEXCEPT
+{
+    identity_.rejected = ceilinged_add(identity_.rejected, 1_u32);
 }
 
 bool rig::add_worker(const std::string& name, worker&& value) NOEXCEPT
@@ -97,23 +132,14 @@ bool rig::add_worker(const std::string& name, worker&& value) NOEXCEPT
     return workers_.emplace(name, std::move(value)).second;
 }
 
-database::worker_link rig::to_worker(const std::string& name) const NOEXCEPT
-{
-    const auto it = workers_.find(name);
-    return it == workers_.end() ? database::worker_link{} : it->second.link;
-}
-
-void rig::set_worker(const std::string& name,
-    const database::worker_link& link) NOEXCEPT
-{
-    const auto it = workers_.find(name);
-    BC_ASSERT(it != workers_.end());
-    it->second.link = link;
-}
-
 bool rig::is_worker(const std::string& name) const NOEXCEPT
 {
     return workers_.contains(name);
+}
+
+rig::worker& rig::get_worker(const std::string& name) NOEXCEPT
+{
+    return workers_.at(name);
 }
 
 const std::map<std::string, rig::worker>& rig::workers() const NOEXCEPT
@@ -121,15 +147,9 @@ const std::map<std::string, rig::worker>& rig::workers() const NOEXCEPT
     return workers_;
 }
 
-database::worker_link rig::first_worker() const NOEXCEPT
+std::string rig::first_worker() const NOEXCEPT
 {
-    return workers_.empty() ? database::worker_link{} :
-        workers_.begin()->second.link;
-}
-
-const data_chunk& rig::extranonce() const NOEXCEPT
-{
-    return extranonce_;
+    return workers_.empty() ? std::string{} : workers_.begin()->first;
 }
 
 const chain::script& rig::payout() const NOEXCEPT

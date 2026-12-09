@@ -337,7 +337,7 @@ public:
         size_t coinbase_extranonce_size() const NOEXCEPT override;
 
         /// Bytes of coinbase extranonce assigned to each channel.
-        uint8_t extranonce_prefix_size{ 4 };
+        uint8_t extranonce_prefix_size{ 8 };
 
         /// Bytes of coinbase extranonce rolled by an extended channel miner.
         uint8_t extranonce_size{ 8 };

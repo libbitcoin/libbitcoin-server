@@ -58,7 +58,7 @@ void CLASS::stopping(const code& ec) NOEXCEPT
 
 TEMPLATE
 share_outcome CLASS::check_share(rig& rig,
-    const database::worker_link& worker, const job& job, double difficulty,
+    const std::string& worker, const job& job, double difficulty,
     uint32_t version, uint32_t timestamp, uint32_t nonce,
     const system::data_chunk& rolled, system::chain::header& out,
     code& ec) NOEXCEPT
@@ -82,7 +82,7 @@ share_outcome CLASS::check_share(rig& rig,
 
 TEMPLATE
 share_outcome CLASS::check_coinbase(rig& rig,
-    const database::worker_link& worker, const job& job, double difficulty,
+    const std::string& worker, const job& job, double difficulty,
     uint32_t version, uint32_t timestamp, uint32_t nonce,
     const system::data_chunk& coinbase, system::chain::header& out,
     code& ec) NOEXCEPT
@@ -152,7 +152,7 @@ share_outcome CLASS::to_outcome(rig& rig, const job& job,
 }
 
 TEMPLATE
-void CLASS::accept_share(rig& rig, const database::worker_link& worker,
+void CLASS::accept_share(rig& rig, const std::string& worker,
     const job& job, const system::chain::header& header,
     const system::data_chunk& rolled) NOEXCEPT
 {
@@ -164,7 +164,7 @@ void CLASS::accept_share(rig& rig, const database::worker_link& worker,
 }
 
 TEMPLATE
-void CLASS::accept_coinbase(rig& rig, const database::worker_link& worker,
+void CLASS::accept_coinbase(rig& rig, const std::string& worker,
     const job& job, const system::chain::header& header,
     const system::data_chunk& coinbase) NOEXCEPT
 {
@@ -178,10 +178,10 @@ void CLASS::accept_coinbase(rig& rig, const database::worker_link& worker,
 }
 
 TEMPLATE
-void CLASS::reject_share(const database::worker_link& worker) NOEXCEPT
+void CLASS::reject_share(rig& rig) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    mining_->credit_share(worker, false, {});
+    mining_->reject_share(rig);
 }
 
 // The pool builds the coinbase, which pays the pool if its payout is
@@ -198,7 +198,7 @@ typename CLASS::work CLASS::to_work(const rig& rig, uint32_t target,
 
 // The target of a share is the easier of its job and its block.
 TEMPLATE
-void CLASS::credit_share(const rig& rig, const database::worker_link& worker,
+void CLASS::credit_share(rig& rig, const std::string& worker,
     const job& job, double difficulty, share_outcome outcome) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
@@ -206,7 +206,7 @@ void CLASS::credit_share(const rig& rig, const database::worker_link& worker,
 
     if (outcome != share_outcome::accepted)
     {
-        mining_->credit_share(worker, false, {});
+        mining_->reject_share(rig);
         return;
     }
 
@@ -214,7 +214,7 @@ void CLASS::credit_share(const rig& rig, const database::worker_link& worker,
         this->system_settings());
     const auto target = std::max(to_share_target(difficulty),
         chain::compact::expand(bits));
-    mining_->credit_share(worker, true, to_work(rig,
+    mining_->credit_share(rig, worker, to_work(rig,
         chain::compact::compress(target), job.held->parent));
 }
 
@@ -222,7 +222,7 @@ void CLASS::credit_share(const rig& rig, const database::worker_link& worker,
 // ----------------------------------------------------------------------------
 
 TEMPLATE
-void CLASS::submit_mined(const rig& rig, const database::worker_link& worker,
+void CLASS::submit_mined(rig& rig, const std::string& worker,
     const system::chain::header& header, const job& job,
     const system::data_chunk& unwitnessed) NOEXCEPT
 {
@@ -234,8 +234,8 @@ void CLASS::submit_mined(const rig& rig, const database::worker_link& worker,
     const auto coinbase = coinbase_wire(job.held->context, unwitnessed);
 
     const auto hash = header.hash();
-    mining_->set_mined(hash, { job.held->context.height, worker,
-        to_work(rig, header.bits(), {}) });
+    mining_->set_mined(hash, { job.held->context.height,
+        rig.shared_from_this(), worker, to_work(rig, header.bits(), {}) });
 
     data_chunk data{};
     write::bytes::data sink{ data };
@@ -286,7 +286,7 @@ void CLASS::handle_submitted(const system::hash_digest& hash,
         {
             LOGN("Stratum block accepted " << block);
             mined.block.header = this->archive().to_header(hash);
-            mining_->found_block(mined.worker, mined.block);
+            mining_->found_block(*mined.rig, mined.worker, mined.block);
             break;
         }
         case submission::inconclusive:

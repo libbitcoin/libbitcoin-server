@@ -172,12 +172,14 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_authorize__maximum_workers__unauthorized_wo
 BC_AUTO_TEST_CASE(stratum_v1__mining_subscribe__long_agent__truncated_client)
 {
     const auto subscribed = get(std::format(R"({{"id":1,"method":"mining.subscribe","params":["{}"]}})", std::string(200, 'b')));
-    authorize(address(0x01));
+    authorize(address(0x01) + ".rig");
     receive();
     const auto job = receive();
-    const auto rigs = mining_rigs();
+    const auto response = submit(job, "00000000", "00000000");
+    const auto rigs = mining_rigs(1);
     BC_REQUIRE(subscribed.at("error").is_null());
     BC_REQUIRE(job.at("method").as_string() == "mining.notify");
+    BC_REQUIRE(response.at("result").as_bool());
     BC_REQUIRE_EQUAL(rigs.size(), 1u);
     BC_REQUIRE_EQUAL(rigs.front().service, "stratum_v1");
     BC_REQUIRE_EQUAL(rigs.front().client, std::string(31, 'b'));

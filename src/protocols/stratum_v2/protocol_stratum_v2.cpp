@@ -229,27 +229,12 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     rig->opening = request_id;
     rig->rolled = rolled;
     rig->add_worker(identity, server::rig::to_worker(identity, own));
-    channel_->register_rig(rig, channel_t::service_t::stratum_v2,
+    channel_->identify(*rig, channel_t::service_t::stratum_v2,
         channel_t::to_transport(channel_->noised(), channel_->websocket(),
-            channel_->secure()), channel_->client(), size,
-        BIND(handle_registered, _1, rig));
-}
+            channel_->secure()), channel_->client(),
+        server::rig::to_extranonce(channel_->identifier(), id, size));
 
-// The rig is opened with the extranonce the pool assigned.
-void protocol_stratum_v2::handle_registered(const code& ec,
-    const v2_rig::ptr& rig) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (stopped())
-        return;
-
-    if (ec)
-    {
-        stop(ec);
-        return;
-    }
-
-    channel_->add_rig(rig->id, rig);
+    channel_->add_rig(id, rig);
     channel_->authorize_timer()->stop();
     channel_->start_jobs();
 }
@@ -368,7 +353,7 @@ void protocol_stratum_v2::submit_share(const share& share,
     if (!job)
     {
         const auto stale = rig->issued(share.job_id);
-        reject_share(rig->first_worker());
+        reject_share(*rig);
         share_failed(share, stale ? "stale-share" : "invalid-job-id");
         return;
     }

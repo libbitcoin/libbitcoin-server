@@ -4657,32 +4657,26 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__submitblock__mismatched_body__bad_txnmrklroot)
     BC_REQUIRE_EQUAL(as_text(response.at("result")), "bad-txnmrklroot");
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__first__rig_registered)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__first__no_rig)
 {
     const auto response = rpc("getblocktemplate", R"([{"rules":["segwit"]}])");
+    const auto tally = pool_tally();
     const auto rigs = mining_rigs();
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
-    BC_REQUIRE_EQUAL(rigs.size(), 1u);
-    BC_REQUIRE_EQUAL(rigs.front().service, "bitcoind");
-    BC_REQUIRE_EQUAL(rigs.front().transport, "http");
+    BC_REQUIRE_EQUAL(tally.rigs, 0u);
+    BC_REQUIRE(rigs.empty());
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getblocktemplate__second__one_rig)
-{
-    rpc("getblocktemplate", R"([{"rules":["segwit"]}])");
-    rpc("getblocktemplate", R"([{"rules":["segwit"]}])");
-    BC_REQUIRE_EQUAL(mining_rigs().size(), 1u);
-}
-
-BC_AUTO_TEST_CASE(bitcoind_rpc__submitblock__mismatched_body__rig_registered_rejection_counted)
+BC_AUTO_TEST_CASE(bitcoind_rpc__submitblock__mismatched_body__no_rig)
 {
     const auto coinbase = encode_base16(test::block9.transactions_ptr()->front()->to_data(true));
     const auto response = rpc("submitblock", "[\"010000000508085c47cc849eb80ea905cc7800a3be674ffc57263cf210c59d8d00000000112ba175a1e04b14ba9e7ea5f76ab640affeef5ec98173ac9799a852fa39add320cd6649ffff001d1e2de56501" + coinbase + "\"]");
-    const auto rigs = mining_rigs(1);
+    const auto tally = pool_tally();
+    const auto rigs = mining_rigs();
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
-    BC_REQUIRE_EQUAL(rigs.size(), 1u);
-    BC_REQUIRE_EQUAL(rigs.front().accepted, 0u);
-    BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
+    BC_REQUIRE_EQUAL(tally.rigs, 0u);
+    BC_REQUIRE_EQUAL(tally.rejected, 0u);
+    BC_REQUIRE(rigs.empty());
 }
 
 // Mainnet block 10 header with an unknown previous block.

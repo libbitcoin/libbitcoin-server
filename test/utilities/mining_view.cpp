@@ -65,8 +65,30 @@ struct mining_view_setup_fixture
         test::clear(test::directory);
     }
 
-    // An active stratum v2 rig over noise, connected at the start.
-    database::rig_link add_rig(const std::string& client="client")
+    // A share of difficulty one of a job over the block of the height.
+    database::table::share::record to_share(uint32_t time, size_t height,
+        uint8_t outcome)
+    {
+        database::table::share::record row{};
+        row.target = difficulty_one;
+        row.time = time;
+        row.outcome_ = outcome;
+        row.header_fk = query_.to_confirmed(height).value;
+        return row;
+    }
+
+    database::table::worker::record to_worker(const std::string& name)
+    {
+        database::table::worker::record row{};
+        std::copy_n(name.begin(), name.size(), row.name.begin());
+        return row;
+    }
+
+    // An active stratum v2 rig over noise, connected at the start, with its
+    // worker and their first share.
+    database::rig_link add_rig(const std::string& client="client",
+        const std::string& name="worker", uint32_t time=start,
+        size_t height=9, uint8_t outcome=0)
     {
         const network::config::address address{ "1.2.3.4:5" };
         database::table::rig::record row{};
@@ -76,27 +98,37 @@ struct mining_view_setup_fixture
         row.address = address.ip();
         row.port = address.port();
         std::copy_n(client.begin(), client.size(), row.client.begin());
-        return query_.rig.set_rig(row);
+
+        database::worker_link worker{};
+        database::share_link share{};
+        database::rig_link link{};
+        query_.rig.set_rig(link, worker, share, row, to_worker(name),
+            to_share(time, height, outcome));
+        return link;
     }
 
+    // A worker of the rig with its first share.
     database::worker_link add_worker(const database::rig_link& rig,
-        const std::string& name="worker")
+        const std::string& name, uint32_t time=start, size_t height=9,
+        uint8_t outcome=0)
     {
-        database::table::worker::record row{};
-        std::copy_n(name.begin(), name.size(), row.name.begin());
-        return query_.rig.set_worker(rig, row);
+        database::worker_link worker{};
+        database::share_link share{};
+        query_.rig.set_worker(worker, share, rig, to_worker(name),
+            to_share(time, height, outcome));
+        return worker;
     }
 
-    // A share of difficulty one of a job over the block of the height.
     database::share_link add_share(const database::worker_link& worker,
         uint32_t time, size_t height=9, uint8_t outcome=0)
     {
-        database::table::share::record row{};
-        row.target = difficulty_one;
-        row.time = time;
-        row.outcome_ = outcome;
-        row.header_fk = query_.to_confirmed(height).value;
-        return query_.rig.set_share(worker, row);
+        return query_.rig.set_share(worker, to_share(time, height, outcome));
+    }
+
+    // The newest worker of the rig.
+    database::worker_link worker_of(const database::rig_link& rig)
+    {
+        return query_.rig.to_worker(rig);
     }
 
     // Shares of the worker, one each second from the time.
@@ -129,8 +161,7 @@ BC_AUTO_TEST_CASE(mining_view__read__no_rigs__empty)
 
 BC_AUTO_TEST_CASE(mining_view__read__active_rig__row_fields)
 {
-    const auto link = add_rig();
-    add_worker(link, "first");
+    const auto link = add_rig("client", "first");
     add_worker(link, "second");
     query_.rig.set_rejected(link);
     query_.rig.set_rejected(link);
@@ -144,11 +175,6 @@ BC_AUTO_TEST_CASE(mining_view__read__active_rig__row_fields)
     BC_REQUIRE_EQUAL(out.rigs.front().workers, string_list({ "second", "first" }));
     BC_REQUIRE_EQUAL(out.rigs.front().connected, start * second);
     BC_REQUIRE_EQUAL(out.rigs.front().rejected, 2u);
-    BC_REQUIRE_EQUAL(out.rigs.front().accepted, 0u);
-    BC_REQUIRE_EQUAL(out.rigs.front().blocks, 0u);
-    BC_REQUIRE_EQUAL(out.rigs.front().difficulty, 0.0);
-    BC_REQUIRE(!out.rigs.front().last_share.has_value());
-    BC_REQUIRE(out.rigs.front().shares.empty());
 }
 
 BC_AUTO_TEST_CASE(mining_view__read__invalid_utf8_client__replaced)
@@ -178,9 +204,8 @@ BC_AUTO_TEST_CASE(mining_view__read__below_frontier__excluded)
 
 BC_AUTO_TEST_CASE(mining_view__read__shares__accepted_listed_newest_first)
 {
-    const auto worker = add_worker(add_rig());
-    add_share(worker, start + 1u, 8);
-    add_share(worker, start + 2u, 9);
+    const auto link = add_rig("client", "worker", start + 1u, 8);
+    add_share(worker_of(link), start + 2u, 9);
     const auto out = read(3);
     BC_REQUIRE_EQUAL(out.rigs.front().accepted, 2u);
     BC_REQUIRE_EQUAL(out.rigs.front().blocks, 0u);
@@ -197,16 +222,15 @@ BC_AUTO_TEST_CASE(mining_view__read__shares__accepted_listed_newest_first)
 
 BC_AUTO_TEST_CASE(mining_view__read__two_workers__shares_of_both)
 {
-    const auto link = add_rig();
-    add_share(add_worker(link, "first"), start + 1u);
-    add_share(add_worker(link, "second"), start + 2u);
+    const auto link = add_rig("client", "first", start + 1u);
+    add_worker(link, "second", start + 2u);
     BC_REQUIRE_EQUAL(read(3).rigs.front().accepted, 2u);
 }
 
 BC_AUTO_TEST_CASE(mining_view__read__over_maximum_shares__newest_listed_all_counted)
 {
-    const auto worker = add_worker(add_rig());
-    add_shares(worker, start, 25);
+    const auto link = add_rig("client", "worker", start);
+    add_shares(worker_of(link), start + 1u, 24);
     const auto out = read(30);
     BC_REQUIRE_EQUAL(out.rigs.front().accepted, 25u);
     BC_REQUIRE_EQUAL(out.rigs.front().shares.size(), view::maximum_shares);
@@ -215,18 +239,15 @@ BC_AUTO_TEST_CASE(mining_view__read__over_maximum_shares__newest_listed_all_coun
 
 BC_AUTO_TEST_CASE(mining_view__read__before_since__excluded)
 {
-    const auto worker = add_worker(add_rig());
-    add_share(worker, start + 1u);
-    add_share(worker, start + 5u);
+    const auto link = add_rig("client", "worker", start + 1u);
+    add_share(worker_of(link), start + 5u);
     BC_REQUIRE_EQUAL(read(10, start + 5u).rigs.front().accepted, 1u);
 }
 
 BC_AUTO_TEST_CASE(mining_view__read__block_row__block_of_rig_not_accepted)
 {
-    const auto link = add_rig();
-    const auto worker = add_worker(link);
-    add_share(worker, start + 1u, 8);
-    add_share(worker, start + 2u, 9, database::table::share::block);
+    const auto link = add_rig("client", "worker", start + 1u, 8);
+    add_share(worker_of(link), start + 2u, 9, database::table::share::block);
     const auto out = read(3);
     BC_REQUIRE_EQUAL(out.rigs.front().accepted, 1u);
     BC_REQUIRE_EQUAL(out.rigs.front().blocks, 1u);
@@ -242,8 +263,7 @@ BC_AUTO_TEST_CASE(mining_view__read__block_row__block_of_rig_not_accepted)
 
 BC_AUTO_TEST_CASE(mining_view__read__block_of_inactive_rig__listed)
 {
-    const auto link = add_rig();
-    add_share(add_worker(link), start + 1u, 9, database::table::share::block);
+    const auto link = add_rig("client", "worker", start + 1u, 9, database::table::share::block);
     query_.rig.set_inactive(link);
     const auto out = read(3);
     BC_REQUIRE(out.rigs.empty());
@@ -253,15 +273,14 @@ BC_AUTO_TEST_CASE(mining_view__read__block_of_inactive_rig__listed)
 
 BC_AUTO_TEST_CASE(mining_view__read__shares__next_is_share_count)
 {
-    const auto worker = add_worker(add_rig());
-    add_shares(worker, start, 3);
+    const auto link = add_rig("client", "worker", start);
+    add_shares(worker_of(link), start + 1u, 2);
     BC_REQUIRE_EQUAL(read(5).next, 3u);
 }
 
 BC_AUTO_TEST_CASE(mining_view__read_rig__row__fields_workers_and_rejected)
 {
-    const auto link = add_rig();
-    add_worker(link, "first");
+    const auto link = add_rig("client", "first");
     add_worker(link, "second");
     query_.rig.set_rejected(link);
     const auto out = view::read_rig(query_, link);
@@ -273,14 +292,13 @@ BC_AUTO_TEST_CASE(mining_view__read_rig__row__fields_workers_and_rejected)
     BC_REQUIRE_EQUAL(out.workers, string_list({ "second", "first" }));
     BC_REQUIRE_EQUAL(out.connected, start * second);
     BC_REQUIRE_EQUAL(out.rejected, 1u);
-    BC_REQUIRE_EQUAL(out.accepted, 0u);
 }
 
 BC_AUTO_TEST_CASE(mining_view__read_share__share__rig_worker_and_next_height)
 {
     const auto link = add_rig();
     add_rig();
-    const auto share = add_share(add_worker(link, "name"), start + 1u, 8);
+    const auto share = query_.rig.to_share(add_worker(link, "name", start + 1u, 8));
     const auto out = view::read_share(query_, share);
     BC_REQUIRE_EQUAL(out.rig, link.value);
     BC_REQUIRE_EQUAL(out.worker, "name");
@@ -293,7 +311,7 @@ BC_AUTO_TEST_CASE(mining_view__read_share__share__rig_worker_and_next_height)
 
 BC_AUTO_TEST_CASE(mining_view__read_share__block_row__hash_and_own_height)
 {
-    const auto share = add_share(add_worker(add_rig()), start + 2u, 9, database::table::share::block);
+    const auto share = query_.rig.to_share(worker_of(add_rig("client", "worker", start + 2u, 9, database::table::share::block)));
     const auto out = view::read_share(query_, share);
     BC_REQUIRE_EQUAL(out.hash, test::block9_hash);
     BC_REQUIRE_EQUAL(out.share.height, 9u);
@@ -302,7 +320,7 @@ BC_AUTO_TEST_CASE(mining_view__read_share__block_row__hash_and_own_height)
 
 BC_AUTO_TEST_CASE(mining_view__read__minute_open__no_history)
 {
-    add_share(add_worker(add_rig()), start + 1u);
+    add_rig("client", "worker", start + 1u);
     const auto out = read(59);
     BC_REQUIRE(out.rigs.front().history.empty());
     BC_REQUIRE_EQUAL(out.rigs.front().hashrate, 0.0);
@@ -310,7 +328,7 @@ BC_AUTO_TEST_CASE(mining_view__read__minute_open__no_history)
 
 BC_AUTO_TEST_CASE(mining_view__read__minute_closed__rate_of_work)
 {
-    add_share(add_worker(add_rig()), start + 1u);
+    add_rig("client", "worker", start + 1u);
     const auto out = read(60);
     BC_REQUIRE_EQUAL(out.rigs.front().history.size(), 1u);
     BC_REQUIRE_EQUAL(out.rigs.front().history.front().time, start * second);
@@ -320,7 +338,7 @@ BC_AUTO_TEST_CASE(mining_view__read__minute_closed__rate_of_work)
 
 BC_AUTO_TEST_CASE(mining_view__read__idle_minutes__mean_rate)
 {
-    add_share(add_worker(add_rig()), start + 1u);
+    add_rig("client", "worker", start + 1u);
     const auto out = read(240);
     BC_REQUIRE_EQUAL(out.rigs.front().history.size(), 4u);
     BC_REQUIRE_EQUAL(out.rigs.front().history.back().rate, 0.0);
@@ -329,7 +347,7 @@ BC_AUTO_TEST_CASE(mining_view__read__idle_minutes__mean_rate)
 
 BC_AUTO_TEST_CASE(mining_view__read__beyond_history__oldest_dropped)
 {
-    add_share(add_worker(add_rig()), start + 1u);
+    add_rig("client", "worker", start + 1u);
     const auto out = read(31 * 60);
     BC_REQUIRE_EQUAL(out.rigs.front().history.size(), view::history_minutes);
     BC_REQUIRE_EQUAL(out.rigs.front().history.front().time, start * second + minute);

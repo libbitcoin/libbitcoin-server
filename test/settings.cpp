@@ -342,7 +342,7 @@ BC_AUTO_TEST_CASE(server__stratum_v2_server__initialize_context_defaults__succes
 BC_AUTO_TEST_CASE(server__stratum_v2_server__initialize_context_small_prefix__invalid_configuration)
 {
     server::settings::stratum_v2_server instance{ "stratum_v2" };
-    instance.extranonce_prefix_size = 3;
+    instance.extranonce_prefix_size = 7;
     BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
 }
 
@@ -416,10 +416,10 @@ BC_AUTO_TEST_CASE(server__stratum_v2_server__initialize_context_zero_channels__i
     BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
 }
 
-BC_AUTO_TEST_CASE(server__stratum_v2_server__coinbase_extranonce_size__defaults__twelve)
+BC_AUTO_TEST_CASE(server__stratum_v2_server__coinbase_extranonce_size__defaults__sixteen)
 {
     const server::settings::stratum_v2_server instance{ "stratum_v2" };
-    BC_REQUIRE_EQUAL(instance.coinbase_extranonce_size(), 12u);
+    BC_REQUIRE_EQUAL(instance.coinbase_extranonce_size(), 16u);
 }
 
 // The sri key vector (secret and its public key) and a sri certificate.
@@ -812,7 +812,7 @@ BC_AUTO_TEST_CASE(server__stratum_v2_server__defaults__expected)
     // stratum_v2_server
     BC_REQUIRE(server.payout_address.empty());
     BC_REQUIRE(server.coinbase_tag.empty());
-    BC_REQUIRE_EQUAL(server.extranonce_prefix_size, 4u);
+    BC_REQUIRE_EQUAL(server.extranonce_prefix_size, 8u);
     BC_REQUIRE_EQUAL(server.extranonce_size, 8u);
     BC_REQUIRE_EQUAL(server.maximum_channels, 1024u);
     BC_REQUIRE_EQUAL(server.minimum_difficulty, 1.0);

@@ -563,7 +563,7 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_v2_enabled__largest_address_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 672u);
+    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 688u);
     BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
 }
 
@@ -574,18 +574,18 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__v2_larger_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 672u);
+    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 688u);
     BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__v1_larger_coinbase)
 {
-    const auto config = write_config("[stratum_v1]\nconnections = 1\ncoinbase_tag = /xyz/\n[stratum_v2]\nconnections = 1\n");
+    const auto config = write_config("[stratum_v1]\nconnections = 1\ncoinbase_tag = /xyzabcd/\n[stratum_v2]\nconnections = 1\n");
     const char* argv[]{ "bs", "-c", config.c_str() };
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 680u);
+    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 696u);
     BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
 }
 

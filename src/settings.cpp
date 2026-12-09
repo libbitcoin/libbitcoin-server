@@ -492,7 +492,7 @@ code settings::stratum_v2_server::initialize_context() NOEXCEPT
     if (const auto ec = base::initialize_context())
         return ec;
 
-    if (extranonce_prefix_size < sizeof(uint32_t) ||
+    if (extranonce_prefix_size < sizeof(uint64_t) ||
         is_zero(extranonce_size) || is_zero(maximum_channels) ||
         coinbase_extranonce_size() > maximum_extranonce)
         return network::error::invalid_configuration;

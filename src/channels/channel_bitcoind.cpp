@@ -35,73 +35,105 @@ BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 // Pool.
 // ----------------------------------------------------------------------------
 
-void channel_bitcoind::register_rig() NOEXCEPT
+void channel_bitcoind::credit_share(const work& share) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    forward({ credit::type::share, share });
+}
+
+void channel_bitcoind::reject_share() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    forward({ credit::type::rejected, {} });
+}
+
+void channel_bitcoind::found_block(const work& block) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    forward({ credit::type::block, block });
+}
+
+// private
+// A block follows the share that registers the channel.
+void channel_bitcoind::forward(const credit& item) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (registering_)
+    {
+        credits_.push_back(item);
+        return;
+    }
+
+    switch (item.kind)
+    {
+        case credit::type::share:
+        {
+            if (worker_.is_terminal())
+                register_rig(item.value);
+            else
+                session()->credit_share(worker_, item.value);
+
+            break;
+        }
+        case credit::type::block:
+        {
+            session()->found_block(worker_, item.value);
+            break;
+        }
+        case credit::type::rejected:
+        {
+            if (rig_.is_terminal())
+                rejected_ = ceilinged_add(rejected_, 1_u32);
+            else
+                session()->reject_share(rig_);
+
+            break;
+        }
+    }
+}
+
+// private
+// The worker is named for the credential username that authorized the channel.
+void channel_bitcoind::register_rig(const work& share) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using transport = node::mining_pool::transport_t;
-    constexpr auto width = database::schema::rig::client;
-
-    if (registering_ || !rig_.is_terminal())
-        return;
+    constexpr auto client = database::schema::rig::client;
+    constexpr auto name = database::schema::worker::name;
 
     registering_ = true;
     const auto clear = websocket() ? transport::ws : transport::http;
     const auto sealed = websocket() ? transport::wss : transport::https;
     session()->register_rig(
         { node::mining_pool::service_t::bitcoind, secure() ? sealed : clear,
-            address(), rig::truncate(client_, width) }, zero,
+            address(), rig::truncate(client_, client), {}, connected_,
+            rejected_ },
+        { rig::truncate(username_, name), {}, {} }, share,
         std::bind(&channel_bitcoind::handle_registered,
-            shared_from_base<channel_bitcoind>(), _1, _2));
-}
-
-void channel_bitcoind::credit_share(bool accepted,
-    const work& share) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    register_rig();
-    forward({ false, accepted, share });
-}
-
-void channel_bitcoind::found_block(const work& block) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    register_rig();
-    forward({ true, true, block });
-}
-
-// private
-void channel_bitcoind::forward(const credit& item) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (worker_.is_terminal())
-        credits_.push_back(item);
-    else if (item.block)
-        session()->found_block(worker_, item.value);
-    else
-        session()->credit_share(worker_, item.accepted, item.value);
+            shared_from_base<channel_bitcoind>(), _1, _2, _3));
 }
 
 // private
 void channel_bitcoind::handle_registered(const code& ec,
-    const database::rig_link& link) NOEXCEPT
+    const database::rig_link& link,
+    const database::worker_link& worker) NOEXCEPT
 {
     network::io::post(strand(),
         std::bind(&channel_bitcoind::do_registered,
-            shared_from_base<channel_bitcoind>(), ec, link));
+            shared_from_base<channel_bitcoind>(), ec, link, worker));
 }
 
 // private
-// The worker is named for the credential username that authorized the channel.
 // Work held is dropped if the pool does not register the channel.
 void channel_bitcoind::do_registered(const code& ec,
-    const database::rig_link& link) NOEXCEPT
+    const database::rig_link& link,
+    const database::worker_link& worker) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    constexpr auto width = database::schema::worker::name;
+    registering_ = false;
 
     if (ec)
     {
-        registering_ = false;
         credits_.clear();
         return;
     }
@@ -113,6 +145,7 @@ void channel_bitcoind::do_registered(const code& ec,
     }
 
     rig_ = link;
+    worker_ = worker;
     if (!watching_)
     {
         watching_ = true;
@@ -120,38 +153,6 @@ void channel_bitcoind::do_registered(const code& ec,
             shared_from_base<channel_bitcoind>(), _1));
     }
 
-    session()->authorize_worker(link, rig::truncate(username_, width), {}, {},
-        std::bind(&channel_bitcoind::handle_authorized,
-            shared_from_base<channel_bitcoind>(), _1, _2));
-}
-
-// private
-void channel_bitcoind::handle_authorized(const code& ec,
-    const database::worker_link& link) NOEXCEPT
-{
-    network::io::post(strand(),
-        std::bind(&channel_bitcoind::do_authorized,
-            shared_from_base<channel_bitcoind>(), ec, link));
-}
-
-// private
-void channel_bitcoind::do_authorized(const code& ec,
-    const database::worker_link& link) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (stopped())
-        return;
-
-    registering_ = false;
-    if (ec)
-    {
-        session()->deregister_rigs({ rig_.value });
-        rig_ = {};
-        credits_.clear();
-        return;
-    }
-
-    worker_ = link;
     const auto credits = std::exchange(credits_, {});
     for (const auto& item: credits)
         forward(item);

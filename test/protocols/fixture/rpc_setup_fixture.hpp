@@ -41,6 +41,9 @@ struct rpc_setup_fixture
     /// and the rigs have the count of shares (accepted, rejected or blocks).
     std::vector<server::mining_view::rig> mining_rigs(size_t shares=zero);
 
+    /// The totals of the mining pool, once it has handled prior calls.
+    node::mining_pool::tally pool_tally();
+
     /// Submit the tx to the pool, as from a peer.
     code submit(const system::chain::transaction& tx);
 

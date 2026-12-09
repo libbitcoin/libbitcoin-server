@@ -79,10 +79,8 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     if (stopped(ec))
         return;
 
-    // A worker is authorized once the pool has authorized it.
     auto& rig = *channel_->rig();
-    const auto worker = rig.to_worker(worker_name);
-    if (worker.is_terminal())
+    if (!rig.is_worker(worker_name))
     {
         send_code(unauthorized_worker);
         return;
@@ -98,7 +96,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     const auto job = rig.find(id);
     if (!job)
     {
-        reject_share(worker);
+        reject_share(rig);
         send_code(job_not_found);
         return;
     }
@@ -133,7 +131,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     // A miner that invalidates the header is dropped.
     code failed{};
     chain::header header{};
-    switch (check_share(rig, worker, *job, job->difficulty, version,
+    switch (check_share(rig, worker_name, *job, job->difficulty, version,
         timestamp, solution, roll, header, failed))
     {
         case share_outcome::invalid:
@@ -155,7 +153,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
         {
             // A share is valid work, whatever the outcome of a block it mines.
             send_result(true);
-            accept_share(rig, worker, *job, header, roll);
+            accept_share(rig, worker_name, *job, header, roll);
             return;
         }
     }

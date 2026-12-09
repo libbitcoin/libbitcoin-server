@@ -23,8 +23,6 @@ BC_AUTO_TEST_SUITE(rig_tests)
 using namespace system;
 using job = server::rig::job;
 
-static const data_chunk extranonce{ 0x2a, 0x00, 0x00, 0x00 };
-
 // A job of the previous block hash, distinguished by its timestamp.
 static job::cptr make_job(uint32_t timestamp,
     const hash_digest& previous={}) NOEXCEPT
@@ -213,20 +211,69 @@ BC_AUTO_TEST_CASE(rig__superseded__same_previous__false)
     BC_REQUIRE(!channel.superseded(1));
 }
 
-BC_AUTO_TEST_CASE(rig__set_registered__link_and_extranonce__expected)
+BC_AUTO_TEST_CASE(rig__set_link__link__expected)
 {
     server::rig channel{ 1.0 };
-    channel.set_registered(42, extranonce);
+    channel.set_link(42);
     BC_REQUIRE_EQUAL(channel.link().value, 42u);
-    BC_REQUIRE_EQUAL(channel.extranonce(), extranonce);
 }
 
-BC_AUTO_TEST_CASE(rig__add_worker__new__worker_without_link)
+BC_AUTO_TEST_CASE(rig__set_identity__registration__identity_and_extranonce)
+{
+    server::rig channel{ 1.0 };
+    channel.set_identity({ database::table::rig::service::stratum_v2, database::table::rig::transport::noise, {}, "client", base16_chunk("2a000000"), 42, 0 });
+    BC_REQUIRE(channel.identity().service == database::table::rig::service::stratum_v2);
+    BC_REQUIRE(channel.identity().transport == database::table::rig::transport::noise);
+    BC_REQUIRE_EQUAL(channel.identity().client, "client");
+    BC_REQUIRE_EQUAL(channel.identity().connected, 42u);
+    BC_REQUIRE_EQUAL(channel.extranonce(), base16_chunk("2a000000"));
+}
+
+BC_AUTO_TEST_CASE(rig__reject__twice__identity_rejected_two)
+{
+    server::rig channel{ 1.0 };
+    channel.reject();
+    channel.reject();
+    BC_REQUIRE_EQUAL(channel.identity().rejected, 2u);
+}
+
+BC_AUTO_TEST_CASE(rig__to_extranonce__channel_of_size__low_bytes_little_endian)
+{
+    BC_REQUIRE_EQUAL(server::rig::to_extranonce(0x0102030405060708, 4), base16_chunk("08070605"));
+    BC_REQUIRE_EQUAL(server::rig::to_extranonce(0x0102030405060708, 8), base16_chunk("0807060504030201"));
+}
+
+BC_AUTO_TEST_CASE(rig__to_extranonce__size_above_channel__zero_padded)
+{
+    BC_REQUIRE_EQUAL(server::rig::to_extranonce(0x0102030405060708, 10), base16_chunk("08070605040302010000"));
+}
+
+BC_AUTO_TEST_CASE(rig__to_extranonce__channel_and_rig__rig_identifier_last)
+{
+    BC_REQUIRE_EQUAL(server::rig::to_extranonce(0x0102030405060708, 0x0a0b0c0d, 8), base16_chunk("080706050d0c0b0a"));
+    BC_REQUIRE_EQUAL(server::rig::to_extranonce(0x0102030405060708, 0x0a0b0c0d, 16), base16_chunk("0807060504030201000000000d0c0b0a"));
+}
+
+BC_AUTO_TEST_CASE(rig__to_extranonce__rigs_of_channel__distinct)
+{
+    BC_REQUIRE(server::rig::to_extranonce(7, 1, 8) != server::rig::to_extranonce(7, 2, 8));
+    BC_REQUIRE(server::rig::to_extranonce(7, 1, 8) != server::rig::to_extranonce(8, 1, 8));
+}
+
+BC_AUTO_TEST_CASE(rig__get_worker__added__link_terminal_until_set)
+{
+    server::rig channel{ 1.0 };
+    channel.add_worker("name", { "label" });
+    BC_REQUIRE(channel.get_worker("name").link.is_terminal());
+    channel.get_worker("name").link = 42;
+    BC_REQUIRE_EQUAL(channel.workers().at("name").link.value, 42u);
+}
+
+BC_AUTO_TEST_CASE(rig__add_worker__new__worker)
 {
     server::rig channel{ 1.0 };
     BC_REQUIRE(channel.add_worker("name", { "label" }));
     BC_REQUIRE(channel.is_worker("name"));
-    BC_REQUIRE(channel.to_worker("name").is_terminal());
     BC_REQUIRE_EQUAL(channel.workers().size(), 1u);
     BC_REQUIRE_EQUAL(channel.workers().at("name").label, "label");
 }
@@ -239,19 +286,10 @@ BC_AUTO_TEST_CASE(rig__add_worker__existing__false_unchanged)
     BC_REQUIRE_EQUAL(channel.workers().at("name").label, "first");
 }
 
-BC_AUTO_TEST_CASE(rig__set_worker__added__link)
-{
-    server::rig channel{ 1.0 };
-    BC_REQUIRE(channel.add_worker("name", {}));
-    channel.set_worker("name", 7);
-    BC_REQUIRE_EQUAL(channel.to_worker("name").value, 7u);
-}
-
-BC_AUTO_TEST_CASE(rig__to_worker__unknown_name__terminal)
+BC_AUTO_TEST_CASE(rig__is_worker__unknown_name__false)
 {
     const server::rig channel{ 1.0 };
     BC_REQUIRE(!channel.is_worker("name"));
-    BC_REQUIRE(channel.to_worker("name").is_terminal());
 }
 
 BC_AUTO_TEST_CASE(rig__to_worker__key_hash_script__p2pkh_and_label)
@@ -261,7 +299,6 @@ BC_AUTO_TEST_CASE(rig__to_worker__key_hash_script__p2pkh_and_label)
     BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2pkh);
     BC_REQUIRE(std::equal(hash.begin(), hash.end(), worker.address.begin()));
     BC_REQUIRE_EQUAL(worker.label, "label");
-    BC_REQUIRE(worker.link.is_terminal());
 }
 
 BC_AUTO_TEST_CASE(rig__to_worker__script_hash_script__p2sh_and_empty_label)
@@ -306,18 +343,18 @@ BC_AUTO_TEST_CASE(rig__truncate__various__whole_characters)
     BC_REQUIRE_EQUAL(server::rig::truncate("\xf0\x9f\x98\x80", 3u), "");
 }
 
-BC_AUTO_TEST_CASE(rig__first_worker__no_workers__terminal)
+BC_AUTO_TEST_CASE(rig__first_worker__no_workers__empty)
 {
     const server::rig rig{ 1.0 };
-    BC_REQUIRE(rig.first_worker().is_terminal());
+    BC_REQUIRE(rig.first_worker().empty());
 }
 
-BC_AUTO_TEST_CASE(rig__first_worker__authorized__link)
+BC_AUTO_TEST_CASE(rig__first_worker__two__first_by_name)
 {
     server::rig rig{ 1.0 };
-    rig.add_worker("name", {});
-    rig.set_worker("name", 42);
-    BC_REQUIRE_EQUAL(rig.first_worker().value, 42u);
+    rig.add_worker("second", {});
+    rig.add_worker("first", {});
+    BC_REQUIRE_EQUAL(rig.first_worker(), "first");
 }
 
 BC_AUTO_TEST_CASE(rig__to_worker__long_name__truncated)
