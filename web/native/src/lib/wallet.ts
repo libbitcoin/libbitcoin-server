@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { BlockchainClient } from '@/lib/api/client';
+import type { BlockchainClient, SocketSend } from '@/lib/api/client';
 
 const outputSchema = z.object({ index: z.number(), value: z.number() });
 const inputSchema = z.object({ hash: z.string(), index: z.number(), value: z.number() });
@@ -90,9 +90,11 @@ export type WalletFrame =
   | { kind: 'notice' }
   | { kind: 'none' }
   | { kind: 'error'; text: string }
+  | { kind: 'loading'; descriptor: string }
+  | { kind: 'failed'; descriptor: string; text: string }
   | { kind: 'rejected'; descriptor: string; text: string };
 
-export type WalletPhase = 'connecting' | 'connected' | 'reconnecting';
+export type WalletPhase = 'connecting' | 'connected' | 'reconnecting' | 'unavailable';
 
 const SATOSHIS = 100_000_000;
 const COINBASE_MATURITY = 100;
@@ -251,7 +253,7 @@ export function accountName(descriptor: string): string {
 }
 
 export function walletTarget(descriptor: string): string {
-  return `/v1/account/${encodeURIComponent(descriptor)}/subscribe?format=json`;
+  return `/v1/account/${encodeURIComponent(descriptor)}/subscribe?format=data`;
 }
 
 /** The native target that ends the subscription of an account descriptor. */
@@ -280,6 +282,119 @@ export function parseFrame(text: string): WalletFrame {
     // Error responses are text.
   }
   return { kind: 'error', text: text.trim() || 'Unexpected response.' };
+}
+
+const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, '0'));
+const HASH_SIZE = 32;
+const UNCONFIRMED = 0xffff_ffff;
+
+// The account of the node's binary account resource, each input spending a
+// tx of the account sharing that tx's hash.
+export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
+  const bytes = new Uint8Array(buffer);
+  const view = new DataView(buffer);
+  const text = new TextDecoder();
+  let at = 0;
+  const take = (size: number) => {
+    if (at + size > bytes.length) throw new RangeError('The account data is truncated.');
+    const start = at;
+    at += size;
+    return start;
+  };
+  const byte = () => bytes[take(1)];
+  const word = () => view.getUint32(take(4), true);
+  const variable = () => {
+    const prefix = byte();
+    if (prefix < 0xfd) return prefix;
+    if (prefix === 0xfd) return view.getUint16(take(2), true);
+    if (prefix === 0xfe) return word();
+    const start = take(8);
+    return view.getUint32(start, true) + view.getUint32(start + 4, true) * 2 ** 32;
+  };
+  const string = () => {
+    const size = variable();
+    const start = take(size);
+    return text.decode(bytes.subarray(start, start + size));
+  };
+  const hash = () => {
+    const start = take(HASH_SIZE);
+    let out = '';
+    for (let index = start + HASH_SIZE - 1; index >= start; index--) out += HEX[bytes[index]];
+    return out;
+  };
+  const hashes = () => Array.from({ length: variable() }, hash);
+
+  const descriptor = string();
+  const height = word();
+  const branches = Array.from({ length: variable() }, () => {
+    const branch = string();
+    const nextIndex = word();
+    const nextAddress = string();
+    return { descriptor: branch, next_index: nextIndex, next_address: nextAddress || null, used: variable() };
+  });
+
+  const keys = variable();
+  take(keys * HASH_SIZE);
+  const key = () => {
+    if (variable() >= keys) throw new RangeError('The account data names an unknown key.');
+  };
+
+  const count = variable();
+  const txs: WalletTx[] = [];
+  const linked: { hash: string }[] = [];
+  const links: number[] = [];
+  for (let index = 0; index < count; index++) {
+    const txHash = hash();
+    const txHeight = word();
+    const position = variable();
+    const time = word();
+    const coinbase = byte() !== 0;
+    const outputs = Array.from({ length: variable() }, () => {
+      const output = { index: variable(), value: variable() };
+      key();
+      return output;
+    });
+    const inputs = Array.from({ length: variable() }, () => {
+      const tx = variable();
+      if (tx > count) throw new RangeError('The account data names an unknown tx.');
+      const input = { hash: tx === 0 ? hash() : '', index: variable(), value: variable() };
+      if (tx !== 0) {
+        linked.push(input);
+        links.push(tx - 1);
+      }
+      key();
+      return input;
+    });
+    txs.push({
+      hash: txHash,
+      height: txHeight === UNCONFIRMED ? null : txHeight,
+      position,
+      time,
+      coinbase,
+      outputs,
+      inputs,
+    });
+  }
+
+  linked.forEach((input, index) => {
+    input.hash = txs[links[index]].hash;
+  });
+
+  const conflicts = Array.from({ length: variable() }, () => {
+    const complete = byte() !== 0;
+    const exact = byte() !== 0;
+    const pessimistic = hashes();
+    const optimistic = hashes();
+    const expected = hashes();
+    const members = Array.from({ length: variable() }, () => ({
+      hash: hash(),
+      inputs: Array.from({ length: variable() }, () => ({ hash: hash(), index: variable(), value: variable() })),
+    }));
+    return { complete, exact, pessimistic, optimistic, expected, txs: members };
+  });
+
+  if (at !== bytes.length) throw new RangeError('The account data has trailing bytes.');
+  return { descriptor, height, branches, txs, conflicts };
 }
 
 // Satoshis as coins, to the satoshi.
@@ -313,10 +428,17 @@ export function mergeAccount(
   update: WalletAccount,
   removed: readonly WalletRemoval[]
 ): WalletAccount {
-  const txs = new Map(account.txs.map((tx) => [tx.hash, tx]));
-  for (const removal of removed) txs.delete(removal.hash);
-  for (const tx of update.txs) txs.set(tx.hash, tx);
-  return { ...update, txs: [...txs.values()] };
+  const changed = new Map(update.txs.map((tx) => [tx.hash, tx]));
+  const dropped = new Set(removed.map((removal) => removal.hash));
+  const txs: WalletTx[] = [];
+  for (const tx of account.txs) {
+    const replaced = changed.get(tx.hash);
+    if (replaced === undefined && dropped.has(tx.hash)) continue;
+    txs.push(replaced ?? tx);
+    changed.delete(tx.hash);
+  }
+  txs.push(...changed.values());
+  return { ...update, txs };
 }
 
 /** The accounts with an update merged into the account it is of, if opened. */
@@ -335,12 +457,19 @@ const pointOf = (input: { hash: string; index: number }) => `${input.hash}:${Str
 // account it touches.
 export function walletTxs(accounts: readonly WalletAccount[]): WalletTx[] {
   const txs = new Map<string, WalletTx>();
+  const merged = new Set<string>();
   for (const account of accounts) {
     for (const tx of account.txs) {
-      const known = txs.get(tx.hash);
+      let known = txs.get(tx.hash);
       if (!known) {
-        txs.set(tx.hash, { ...tx, outputs: [...tx.outputs], inputs: [...tx.inputs] });
+        txs.set(tx.hash, tx);
         continue;
+      }
+
+      if (!merged.has(tx.hash)) {
+        known = { ...known, outputs: [...known.outputs], inputs: [...known.inputs] };
+        txs.set(tx.hash, known);
+        merged.add(tx.hash);
       }
 
       const outputs = new Set(known.outputs.map((output) => output.index));
@@ -646,9 +775,13 @@ export interface SpendGroup {
 }
 
 // The spends of each listed coin, by row, and of each unlisted coin that
-// conflicting txs spend. The spends of a coin share a lane, the lowest free
-// over their span.
-export function spendGroups(rows: readonly WalletEntry[], conflicts: readonly WalletConflict[] = []): SpendGroup[] {
+// conflicting txs spend, each starting above the limit row. The spends of a
+// coin share a lane, the lowest free over their span.
+export function spendGroups(
+  rows: readonly WalletEntry[],
+  conflicts: readonly WalletConflict[] = [],
+  limit = Infinity
+): SpendGroup[] {
   const indexes = new Map(rows.map((entry, index) => [entry.tx.hash, index]));
   const rivals = new Map<string, Set<string>>();
   for (const conflict of conflicts)
@@ -656,11 +789,20 @@ export function spendGroups(rows: readonly WalletEntry[], conflicts: readonly Wa
       for (const input of tx.inputs) rivals.set(pointOf(input), (rivals.get(pointOf(input)) ?? new Set()).add(tx.hash));
   const contested = [...rivals].filter(([, txs]) => txs.size > 1);
 
+  const first = new Map<number, number>();
+  rows.forEach((entry, spend) => {
+    for (const input of entry.tx.inputs) {
+      const coin = indexes.get(input.hash);
+      if (coin !== undefined && !first.has(coin)) first.set(coin, spend);
+    }
+  });
+
   const spends = new Map<number, Set<number>>();
   rows.forEach((entry, spend) => {
     for (const input of entry.tx.inputs) {
       const coin = indexes.get(input.hash);
-      if (coin !== undefined) spends.set(coin, (spends.get(coin) ?? new Set()).add(spend));
+      if (coin !== undefined && Math.min(coin, first.get(coin) ?? Infinity) < limit)
+        spends.set(coin, (spends.get(coin) ?? new Set()).add(spend));
     }
   });
 
@@ -683,6 +825,7 @@ export function spendGroups(rows: readonly WalletEntry[], conflicts: readonly Wa
   const ends: number[] = [];
   return [...listed, ...others]
     .map((group) => ({ ...group, top: Math.min(...span(group)), bottom: Math.max(...span(group)) }))
+    .filter((group) => group.top < limit)
     .sort((a, b) => a.top - b.top || a.bottom - b.bottom)
     .map(({ top, bottom, ...group }) => {
       let lane = ends.findIndex((end) => end < top);
@@ -762,7 +905,34 @@ export function updateNotice(
 export interface AccountFeed {
   /** The accounts to keep subscribed. */
   set: (accounts: readonly string[]) => void;
+  /** Subscribe a failed account again. */
+  retry: (descriptor: string) => void;
+  /** Stop loading an account, as a failure. */
+  cancel: (descriptor: string) => void;
   close: () => void;
+}
+
+/** The longest an account may take to load before it fails. */
+export const SNAPSHOT_TIMEOUT_MS = 600_000;
+
+/** The connections an account may lose while loading before it fails. */
+export const SNAPSHOT_ATTEMPTS = 2;
+
+// A refusal of an account as rejected if the account itself is refused,
+// otherwise as a failure, either explained.
+export function refusal(descriptor: string, text: string): WalletFrame {
+  switch (text) {
+    case 'Bad Request':
+      return { kind: 'rejected', descriptor, text: 'the descriptor is invalid, or its history or subscriptions exceed the limits of the node' };
+    case 'Not Implemented':
+      return { kind: 'failed', descriptor, text: 'This node does not index addresses, so it cannot load accounts.' };
+    case 'Not Acceptable':
+      return { kind: 'failed', descriptor, text: 'This node does not serve accounts in the binary format of this page.' };
+    case 'Internal Server Error':
+      return { kind: 'failed', descriptor, text: 'The node failed while loading the account.' };
+    default:
+      return { kind: 'failed', descriptor, text: `The node did not return the account (${text || 'empty reply'}).` };
+  }
 }
 
 // The targets that take a channel from the accounts it has subscribed to
@@ -787,41 +957,102 @@ export function splitAccounts(text: string): string[] {
 
 // Accounts on a channel of the client's socket, each subscribed once on each
 // connection and stopped when dropped, each frame to the listener. An account
-// the server refuses is not subscribed again until it is dropped and set.
+// the server refuses is not subscribed again until it is dropped and set, and
+// one that fails to load is not subscribed again until retried. An account
+// fails to load if its reply is unreadable or refused, if it takes too long,
+// if it is canceled, or if the connection closes too often while it loads.
 export function openAccountFeed(
   client: Pick<BlockchainClient, 'openChannel'>,
   listener: (frame: WalletFrame) => void,
   status: (phase: WalletPhase) => void
 ): AccountFeed {
-  let send: ((target: string, reply: (text: string) => void) => void) | undefined;
+  let send: SocketSend | undefined;
   let stopped = false;
   let wanted: readonly string[] = [];
   let subscribed: readonly string[] = [];
   let refused: readonly string[] = [];
+  let failed: readonly string[] = [];
+  const loading = new Map<string, ReturnType<typeof setTimeout>>();
+  const losses = new Map<string, number>();
 
-  const receive = (frame: WalletFrame, added?: string) => {
-    if (stopped) return;
-    if (frame.kind === 'error' && added !== undefined) {
-      subscribed = subscribed.filter((account) => account !== added);
-      refused = [...refused, added];
-      listener({ kind: 'rejected', descriptor: added, text: frame.text });
+  const settle = (descriptor: string) => {
+    const timer = loading.get(descriptor);
+    if (timer === undefined) return false;
+    clearTimeout(timer);
+    loading.delete(descriptor);
+    return true;
+  };
+
+  const fail = (descriptor: string, text: string) => {
+    settle(descriptor);
+    failed = [...failed, descriptor];
+    if (subscribed.includes(descriptor)) {
+      subscribed = subscribed.filter((account) => account !== descriptor);
+      send?.(walletStopTarget(descriptor), () => undefined);
+    }
+    listener({ kind: 'failed', descriptor, text });
+  };
+
+  const refuse = (descriptor: string, frame: WalletFrame) => {
+    if (frame.kind === 'failed') {
+      fail(descriptor, frame.text);
       return;
     }
+    subscribed = subscribed.filter((account) => account !== descriptor);
+    refused = [...refused, descriptor];
     listener(frame);
+  };
+
+  const opened = (account: WalletAccount) => {
+    losses.delete(account.descriptor);
+    listener({ kind: 'account', account });
+  };
+
+  const reply = (added: string) => (text: string) => {
+    if (stopped || !settle(added)) return;
+    const frame = parseFrame(text);
+    if (frame.kind === 'account') opened(frame.account);
+    else refuse(added, refusal(added, frame.kind === 'error' ? frame.text : ''));
+  };
+
+  const data = (added: string) => (bytes: ArrayBuffer) => {
+    if (stopped || !settle(added)) return;
+    try {
+      opened(decodeAccount(bytes));
+    } catch (error) {
+      fail(added, `The node's reply for the account could not be read (${error instanceof Error ? error.message : String(error)}).`);
+    }
   };
 
   const sync = () => {
     if (send === undefined) return;
-    const allowed = wanted.filter((account) => !refused.includes(account));
-    for (const { target, added } of feedTargets(subscribed, allowed))
-      send(target, (text) => {
-        receive(parseFrame(text), added);
-      });
+    const allowed = wanted.filter((account) => !refused.includes(account) && !failed.includes(account));
+    for (const { target, added } of feedTargets(subscribed, allowed)) {
+      if (added === undefined) {
+        send(target, () => undefined);
+        continue;
+      }
+      settle(added);
+      loading.set(
+        added,
+        setTimeout(() => {
+          fail(added, `The node did not return the account within ${String(SNAPSHOT_TIMEOUT_MS / 60_000)} minutes.`);
+        }, SNAPSHOT_TIMEOUT_MS)
+      );
+      listener({ kind: 'loading', descriptor: added });
+      send(target, reply(added), data(added));
+    }
+    for (const dropped of subscribed.filter((account) => !allowed.includes(account))) settle(dropped);
     subscribed = allowed;
   };
 
+  if (!client.openChannel) {
+    status('unavailable');
+    return { set: () => undefined, retry: () => undefined, cancel: () => undefined, close: () => undefined };
+  }
+
   status('connecting');
-  const leave = client.openChannel?.({
+  const leave = client.openChannel({
     open: (sender) => {
       send = sender;
       subscribed = [];
@@ -829,10 +1060,19 @@ export function openAccountFeed(
       sync();
     },
     notify: (text) => {
-      receive(parseFrame(text));
+      const frame = parseFrame(text);
+      if (!stopped && (frame.kind === 'update' || frame.kind === 'notice')) listener(frame);
     },
     close: () => {
       send = undefined;
+      subscribed = [];
+      for (const descriptor of [...loading.keys()]) {
+        settle(descriptor);
+        const lost = (losses.get(descriptor) ?? 0) + 1;
+        losses.set(descriptor, lost);
+        if (!stopped && lost >= SNAPSHOT_ATTEMPTS)
+          fail(descriptor, 'The connection to the node closed while loading the account, more than once.');
+      }
       if (!stopped) status('reconnecting');
     },
   });
@@ -841,13 +1081,23 @@ export function openAccountFeed(
     set: (accounts) => {
       wanted = accounts;
       refused = refused.filter((account) => accounts.includes(account));
+      failed = failed.filter((account) => accounts.includes(account));
       sync();
+    },
+    retry: (descriptor) => {
+      failed = failed.filter((account) => account !== descriptor);
+      losses.delete(descriptor);
+      sync();
+    },
+    cancel: (descriptor) => {
+      if (loading.has(descriptor)) fail(descriptor, 'Loading the account was stopped.');
     },
     close: () => {
       wanted = [];
       sync();
+      for (const descriptor of [...loading.keys()]) settle(descriptor);
       stopped = true;
-      leave?.();
+      leave();
     },
   };
 }

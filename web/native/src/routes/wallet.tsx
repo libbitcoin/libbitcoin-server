@@ -75,12 +75,29 @@ export function useCoinUnit(): string {
   return configuration ? coinUnit(configuration.coin, configuration.network) : '';
 }
 
+/** How an account is loading: the feed's phase, when its load began, why it
+ * failed, and its retry and cancel. */
+export interface AccountLoad {
+  phase: WalletPhase;
+  started?: number;
+  failure?: string;
+  retry: () => void;
+  cancel: () => void;
+}
+
+// A record without a key.
+function without<Value>(record: Readonly<Record<string, Value>>, key: string): Record<string, Value> {
+  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
+}
+
 /** The accounts of descriptors, scanned by the node and kept current, each update announced. */
 export function useAccountFeed(accounts: readonly string[], onRejected?: (descriptor: string) => void) {
   const [phase, setPhase] = useState<WalletPhase>('connecting');
   const [opened, setOpened] = useState<Record<string, WalletAccount>>({});
   const [error, setError] = useState<string>();
   const [refused, setRefused] = useState<readonly string[]>([]);
+  const [loading, setLoading] = useState<Readonly<Record<string, number>>>({});
+  const [failed, setFailed] = useState<Readonly<Record<string, string>>>({});
   const [feed, setFeed] = useState<AccountFeed>();
   const client = useBlockchainClient();
   const coinUnit = useCoinUnit();
@@ -96,12 +113,20 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
       (frame) => {
         if (frame.kind === 'account') {
           setOpened((current) => ({ ...current, [frame.account.descriptor]: frame.account }));
+          setLoading((current) => without(current, frame.account.descriptor));
+        } else if (frame.kind === 'loading') {
+          setLoading((current) => ({ ...current, [frame.descriptor]: Date.now() }));
+          setFailed((current) => without(current, frame.descriptor));
+        } else if (frame.kind === 'failed') {
+          setLoading((current) => without(current, frame.descriptor));
+          setFailed((current) => ({ ...current, [frame.descriptor]: frame.text }));
         } else if (frame.kind === 'update') {
           setOpened((current) => mergeAccounts(current, frame.account, frame.removed));
           const notice = updateNotice(frame.account, frame.removed, unit.current);
           if (notice) notifyBrowser(notice.title, notice.body, () => undefined);
         } else if (frame.kind === 'rejected') {
-          setError(`The node refused ${accountName(frame.descriptor)} (${frame.text}).`);
+          setLoading((current) => without(current, frame.descriptor));
+          setError(`The node refused ${accountName(frame.descriptor)}: ${frame.text}.`);
           setRefused((current) => [...current, frame.descriptor]);
           rejected.current?.(frame.descriptor);
         } else if (frame.kind === 'error') {
@@ -119,13 +144,83 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
     feed?.set(accounts);
   }, [feed, accounts]);
 
-  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, error, setError };
+  const load = (descriptor: string): AccountLoad => ({
+    phase,
+    started: loading[descriptor],
+    failure: failed[descriptor],
+    retry: () => feed?.retry(descriptor),
+    cancel: () => feed?.cancel(descriptor),
+  });
+
+  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, load, error, setError };
 }
 
 /** Whether the feed is live, or connecting. */
 export function FeedStatus({ live, phase }: { live: boolean; phase: WalletPhase }) {
+  if (phase === 'unavailable') return null;
   return (
     <LiveStatus state={live ? 'live' : phase === 'reconnecting' ? 'reconnecting' : 'connecting'} />
+  );
+}
+
+const SLOW_LOAD_MS = 10_000;
+
+// Milliseconds as minutes and seconds.
+function elapsed(milliseconds: number): string {
+  const seconds = Math.floor(milliseconds / 1_000);
+  const minutes = Math.floor(seconds / 60);
+  return minutes > 0 ? `${String(minutes)}m ${String(seconds % 60).padStart(2, '0')}s` : `${String(seconds)}s`;
+}
+
+// The state of an account not yet loaded: why it failed with a retry, the
+// connection awaited, or the time it has been loading with a stop.
+function AccountPending({ load }: { load?: AccountLoad }) {
+  const [now, setNow] = useState(() => Date.now());
+  const started = load?.started;
+  useEffect(() => {
+    if (started === undefined) return;
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, 1_000);
+    return () => {
+      clearInterval(timer);
+    };
+  }, [started]);
+
+  if (load?.failure !== undefined) {
+    return (
+      <div className="space-y-3">
+        <p role="alert" className="text-sm text-red-300">
+          {load.failure}
+        </p>
+        <button type="button" className={ACTION} onClick={load.retry}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  if (load?.phase === 'unavailable')
+    return <p className="text-textMuted text-sm">Accounts load over a live connection to the node, which this page does not have.</p>;
+
+  if (load?.phase === 'connecting' || load?.phase === 'reconnecting')
+    return (
+      <Spinner label={load.phase === 'connecting' ? 'Connecting to the node…' : 'Reconnecting to the node…'} />
+    );
+
+  const spent = started === undefined ? 0 : Math.max(now - started, 0);
+  return (
+    <div className="space-y-3">
+      <Spinner label={started === undefined ? 'Scanning…' : `Scanning… ${elapsed(spent)}`} />
+      {spent >= SLOW_LOAD_MS && load && (
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="text-textMuted text-sm">An account with a long history can take minutes to load.</p>
+          <button type="button" className={ACTION} onClick={load.cancel}>
+            Stop
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -222,7 +317,7 @@ export function WalletPage() {
   const [satoshis, setSatoshis] = useSatoshis();
   const [walletSatoshis, setWalletSatoshis] = useWalletSatoshis();
   const [input, setInput] = useState('');
-  const { live, phase, opened, refused, error, setError } = useAccountFeed(accounts, (descriptor) => {
+  const { live, phase, opened, refused, load, error, setError } = useAccountFeed(accounts, (descriptor) => {
     setAccounts((current) => current.filter((account) => account !== descriptor));
   });
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
@@ -316,6 +411,7 @@ export function WalletPage() {
           descriptor={descriptor}
           account={opened[descriptor]}
           refused={refused.includes(descriptor)}
+          load={load(descriptor)}
           unit={unit}
           inSatoshis={inSatoshiUnits(satoshis, descriptor)}
           onUnit={() => {
@@ -358,6 +454,7 @@ export function AccountCard({
   descriptor,
   account,
   refused = false,
+  load,
   address,
   unit,
   inSatoshis,
@@ -372,6 +469,7 @@ export function AccountCard({
   descriptor: string;
   account?: WalletAccount;
   refused?: boolean;
+  load?: AccountLoad;
   address?: string;
   unit: string;
   inSatoshis: boolean;
@@ -476,7 +574,7 @@ export function AccountCard({
           </div>
 
           {account === undefined ? (
-            !refused && <p className="text-textMuted text-sm">Scanning…</p>
+            !refused && <AccountPending load={load} />
           ) : (
             <>
               <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -720,9 +818,7 @@ function TransactionList({
   }, []);
   const groups = useMemo(
     () =>
-      spendGroups(ordered, conflicts)
-        .filter((group) => Math.min(...group.spends, group.coin ?? Infinity) < shown)
-        .map((group) => (compact ? { ...group, lane: 0 } : group)),
+      spendGroups(ordered, conflicts, shown).map((group) => (compact ? { ...group, lane: 0 } : group)),
     [ordered, conflicts, shown, compact]
   );
   const lanes = groups.reduce((most, group) => Math.max(most, group.lane + 1), 0);
@@ -823,10 +919,16 @@ function TransactionList({
 }
 
 // Download an account as a json file.
+// The account as a json file, written by tx so that no one string holds it.
 function exportAccount(account: WalletAccount) {
-  const data = JSON.stringify(account, null, 2);
-  const url = URL.createObjectURL(new Blob([`${data}
-`], { type: 'application/json' }));
+  const { descriptor, height, branches, txs, conflicts } = account;
+  const parts = [`${JSON.stringify({ descriptor, height, branches }).slice(0, -1)},"txs":[`];
+  txs.forEach((tx, index) => {
+    parts.push(index === 0 ? JSON.stringify(tx) : `,${JSON.stringify(tx)}`);
+  });
+  parts.push(`],"conflicts":${JSON.stringify(conflicts)}}
+`);
+  const url = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
   link.download = 'libbitcoin-account.json';

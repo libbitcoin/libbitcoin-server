@@ -42,7 +42,7 @@ export function AddressPage() {
   const encoded = inferAddressType(addressValue) ? addressValue : undefined;
   const descriptor = paramValue ? `addr(${encoded ?? canonicalHash ?? paramValue.toLowerCase()})` : '';
   const accounts = useMemo(() => (descriptor ? [descriptor] : []), [descriptor]);
-  const { live, phase, opened, refused, error } = useAccountFeed(accounts);
+  const { live, phase, opened, refused, load, error } = useAccountFeed(accounts);
   const account = opened[descriptor] as WalletAccount | undefined;
   const unit = useCoinUnit();
   const [satoshis, setSatoshis] = useSatoshis();
@@ -108,6 +108,7 @@ export function AddressPage() {
         descriptor={descriptor}
         account={account}
         refused={refused.includes(descriptor)}
+        load={load(descriptor)}
         address={addressValue}
         unit={unit}
         inSatoshis={inSatoshis}
