@@ -11,7 +11,8 @@ import { addressPath, blockByHeightPath, dashboardPath, transactionOutputPath } 
 import { PAGE_ACTIONS, PAGE_ASIDE, PAGE_HEADER, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import { inferAddressType } from '@/lib/utils/address';
 import { formatAmount, inSatoshiUnits, satoshiUnit, setUnits, walletUnspent, type WalletAccount } from '@/lib/wallet';
-import { AccountCard, FeedError, FeedStatus, useAccountFeed, useCoinUnit, useSatoshis } from '@/routes/wallet';
+import { useAccountFeed } from '@/app/account-feed';
+import { AccountCard, FeedError, FeedStatus, useCoinUnit, useSatoshis } from '@/routes/wallet';
 import {
   lookupLibbitcoinAddressAlias,
   rememberLibbitcoinAddressAlias,

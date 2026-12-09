@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
+import { useAccountFeed } from '@/app/account-feed';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { inSatoshiUnits, linkedDescriptor, setUnits } from '@/lib/wallet';
 import {
@@ -8,7 +9,6 @@ import {
   FeedStatus,
   WalletHeader,
   loadedAccounts,
-  useAccountFeed,
   useCoinUnit,
   useSatoshis,
   useWalletSatoshis,

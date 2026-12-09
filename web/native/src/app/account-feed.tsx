@@ -1,0 +1,204 @@
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useBlockchainClient, useTurbo } from '@/lib/api/client';
+import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
+import { notifyBrowser } from '@/lib/utils/notify';
+import {
+  accountName,
+  coinUnit,
+  feedAccounts,
+  mergeAccounts,
+  openAccountFeed,
+  updateNotice,
+  type AccountFeed,
+  type WalletAccount,
+  type WalletPhase,
+} from '@/lib/wallet';
+
+/** How an account is loading: the feed's phase, when its load began, why it
+ * failed, and its retry and cancel. */
+export interface AccountLoad {
+  phase: WalletPhase;
+  started?: number;
+  failure?: string;
+  retry: () => void;
+  cancel: () => void;
+}
+
+/** How long the tab keeps data no page is showing. */
+export const RETAIN_MS = 600_000;
+const RETAIN_COUNT = 3;
+
+interface AccountFeedState {
+  phase: WalletPhase;
+  opened: Readonly<Record<string, WalletAccount>>;
+  refused: readonly string[];
+  loading: Readonly<Record<string, number>>;
+  failed: Readonly<Record<string, string>>;
+  error?: string;
+  setError: (error?: string) => void;
+  feed?: AccountFeed;
+  hold: (accounts: readonly string[], rejected: (descriptor: string) => void) => () => void;
+}
+
+const AccountFeedContext = createContext<AccountFeedState | null>(null);
+
+// A record without a key.
+function without<Value>(record: Readonly<Record<string, Value>>, key: string): Record<string, Value> {
+  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
+}
+
+// A record with only the keys listed.
+function within<Value>(record: Readonly<Record<string, Value>>, keys: readonly string[]): Readonly<Record<string, Value>> {
+  const kept = Object.entries(record).filter(([name]) => keys.includes(name));
+  return kept.length === Object.keys(record).length ? record : Object.fromEntries(kept);
+}
+
+const sameAccounts = (left: readonly string[], right: readonly string[]) =>
+  left.length === right.length && left.every((account) => right.includes(account));
+
+/** The accounts of the tab, each kept current while held by a page and for a
+ * time after the last page releases it. */
+export function AccountFeedProvider({ children }: { children: ReactNode }) {
+  const [phase, setPhase] = useState<WalletPhase>('connecting');
+  const [opened, setOpened] = useState<Readonly<Record<string, WalletAccount>>>({});
+  const [error, setError] = useState<string>();
+  const [refused, setRefused] = useState<readonly string[]>([]);
+  const [loading, setLoading] = useState<Readonly<Record<string, number>>>({});
+  const [failed, setFailed] = useState<Readonly<Record<string, string>>>({});
+  const [feed, setFeed] = useState<AccountFeed>();
+  const [wanted, setWanted] = useState<readonly string[]>([]);
+  const client = useBlockchainClient();
+  const { turbo } = useTurbo();
+  const { data: configuration } = useServerConfiguration();
+  const unit = useRef('');
+  const parallel = useRef(true);
+  const rejecting = useRef(new Set<(descriptor: string) => void>());
+  const held = useRef(new Map<string, number>());
+  const released = useRef(new Map<string, number>());
+  useEffect(() => {
+    unit.current = configuration ? coinUnit(configuration.coin, configuration.network) : '';
+    parallel.current = turbo && configuration?.turbo !== false;
+  }, [turbo, configuration]);
+
+  const refresh = useCallback(() => {
+    const next = feedAccounts(held.current, released.current, Date.now(), RETAIN_COUNT, RETAIN_MS);
+    for (const descriptor of [...released.current.keys()]) if (!next.includes(descriptor)) released.current.delete(descriptor);
+    setWanted((current) => (sameAccounts(current, next) ? current : next));
+  }, []);
+
+  const hold = useCallback(
+    (accounts: readonly string[], rejected: (descriptor: string) => void) => {
+      for (const account of accounts) {
+        held.current.set(account, (held.current.get(account) ?? 0) + 1);
+        released.current.delete(account);
+      }
+      rejecting.current.add(rejected);
+      refresh();
+      return () => {
+        const now = Date.now();
+        for (const account of accounts) {
+          const count = (held.current.get(account) ?? 1) - 1;
+          if (count > 0) held.current.set(account, count);
+          else {
+            held.current.delete(account);
+            released.current.set(account, now);
+          }
+        }
+        rejecting.current.delete(rejected);
+        refresh();
+      };
+    },
+    [refresh]
+  );
+
+  useEffect(() => {
+    const opening = openAccountFeed(
+      client,
+      (frame) => {
+        if (frame.kind === 'account') {
+          setOpened((current) => ({ ...current, [frame.account.descriptor]: frame.account }));
+          setLoading((current) => without(current, frame.account.descriptor));
+        } else if (frame.kind === 'loading') {
+          setLoading((current) => ({ ...current, [frame.descriptor]: Date.now() }));
+          setFailed((current) => without(current, frame.descriptor));
+        } else if (frame.kind === 'failed') {
+          setLoading((current) => without(current, frame.descriptor));
+          setFailed((current) => ({ ...current, [frame.descriptor]: frame.text }));
+        } else if (frame.kind === 'update') {
+          setOpened((current) => mergeAccounts(current, frame.account, frame.removed));
+          const notice = updateNotice(frame.account, frame.removed, unit.current);
+          if (notice) notifyBrowser(notice.title, notice.body, () => undefined);
+        } else if (frame.kind === 'rejected') {
+          setLoading((current) => without(current, frame.descriptor));
+          setError(`The node refused ${accountName(frame.descriptor)}: ${frame.text}.`);
+          setRefused((current) => [...current, frame.descriptor]);
+          for (const rejected of rejecting.current) rejected(frame.descriptor);
+        } else if (frame.kind === 'error') {
+          setError(frame.text);
+        }
+      },
+      setPhase,
+      () => parallel.current
+    );
+    setFeed(opening);
+    return () => {
+      opening.close();
+    };
+  }, [client]);
+
+  useEffect(() => {
+    feed?.set(wanted);
+    setOpened((current) => within(current, wanted));
+    setLoading((current) => within(current, wanted));
+    setFailed((current) => within(current, wanted));
+    setRefused((current) => (current.every((account) => wanted.includes(account)) ? current : current.filter((account) => wanted.includes(account))));
+  }, [feed, wanted]);
+
+  useEffect(() => {
+    if (released.current.size === 0) return;
+    const first = Math.min(...released.current.values());
+    const timer = setTimeout(refresh, Math.max(first + RETAIN_MS - Date.now(), 0));
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [wanted, refresh]);
+
+  return (
+    <AccountFeedContext.Provider value={{ phase, opened, refused, loading, failed, error, setError, feed, hold }}>
+      {children}
+    </AccountFeedContext.Provider>
+  );
+}
+
+/** The accounts of descriptors, scanned by the node and kept current, each update announced. */
+export function useAccountFeed(accounts: readonly string[], onRejected?: (descriptor: string) => void) {
+  const state = useContext(AccountFeedContext);
+  if (!state) throw new Error('AccountFeedProvider missing in component tree');
+  const { phase, opened, refused, loading, failed, error, setError, feed, hold } = state;
+  const rejected = useRef(onRejected);
+  useEffect(() => {
+    rejected.current = onRejected;
+  }, [onRejected]);
+  useEffect(
+    () =>
+      hold(accounts, (descriptor) => {
+        if (accounts.includes(descriptor)) rejected.current?.(descriptor);
+      }),
+    [hold, accounts]
+  );
+
+  const load = (descriptor: string): AccountLoad => ({
+    phase,
+    started: loading[descriptor],
+    failure: failed[descriptor],
+    retry: () => feed?.retry(descriptor),
+    cancel: () => feed?.cancel(descriptor),
+  });
+
+  const pending =
+    phase === 'unavailable'
+      ? 0
+      : accounts.filter((descriptor) => !(descriptor in opened) && !(descriptor in failed) && !refused.includes(descriptor)).length;
+
+  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, pending, load, error, setError };
+}

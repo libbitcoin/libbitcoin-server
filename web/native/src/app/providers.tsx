@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BlockchainClientProvider, TurboProvider, createBlockchainClient } from '@/lib/api/client';
 import { BlockchainEventCacheUpdater } from '@/lib/hooks/useBlockchainData';
 import { SavedInvestigationsProvider } from './saved-investigations';
+import { AccountFeedProvider, RETAIN_MS } from './account-feed';
 import { AddressQueriesDisabledError, errorStatus } from '@/lib/api/errors';
 
 function readLocalStorage(key: string): string | null {
@@ -33,6 +34,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
         defaultOptions: {
           queries: {
             staleTime: 30_000,
+            gcTime: RETAIN_MS,
             refetchOnWindowFocus: false,
             retry: (failures, error) =>
               failures < 1 &&
@@ -53,9 +55,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <BlockchainClientProvider client={blockchainClient}>
         <QueryClientProvider client={queryClient}>
           <BlockchainEventCacheUpdater />
-          <SavedInvestigationsProvider>
-            {children}
-          </SavedInvestigationsProvider>
+          <AccountFeedProvider>
+            <SavedInvestigationsProvider>
+              {children}
+            </SavedInvestigationsProvider>
+          </AccountFeedProvider>
         </QueryClientProvider>
       </BlockchainClientProvider>
     </TurboProvider>

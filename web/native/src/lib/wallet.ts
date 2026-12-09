@@ -968,6 +968,23 @@ export function feedTargets(
   ];
 }
 
+/** The accounts a feed keeps: those held, then the most recently released
+ * within the retention time, at most a count of them. */
+export function feedAccounts(
+  held: ReadonlyMap<string, number>,
+  released: ReadonlyMap<string, number>,
+  now: number,
+  count: number,
+  retain: number
+): string[] {
+  const kept = [...released]
+    .filter(([, at]) => now - at < retain)
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, count)
+    .map(([account]) => account);
+  return [...held.keys(), ...kept];
+}
+
 /** The descriptors of whitespace-separated text, each address as addr(address). */
 export function splitAccounts(text: string): string[] {
   return text

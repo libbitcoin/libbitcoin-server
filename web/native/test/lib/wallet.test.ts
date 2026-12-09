@@ -17,6 +17,7 @@ import {
   linkedDescriptor,
   postedAccounts,
   loadAccounts,
+  feedAccounts,
   feedTargets,
   openAccountFeed,
   mergeAccount,
@@ -592,6 +593,15 @@ test('wallet__decode_account__truncated__throws', () => {
 
 test('wallet__decode_account__trailing_bytes__throws', () => {
   expect(() => decodeAccount(new Uint8Array([...new Uint8Array(accountData()), 0]).buffer)).toThrow('The account data has trailing bytes.');
+});
+
+test('wallet__feed_accounts__released__latest_within_retention', () => {
+  const released = new Map([['a', 100], ['b', 900], ['c', 950], ['d', 990]]);
+  expect(feedAccounts(new Map([['h', 1]]), released, 1_000, 2, 500)).toEqual(['h', 'd', 'c']);
+});
+
+test('wallet__feed_accounts__expired__dropped', () => {
+  expect(feedAccounts(new Map(), new Map([['a', 0]]), 1_000, 3, 1_000)).toEqual([]);
 });
 
 test('wallet__wallet_target__no_turbo__turbo_false', () => {

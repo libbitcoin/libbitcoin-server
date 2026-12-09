@@ -6,13 +6,13 @@ import { AddressQRCode } from '@/components/qr-code';
 import { CopyButton } from '@/components/copy-button';
 import { RelativeTime } from '@/components/relative-time';
 import { Spinner, SpinnerIcon } from '@/components/spinner';
-import { useBlockchainClient, useTurbo, type TransactionSizes } from '@/lib/api/client';
+import { useAccountFeed, type AccountLoad } from '@/app/account-feed';
+import { type TransactionSizes } from '@/lib/api/client';
 import { formatTimestamp } from '@/lib/utils/format';
 import { useServerConfiguration, useTransactionSizes } from '@/lib/hooks/useBlockchainData';
 import { formatTemplateRate } from '@/lib/utils/pool-template';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { accountPath, addressPath, transactionOutputPath, transactionPath } from '@/lib/utils/routes';
-import { notifyBrowser } from '@/lib/utils/notify';
 import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   WALLET_READY,
@@ -36,12 +36,8 @@ import {
   type SpendGroup,
   saveAccounts,
   saveCollapsed,
-  mergeAccounts,
-  openAccountFeed,
   postedAccounts,
-  type AccountFeed,
   toggleItem,
-  updateNotice,
   isTainted,
   walletBalance,
   walletEntries,
@@ -73,96 +69,6 @@ const ACTION =
 export function useCoinUnit(): string {
   const { data: configuration } = useServerConfiguration();
   return configuration ? coinUnit(configuration.coin, configuration.network) : '';
-}
-
-/** How an account is loading: the feed's phase, when its load began, why it
- * failed, and its retry and cancel. */
-export interface AccountLoad {
-  phase: WalletPhase;
-  started?: number;
-  failure?: string;
-  retry: () => void;
-  cancel: () => void;
-}
-
-// A record without a key.
-function without<Value>(record: Readonly<Record<string, Value>>, key: string): Record<string, Value> {
-  return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
-}
-
-/** The accounts of descriptors, scanned by the node and kept current, each update announced. */
-export function useAccountFeed(accounts: readonly string[], onRejected?: (descriptor: string) => void) {
-  const [phase, setPhase] = useState<WalletPhase>('connecting');
-  const [opened, setOpened] = useState<Record<string, WalletAccount>>({});
-  const [error, setError] = useState<string>();
-  const [refused, setRefused] = useState<readonly string[]>([]);
-  const [loading, setLoading] = useState<Readonly<Record<string, number>>>({});
-  const [failed, setFailed] = useState<Readonly<Record<string, string>>>({});
-  const [feed, setFeed] = useState<AccountFeed>();
-  const client = useBlockchainClient();
-  const coinUnit = useCoinUnit();
-  const { turbo } = useTurbo();
-  const { data: configuration } = useServerConfiguration();
-  const unit = useRef(coinUnit);
-  const rejected = useRef(onRejected);
-  const parallel = useRef(true);
-  useEffect(() => {
-    unit.current = coinUnit;
-    rejected.current = onRejected;
-    parallel.current = turbo && configuration?.turbo !== false;
-  }, [coinUnit, onRejected, turbo, configuration]);
-  useEffect(() => {
-    const opening = openAccountFeed(
-      client,
-      (frame) => {
-        if (frame.kind === 'account') {
-          setOpened((current) => ({ ...current, [frame.account.descriptor]: frame.account }));
-          setLoading((current) => without(current, frame.account.descriptor));
-        } else if (frame.kind === 'loading') {
-          setLoading((current) => ({ ...current, [frame.descriptor]: Date.now() }));
-          setFailed((current) => without(current, frame.descriptor));
-        } else if (frame.kind === 'failed') {
-          setLoading((current) => without(current, frame.descriptor));
-          setFailed((current) => ({ ...current, [frame.descriptor]: frame.text }));
-        } else if (frame.kind === 'update') {
-          setOpened((current) => mergeAccounts(current, frame.account, frame.removed));
-          const notice = updateNotice(frame.account, frame.removed, unit.current);
-          if (notice) notifyBrowser(notice.title, notice.body, () => undefined);
-        } else if (frame.kind === 'rejected') {
-          setLoading((current) => without(current, frame.descriptor));
-          setError(`The node refused ${accountName(frame.descriptor)}: ${frame.text}.`);
-          setRefused((current) => [...current, frame.descriptor]);
-          rejected.current?.(frame.descriptor);
-        } else if (frame.kind === 'error') {
-          setError(frame.text);
-        }
-      },
-      setPhase,
-      () => parallel.current
-    );
-    setFeed(opening);
-    return () => {
-      opening.close();
-    };
-  }, [client]);
-  useEffect(() => {
-    feed?.set(accounts);
-  }, [feed, accounts]);
-
-  const load = (descriptor: string): AccountLoad => ({
-    phase,
-    started: loading[descriptor],
-    failure: failed[descriptor],
-    retry: () => feed?.retry(descriptor),
-    cancel: () => feed?.cancel(descriptor),
-  });
-
-  const pending =
-    phase === 'unavailable'
-      ? 0
-      : accounts.filter((descriptor) => !(descriptor in opened) && !(descriptor in failed) && !refused.includes(descriptor)).length;
-
-  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, pending, load, error, setError };
 }
 
 /** Whether the feed is live, or connecting. */
