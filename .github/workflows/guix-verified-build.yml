@@ -270,8 +270,6 @@ jobs:
       host: ${{ inputs.host }}
       toolchain: ${{ inputs.toolchain }}
       runner: ${{ inputs.image-principle }}
-      definition-repository: libbitcoin-server
-      ref: ${{ inputs.skip-resolve && inputs.ref-server || needs.resolve.outputs.server }}
 
   ensure-sdk:
     needs: [resolve]
@@ -279,8 +277,6 @@ jobs:
     uses: ./.github/workflows/guix-ensure-sdk.yml
     with:
       sdk: ${{ inputs.sdk }}
-      definition-repository: libbitcoin-server
-      ref: ${{ inputs.skip-resolve && inputs.ref-server || needs.resolve.outputs.server }}
 
   build:
     needs: [resolve, ensure-toolchain, ensure-sdk]
