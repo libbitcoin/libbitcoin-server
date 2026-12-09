@@ -107,10 +107,6 @@ jobs:
 
     uses: ./.github/workflows/guix-prewarm.yml
 
-    with:
-      definition-repository: libbitcoin-server
-      ref: ${{ needs.validate-tags.outputs.server }}
-
   # ---------------------------------------------------------------------------
   # Matrix of verified builds
   # ---------------------------------------------------------------------------
