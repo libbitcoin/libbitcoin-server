@@ -54,6 +54,21 @@ body {
 .graph-edge-selected .graph-edge-line, .graph-edge:hover .graph-edge-line, .graph-edge:focus-visible .graph-edge-line {
   stroke-opacity: 1; stroke-width: 3;
 }
+.graph-output-card {
+  fill: var(--theme-surface);
+  stroke: var(--theme-text-muted);
+  stroke-opacity: .4;
+  stroke-width: 1;
+}
+.graph-competing .graph-output-card { stroke: var(--theme-accent-secondary); stroke-opacity: 1; }
+.graph-output-heading { fill: var(--theme-accent); font-size: 12px; font-weight: 600; }
+.graph-competing .graph-output-heading { fill: var(--theme-accent-secondary); }
+.graph-output-amount { fill: var(--theme-text-primary); font-size: 12px; }
+.graph-output.graph-edge-selected .graph-output-card,
+.graph-output:hover .graph-output-card,
+.graph-output:focus-visible .graph-output-card {
+  stroke: var(--theme-accent); stroke-opacity: 1; stroke-width: 3;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .line-enter {

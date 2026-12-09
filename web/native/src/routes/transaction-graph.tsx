@@ -23,6 +23,8 @@ import {
   GRAPH_BATCH_SIZE,
   GRAPH_NODE_LIMIT,
   graphEdges,
+  graphOutputGroups,
+  formatGraphFeeRate,
   graphNodes,
   graphRequestQueue,
   readGraphNodes,
@@ -84,6 +86,14 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
   );
   const { edges, total } = graphEdges(ids, data);
   const selectedEdge = edges.find((edge) => edge.id === edgeId);
+  const selectedGroup = selectedEdge
+    ? graphOutputGroups(edges).find(
+        (group) =>
+          group.from === selectedEdge.from &&
+          group.output === selectedEdge.output &&
+          group.spenders.length > 1
+      )
+    : undefined;
   const selectedQuery = queries[ids.indexOf(selected)];
   const busy = queries.some((query) => query.isFetching);
   const errors = queries.filter((query) => query.isError).length;
@@ -224,14 +234,62 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
         >
           {selectedEdge && (
             <div className="border-accent/40 space-y-2 rounded-lg border p-3 text-sm">
-              <p className="text-accent font-semibold">Spending connection</p>
+              <p className="text-accent font-semibold">
+                {selectedGroup ? 'Competing spends' : 'Spending connection'}
+              </p>
               <Link
                 className="text-accent block break-all hover:underline"
                 to={transactionOutputPath(selectedEdge.from, selectedEdge.output)}
               >
                 Output {selectedEdge.output} · {formatHash(selectedEdge.from, 6)}
               </Link>
-              <p className="text-textMuted">↓ {formatSats(selectedEdge.value)}</p>
+              <p className="text-textMuted">
+                Spent output:{' '}
+                {selectedEdge.value === undefined ? 'unavailable' : formatSats(selectedEdge.value)}
+              </p>
+              {selectedGroup && (
+                <>
+                  <p className="text-textMuted text-xs">
+                    These {selectedGroup.spenders.length} transactions in this graph spend the same
+                    output. The amount describes that single output.
+                  </p>
+                  <ul className="space-y-2" aria-label="Competing spending transactions">
+                    {selectedGroup.spenders.map((txid) => {
+                      const node = nodes.find((item) => item.txid === txid);
+                      const edge = selectedGroup.edges.find((item) => item.to === txid);
+                      if (!edge) return null;
+                      return (
+                        <li key={txid}>
+                          <button
+                            type="button"
+                            className="border-accent/30 hover:bg-accent/10 aria-pressed:bg-accent/10 w-full space-y-1 rounded-lg border p-2 text-left"
+                            aria-pressed={selected === txid}
+                            aria-label={`Select competing transaction ${txid}`}
+                            onClick={() => {
+                              setSelection(txid);
+                              setEdgeId(edge.id);
+                            }}
+                          >
+                            <span className="text-accent block font-mono text-xs">
+                              {formatHash(txid, 8)}
+                            </span>
+                            <span className="text-textMuted block text-xs">
+                              {node?.data?.status ?? 'unavailable'}
+                              {node?.error && node.data ? ' · stale' : ''}
+                              {node?.data?.height === undefined
+                                ? ''
+                                : ` · Block ${formatNumber(node.data.height)}`}
+                            </span>
+                            <span className="text-textMuted block text-xs">
+                              Fee rate: {node?.data ? formatGraphFeeRate(node.data) : 'Unavailable'}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              )}
               <Link
                 className="text-accent block break-all hover:underline"
                 to={transactionInputPath(selectedEdge.to, selectedEdge.input)}
@@ -308,8 +366,11 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
         </aside>
       </div>
       <p className="text-textMuted text-xs">
-        Connections show spent outputs, not ownership. A missing connection does not establish that
-        an output is unspent. Saved graphs reopen these transactions using the node’s current data.
+        Connections describe spent outputs; they do not establish ownership or trace particular
+        input funds to destination outputs. Competing spends are grouped by the same transaction ID
+        and output index. Only connections in this graph are shown; a missing connection does not
+        establish that an output is unspent. Saved graphs reopen these transactions using the node’s
+        current data.
       </p>
     </div>
   );
@@ -356,6 +417,8 @@ function TransactionInspector({
         <dd>{formatNumber(tx.virtual)} vB</dd>
         <dt className="text-textMuted">Fee</dt>
         <dd>{tx.coinbase ? 'Coinbase' : formatSats(tx.fee)}</dd>
+        <dt className="text-textMuted">Fee rate</dt>
+        <dd>{formatGraphFeeRate(tx)}</dd>
       </dl>
       {(tx.inputs === null || tx.outputs === null) && (
         <div className="text-accentSecondary space-y-2 text-sm">
@@ -501,9 +564,8 @@ function GraphOutput({
     retry: false,
   });
   const spenders = query.data ?? [];
-  const remaining = [...new Set(spenders.map((point) => point.hash))].filter(
-    (id) => !ids.includes(id)
-  );
+  const uniqueSpenders = [...new Set(spenders.map((point) => point.hash))];
+  const remaining = uniqueSpenders.filter((id) => !ids.includes(id));
   return (
     <div className="border-accent/20 space-y-2 rounded-lg border p-3 text-xs">
       <div className="flex flex-wrap justify-between gap-2">
@@ -542,6 +604,12 @@ function GraphOutput({
           )}
           {query.isSuccess && spenders.length === 0 && (
             <p className="text-textMuted">No known spenders.</p>
+          )}
+          {uniqueSpenders.length > 1 && (
+            <div className="text-accentSecondary space-y-1">
+              <p className="font-semibold">Competing spends · {uniqueSpenders.length}</p>
+              <p className="text-textMuted">These transactions spend the same output.</p>
+            </div>
           )}
           {remaining.length > 1 && (
             <button

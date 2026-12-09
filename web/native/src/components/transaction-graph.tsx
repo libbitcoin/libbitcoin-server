@@ -5,6 +5,10 @@ import { HEADER_ACTION } from '@/lib/utils/styles';
 import {
   GRAPH_CARD_HEIGHT,
   GRAPH_CARD_WIDTH,
+  GRAPH_OUTPUT_SPACING,
+  GRAPH_OUTPUT_WIDTH,
+  formatGraphFeeRate,
+  graphOutputGroups,
   layoutGraph,
   type GraphEdge,
 } from '@/lib/utils/transaction-graph';
@@ -46,6 +50,7 @@ export function TransactionGraph({
   const svg = useRef<SVGSVGElement>(null);
   const drag = useRef<{ pointer: number; x: number; y: number; moved: boolean } | null>(null);
   const [view, setView] = useState(initialView);
+  const [showAmounts, setShowAmounts] = useState(false);
   const [size, setSize] = useState({ width: 1000, height: 650 });
   const { width: WIDTH, height: HEIGHT } = size;
   useEffect(() => {
@@ -74,24 +79,60 @@ export function TransactionGraph({
       ),
     [nodes, edges, root]
   );
-  const ports = useMemo(() => {
-    const outgoing = new Map<string, GraphEdge[]>();
+  const connections = useMemo(() => {
+    const groups = graphOutputGroups(edges);
+    const outgoing = new Map<string, typeof groups>();
     const incoming = new Map<string, GraphEdge[]>();
+    for (const group of groups)
+      outgoing.set(group.from, [...(outgoing.get(group.from) ?? []), group]);
     for (const edge of edges) {
-      outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), edge]);
       incoming.set(edge.to, [...(incoming.get(edge.to) ?? []), edge]);
     }
-    const result = new Map<string, { from: number; to: number }>();
-    for (const edge of edges) {
-      const start = outgoing.get(edge.from) ?? [];
-      const end = incoming.get(edge.to) ?? [];
-      result.set(edge.id, {
-        from: 15 + ((start.indexOf(edge) + 0.5) / start.length) * (GRAPH_CARD_HEIGHT - 30),
-        to: 15 + ((end.indexOf(edge) + 0.5) / end.length) * (GRAPH_CARD_HEIGHT - 30),
-      });
-    }
-    return result;
-  }, [edges]);
+    return groups.flatMap((group) => {
+      const point = positions.get(group.from);
+      if (!point) return [];
+      const siblings = outgoing.get(group.from) ?? [];
+      const index = siblings.indexOf(group);
+      const source = {
+        x: point.x + GRAPH_CARD_WIDTH,
+        y: point.y + 15 + ((index + 0.5) / siblings.length) * (GRAPH_CARD_HEIGHT - 30),
+      };
+      const competing = group.spenders.length > 1;
+      const labeled = competing || showAmounts;
+      const height = showAmounts ? (competing ? 78 : 64) : 50;
+      const x = source.x + 24;
+      const y =
+        point.y +
+        GRAPH_CARD_HEIGHT / 2 +
+        (index - (siblings.length - 1) / 2) * GRAPH_OUTPUT_SPACING;
+      return [
+        {
+          ...group,
+          source,
+          x,
+          y,
+          height,
+          competing,
+          labeled,
+          branches: group.edges.flatMap((edge) => {
+            const to = positions.get(edge.to);
+            if (!to) return [];
+            const ports = incoming.get(edge.to) ?? [];
+            const start = labeled ? { x: x + GRAPH_OUTPUT_WIDTH, y } : source;
+            const end =
+              to.y + 15 + ((ports.indexOf(edge) + 0.5) / ports.length) * (GRAPH_CARD_HEIGHT - 30);
+            const bend = Math.max(30, (to.x - start.x) / 2);
+            return [
+              {
+                edge,
+                path: `M ${String(start.x)} ${String(start.y)} C ${String(start.x + bend)} ${String(start.y)}, ${String(to.x - bend)} ${String(end)}, ${String(to.x)} ${String(end)}`,
+              },
+            ];
+          }),
+        },
+      ];
+    });
+  }, [edges, positions, showAmounts]);
   const zoom = (factor: number) => {
     setView((current) => {
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor));
@@ -113,9 +154,15 @@ export function TransactionGraph({
   const fit = () => {
     const points = [...positions.values()];
     const left = Math.min(...points.map((point) => point.x));
-    const top = Math.min(...points.map((point) => point.y));
+    const top = Math.min(
+      ...points.map((point) => point.y),
+      ...connections.map((group) => group.y - group.height / 2)
+    );
     const right = Math.max(...points.map((point) => point.x)) + GRAPH_CARD_WIDTH;
-    const bottom = Math.max(...points.map((point) => point.y)) + GRAPH_CARD_HEIGHT;
+    const bottom = Math.max(
+      ...points.map((point) => point.y + GRAPH_CARD_HEIGHT),
+      ...connections.map((group) => group.y + group.height / 2)
+    );
     const scale = Math.min(1.3, (WIDTH - 100) / (right - left), (HEIGHT - 100) / (bottom - top));
     setView({
       zoom: scale,
@@ -128,6 +175,17 @@ export function TransactionGraph({
       <div className="border-accent/20 bg-surface/90 flex flex-wrap items-center justify-between gap-2 border-b p-3">
         <span className="text-textMuted text-xs">Inputs → transactions → spenders</span>
         <div className="flex flex-wrap items-center gap-2">
+          <label className="text-textMuted flex cursor-pointer items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              className="accent-accent"
+              checked={showAmounts}
+              onChange={(event) => {
+                setShowAmounts(event.target.checked);
+              }}
+            />
+            Spent-output amounts
+          </label>
           <button
             type="button"
             className={HEADER_ACTION}
@@ -246,17 +304,8 @@ export function TransactionGraph({
         </defs>
         <rect width={WIDTH} height={HEIGHT} fill={`url(#${marker}-grid)`} />
         <g transform={`translate(${String(view.x)} ${String(view.y)}) scale(${String(view.zoom)})`}>
-          {edges.map((edge) => {
-            const from = positions.get(edge.from);
-            const to = positions.get(edge.to);
-            if (!from || !to) return null;
-            const x = from.x + GRAPH_CARD_WIDTH;
-            const port = ports.get(edge.id);
-            const y = from.y + (port?.from ?? GRAPH_CARD_HEIGHT / 2);
-            const end = to.y + (port?.to ?? GRAPH_CARD_HEIGHT / 2);
-            const bend = Math.max(60, (to.x - x) / 2);
-            const path = `M ${String(x)} ${String(y)} C ${String(x + bend)} ${String(y)}, ${String(to.x - bend)} ${String(end)}, ${String(to.x)} ${String(end)}`;
-            return (
+          {connections.flatMap((group) =>
+            group.branches.map(({ edge, path }) => (
               <g
                 key={edge.id}
                 role="button"
@@ -273,7 +322,7 @@ export function TransactionGraph({
                   }
                 }}
               >
-                <title>{`Output ${String(edge.output)} → input ${String(edge.input)} · ${formatSats(edge.value)}`}</title>
+                <title>{`Output ${String(edge.output)} → input ${String(edge.input)} · Spent output: ${edge.value === undefined ? 'unavailable' : formatSats(edge.value)}${group.competing ? ' · Competing spends' : ''}`}</title>
                 <path d={path} fill="none" stroke="transparent" strokeWidth="18" />
                 <path
                   className="graph-edge-line"
@@ -282,8 +331,78 @@ export function TransactionGraph({
                   markerEnd={`url(#${marker})`}
                 />
               </g>
-            );
-          })}
+            ))
+          )}
+          {connections
+            .filter((group) => group.labeled)
+            .map((group) => (
+              <g
+                key={group.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Inspect ${group.competing ? 'competing spends for' : 'spent'} output ${String(group.output)} of ${group.from}`}
+                className={`graph-output graph-edge ${group.competing ? 'graph-competing' : ''} ${group.edges.some((edge) => edge.id === selectedEdge) ? 'graph-edge-selected' : ''}`}
+                onClick={() => {
+                  onSelectEdge(group.edges[0]);
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    onSelectEdge(group.edges[0]);
+                  }
+                }}
+                onFocus={() => {
+                  if (
+                    group.x * view.zoom + view.x < 0 ||
+                    (group.x + GRAPH_OUTPUT_WIDTH) * view.zoom + view.x > WIDTH ||
+                    (group.y - group.height / 2) * view.zoom + view.y < 0 ||
+                    (group.y + group.height / 2) * view.zoom + view.y > HEIGHT
+                  )
+                    setView((current) => ({
+                      ...current,
+                      x: WIDTH / 2 - (group.x + GRAPH_OUTPUT_WIDTH / 2) * current.zoom,
+                      y: HEIGHT / 2 - group.y * current.zoom,
+                    }));
+                }}
+              >
+                <title>{`${group.from}:${String(group.output)} · ${String(group.spenders.length)} spending transactions shown`}</title>
+                <path
+                  className="graph-edge-line"
+                  d={`M ${String(group.source.x)} ${String(group.source.y)} L ${String(group.x)} ${String(group.y)}`}
+                  fill="none"
+                />
+                <g
+                  transform={`translate(${String(group.x)} ${String(group.y - group.height / 2)})`}
+                >
+                  <rect
+                    className="graph-output-card"
+                    width={GRAPH_OUTPUT_WIDTH}
+                    height={group.height}
+                    rx="8"
+                  />
+                  <text className="graph-output-heading" x="12" y="19">
+                    {group.competing
+                      ? `Competing spends · ${String(group.spenders.length)}`
+                      : `Output ${String(group.output)}`}
+                  </text>
+                  {group.competing && (
+                    <text className="graph-label" x="12" y="35">
+                      Output {group.output} · same spent output
+                    </text>
+                  )}
+                  {showAmounts && (
+                    <>
+                      <text className="graph-label" x="12" y={group.competing ? 53 : 39}>
+                        Spent output:
+                      </text>
+                      <text className="graph-output-amount" x="12" y={group.competing ? 69 : 55}>
+                        {group.value === undefined ? 'Unavailable' : formatSats(group.value)}
+                      </text>
+                    </>
+                  )}
+                </g>
+              </g>
+            ))}
           {nodes.map((node) => {
             const point = positions.get(node.txid);
             if (!point) return null;
@@ -358,6 +477,11 @@ export function TransactionGraph({
                     {node.data.height === undefined
                       ? `${String(node.data.outputs?.length ?? '?')} outputs`
                       : `Block ${formatNumber(node.data.height)}`}
+                  </text>
+                )}
+                {node.data && !node.data.coinbase && (
+                  <text x="16" y="101" className="graph-label">
+                    Fee rate · {formatGraphFeeRate(node.data)}
                   </text>
                 )}
               </g>
