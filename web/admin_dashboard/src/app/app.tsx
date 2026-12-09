@@ -5,7 +5,6 @@ import { LogView } from '@/components/log-view';
 import { Metrics } from '@/components/metrics';
 import { Mining } from '@/components/mining';
 import { Overview } from '@/components/overview';
-import { Wallet } from '@/components/wallet';
 import { SyncStatusNotifier } from '@/components/sync-status-notifier';
 import {
   loadBrowserNotificationsEnabled,
@@ -17,7 +16,7 @@ import { loadLogFilter, saveLogFilter } from '@/lib/log-settings';
 import { chainSync } from '@/lib/sync-status';
 import { useAdminTelemetry, useNativeTelemetry } from '@/lib/use-telemetry';
 import { useCurrentTime } from '@/lib/use-current-time';
-import { coinUnit } from '@/lib/wallet';
+import { openWallet } from '@/lib/wallet-opener';
 import { coinOf } from '@/lib/wallet-prefixes';
 import { pathOf, viewOf, type DashboardView } from '@/lib/dashboard-view';
 import { HEADER_ACTION } from '@/lib/styles';
@@ -26,7 +25,6 @@ import { showBrowserNotification } from '@/lib/browser-notifications';
 
 const navigation: Array<{ id: DashboardView; label: string }> = [
   { id: 'mining', label: 'Mining' },
-  { id: 'wallet', label: 'Wallet' },
   { id: 'logs', label: 'Logs' },
   { id: 'events', label: 'Events' },
 ];
@@ -40,11 +38,20 @@ export function App() {
   const [view, setView] = useState<DashboardView>(() => viewOf(window.location.pathname));
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // The view is kept in the path, so a reload shows it.
+  // The view is kept in the path, so a reload shows it and history steps it.
   useEffect(() => {
     const path = pathOf(view);
-    if (window.location.pathname !== path) window.history.replaceState(null, '', path);
+    if (window.location.pathname !== path) window.history.pushState(null, '', path);
   }, [view]);
+  useEffect(() => {
+    const step = () => {
+      setView(viewOf(window.location.pathname));
+    };
+    window.addEventListener('popstate', step);
+    return () => {
+      window.removeEventListener('popstate', step);
+    };
+  }, []);
   const [logFilter, setLogFilter] = useState(loadLogFilter);
   const [logsPaused, setLogsPaused] = useState(false);
   const [eventsPaused, setEventsPaused] = useState(false);
@@ -69,9 +76,6 @@ export function App() {
   const network = native.configuration
     ? `${coinOf(native.configuration.forks)} ${native.configuration.node.network}`
     : ' ';
-  const unit = native.configuration
-    ? coinUnit(coinOf(native.configuration.forks), native.configuration.node.network)
-    : 'BTC';
   const sync = chainSync(
     native.tops,
     native.branch,
@@ -148,7 +152,7 @@ export function App() {
               </span>
             </div>
 
-            <nav className="text-textMuted order-3 flex w-full items-center gap-3 text-sm md:order-2 md:w-auto">
+            <nav className="text-textMuted order-3 flex w-full flex-wrap items-center gap-1 text-sm sm:gap-3 md:order-2 md:w-auto">
               {navigation.map((item) => (
                 <button
                   key={item.id}
@@ -177,6 +181,21 @@ export function App() {
               ) : (
                 <span className={`${NAVIGATION_ITEM} text-textMuted cursor-not-allowed opacity-50`} title="The native site is not advertised">
                   Explorer
+                </span>
+              )}
+              {explorer ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    openWallet(explorer, host?.accounts ?? []);
+                  }}
+                  className={`${NAVIGATION_ITEM} text-textMuted`}
+                >
+                  Wallet
+                </button>
+              ) : (
+                <span className={`${NAVIGATION_ITEM} text-textMuted cursor-not-allowed opacity-50`} title="The native site is not advertised">
+                  Wallet
                 </span>
               )}
             </nav>
@@ -246,7 +265,6 @@ export function App() {
           />
         )}
         {view === 'mining' && <Mining metrics={metrics} explorer={explorer} />}
-        {view === 'wallet' && <Wallet adminUrl={endpoints.adminUrl} unit={unit} explorer={explorer} />}
         {view === 'metrics' && <Metrics metrics={metrics} />}
       </main>
 

@@ -1,16 +1,16 @@
-import type { AdminMiningFrame, MiningChannel } from './admin-contract';
+import type { AdminMiningFrame, MiningRig } from './admin-contract';
 import { MINING_SIGNALS, miningSignalKey } from './signal-catalog';
 
-// The server sends a snapshot at least every five seconds while subscribed.
+// The mining state is sampled every five seconds while subscribed.
 export const MINING_STALE_AFTER_MS = 15_000;
 
-export interface MiningChannelOption {
+export interface MiningRigOption {
   id: string;
   label: string;
   active: boolean;
 }
 
-type Counters = Pick<MiningChannel, 'connected' | 'accepted' | 'rejected'>;
+type Counters = Pick<MiningRig, 'connected' | 'accepted' | 'rejected'>;
 type Rates = { accepted: number; rejected: number };
 export type MiningPoints = Map<string, number | null>;
 
@@ -32,7 +32,7 @@ function rates(current: Counters, previous: Counters | undefined, elapsed: numbe
 
 function pointsFor(
   points: MiningPoints,
-  channel: string | undefined,
+  rig: string | undefined,
   hashrate: number | null,
   rate: Rates | null
 ) {
@@ -42,18 +42,18 @@ function pointsFor(
     rejected: rate?.rejected ?? null,
   };
   for (const signal of MINING_SIGNALS)
-    points.set(miningSignalKey(signal.id, channel), values[signal.field]);
+    points.set(miningSignalKey(signal.id, rig), values[signal.field]);
 }
 
 // Derive rates from the server's counters. Never subtract fleet totals across
-// channel arrivals/departures, or bridge missing snapshots and counter resets.
+// rig arrivals/departures, or bridge missing snapshots and counter resets.
 export class MiningMetricsTracker {
   #previous = new Map<string, Counters>();
-  #known = new Map<string, MiningChannelOption & { lastSeenAt: number }>();
-  #options: readonly MiningChannelOption[] | null = null;
+  #known = new Map<string, MiningRigOption & { lastSeenAt: number }>();
+  #options: readonly MiningRigOption[] | null = null;
   #receivedAt: number | null = null;
 
-  get channels(): readonly MiningChannelOption[] {
+  get rigs(): readonly MiningRigOption[] {
     this.#options ??= [...this.#known.values()].map(({ id, label, active }) => ({
       id,
       label,
@@ -71,27 +71,27 @@ export class MiningMetricsTracker {
     let complete =
       this.#receivedAt !== null &&
       elapsed < MINING_STALE_AFTER_MS &&
-      frame.channels.length === this.#previous.size;
+      frame.rigs.length === this.#previous.size;
     const fleet: Rates = { accepted: 0, rejected: 0 };
     let hashrate = 0;
-    for (const channel of frame.channels) {
-      const rate = rates(channel, this.#previous.get(channel.id), elapsed);
-      pointsFor(points, channel.id, channel.hashrate, rate);
+    for (const rig of frame.rigs) {
+      const rate = rates(rig, this.#previous.get(rig.id), elapsed);
+      pointsFor(points, rig.id, rig.hashrate, rate);
       if (rate) {
         fleet.accepted += rate.accepted;
         fleet.rejected += rate.rejected;
       } else complete = false;
-      hashrate += channel.hashrate;
-      current.set(channel.id, {
-        connected: channel.connected,
-        accepted: channel.accepted,
-        rejected: channel.rejected,
+      hashrate += rig.hashrate;
+      current.set(rig.id, {
+        connected: rig.connected,
+        accepted: rig.accepted,
+        rejected: rig.rejected,
       });
-      const name = channel.workers.join(', ') || channel.id;
-      const label = `${name} · ${channel.service} · ${channel.id}`;
-      const known = this.#known.get(channel.id);
+      const name = rig.workers.join(', ') || rig.id;
+      const label = `${name} · ${rig.service} · ${rig.id}`;
+      const known = this.#known.get(rig.id);
       if (known?.label !== label || !known.active) this.#options = null;
-      this.#known.set(channel.id, { id: channel.id, label, lastSeenAt: time, active: true });
+      this.#known.set(rig.id, { id: rig.id, label, lastSeenAt: time, active: true });
     }
     for (const [id, option] of this.#known) {
       if (current.has(id) || !option.active) continue;

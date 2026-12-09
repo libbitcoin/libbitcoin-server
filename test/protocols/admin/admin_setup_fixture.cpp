@@ -320,3 +320,75 @@ void admin_setup_fixture::fire(uint8_t event_, uint64_t value)
 {
     log_.fire(event_, value);
 }
+
+// An active stratum v1 rig over tcp.
+database::rig_link admin_setup_fixture::add_rig()
+{
+    const network::config::address address{ "1.2.3.4:5" };
+    const std::string client{ "client" };
+    database::table::rig::record row{};
+    row.connected = 42;
+    row.service_ = database::table::rig::service::stratum_v1;
+    row.transport_ = database::table::rig::transport::tcp;
+    row.address = address.ip();
+    row.port = address.port();
+    std::copy_n(client.begin(), client.size(), row.client.begin());
+    return query_.rig.set_rig(row);
+}
+
+database::worker_link admin_setup_fixture::add_worker(
+    const database::rig_link& rig)
+{
+    const std::string name{ "worker" };
+    database::table::worker::record row{};
+    std::copy_n(name.begin(), name.size(), row.name.begin());
+    return query_.rig.set_worker(rig, row);
+}
+
+// A share of difficulty one at the time, of (or over) the top block.
+database::share_link admin_setup_fixture::add_share(
+    const database::worker_link& worker, uint8_t outcome, uint32_t time)
+{
+    database::table::share::record row{};
+    row.target = 0x1d00ffff;
+    row.time = time;
+    row.outcome_ = outcome;
+    row.header_fk = query_.to_confirmed(9).value;
+    return query_.rig.set_share(worker, row);
+}
+
+bool admin_setup_fixture::mine()
+{
+    using pool = node::mining_pool;
+    const pool::work work{ 0x1d00ffff, query_.to_confirmed(9), false, false };
+
+    std::promise<database::rig_link> rig{};
+    server_.register_rig({ pool::service_t::stratum_v1,
+        pool::transport_t::tcp, network::config::address{ "1.2.3.4:5" },
+        "client" }, 4, [&](const code&, const database::rig_link& link,
+            const data_chunk&) NOEXCEPT
+        {
+            rig.set_value(link);
+        });
+
+    std::promise<database::worker_link> worker{};
+    server_.authorize_worker(rig.get_future().get(), "worker",
+        pool::address_kind::none, null_hash, [&](const code&,
+            const database::worker_link& link) NOEXCEPT
+        {
+            worker.set_value(link);
+        });
+
+    const auto link = worker.get_future().get();
+    server_.credit_share(link, true, work);
+    server_.credit_share(link, false, work);
+    server_.found_block(link, work);
+
+    std::promise<code> settled{};
+    server_.get_tally([&](const code& ec, const pool::tally&) NOEXCEPT
+    {
+        settled.set_value(ec);
+    });
+
+    return !settled.get_future().get();
+}

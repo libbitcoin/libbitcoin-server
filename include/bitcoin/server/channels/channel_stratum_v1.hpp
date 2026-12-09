@@ -87,7 +87,7 @@ public:
 
     inline void set_client(const std::string& client) NOEXCEPT
     {
-        client_ = miners::truncate(client, miners::maximum_client);
+        client_ = server::rig::truncate(client, server::rig::maximum_client);
     }
 
     inline const std::string& client() const NOEXCEPT
@@ -95,31 +95,19 @@ public:
         return client_;
     }
 
-    inline void authorize(const std::string& worker) NOEXCEPT
-    {
-        workers_.insert(worker);
-    }
-
     inline bool has_payout() const NOEXCEPT
     {
-        return !workers_.empty();
+        return !rig_->workers().empty();
     }
 
     inline bool authorized_worker(const std::string& worker) const NOEXCEPT
     {
-        return workers_.contains(worker);
+        return rig_->is_worker(worker);
     }
 
     inline size_t worker_count() const NOEXCEPT
     {
-        return workers_.size();
-    }
-
-    inline system::string_list workers() const NOEXCEPT
-    {
-        system::string_list out{ workers_.begin(), workers_.end() };
-        std::sort(out.begin(), out.end());
-        return out;
+        return rig_->workers().size();
     }
 
     inline void set_mask(uint32_t mask) NOEXCEPT
@@ -145,7 +133,6 @@ private:
 
     // These are protected by strand.
     server::rig::ptr rig_{};
-    std::unordered_set<std::string> workers_{};
     std::string client_{};
     uint32_t mask_{};
     bool subscribed_{};

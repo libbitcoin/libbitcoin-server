@@ -38,6 +38,7 @@ export type EventValueKind =
   | 'microseconds'
   | 'direction'
   | 'reason'
+  | 'link'
   | 'unknown';
 
 interface EventDefinition {
@@ -350,7 +351,42 @@ export const EVENT_DEFINITIONS = [
     category: 'pool',
     valueKind: 'microseconds',
   },
-  { id: 43, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
+  {
+    id: 43,
+    name: 'rig_registered',
+    label: 'Rig registered',
+    category: 'mining',
+    valueKind: 'link',
+  },
+  {
+    id: 44,
+    name: 'rig_deregistered',
+    label: 'Rig deregistered',
+    category: 'mining',
+    valueKind: 'link',
+  },
+  {
+    id: 45,
+    name: 'share_accepted',
+    label: 'Share accepted',
+    category: 'mining',
+    valueKind: 'link',
+  },
+  {
+    id: 46,
+    name: 'share_rejected',
+    label: 'Share rejected',
+    category: 'mining',
+    valueKind: 'link',
+  },
+  {
+    id: 47,
+    name: 'block_found',
+    label: 'Block found',
+    category: 'mining',
+    valueKind: 'link',
+  },
+  { id: 48, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
 ] as const satisfies readonly EventDefinition[];
 
 // JavaScript Date supports at most 100,000,000 days from the Unix epoch.
@@ -381,7 +417,8 @@ const miningShareSchema = z.object({
   result: z.string(),
 });
 
-const miningChannelSchema = z.object({
+// The row of a rig and the names of its workers.
+const miningIdentitySchema = z.object({
   id: z.string(),
   service: z.string(),
   transport: z.string(),
@@ -389,12 +426,14 @@ const miningChannelSchema = z.object({
   client: z.string(),
   workers: z.array(z.string()),
   connected: adminTimestampSchema,
+  rejected: miningCountSchema,
+});
+
+const miningRigSchema = miningIdentitySchema.extend({
   difficulty: z.number().nonnegative(),
   hashrate: z.number().nonnegative(),
   accepted: miningCountSchema,
-  rejected: miningCountSchema,
   blocks: miningCountSchema,
-  rejections: z.record(z.string(), miningCountSchema),
   last_share: adminTimestampSchema.nullable(),
   shares: z.array(miningShareSchema),
   history: z.array(z.tuple([adminTimestampSchema, z.number().nonnegative()])),
@@ -404,27 +443,58 @@ const miningBlockSchema = z.object({
   hash: z.string(),
   height: miningCountSchema,
   time: adminTimestampSchema,
-  channel: z.string(),
+  rig: z.string(),
 });
 
-// The mining channels of the mining services and the blocks they found.
+// The rigs of the mining pool and the blocks they found. The shares below
+// next are counted, those at or above it follow as they are credited.
 const adminMiningFrameSchema = z.object({
-  channels: z.array(miningChannelSchema),
+  rigs: z.array(miningRigSchema),
   blocks: z.array(miningBlockSchema),
+  next: miningCountSchema,
 });
+
+// A share (or block) row, with the rig and name of its worker.
+const miningCreditSchema = miningShareSchema.extend({
+  share: miningCountSchema,
+  rig: z.string(),
+  worker: z.string(),
+  hash: z.string().optional(),
+});
+
+// The row of a mining pool event, each sent as the event occurs.
+const adminMiningEventFrameSchema = z.union([
+  z.object({ registered: miningIdentitySchema }),
+  z.object({ deregistered: z.string() }),
+  z.object({ accepted: miningCreditSchema }),
+  z.object({ rejected: z.object({ rig: z.string(), count: miningCountSchema }) }),
+  z.object({ found: miningCreditSchema }),
+]);
+
+const MINING_EVENT_KEYS = [
+  'registered',
+  'deregistered',
+  'accepted',
+  'rejected',
+  'found',
+] as const;
 
 export const adminFrameSchema = z.union([
   adminLogFrameSchema,
   adminEventFrameSchema,
   adminAckFrameSchema,
   adminMiningFrameSchema,
+  adminMiningEventFrameSchema,
 ]);
 
 export type AdminLogFrame = z.infer<typeof adminLogFrameSchema>;
 export type AdminEventFrame = z.infer<typeof adminEventFrameSchema>;
 export type AdminAckFrame = z.infer<typeof adminAckFrameSchema>;
 export type AdminMiningFrame = z.infer<typeof adminMiningFrameSchema>;
-export type MiningChannel = z.infer<typeof miningChannelSchema>;
+export type AdminMiningEventFrame = z.infer<typeof adminMiningEventFrameSchema>;
+export type MiningIdentity = z.infer<typeof miningIdentitySchema>;
+export type MiningCredit = z.infer<typeof miningCreditSchema>;
+export type MiningRig = z.infer<typeof miningRigSchema>;
 export type AdminFrame = z.infer<typeof adminFrameSchema>;
 
 export const ALL_LOG_FILTER = LOG_LEVELS.reduce(
@@ -437,6 +507,11 @@ export const OPERATIONAL_LOG_FILTER = 2 ** 0 + 2 ** 1 + 2 ** 2 + 2 ** 6 + 2 ** 7
 /** Events whose information the page reads from polled metrics instead. */
 export const POLLED_EVENT_IDS: readonly number[] = EVENT_DEFINITIONS.filter((definition) =>
   ['channel_opened', 'channel_closed'].includes(definition.name)
+).map((definition) => definition.id);
+
+/** Events that do not occur while the service is up. */
+export const UNSERVED_EVENT_IDS: readonly number[] = EVENT_DEFINITIONS.filter(
+  (definition) => definition.name === 'reload_msecs'
 ).map((definition) => definition.id);
 
 export const STREAMED_EVENT_FILTER = EVENT_DEFINITIONS.reduce(
@@ -466,7 +541,11 @@ export function isAdminAckFrame(frame: AdminFrame): frame is AdminAckFrame {
 }
 
 export function isAdminMiningFrame(frame: AdminFrame): frame is AdminMiningFrame {
-  return 'channels' in frame;
+  return 'rigs' in frame;
+}
+
+export function isAdminMiningEventFrame(frame: AdminFrame): frame is AdminMiningEventFrame {
+  return MINING_EVENT_KEYS.some((key) => key in frame);
 }
 
 // The first header archived, which begins a synchronization from genesis.
@@ -474,9 +553,17 @@ export function isFirstHeaderFrame(frame: AdminFrame): boolean {
   return isAdminEventFrame(frame) && frame.event === 0 && frame.value === 1;
 }
 
+// The data of a notification (enveloped by its type), else the response.
+export function unwrapNotification(value: unknown): unknown {
+  return value && typeof value === 'object' && !Array.isArray(value) && 'notify' in value && 'data' in value
+    ? value.data
+    : value;
+}
+
 export function parseAdminFrame(text: string): AdminFrame | null {
   try {
-    const value: unknown = JSON.parse(text) as unknown;
+    const parsed: unknown = JSON.parse(text) as unknown;
+    const value = unwrapNotification(parsed);
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     // Select a schema directly instead of testing every union branch per event.
     const schema =
@@ -484,9 +571,11 @@ export function parseAdminFrame(text: string): AdminFrame | null {
         ? adminLogFrameSchema
         : 'event' in value
           ? adminEventFrameSchema
-          : 'channels' in value
+          : 'rigs' in value
             ? adminMiningFrameSchema
-            : adminAckFrameSchema;
+            : MINING_EVENT_KEYS.some((key) => key in value)
+              ? adminMiningEventFrameSchema
+              : adminAckFrameSchema;
     const result = schema.safeParse(value);
     return result.success ? result.data : null;
   } catch {

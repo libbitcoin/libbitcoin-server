@@ -1,5 +1,10 @@
 import { AdminClient } from './admin-client';
-import { STREAMED_EVENT_FILTER, isAdminMiningFrame, isFirstHeaderFrame } from './admin-contract';
+import {
+  STREAMED_EVENT_FILTER,
+  isAdminMiningEventFrame,
+  isAdminMiningFrame,
+  isFirstHeaderFrame,
+} from './admin-contract';
 import { toWebSocketUrl } from './endpoints';
 import { NativeClient } from './native-client';
 import { pollAdminMetrics } from './admin-metrics';
@@ -12,6 +17,7 @@ import {
 } from './live-metrics';
 import { selectLogWindow } from './log-window';
 import { selectEventWindow } from './event-window';
+import { MiningState } from './mining/state';
 import {
   createMetricsUpdate,
   type TelemetryCommand,
@@ -19,6 +25,9 @@ import {
 } from './telemetry-worker-protocol';
 
 type SocketFactory = (endpoint: string) => ReconnectingWebSocket;
+
+// Milliseconds between samples of the mining state.
+export const MINING_SAMPLE_MS = 5_000;
 
 // No DOM or React dependencies: the worker owns receipt, validation and aggregation.
 export class TelemetryWorkerRuntime {
@@ -35,12 +44,14 @@ export class TelemetryWorkerRuntime {
   #unsubscribers: Array<() => void> = [];
   #candidate: number | null = null;
   #stopMetrics: (() => void) | null = null;
+  #mining = new MiningState();
+  #miningTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     readonly send: (message: TelemetryResponse) => void,
     readonly createSocket: SocketFactory = (endpoint) =>
       new ReconnectingWebSocket({ url: toWebSocketUrl(endpoint) }),
-    now: () => number = Date.now
+    readonly now: () => number = Date.now
   ) {
     // Materialize snapshots only when the UI requests one. Collection and pruning
     // continue independently even if the main thread is blocked or backgrounded.
@@ -195,13 +206,21 @@ export class TelemetryWorkerRuntime {
       client.subscribeStatus(() => {
         const current = client.getStatus().phase === 'connected';
         if (current && !connected) this.#reset(this.#generation);
-        if (!current && connected) this.#metrics.disconnectMining();
+        if (!current && connected) {
+          this.#mining.clear();
+          this.#metrics.disconnectMining();
+        }
         connected = current;
       }),
       client.subscribeFrames((frame) => {
         if (isAdminMiningFrame(frame)) {
-          this.#metrics.recordMining(frame);
-          this.send({ type: 'mining', generation: this.#generation, mining: frame });
+          this.#mining.reset(frame);
+          this.#publishMining(true);
+          return;
+        }
+
+        if (isAdminMiningEventFrame(frame)) {
+          if (this.#mining.apply(frame)) this.#publishMining(false);
           return;
         }
 
@@ -214,6 +233,9 @@ export class TelemetryWorkerRuntime {
       native.subscribeStatus(sendNative),
       native.subscribeState(sendNative),
     ];
+    this.#miningTimer = setInterval(() => {
+      this.#publishMining(true);
+    }, MINING_SAMPLE_MS);
     client.start();
     native.start();
     for (const socket of this.#sockets) socket.start();
@@ -224,9 +246,22 @@ export class TelemetryWorkerRuntime {
     });
   }
 
+  // Rates derive from the counters of successive samples, so only a sample
+  // is measured. A change of the rigs or blocks listed is shown at once.
+  #publishMining(sample: boolean): void {
+    if (!this.#mining.ready) return;
+    const time = this.now();
+    const mining = this.#mining.snapshot(time);
+    if (sample) this.#metrics.recordMining(mining, time);
+    this.send({ type: 'mining', generation: this.#generation, mining });
+  }
+
   #disconnect(): void {
     this.#stopMetrics?.();
     this.#stopMetrics = null;
+    if (this.#miningTimer !== null) clearInterval(this.#miningTimer);
+    this.#miningTimer = null;
+    this.#mining.clear();
     for (const unsubscribe of this.#unsubscribers) unsubscribe();
     this.#unsubscribers = [];
     for (const socket of this.#sockets) socket.stop();

@@ -48,7 +48,8 @@ public:
         log_interest_(system::emplace_shared<interest_t>(session->log)),
         event_interest_(system::emplace_shared<interest_t>(session->log,
             zero, network::logger::topic::events)),
-        mining_timer_(make_timer())
+        mining_interest_(system::emplace_shared<interest_t>(session->log,
+            zero, network::logger::topic::events))
     {
     }
 
@@ -78,6 +79,8 @@ protected:
         const std::string& message) NOEXCEPT;
     bool handle_event(const code& ec, uint8_t event_, uint64_t value,
         const network::logger::time& point) NOEXCEPT;
+    bool handle_mining(const code& ec, uint8_t event_, uint64_t value,
+        const network::logger::time& point) NOEXCEPT;
 
     /// Interface handlers.
     /// -----------------------------------------------------------------------
@@ -101,54 +104,68 @@ protected:
     void do_event(uint8_t event_, uint64_t zulu, uint64_t value) NOEXCEPT;
     void do_log(uint8_t level, uint64_t zulu,
         const std::string& message) NOEXCEPT;
-    void do_mining(const code& ec) NOEXCEPT;
+    void do_mining(uint8_t event_, uint64_t value) NOEXCEPT;
 
 private:
     using interest_t = network::logger::interest;
     using estimates = std::array<std::optional<uint64_t>, 4>;
-    using estimates_ptr = std::shared_ptr<estimates>;
+    using peers_t = node::chaser_metrics::peers;
+    using totals_t = node::chaser_metrics::totals;
+    using tally_t = node::mining_pool::tally;
+
+    // The measures of a metrics request, obtained in turn.
+    struct measures
+    {
+        estimates rates{};
+        peers_t peers{};
+        totals_t totals{};
+        tally_t tally{};
+    };
+
+    using measures_ptr = std::shared_ptr<measures>;
 
     // Confirmation targets of the fee estimates, in blocks.
     static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
 
-    // Seconds between checks for opened or closed mining channels.
-    static constexpr size_t mining_check_seconds = 1;
-
-    // Checks between mining snapshots without an opened or closed channel.
-    static constexpr size_t mining_snapshot_checks = 5;
-
     // Utils.
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
+    mining_view mining() const NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
-    void render_peers(std::string& out) const NOEXCEPT;
+    void render_peers(std::string& out, const peers_t& peers,
+        const totals_t& totals) const NOEXCEPT;
     void render_chain(std::string& out) const NOEXCEPT;
     void render_store(std::string& out) const NOEXCEPT;
-    void render_mining(std::string& out) const NOEXCEPT;
+    void render_mining(std::string& out, const tally_t& tally) const NOEXCEPT;
     void render_identity(std::string& out) const NOEXCEPT;
     void render_process(std::string& out) const NOEXCEPT;
     void render_system(std::string& out) const NOEXCEPT;
     void render_services(std::string& out) const NOEXCEPT;
     void render_fees(std::string& out, const estimates& rates) const NOEXCEPT;
-    void estimate_fees(size_t index, const estimates_ptr& rates) NOEXCEPT;
+    void estimate_fees(size_t index, const measures_ptr& out) NOEXCEPT;
     void handle_estimate(const code& ec, uint64_t rate, size_t index,
-        const estimates_ptr& rates) NOEXCEPT;
+        const measures_ptr& out) NOEXCEPT;
     void do_estimate(const code& ec, uint64_t rate, size_t index,
-        const estimates_ptr& rates) NOEXCEPT;
-    void send_metrics(const estimates& rates) NOEXCEPT;
-    void start_mining() NOEXCEPT;
+        const measures_ptr& out) NOEXCEPT;
+    void handle_measures(const code& ec, const peers_t& peers,
+        const totals_t& totals, const measures_ptr& out) NOEXCEPT;
+    void do_measures(const code& ec, const peers_t& peers,
+        const totals_t& totals, const measures_ptr& out) NOEXCEPT;
+    void handle_tally(const code& ec, const tally_t& tally,
+        const measures_ptr& out) NOEXCEPT;
+    void do_tally(const code& ec, const tally_t& tally,
+        const measures_ptr& out) NOEXCEPT;
+    void send_metrics(const measures& values) NOEXCEPT;
 
     // These are thread safe.
     const interest_t::ptr log_interest_;
     const interest_t::ptr event_interest_;
-    const network::deadline::ptr mining_timer_;
+    const interest_t::ptr mining_interest_;
 
     // These are protected by strand.
     admin_dispatcher admin_dispatcher_{};
     bool log_subscribed_{};
     bool event_subscribed_{};
     bool mining_subscribed_{};
-    uint64_t mining_generation_{};
-    size_t mining_checks_{};
 };
 
 } // namespace server

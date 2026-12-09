@@ -475,6 +475,11 @@ if ( with-console )
     "${CMAKE_CURRENT_SOURCE_DIR}/../../console/*.cpp"
   )
 
+  set( bitcoin_server_objects_MAIN ${bitcoin_server_objects_SOURCES} )
+  list( FILTER bitcoin_server_objects_MAIN INCLUDE REGEX "/main[.]cpp$" )
+  list( FILTER bitcoin_server_objects_SOURCES EXCLUDE REGEX "/main[.]cpp$" )
+  list( PREPEND bitcoin_server_objects_SOURCES ${bitcoin_server_objects_MAIN} )
+
   target_sources( bitcoin-server-objects
     PRIVATE
       FILE_SET HEADERS

@@ -18,7 +18,7 @@ import {
   type ChartSeriesDefinition,
 } from '@/lib/chart-config';
 import { unitLabel } from '@/lib/chart-data';
-import type { MiningChannelOption } from '@/lib/mining-metrics';
+import type { MiningRigOption } from '@/lib/mining-metrics';
 import {
   SIGNAL_DEFINITIONS,
   getMeasureDefinition,
@@ -34,7 +34,7 @@ interface ChartEditorProps {
   onSave: (chart: DashboardChartDefinition) => void;
   onAddAll?: (charts: DashboardChartDefinition[]) => void;
   charts?: readonly DashboardChartDefinition[];
-  miningChannels?: readonly MiningChannelOption[];
+  miningRigs?: readonly MiningRigOption[];
 }
 
 const rangeLabels: Record<(typeof CHART_RANGES)[number], string> = {
@@ -82,7 +82,7 @@ export function ChartEditor({
   onSave,
   onAddAll,
   charts = [],
-  miningChannels = [],
+  miningRigs = [],
 }: ChartEditorProps) {
   const added = useMemo(() => new Set(charts.map(chartSignals)), [charts]);
   const isAdded = (template: (typeof CHART_TEMPLATES)[number]) => added.has(chartSignals(template.chart));
@@ -132,12 +132,12 @@ export function ChartEditor({
     if (!isTimeSeriesChart(draft)) return;
     const current = draft.series[index];
     const signal = getSignalDefinition(signalId);
-    const { channel, ...rest } = current;
+    const { rig, ...rest } = current;
     replaceSeries(index, {
       ...rest,
       signalId,
       measure: signal.defaultMeasure,
-      ...(signal.source === 'mining' && channel !== undefined ? { channel } : {}),
+      ...(signal.source === 'mining' && rig !== undefined ? { rig } : {}),
     });
   }
 
@@ -379,29 +379,29 @@ export function ChartEditor({
                         {signal.source === 'mining' && (
                           <div className="space-y-2 lg:col-span-full">
                             <label className="block space-y-1.5">
-                              <span className="text-textMuted text-xs">Mining channel</span>
+                              <span className="text-textMuted text-xs">Mining rig</span>
                               <select
-                                aria-label={`Mining channel ${String(index + 1)}`}
-                                value={item.channel ?? ''}
+                                aria-label={`Mining rig ${String(index + 1)}`}
+                                value={item.rig ?? ''}
                                 onChange={(event) => {
                                   replaceSeries(index, {
                                     ...item,
-                                    channel: event.target.value || undefined,
+                                    rig: event.target.value || undefined,
                                   });
                                 }}
                                 className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
                               >
-                                <option value="">Fleet (all channels)</option>
-                                {item.channel !== undefined &&
-                                  !miningChannels.some((channel) => channel.id === item.channel) && (
-                                    <option value={item.channel}>
-                                      Unavailable channel · {item.channel}
+                                <option value="">Fleet (all rigs)</option>
+                                {item.rig !== undefined &&
+                                  !miningRigs.some((rig) => rig.id === item.rig) && (
+                                    <option value={item.rig}>
+                                      Unavailable rig · {item.rig}
                                     </option>
                                   )}
-                                {miningChannels.map((channel) => (
-                                  <option key={channel.id} value={channel.id}>
-                                    {channel.label}
-                                    {channel.active ? '' : ' (disconnected)'}
+                                {miningRigs.map((rig) => (
+                                  <option key={rig.id} value={rig.id}>
+                                    {rig.label}
+                                    {rig.active ? '' : ' (disconnected)'}
                                   </option>
                                 ))}
                               </select>
@@ -409,7 +409,7 @@ export function ChartEditor({
                             <p className="text-textMuted text-xs">
                               {signal.description}
                               {signal.id !== 'mining:hashrate' &&
-                                ' Fleet share rates have a gap when channels change.'}
+                                ' Fleet share rates have a gap when rigs change.'}
                             </p>
                           </div>
                         )}

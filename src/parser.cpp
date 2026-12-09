@@ -135,8 +135,9 @@ void parser::derive_coinbase() NOEXCEPT
         constexpr auto output = sizeof(uint64_t) + one;
         const auto outputs = std::max<size_t>(sl.miner_outputs, one);
         const auto payout = outputs * (output + max_address_script) - output;
-        const auto script = coinbase_head_size(sl.coinbase_tag.size()) +
-            sl.coinbase_extranonce_size() + sl.graffiti_budget;
+        const auto script = coinbase_head_size +
+            sl.coinbase_extranonce_size() + sl.coinbase_tag.size() +
+            sl.graffiti_budget;
 
         weight = std::max(weight, coinbase_weight(script, payout));
         sigops = std::max(sigops, outputs * chain::heavy_sigops_factor);

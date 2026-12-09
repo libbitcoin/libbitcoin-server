@@ -61,13 +61,12 @@ protected:
         const network::http::request& request) NOEXCEPT;
 
     /// Notifiers (websocket).
-    virtual void notify_json(system::json::value&& model,
+    virtual void notify_json(const std::string& type,
+        system::json::value&& model,
         const network::http::request& request={}) NOEXCEPT;
     virtual void notify_text(std::string&& hexidecimal,
         const network::http::request& request={}) NOEXCEPT;
     virtual void notify_chunk(system::data_chunk&& bytes,
-        const network::http::request& request={}) NOEXCEPT;
-    virtual void notify_empty(
         const network::http::request& request={}) NOEXCEPT;
 
     /// Utilities.

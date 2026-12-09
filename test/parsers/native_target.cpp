@@ -1574,6 +1574,26 @@ BC_AUTO_TEST_CASE(parsers__native_target__account_subscribe__expected)
     BC_REQUIRE_EQUAL(request.method, "account_subscribe");
 }
 
+BC_AUTO_TEST_CASE(parsers__native_target__account_checksum__descriptor_with_checksum)
+{
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v1/account/pk(a)%235l2aanww/subscribe"));
+    BC_REQUIRE_EQUAL(request.method, "account_subscribe");
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(std::get<string_t>(object.at("descriptor").value()), "pk(a)#5l2aanww");
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__account_checksum_only__descriptor_with_checksum)
+{
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v1/account/pk(a)%235l2aanww"));
+    BC_REQUIRE_EQUAL(request.method, "account");
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(std::get<string_t>(object.at("descriptor").value()), "pk(a)#5l2aanww");
+}
+
 BC_AUTO_TEST_CASE(parsers__native_target__account_missing_descriptor__missing_component)
 {
     request_t out{};

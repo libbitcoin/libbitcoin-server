@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { POLLED_EVENT_IDS } from './admin-contract';
+import { POLLED_EVENT_IDS, UNSERVED_EVENT_IDS } from './admin-contract';
 import {
   MEASURE_DEFINITIONS,
   NATIVE_TOP_SIGNAL_ID,
@@ -12,8 +12,7 @@ import {
   type SignalUnit,
 } from './signal-catalog';
 
-export const MAX_CHARTS = 32;
-export const MAX_CHART_SERIES = 8;
+export const MAX_CHART_SERIES = 12;
 export const MAX_CHART_TITLE_LENGTH = 80;
 export const CHART_RANGES = [300, 900, 3600] as const;
 export const CHART_TYPES = ['line', 'step', 'area', 'bar'] as const;
@@ -51,7 +50,7 @@ const chartSeriesDefinitionSchema = z
     measure: signalMeasureSchema,
     color: z.string().regex(/^#[\da-f]{6}$/iu),
     label: z.string().max(80).optional(),
-    channel: z.string().min(1).max(256).optional(),
+    rig: z.string().min(1).max(256).optional(),
   })
   .strict();
 
@@ -83,7 +82,7 @@ export const LAYOUT_VERSION = 2;
 const chartLayoutSchema = z
   .object({
     version: z.literal(LAYOUT_VERSION),
-    charts: z.array(dashboardChartSchema).max(MAX_CHARTS),
+    charts: z.array(dashboardChartSchema),
   })
   .strict();
 
@@ -286,7 +285,7 @@ const storeOperations: ChartDefinition = {
   series: [
     series('store-snapshot', eventSignalId(11), 'payload-maximum', CHART_COLORS[0]),
     series('store-prune', eventSignalId(12), 'payload-maximum', CHART_COLORS[1]),
-    series('store-reload', eventSignalId(13), 'payload-maximum', CHART_COLORS[2]),
+    series('store-compaction', eventSignalId(41), 'payload-maximum', CHART_COLORS[2]),
   ],
 };
 
@@ -334,7 +333,7 @@ function metricsChart(
     scale: 'linear',
     range: 900,
     series: signals.map(([signalId, label], index) => ({
-      ...series(`${id}-${String(index)}`, signalId, 'payload-latest', CHART_COLORS[index]),
+      ...series(`${id}-${String(index)}`, signalId, 'payload-latest', CHART_COLORS[index % CHART_COLORS.length]),
       label,
     })),
   };
@@ -431,14 +430,17 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'Service connections',
     'Client connections by service.',
     [
+      ['metrics:connections-admin', 'Admin'],
       ['metrics:connections-native', 'Native'],
       ['metrics:connections-electrum', 'Electrum'],
+      ['metrics:connections-sparrow', 'Sparrow'],
       ['metrics:connections-esplora', 'Esplora'],
       ['metrics:connections-bitcoind', 'bitcoind'],
       ['metrics:connections-btcd', 'btcd'],
       ['metrics:connections-stratum_v1', 'Stratum v1'],
       ['metrics:connections-stratum_v2', 'Stratum v2'],
-      ['metrics:connections-admin', 'Admin'],
+      ['metrics:connections-stratum_sl', 'Stratum SL'],
+      ['metrics:connections-zmq', 'ZMQ'],
     ],
   ],
 ];
@@ -467,7 +469,7 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
     id: 'mining-hashrate',
     category: 'Mining',
     label: 'Fleet hash rate',
-    description: 'Combined hash rate, or compare individual channels.',
+    description: 'Combined hash rate, or compare individual rigs.',
     chart: fleetHashrate,
   },
   {
@@ -586,7 +588,7 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
     id: 'store-operations',
     category: 'Node',
     label: 'Store operations',
-    description: 'Snapshot, prune and reload times.',
+    description: 'Snapshot, prune and pool compaction times.',
     chart: storeOperations,
   },
   {
@@ -645,30 +647,15 @@ function cloneChart(chart: DashboardChartDefinition, replaceIds = false): Dashbo
 }
 
 export function defaultChartDefinitions(): DashboardChartDefinition[] {
-  return [
-    syncPipeline,
-    chainProgress,
-    poolTransactions,
-    poolTotalFees,
-    poolVirtualSize,
-    poolHistogram,
-    miningShares,
-    blockLifecycle,
-    chainEvents,
-    topLatency,
-    poolAdmission,
-    poolBlocks,
-    poolRows,
-    servingLatency,
-    signatureBatches,
-    storeOperations,
-  ].map((chart) => cloneChart(chart));
+  return TEMPLATE_CATEGORIES.flatMap((category) =>
+    CHART_TEMPLATES.filter((template) => template.category === category).map((template) => cloneChart(template.chart))
+  );
 }
 
 /** The signals a chart captures, as a key independent of series order. */
 export function chartSignals(chart: DashboardChartDefinition): string {
   if (!isTimeSeriesChart(chart)) return chart.visualization;
-  const keys = chart.series.map((item) => `${item.signalId}@${item.channel ?? ''}`);
+  const keys = chart.series.map((item) => `${item.signalId}@${item.rig ?? ''}`);
   return [...new Set(keys)].sort().join(',');
 }
 
@@ -718,8 +705,8 @@ export function chartValidationError(chart: DashboardChartDefinition): string | 
 
   for (const item of chart.series) {
     const signal = getSignalDefinition(item.signalId);
-    if (item.channel !== undefined && signal.source !== 'mining') {
-      return 'Channel selection is only available for mining signals.';
+    if (item.rig !== undefined && signal.source !== 'mining') {
+      return 'Rig selection is only available for mining signals.';
     }
     if (!isMeasureAllowed(signal, item.measure)) {
       return `${MEASURE_DEFINITIONS[item.measure].label} is not valid for ${signal.label}.`;
@@ -745,6 +732,7 @@ const VERSION_1_EVENTS: readonly (number | null)[] = [
 const REMOVED_SIGNALS: ReadonlySet<unknown> = new Set([
   'mining:rejection-percent',
   ...POLLED_EVENT_IDS.map(eventSignalId),
+  ...UNSERVED_EVENT_IDS.map(eventSignalId),
 ]);
 
 function renumberSignal(signalId: unknown): unknown {

@@ -26,9 +26,6 @@ namespace server {
 using namespace system;
 using namespace system::chain;
 
-// The height push carries up to four bytes of height (bip34).
-constexpr size_t height_push = add1(sizeof(uint32_t));
-
 // The commitment script is op_return, push, head and commitment (bip141).
 constexpr size_t commitment_script = two + sizeof(witness_head) + hash_size;
 
@@ -85,7 +82,7 @@ data_chunk coinbase_prefix(size_t height, const std::string& tag,
 }
 
 // A push of the largest one byte size exceeds any remaining coinbase script.
-data_chunk coinbase_head(size_t height, const std::string& tag) NOEXCEPT
+data_chunk coinbase_head(size_t height) NOEXCEPT
 {
     using namespace machine::number;
     const operation push{ chunk::from_integer(to_signed(height)), true };
@@ -93,22 +90,10 @@ data_chunk coinbase_head(size_t height, const std::string& tag) NOEXCEPT
     data_chunk out{};
     write::bytes::data sink{ out };
     push.to_data(sink);
-    if (!tag.empty())
-    {
-        sink.write_byte(narrow_cast<uint8_t>(tag.size()));
-        sink.write_bytes(to_chunk(tag));
-    }
-
     sink.write_byte(static_cast<uint8_t>(opcode::push_one_size));
     sink.write_byte(max_uint8);
     sink.flush();
     return out;
-}
-
-size_t coinbase_head_size(size_t tag) NOEXCEPT
-{
-    const auto tagged = is_zero(tag) ? zero : add1(tag);
-    return height_push + tagged + two;
 }
 
 data_chunk coinbase_commitment(const hash_digest& commitment) NOEXCEPT

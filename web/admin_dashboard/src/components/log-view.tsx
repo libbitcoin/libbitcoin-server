@@ -8,9 +8,11 @@ import {
 import { formatIsoTimestamp, formatTimestamp } from '@/lib/format';
 import type { RecentLog } from '@/lib/live-metrics';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
-import { HEADER_ACTION } from '@/lib/styles';
+import { HEADER_ACTION, TABLE_HEADER } from '@/lib/styles';
 
 const ROW_HEIGHT = 32;
+const COLUMNS =
+  'grid grid-cols-[5.5rem_4.5rem_minmax(0,1fr)] items-center gap-2 px-4 sm:grid-cols-[7.5rem_7.5rem_minmax(0,1fr)]';
 
 interface LogViewProps {
   metrics: Pick<WorkerMetricsStore, 'getLogWindow' | 'subscribeLogs' | 'setLogQuery'>;
@@ -145,7 +147,7 @@ export function LogView({
       </div>
 
       <div className="border-accent/30 bg-surface/80 overflow-hidden rounded-xl border">
-        <div className="border-accentSecondary/30 bg-accentSecondary/20 text-textMuted flex justify-between border-b px-4 py-3 text-xs">
+        <div className="border-accentSecondary/30 text-textMuted flex justify-between border-b px-4 py-3 text-xs">
           <span>
             {paused
               ? 'Paused'
@@ -179,21 +181,30 @@ export function LogView({
               No matching log messages.
             </p>
           ) : (
-            <ol
-              aria-label="Received logs"
-              className="relative"
-              style={{ height: window.matched * ROW_HEIGHT }}
-            >
-              {window.logs.map((log, index) => (
-                <LogRow
-                  key={log.id}
-                  log={log}
-                  index={window.offset + index}
-                  total={window.matched}
-                  uncleared={log.level === FAULT_LEVEL && log.id > clearedFaultSequence}
-                />
-              ))}
-            </ol>
+            <>
+              <div className="bg-surface sticky top-0 z-10">
+                <div className={`${TABLE_HEADER} ${COLUMNS} py-2`}>
+                  <span>Time</span>
+                  <span>Level</span>
+                  <span>Message</span>
+                </div>
+              </div>
+              <ol
+                aria-label="Received logs"
+                className="relative"
+                style={{ height: window.matched * ROW_HEIGHT }}
+              >
+                {window.logs.map((log, index) => (
+                  <LogRow
+                    key={log.id}
+                    log={log}
+                    index={window.offset + index}
+                    total={window.matched}
+                    uncleared={log.level === FAULT_LEVEL && log.id > clearedFaultSequence}
+                  />
+                ))}
+              </ol>
+            </>
           )}
         </div>
       </div>
@@ -233,7 +244,7 @@ const LogRow = memo(function LogRow({
       className={`border-accentSecondary/20 absolute inset-x-0 border-b ${uncleared ? 'border-l-2 border-l-red-400 bg-red-500/10' : ''}`}
       style={{ top: index * ROW_HEIGHT, height: ROW_HEIGHT }}
     >
-      <div className="grid h-full w-full grid-cols-[5.5rem_4.5rem_minmax(0,1fr)] items-center gap-2 px-4 text-left text-xs sm:grid-cols-[7.5rem_7.5rem_minmax(0,1fr)]">
+      <div className={`${COLUMNS} h-full w-full text-left text-xs`}>
         <time
           dateTime={formatIsoTimestamp(log.time)}
           className="text-textMuted font-mono tabular-nums"

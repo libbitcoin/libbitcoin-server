@@ -6,8 +6,8 @@ const TEXT = [
   '# TYPE bs_connections gauge',
   'bs_connections{service="admin"} 1',
   'bs_connections{service="stratum_sl"} 0',
-  '# TYPE bs_mining_channels gauge',
-  'bs_mining_channels 3',
+  '# TYPE bs_mining_rigs gauge',
+  'bs_mining_rigs 3',
   '# TYPE bs_latency histogram',
   'bs_latency_bucket{le="0.5"} 2',
   'bs_latency_bucket{le="+Inf"} 4',
@@ -18,7 +18,7 @@ const TEXT = [
 ].join('\n');
 
 test('prometheus__parse_metrics__families__in_order', () => {
-  expect(parseMetrics(TEXT).map((family) => family.name)).toEqual(['bs_connections', 'bs_mining_channels', 'bs_latency', 'bs_untyped']);
+  expect(parseMetrics(TEXT).map((family) => family.name)).toEqual(['bs_connections', 'bs_mining_rigs', 'bs_latency', 'bs_untyped']);
 });
 
 test('prometheus__parse_metrics__help_type_and_labels__parsed', () => {

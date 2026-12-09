@@ -1,6 +1,7 @@
 import {
   EVENT_DEFINITIONS,
   POLLED_EVENT_IDS,
+  UNSERVED_EVENT_IDS,
   type EventValueKind,
   eventValueInMilliseconds,
   getEventDefinition,
@@ -240,10 +241,10 @@ export const MINING_SIGNALS = [
 
 export type MiningMetric = (typeof MINING_SIGNALS)[number]['field'];
 
-// An omitted channel selects the fleet. Channel identifiers are scoped to a
+// An omitted rig selects the fleet. Rig identifiers are scoped to a
 // node connection and are kept intact when saving a chart.
-export function miningSignalKey(signalId: string, channel?: string): string {
-  return channel === undefined ? signalId : `${signalId}:channel:${encodeURIComponent(channel)}`;
+export function miningSignalKey(signalId: string, rig?: string): string {
+  return rig === undefined ? signalId : `${signalId}:rig:${encodeURIComponent(rig)}`;
 }
 
 export function eventSignalId(event: number): string {
@@ -425,7 +426,10 @@ const declaredSignals: SignalDefinition[] = [
     signal.id === 'pool:vsize' ? [...poolStorageSignal, poolSignal(signal)] : [poolSignal(signal)]
   ),
   ...EVENT_DEFINITIONS.filter(
-    (definition) => definition.name !== 'unknown' && !POLLED_EVENT_IDS.includes(definition.id)
+    (definition) =>
+      definition.name !== 'unknown' &&
+      !POLLED_EVENT_IDS.includes(definition.id) &&
+      !UNSERVED_EVENT_IDS.includes(definition.id)
   ).flatMap((definition) => eventSignals(definition.id)),
   ...metricSignals('services'),
 ];

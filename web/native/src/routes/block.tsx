@@ -192,11 +192,15 @@ export function BlockPage() {
         </div>
       ) : null}
       <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="text-accentSecondary text-sm tracking-wide uppercase">Block</p>
           <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
             {block ? `${formatInteger(block.height)}` : '—'}
           </h1>
+          <div className="mt-1 flex items-center gap-2">
+            <p className="text-textPrimary font-mono text-xs break-all">{block?.hash ?? '—'}</p>
+            {block && <CopyButton value={block.hash} label="Copy block hash" />}
+          </div>
           <p className="text-textMuted mt-2 text-sm">
             <RelativeTime timestamp={timestamp} /> · {formatTimestamp(timestamp)}
           </p>
@@ -205,10 +209,6 @@ export function BlockPage() {
           </div>
         </div>
         <div className="flex min-w-0 flex-col items-end gap-3">
-          <div className="flex items-center gap-2">
-            <p className="text-textPrimary font-mono text-xs break-all">{block?.hash ?? '—'}</p>
-            {block && <CopyButton value={block.hash} label="Copy block hash" />}
-          </div>
           <div className="flex flex-wrap items-center justify-end gap-3">
           {block && (
             <SaveBookmarkButton

@@ -18,6 +18,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Sparrow** | TCP + JSON-RPC 2.0 | `test_sparrow.py` | 13 |
 | **Transports** | TCP downgrade, HTTP POST, websocket | `test_transports.py` | 6 |
 | **TLS** (secure bindings) | TLS 1.3, raw ClientHello, `openssl s_client` | `test_tls.py` | 15 |
+| **Web pages** (explorer, dashboard) | headless Chromium | `test_web_native.py`, `test_web_admin.py` | 43 |
 | **Stratum v1** | TCP/HTTP/websocket + JSON-RPC 1.0 | `test_stratum_v1.py` | 45 |
 | **Robustness** (all services) | raw TCP/HTTP/websocket, misbehaving clients | `test_robustness_*.py`, `test_longrun.py` | 147 |
 | **Stratum v2** | websocket or Noise tcp + binary frames | `test_stratum_v2.py` | 72 |
@@ -32,6 +33,10 @@ all).
 
 ```bash
 pip install pytest requests websocket-client
+
+# Web page tests only, which skip without it
+pip install playwright
+playwright install chromium
 ```
 
 ### 2. A running server
@@ -91,9 +96,9 @@ the node does not meet the need (see [Markers](#markers)):
 - **height 481,824**: SegWit tests (first block enforcing SegWit)
 - **current** (not in initial block download): address activity, pool tests
 
-`test_smoke.py`, `test_stratum_v1.py` and `test_stratum_v2.py` work on any
-network. The stratum share and block tests need regtest (see
-[test_stratum_v1.py](#test_stratum_v1py--stratum-v1) and
+`test_smoke.py`, `test_web_*.py`, `test_stratum_v1.py` and
+`test_stratum_v2.py` work on any network. The stratum share and block tests
+need regtest (see [test_stratum_v1.py](#test_stratum_v1py--stratum-v1) and
 [test_stratum_v2.py](#test_stratum_v2py--stratum-v2)).
 
 ## Quick start
@@ -125,6 +130,7 @@ All options have localhost defaults.
 | `--native-host`, `--native-port` | localhost, 8181 | native REST |
 | `--esplora-host`, `--esplora-port` | localhost, 3000 | Esplora REST |
 | `--admin-host`, `--admin-port` | localhost, 8080 | admin pages |
+| `--web-channel` | none | an installed browser for the web page tests, e.g. `chrome` (default: playwright's chromium) |
 | `--bitcoind-rpc-host`, `--bitcoind-rpc-port` | localhost, 8332 | bitcoind JSON-RPC |
 | `--bitcoind-rest-host`, `--bitcoind-rest-port` | localhost, 8332 | bitcoind REST |
 | `--bitcoind-auth` | off | send the credential of `--bitcoind-cookie` (bitcoind RPC, REST and smoke suites) |
@@ -226,6 +232,31 @@ estimates, invalid targets, and the websocket interface.
 
 ```bash
 pytest test_esplora.py --esplora-port=3000
+```
+
+### test_web_*.py — Web pages
+
+The native site (explorer) and the admin site (dashboard) in headless
+Chromium. What a page shows is compared with the API of the same server, so
+the tests work on any network. Each test has its own browser context, and
+also fails if a page throws, logs an error, gets a server error (other than
+501 and 503, how a closed pool is reported) or contacts another host.
+Nothing is mined, broadcast or changed on the node.
+
+- **Native:** every page opens from its address, header links and back, theme,
+  phone width, top block, block list, block and transaction values, stepping
+  between blocks, configuration, search (height, block hash, txid, outpoint,
+  address, no match), fees, template and pool, saved bookmarks, the web miner
+  idle until started, and a new block on the open page (slow)
+- **Admin:** every view opens from its address and survives a reload, phone
+  width, websocket connection, top height, explorer link, the log and event
+  subscriptions sent for levels, pause and resume, mining feed, metrics, theme
+
+Raise `--timeout` over a slow link.
+
+```bash
+pytest test_web_native.py test_web_admin.py
+pytest test_web_native.py test_web_admin.py --native-host=node --admin-host=node --timeout=60
 ```
 
 ### test_bitcoind_rest.py — bitcoind REST

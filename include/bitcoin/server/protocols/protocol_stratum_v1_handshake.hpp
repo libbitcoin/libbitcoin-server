@@ -51,8 +51,7 @@ public:
         witness_(session->server_settings().wallet.witness_prefix),
         channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
-        channel_->set_rig(to_mining(
-            session->allocate_prefix(options.extranonce1_size),
+        channel_->set_rig(system::emplace_shared<rig>(
             options.initial_difficulty(0.0)));
     }
 
@@ -94,9 +93,8 @@ protected:
         rpc_interface::mining_extranonce_subscribe) NOEXCEPT;
 
 private:
-    static rig::ptr to_mining(const extranonces::prefix& prefix,
-        double difficulty) NOEXCEPT;
-
+    void handle_registered(const code& ec) NOEXCEPT;
+    void handle_authorized(const code& ec) NOEXCEPT;
     void callback(const code& ec) NOEXCEPT;
     void complete() NOEXCEPT;
     void handle_timeout(const code& ec) NOEXCEPT;

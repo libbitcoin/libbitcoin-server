@@ -236,8 +236,9 @@ BC_AUTO_TEST_CASE(native__ws_tx_subscribe__notify_json__expected)
     const auto link = query_.to_tx(coinbase1().hash(false));
     notify(node::chases::transaction{ link.value });
 
-    const auto response = test::parse_json(to_string(ws_receive()));
-    BC_REQUIRE_EQUAL(response.as_string(), coinbase1_hash);
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "tx");
+    BC_REQUIRE_EQUAL(notification.at("data").as_string(), coinbase1_hash);
 }
 
 BC_AUTO_TEST_CASE(native__ws_tx_subscribe__stop__empty)
@@ -270,8 +271,9 @@ BC_AUTO_TEST_CASE(native__ws_template_subscribe__notify_json__expected)
     BC_REQUIRE(!ws_upgrade());
     BC_REQUIRE(ws_get_text("/v1/template/subscribe?format=json").empty());
     notify(node::chases::template_{ 11 });
-    const auto response = test::parse_json(to_string(ws_receive()));
-    BC_REQUIRE_EQUAL(response.as_int64(), 11);
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "template");
+    BC_REQUIRE_EQUAL(notification.at("data").as_int64(), 11);
 }
 
 BC_AUTO_TEST_CASE(native__ws_template_subscribe__stop__empty)

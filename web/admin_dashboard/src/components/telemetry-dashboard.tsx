@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  MAX_CHARTS,
   defaultChartDefinitions,
   duplicateChart,
   loadChartDefinitions,
@@ -12,6 +11,8 @@ import {
 } from '@/lib/chart-config';
 import {
   chartSeriesLabel,
+  chartSeriesLimits,
+  limitedChart,
   selectChartData,
   unitLabel,
   unitSuffix,
@@ -133,7 +134,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
   function saveEditedChart(chart: DashboardChartDefinition) {
     setCharts((current) => {
       if (editor?.mode === 'add') {
-        return current.length >= MAX_CHARTS ? current : [chart, ...current];
+        return [chart, ...current];
       }
       return current.map((item) => (item.id === chart.id ? chart : item));
     });
@@ -141,7 +142,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
   }
 
   function addCharts(added: DashboardChartDefinition[]) {
-    setCharts((current) => [...added.slice(0, Math.max(0, MAX_CHARTS - current.length)), ...current]);
+    setCharts((current) => [...added, ...current]);
     setEditor(null);
   }
 
@@ -173,7 +174,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
         <div>
           <h2 className="text-accent text-lg font-semibold">Charts</h2>
           <p className="text-textMuted mt-1 text-sm">
-            Session data only · {String(charts.length)} of {String(MAX_CHARTS)} charts
+            Session data only · {String(charts.length)} {charts.length === 1 ? 'chart' : 'charts'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -183,8 +184,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
               setResetArmed(false);
               setEditor({ mode: 'add', chart: createCustomChart() });
             }}
-            disabled={charts.length >= MAX_CHARTS}
-            className={`${HEADER_ACTION} disabled:cursor-not-allowed`}
+            className={HEADER_ACTION}
           >
             Add chart
           </button>
@@ -231,7 +231,6 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
               now={now}
               canMoveEarlier={index > 0}
               canMoveLater={index < charts.length - 1}
-              canDuplicate={charts.length < MAX_CHARTS}
               onToggleScale={() => {
                 setCharts((current) =>
                   current.map((item) =>
@@ -245,9 +244,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
                 setCharts((current) => current.filter((item) => item.id !== chart.id));
               }}
               onDuplicate={() => {
-                setCharts((current) =>
-                  current.length >= MAX_CHARTS ? current : [duplicateChart(chart), ...current]
-                );
+                setCharts((current) => [duplicateChart(chart), ...current]);
               }}
               onEdit={() => {
                 setEditor({ mode: 'edit', chart });
@@ -268,7 +265,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
           key={`${editor.mode}-${editor.chart.id}`}
           chart={editor.chart}
           mode={editor.mode}
-          miningChannels={metrics.miningChannels}
+          miningRigs={metrics.miningRigs}
           charts={charts}
           onCancel={() => {
             setEditor(null);
@@ -288,7 +285,6 @@ function TelemetryChartCard({
   now,
   canMoveEarlier,
   canMoveLater,
-  canDuplicate,
   onDelete,
   onDuplicate,
   onEdit,
@@ -302,7 +298,6 @@ function TelemetryChartCard({
   now: number;
   canMoveEarlier: boolean;
   canMoveLater: boolean;
-  canDuplicate: boolean;
   onDelete: () => void;
   onDuplicate: () => void;
   onEdit: () => void;
@@ -318,24 +313,36 @@ function TelemetryChartCard({
     chart.series.some((item) => ['mining', 'metrics'].includes(getSignalDefinition(item.signalId).source))
       ? (pausedSnapshot?.now ?? now)
       : undefined;
-  const selected = useMemo(
+  const limits = isTimeSeriesChart(chart) ? JSON.stringify(chartSeriesLimits(chart, sourceSnapshot)) : '';
+  const shown = useMemo(
     () =>
       isTimeSeriesChart(chart)
+        ? limitedChart(
+            chart,
+            (JSON.parse(limits) as (number | null)[]).map((limit) => limit ?? undefined),
+            { miningRigs: sourceSnapshot.miningRigs }
+          )
+        : chart,
+    [chart, limits, sourceSnapshot.miningRigs]
+  );
+  const selected = useMemo(
+    () =>
+      isTimeSeriesChart(shown)
         ? liveClock === undefined
-          ? selectChartData(sourceSnapshot, chart)
-          : selectChartData(sourceSnapshot, chart, liveClock)
+          ? selectChartData(sourceSnapshot, shown)
+          : selectChartData(sourceSnapshot, shown, liveClock)
         : null,
-    [chart, sourceSnapshot, liveClock]
+    [shown, sourceSnapshot, liveClock]
   );
   const series = useMemo<ChartSeries[]>(
     () =>
-      isTimeSeriesChart(chart)
-        ? chart.series.map((item) => ({
-            label: chartSeriesLabel(item, { miningChannels: sourceSnapshot.miningChannels }),
+      isTimeSeriesChart(shown)
+        ? shown.series.map((item) => ({
+            label: chartSeriesLabel(item, { miningRigs: sourceSnapshot.miningRigs }),
             color: item.color,
           }))
         : [],
-    [chart, sourceSnapshot.miningChannels]
+    [shown, sourceSnapshot.miningRigs]
   );
   const valueFormatter = formatterForUnit(selected?.unit ?? 'vbytes');
   const total = isTimeSeriesChart(chart) ? hostTotal(chart.series.map((item) => item.signalId), host) : undefined;
@@ -399,7 +406,7 @@ function TelemetryChartCard({
             <ChartAction label="Edit chart" onClick={onEdit}>
               Edit
             </ChartAction>
-            <ChartAction label="Duplicate chart" onClick={onDuplicate} disabled={!canDuplicate}>
+            <ChartAction label="Duplicate chart" onClick={onDuplicate}>
               Duplicate
             </ChartAction>
             <ChartAction

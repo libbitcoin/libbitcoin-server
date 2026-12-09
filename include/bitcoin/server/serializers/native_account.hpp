@@ -25,10 +25,25 @@
 namespace libbitcoin {
 namespace server {
 
-/// The account resource of a descriptor, its branches and watched txs.
+/// The address resource of a script hash, its added and removed outpoints.
+BCS_API system::json::value address_json(const system::hash_digest& key,
+    const database::outpoints& added,
+    const std::vector<address_removal>& removed) NOEXCEPT;
+
+/// The account resource of a descriptor, its branches, watched txs and the
+/// conflict components of its unconfirmed txs.
 BCS_API system::json::value account_json(const std::string& descriptor,
     size_t height, const watched_account& account,
-    const std::vector<watched_tx>& txs, uint8_t p2kh, uint8_t p2sh,
+    const std::vector<watched_tx>& txs,
+    const std::vector<watched_conflict>& conflicts, uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness) NOEXCEPT;
+
+/// The account resource of the changed and removed txs of a descriptor.
+BCS_API system::json::value account_json(const std::string& descriptor,
+    size_t height, const watched_account& account,
+    const std::vector<watched_tx>& txs,
+    const std::vector<watched_conflict>& conflicts,
+    const std::vector<watched_removal>& removed, uint8_t p2kh, uint8_t p2sh,
     const std::string& witness) NOEXCEPT;
 
 } // namespace server

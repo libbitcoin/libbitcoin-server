@@ -30,7 +30,8 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 json::value account_json(const std::string& descriptor, size_t height,
     const watched_account& account, const std::vector<watched_tx>& txs,
-    uint8_t p2kh, uint8_t p2sh, const std::string& witness) NOEXCEPT
+    const std::vector<watched_conflict>& conflicts, uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness) NOEXCEPT
 {
     const auto address = [&](const chain::scripts& scripts) NOEXCEPT
     {
@@ -93,13 +94,117 @@ json::value account_json(const std::string& descriptor, size_t height,
         });
     }
 
+    json::array components{};
+    for (const auto& conflict: conflicts)
+    {
+        json::array members{};
+        for (const auto& tx: conflict.txs)
+        {
+            json::array spends{};
+            for (const auto& spend: tx.spends)
+            {
+                spends.push_back(json::object
+                {
+                    { "hash", encode_hash(spend.point().hash()) },
+                    { "index", spend.point().index() },
+                    { "value", spend.value() }
+                });
+            }
+
+            members.push_back(json::object
+            {
+                { "hash", encode_hash(tx.hash) },
+                { "inputs", std::move(spends) }
+            });
+        }
+
+        const auto to_array = [](const hashes& values) NOEXCEPT
+        {
+            json::array out{};
+            for (const auto& hash: values)
+                out.push_back(json::value(encode_hash(hash)));
+
+            return out;
+        };
+
+        components.push_back(json::object
+        {
+            { "complete", conflict.complete },
+            { "exact", conflict.exact },
+            { "pessimistic", to_array(conflict.pessimistic) },
+            { "optimistic", to_array(conflict.optimistic) },
+            { "expected", to_array(conflict.expected) },
+            { "txs", std::move(members) }
+        });
+    }
+
     return json::object
     {
         { "descriptor", descriptor },
         { "height", height },
         { "branches", std::move(branches) },
-        { "txs", std::move(transactions) }
+        { "txs", std::move(transactions) },
+        { "conflicts", std::move(components) }
     };
+}
+
+static std::string to_reason(database::tx_state state) NOEXCEPT
+{
+    switch (state)
+    {
+        case database::tx_state::confirmed:
+            return "confirmed";
+        case database::tx_state::confirmable:
+            return "confirmable";
+        case database::tx_state::unconfirmable:
+            return "unconfirmable";
+        case database::tx_state::unknown:
+        default:
+            return "unknown";
+    }
+}
+
+json::value address_json(const hash_digest& key,
+    const database::outpoints& added,
+    const std::vector<address_removal>& removed) NOEXCEPT
+{
+    json::array removals{};
+    for (const auto& [outpoint, state]: removed)
+    {
+        auto removal = value_from(outpoint);
+        removal.as_object()["reason"] = to_reason(state);
+        removals.push_back(std::move(removal));
+    }
+
+    return json::object
+    {
+        { "address", encode_hash(key) },
+        { "outpoints", value_from(added) },
+        { "removed", std::move(removals) }
+    };
+}
+
+json::value account_json(const std::string& descriptor, size_t height,
+    const watched_account& account, const std::vector<watched_tx>& txs,
+    const std::vector<watched_conflict>& conflicts,
+    const std::vector<watched_removal>& removed, uint8_t p2kh, uint8_t p2sh,
+    const std::string& witness) NOEXCEPT
+{
+    json::array removals{};
+    for (const auto& removal: removed)
+    {
+        removals.push_back(json::object
+        {
+            { "hash", encode_hash(removal.hash) },
+            { "reason", to_reason(removal.state) }
+        });
+    }
+
+    auto model = account_json(descriptor, height, account, txs, conflicts,
+        p2kh, p2sh, witness);
+
+    model.as_object()["removed"] = std::move(removals);
+    return model;
 }
 
 BC_POP_WARNING()

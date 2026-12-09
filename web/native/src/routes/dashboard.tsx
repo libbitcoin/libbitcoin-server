@@ -24,6 +24,7 @@ import { MinerShareCard } from '@/components/miner-share';
 import { BlockMinerValue } from '@/components/miner-value';
 import { WeakBranchBadge } from '@/components/branch-notice';
 import { Spinner } from '@/components/spinner';
+import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   blockByHashPath,
   blockByHeightPath,
@@ -340,9 +341,9 @@ export function DashboardPage() {
             All blocks →
           </Link>
         </header>
-        <div className="border-accent/30 overflow-hidden overflow-x-auto rounded-xl border">
+        <div className={TABLE_FRAME}>
           <table className="divide-accentSecondary/30 min-w-full divide-y text-sm">
-            <thead className="bg-accentSecondary/20 text-textMuted text-xs uppercase">
+            <thead className={TABLE_HEADER}>
               <tr>
                 <th className="px-4 py-3 text-left">Height</th>
                 <th className="px-4 py-3 text-left">Hash</th>
@@ -414,9 +415,9 @@ export function DashboardPage() {
             All transactions →
           </Link>
         </header>
-        <div className="border-accent/30 overflow-hidden rounded-xl border">
+        <div className={TABLE_FRAME}>
           <table className="divide-accentSecondary/30 min-w-full table-fixed divide-y text-sm">
-            <thead className="bg-accentSecondary/20 text-textMuted text-xs uppercase">
+            <thead className={TABLE_HEADER}>
               <tr>
                 <th className="px-4 py-3 text-left">TxID</th>
                 <th className="w-28 px-4 py-3 text-left">Received</th>

@@ -274,6 +274,14 @@ export interface BlockchainEventStatus {
 
 export type BlockchainEventStatusHandler = (status: BlockchainEventStatus) => void;
 
+/** A party to the event socket: each request answered in request order, the
+ * notifications the client does not consume, and each open and close. */
+export interface SocketChannel {
+  open(send: (target: string, reply: (text: string) => void) => void): void;
+  notify(text: string): void;
+  close(): void;
+}
+
 export interface BlockchainClientMetadata {
   label: string;
   connectionState: 'connected' | 'degraded' | 'offline' | 'unknown';
@@ -338,6 +346,8 @@ export interface BlockchainClient {
   subscribeToTransactions?(handler: (txid: string) => void): () => void;
   getEventStatus?(): BlockchainEventStatus;
   subscribeToEventStatus?(handler: BlockchainEventStatusHandler): () => void;
+  /** The event socket shared with a channel, kept open while it remains. */
+  openChannel?(channel: SocketChannel): () => void;
 }
 
 const BlockchainClientContext = createContext<BlockchainClient | null>(null);

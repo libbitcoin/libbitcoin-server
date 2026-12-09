@@ -84,5 +84,15 @@ uint32_t work_required(const context& ctx, uint32_t timestamp,
         settings.proof_of_work_limit : ctx.work_required;
 }
 
+uint64_t coinbase_value(const node::block_template& held,
+    const system::settings& settings) NOEXCEPT
+{
+    const auto subsidy = block::subsidy(held.context.height,
+        settings.subsidy_interval_blocks, settings.initial_subsidy(),
+        settings.forks.bip42);
+
+    return ceilinged_add(subsidy, held.fees);
+}
+
 } // namespace server
 } // namespace libbitcoin

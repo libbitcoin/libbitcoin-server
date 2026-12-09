@@ -12,6 +12,7 @@ import {
   type FeeHistogramBin,
 } from '@/lib/fee-histogram';
 import { formatInteger, formatScaled } from '@/lib/format';
+import { TABLE_HEADER } from '@/lib/styles';
 import { POOL_STALE_AFTER_MS, type NativeFeesSnapshot } from '@/lib/native-contract';
 
 interface PoolFeeHistogramProps {
@@ -54,13 +55,13 @@ export function PoolFeeHistogram({ snapshot, now, color, scale }: PoolFeeHistogr
             <div className="border-accentSecondary/20 max-h-56 overflow-auto border-t">
               <table className="w-full text-left tabular-nums">
                 <caption className="sr-only">Transaction-pool fee-rate groups</caption>
-                <thead className="bg-surface text-textMuted sticky top-0">
-                  <tr>
+                <thead className="bg-surface sticky top-0">
+                  <tr className={TABLE_HEADER}>
                     <th scope="col" className="px-3 py-2">
-                      Minimum rate (sat/vB)
+                      Minimum rate <span className="normal-case">(sat/vB)</span>
                     </th>
                     <th scope="col" className="px-3 py-2 text-right">
-                      Virtual size (vB)
+                      Virtual size <span className="normal-case">(vB)</span>
                     </th>
                   </tr>
                 </thead>

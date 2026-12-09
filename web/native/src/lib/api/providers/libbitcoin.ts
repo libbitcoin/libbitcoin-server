@@ -19,6 +19,7 @@ import {
   BranchHeader,
   ChainBranch,
   HeaderTop,
+  SocketChannel,
   PoolFees,
   RecentMiners,
   TemplateTransaction,
@@ -553,20 +554,40 @@ function normalizeTextMessage(data: MessageEvent['data']): Promise<string | null
   return Promise.resolve(null);
 }
 
-// A template notification is the bare height of the replaced template.
+// A notification is enveloped by its type, a response is not.
+function parseNotification(text: string): { type: string; data: unknown } | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (!isRecord(value) || typeof value.notify !== 'string') return null;
+    return { type: value.notify, data: value.data };
+  } catch {
+    return null;
+  }
+}
+
+// A template notification is the height of the replaced template.
 function parseTemplateSubscriptionMessage(text: string): number | null {
-  const trimmed = text.trim();
-  if (!/^\d+$/u.test(trimmed)) return null;
-  return Number(trimmed);
+  const notification = parseNotification(text);
+  if (notification?.type !== 'template') return null;
+  const { data } = notification;
+  return typeof data === 'number' && Number.isInteger(data) && data >= 0 ? data : null;
 }
 
-// A tx notification is the id of the pooled tx, as a json string.
+// A tx notification is the id of the pooled tx.
 function parseTransactionSubscriptionMessage(text: string): string | null {
-  const match = /^"([0-9a-f]{64})"$/u.exec(text.trim());
-  return match ? match[1] : null;
+  const notification = parseNotification(text);
+  if (notification?.type !== 'tx') return null;
+  const { data } = notification;
+  return typeof data === 'string' && /^[0-9a-f]{64}$/u.test(data) ? data : null;
 }
 
+// Tops as a top notification, or as the response to a top query.
 function parseTopSubscriptionMessage(text: string): string | null {
+  const notification = parseNotification(text);
+  if (notification !== null) {
+    return notification.type === 'top' ? (parseConfirmedTop(notification.data)?.hash ?? null) : null;
+  }
+
   const trimmed = text.trim();
   if (!trimmed) return null;
 
@@ -958,6 +979,9 @@ export function createLibbitcoinClient({
   const transactionListeners = new Set<(txid: string) => void>();
   let templateWatchers = 0;
   const statusListeners = new Set<BlockchainEventStatusHandler>();
+  const channels = new Set<SocketChannel>();
+  let replies: ((text: string) => unknown)[] = [];
+  let socketOpen = false;
   let poller: ReturnType<typeof setInterval> | null = null;
   let socket: WebSocket | null = null;
   let socketConnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1201,13 +1225,38 @@ export function createLibbitcoinClient({
     }
   }
 
+  // Whether anything needs the event stream.
+  function isActive() {
+    return listeners.size > 0 || channels.size > 0;
+  }
+
+  // Each request on the open socket, its reply the next response.
+  function request(target: string, reply: (text: string) => unknown = () => undefined) {
+    if (socket?.readyState !== 1) return;
+    socket.send(target);
+    replies.push(reply);
+  }
+
+  function openChannel(channel: SocketChannel) {
+    channel.open((target, reply) => {
+      request(target, reply);
+    });
+  }
+
+  function closeChannels() {
+    if (!socketOpen) return;
+    socketOpen = false;
+    replies = [];
+    for (const channel of channels) channel.close();
+  }
+
   function scheduleWebSocketRetry() {
-    if (websocketRetryTimer || !supportsWebsocket || listeners.size === 0) return;
+    if (websocketRetryTimer || !supportsWebsocket || !isActive()) return;
     const delay = websocketRetryDelayMs;
     websocketRetryDelayMs = Math.min(websocketRetryDelayMs * 2, WEBSOCKET_RETRY_MAX_DELAY_MS);
     websocketRetryTimer = setTimeout(() => {
       websocketRetryTimer = null;
-      if (socket || listeners.size === 0) return;
+      if (socket || !isActive()) return;
       websocketUnavailable = false;
       startWebSocket();
     }, delay);
@@ -1228,16 +1277,17 @@ export function createLibbitcoinClient({
     if (!socket) return;
     closingSocket = true;
     try {
-      if (sendStop && socket.readyState === 1) {
-        socket.send(TOP_UNSUBSCRIBE_PATH);
-        if (templateWatchers > 0) socket.send(TEMPLATE_UNSUBSCRIBE_PATH);
-        if (transactionListeners.size > 0) socket.send(TRANSACTION_UNSUBSCRIBE_PATH);
+      if (sendStop) {
+        request(TOP_UNSUBSCRIBE_PATH);
+        if (templateWatchers > 0) request(TEMPLATE_UNSUBSCRIBE_PATH);
+        if (transactionListeners.size > 0) request(TRANSACTION_UNSUBSCRIBE_PATH);
       }
       socket.close();
     } catch {
       // The socket is already closing or unavailable.
     } finally {
       socket = null;
+      closeChannels();
     }
   }
 
@@ -1247,7 +1297,7 @@ export function createLibbitcoinClient({
       return true;
     }
 
-    if (!supportsWebsocket || !websocketUrl || websocketUnavailable || listeners.size === 0) {
+    if (!supportsWebsocket || !websocketUrl || websocketUnavailable || !isActive()) {
       return false;
     }
 
@@ -1263,6 +1313,22 @@ export function createLibbitcoinClient({
 
     const activeSocket = socket;
     let probeSentAt: number | null = null;
+
+    // Tops as a top notification, or as the reply to a top query.
+    const handleTop = async (text: string) => {
+      const identifier = parseTopSubscriptionMessage(text);
+      if (identifier === null) return;
+      probeSentAt = null;
+      // An open but unresponsive socket must not reset reconnect backoff.
+      websocketRetryDelayMs = WEBSOCKET_RETRY_MIN_DELAY_MS;
+      if (identifier === lastBlockHash) {
+        // Heartbeats do not need to reload an unchanged block, but can
+        // check whether a previously unavailable HTTP endpoint recovered.
+        if (httpAvailable === false) void checkForNewTop();
+        return;
+      }
+      await emitBlockEvent(identifier);
+    };
     socketConnectTimer = setTimeout(() => {
       if (socket !== activeSocket) return;
       console.warn('Libbitcoin websocket connect timed out, falling back to polling');
@@ -1273,9 +1339,10 @@ export function createLibbitcoinClient({
       if (socket !== activeSocket) return;
       clearSocketConnectTimer();
       try {
-        activeSocket.send(TOP_SUBSCRIBE_PATH);
-        if (templateWatchers > 0) activeSocket.send(TEMPLATE_SUBSCRIBE_PATH);
-        if (transactionListeners.size > 0) activeSocket.send(TRANSACTION_SUBSCRIBE_PATH);
+        replies = [];
+        request(TOP_SUBSCRIBE_PATH, handleTop);
+        if (templateWatchers > 0) request(TEMPLATE_SUBSCRIBE_PATH);
+        if (transactionListeners.size > 0) request(TRANSACTION_SUBSCRIBE_PATH);
         stopPolling();
         websocketUnavailable = false;
         socketHeartbeatTimer = setInterval(() => {
@@ -1287,9 +1354,11 @@ export function createLibbitcoinClient({
             }
             return;
           }
+          // A reply behind a long request would time out a live socket.
+          if (replies.length > 0) return;
           try {
             // Native top queries reply even when no new block has arrived.
-            activeSocket.send(TOP_QUERY_PATH);
+            request(TOP_QUERY_PATH, handleTop);
             probeSentAt = Date.now();
           } catch (error) {
             console.warn('Libbitcoin websocket heartbeat failed, falling back to polling', error);
@@ -1297,6 +1366,8 @@ export function createLibbitcoinClient({
           }
         }, WEBSOCKET_HEARTBEAT_INTERVAL_MS);
         setEventTransport('websocket');
+        socketOpen = true;
+        for (const channel of channels) openChannel(channel);
         // Verify HTTP has also recovered before clearing a degraded state.
         if (httpAvailable === false) void checkForNewTop();
       } catch (error) {
@@ -1311,6 +1382,11 @@ export function createLibbitcoinClient({
         try {
           const text = await normalizeTextMessage(event.data);
           if (text === null || socket !== activeSocket) return;
+          const notification = parseNotification(text);
+          if (notification === null) {
+            await replies.shift()?.(text);
+            return;
+          }
           const height = parseTemplateSubscriptionMessage(text);
           if (height !== null) {
             for (const listener of listeners) {
@@ -1323,18 +1399,11 @@ export function createLibbitcoinClient({
             for (const listener of transactionListeners) listener(txid);
             return;
           }
-          const identifier = parseTopSubscriptionMessage(text);
-          if (identifier === null) return;
-          probeSentAt = null;
-          // An open but unresponsive socket must not reset reconnect backoff.
-          websocketRetryDelayMs = WEBSOCKET_RETRY_MIN_DELAY_MS;
-          if (identifier === lastBlockHash) {
-            // Heartbeats do not need to reload an unchanged block, but can
-            // check whether a previously unavailable HTTP endpoint recovered.
-            if (httpAvailable === false) void checkForNewTop();
+          if (notification.type !== 'top') {
+            for (const channel of channels) channel.notify(text);
             return;
           }
-          await emitBlockEvent(identifier);
+          await handleTop(text);
         } catch (error) {
           console.warn('Libbitcoin websocket event handling failed', error);
         }
@@ -1354,12 +1423,13 @@ export function createLibbitcoinClient({
       clearSocketHeartbeatTimer();
       if (socket === activeSocket) {
         socket = null;
+        closeChannels();
       }
       if (closingSocket) {
         closingSocket = false;
         return;
       }
-      if (listeners.size === 0) return;
+      if (!isActive()) return;
       handleWebSocketFailure();
     });
 
@@ -1384,10 +1454,10 @@ export function createLibbitcoinClient({
   }
 
   function stopEventStreamIfIdle() {
-    if (listeners.size > 0 || stopEventStreamTimer) return;
+    if (isActive() || stopEventStreamTimer) return;
     stopEventStreamTimer = setTimeout(() => {
       stopEventStreamTimer = null;
-      if (listeners.size === 0) {
+      if (!isActive()) {
         stopEventStream();
       }
     }, EVENT_STREAM_STOP_DELAY_MS);
@@ -1927,31 +1997,34 @@ export function createLibbitcoinClient({
     // Template notifications demand templates of the node, so are subscribed
     // only while something watches them.
     watchTemplates(): () => void {
-      if (templateWatchers++ === 0 && socket?.readyState === 1) {
-        socket.send(TEMPLATE_SUBSCRIBE_PATH);
-      }
+      if (templateWatchers++ === 0) request(TEMPLATE_SUBSCRIBE_PATH);
       return () => {
-        if (--templateWatchers === 0 && socket?.readyState === 1) {
-          socket.send(TEMPLATE_UNSUBSCRIBE_PATH);
-        }
+        if (--templateWatchers === 0) request(TEMPLATE_UNSUBSCRIBE_PATH);
       };
     },
 
     // The tx stream is carried only while something listens for it.
     subscribeToTransactions(handler: (txid: string) => void): () => void {
       transactionListeners.add(handler);
-      if (transactionListeners.size === 1 && socket?.readyState === 1) {
-        socket.send(TRANSACTION_SUBSCRIBE_PATH);
-      }
+      if (transactionListeners.size === 1) request(TRANSACTION_SUBSCRIBE_PATH);
       return () => {
         transactionListeners.delete(handler);
-        if (transactionListeners.size === 0 && socket?.readyState === 1) {
-          socket.send(TRANSACTION_UNSUBSCRIBE_PATH);
-        }
+        if (transactionListeners.size === 0) request(TRANSACTION_UNSUBSCRIBE_PATH);
       };
     },
 
     getEventStatus,
+
+    openChannel(channel: SocketChannel): () => void {
+      clearStopEventStreamTimer();
+      channels.add(channel);
+      if (socketOpen) openChannel(channel);
+      else startEventStream();
+      return () => {
+        channels.delete(channel);
+        stopEventStreamIfIdle();
+      };
+    },
 
     subscribeToEventStatus(handler: BlockchainEventStatusHandler): () => void {
       statusListeners.add(handler);

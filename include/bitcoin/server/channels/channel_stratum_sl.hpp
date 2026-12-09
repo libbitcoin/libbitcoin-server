@@ -59,7 +59,7 @@ public:
     /// The vendor and firmware of the miner, truncated (requires strand).
     inline void set_client(const std::string& client) NOEXCEPT
     {
-        client_ = miners::truncate(client, miners::maximum_client);
+        client_ = server::rig::truncate(client, server::rig::maximum_client);
     }
 
     inline const std::string& client() const NOEXCEPT

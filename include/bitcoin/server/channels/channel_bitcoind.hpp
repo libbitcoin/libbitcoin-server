@@ -38,6 +38,7 @@ class BCS_API channel_bitcoind
 public:
     typedef std::shared_ptr<channel_bitcoind> ptr;
     using options_t = settings::bitcoind_server;
+    using work = node::mining_pool::work;
 
     inline channel_bitcoind(const std::shared_ptr<server::session>& session,
         const network::logger& log,
@@ -90,40 +91,17 @@ public:
         username_ = username;
     }
 
-    /// The miners registry key of the channel, empty until it mines
-    /// (requires strand).
-    inline const std::string& miner() const NOEXCEPT
-    {
-        BC_ASSERT(stranded());
-        return miner_;
-    }
+    /// Register the channel with the pool as a rig of one worker, if it is
+    /// not registered (requires strand).
+    void register_rig() NOEXCEPT;
 
-    inline void set_miner(const std::string& miner) NOEXCEPT
-    {
-        BC_ASSERT(stranded());
-        miner_ = miner;
-    }
+    /// Credit an accepted share to the channel's worker, or count one
+    /// rejected against its rig, registering the channel (requires strand).
+    void credit_share(bool accepted, const work& share) NOEXCEPT;
 
-    /// The height and difficulty of the template last issued to the channel
-    /// (requires strand).
-    inline size_t template_height() const NOEXCEPT
-    {
-        BC_ASSERT(stranded());
-        return template_height_;
-    }
-
-    inline double template_difficulty() const NOEXCEPT
-    {
-        BC_ASSERT(stranded());
-        return template_difficulty_;
-    }
-
-    inline void set_template(size_t height, double difficulty) NOEXCEPT
-    {
-        BC_ASSERT(stranded());
-        template_height_ = height;
-        template_difficulty_ = difficulty;
-    }
+    /// Record a block found by the channel's worker, once the block is
+    /// archived (requires strand).
+    void found_block(const work& block) NOEXCEPT;
 
     /// Retain request in dispatch as non-handshake opener, dispatched again
     /// (under its own gate) when channel resumes reader.
@@ -220,6 +198,25 @@ protected:
     }
 
 private:
+    // Work held until the pool has authorized the channel's worker.
+    struct credit
+    {
+        bool block{};
+        bool accepted{};
+        work value{};
+    };
+
+    void handle_registered(const code& ec,
+        const database::rig_link& link) NOEXCEPT;
+    void do_registered(const code& ec,
+        const database::rig_link& link) NOEXCEPT;
+    void handle_authorized(const code& ec,
+        const database::worker_link& link) NOEXCEPT;
+    void do_authorized(const code& ec,
+        const database::worker_link& link) NOEXCEPT;
+    void handle_stop(const code& ec) NOEXCEPT;
+    void forward(const credit& item) NOEXCEPT;
+
     // This is thread safe.
     const bool error_status_;
 
@@ -227,9 +224,11 @@ private:
     server::bitcoind::version version_{};
     std::string client_{};
     std::string username_{};
-    std::string miner_{};
-    size_t template_height_{};
-    double template_difficulty_{};
+    database::rig_link rig_{};
+    database::worker_link worker_{};
+    std::vector<credit> credits_{};
+    bool registering_{};
+    bool watching_{};
     network::http::request_ptr current_{};
     network::http::request_ptr opener_{};
 };

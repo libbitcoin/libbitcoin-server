@@ -7,6 +7,7 @@ import { useWindowScrollToBottom } from '@/lib/hooks/useWindowScrollToBottom';
 import { RelativeTime } from '@/components/relative-time';
 import { formatInteger, formatRate } from '@/lib/utils/format';
 import { transactionPath } from '@/lib/utils/routes';
+import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 
 export interface TransactionTableRow {
   position: number;
@@ -68,7 +69,7 @@ export function TransactionTable({
           </p>
         )}
       </header>
-      <div className="border-accent/30 overflow-hidden overflow-x-auto rounded-xl border">
+      <div className={TABLE_FRAME}>
         <table className="divide-accentSecondary/30 w-full min-w-[48rem] table-fixed divide-y text-sm">
           <colgroup>
             <col className="w-24" />
@@ -79,7 +80,7 @@ export function TransactionTable({
             <col className="w-28" />
             <col className="w-24" />
           </colgroup>
-          <thead className="bg-accentSecondary/20 text-textMuted text-xs uppercase">
+          <thead className={TABLE_HEADER}>
             <tr>
               <SortHeader label="Position" column="position" sort={sort} onSort={toggle} />
               <SortHeader label="TxID" column="txid" sort={sort} onSort={toggle} />
