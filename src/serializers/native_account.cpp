@@ -54,9 +54,11 @@ json::value account_json(const std::string& descriptor, size_t height,
     }
 
     json::array transactions{};
+    transactions.reserve(txs.size());
     for (const auto& tx: txs)
     {
         json::array outputs{};
+        outputs.reserve(tx.outputs.size());
         for (const auto& output: tx.outputs)
         {
             outputs.push_back(json::object
@@ -68,6 +70,7 @@ json::value account_json(const std::string& descriptor, size_t height,
         }
 
         json::array inputs{};
+        inputs.reserve(tx.inputs.size());
         for (const auto& input: tx.inputs)
         {
             inputs.push_back(json::object

@@ -47,7 +47,8 @@ public:
         const network::channel::ptr& channel,
         const options_t& options) NOEXCEPT
       : protocol_bitcoind_dispatch<rpc_interface>(session, channel, options),
-        network::tracker<protocol_bitcoind_wallet>(session->log)
+        network::tracker<protocol_bitcoind_wallet>(session->log),
+        turbo_(session->database_settings().turbo)
     {
     }
 
@@ -205,32 +206,51 @@ private:
         std::vector<watch_descriptor> descriptors{};
     };
 
+    // What a scan reads beyond the branches.
+    enum class scan_depth : uint8_t
+    {
+        keys,
+        count,
+        coins
+    };
+
+    // The unspent outputs of a used key, the branch of the key and the
+    // pending outputs among them.
+    struct wallet_unspent
+    {
+        size_t branch{};
+        system::hash_digest key{};
+        database::unspent_outputs outputs{};
+        database::pending_outputs pending{};
+    };
+
+    // An unspent output of a scanned wallet.
+    struct wallet_coin
+    {
+        const database::unspent_output* output{};
+        const wallet_unspent* owner{};
+        size_t confirmations{};
+        bool immature{};
+    };
+
+    using wallet_coins = std::vector<wallet_coin>;
+
     // A scan of a wallet's descriptors, branches in descriptor order.
     struct wallet_scan
     {
         using handler = std::function<void(const code&, const wallet_scan&)>;
 
         std::string name{};
+        scan_depth depth{};
         size_t height{};
         system::hash_digest hash{};
         watched_account account{};
-        std::vector<watched_tx> txs{};
+        size_t txcount{};
+        std::vector<wallet_unspent> unspent{};
         handler complete{};
     };
 
     using wallet_scan_ptr = std::shared_ptr<wallet_scan>;
-
-    // An unspent output of a scanned wallet.
-    struct wallet_coin
-    {
-        const watched_tx* tx{};
-        const watched_output* output{};
-        size_t confirmations{};
-        bool immature{};
-        size_t branch{};
-    };
-
-    using wallet_coins = std::vector<wallet_coin>;
 
     using failure = std::pair<error::bitcoind::error_t, std::string>;
 
@@ -243,11 +263,18 @@ private:
 
     bool endpoint_wallet(std::string& name) const NOEXCEPT;
     code select_wallet(std::string& name) const NOEXCEPT;
-    void scan_wallet(const std::string& name,
+    void scan_wallet(const std::string& name, scan_depth depth,
         wallet_scan::handler&& handler) NOEXCEPT;
     void do_scan_wallet(const wallet_scan_ptr& scan,
         const gate_t::ptr& gate) NOEXCEPT;
-    void handle_wallet_states(const code& ec,
+    code scan_count(const wallet_scan_ptr& scan, const gate_t::ptr& gate,
+        const watched_walks& walks) NOEXCEPT;
+    code scan_coins(const wallet_scan_ptr& scan, const gate_t::ptr& gate,
+        const watched_walks& walks) NOEXCEPT;
+    void handle_count_states(const code& ec,
+        const node::pool_states_cptr& states, const wallet_scan_ptr& scan,
+        const gate_t::ptr& gate, size_t confirmed) NOEXCEPT;
+    void handle_coin_states(const code& ec,
         const node::pool_states_cptr& states, const wallet_scan_ptr& scan,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_wallet_scan(const code& ec, const wallet_scan_ptr& scan,
@@ -256,7 +283,8 @@ private:
         bool internal) NOEXCEPT;
     void send_wallet_error(const code& ec) NOEXCEPT;
 
-    // This is thread safe.
+    // These are thread safe.
+    const bool turbo_;
     std::atomic_bool canceled_{};
 
     // These are protected by strand.

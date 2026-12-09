@@ -319,6 +319,7 @@ private:
         std::string descriptor{};
         uint32_t gap{};
         size_t height{};
+        uint64_t balance{};
         watched_account account{};
         std::vector<watched_tx> txs{};
         std::vector<watched_conflict> conflicts{};
