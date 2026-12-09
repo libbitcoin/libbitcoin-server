@@ -110,7 +110,7 @@ void protocol_esplora::do_get_address(const hash_digest& key,
         limit);
     if (!ec)
         ec = query.get_confirmed_history(stopping_, cursor, confirmed, key,
-            limit, true);
+            limit, database_settings().turbo);
 
     POST(complete_get_receipts, ec, chain, confirmed.size(), receipts, key,
         address, gate);
@@ -276,10 +276,10 @@ void protocol_esplora::do_get_address_txs(const hash_digest& key,
 
     if (mempool)
         ec = query.get_unconfirmed_history(stopping_, *unconfirmed, *links,
-            key, limit, true);
+            key, limit, database_settings().turbo);
     if (!ec && chain)
         ec = query.get_confirmed_history(stopping_, cursor, *confirmed, key,
-            limit, true);
+            limit, database_settings().turbo);
 
     if (ec)
     {
@@ -443,7 +443,7 @@ void protocol_esplora::do_get_address_utxo(const hash_digest& key,
     const auto unspent = to_shared<unspent_outputs>();
     const auto pending = to_shared<pending_outputs>();
     if (const auto ec = archive().get_unspent(stopping_, *unspent, *pending,
-        key, options().maximum_history, true))
+        key, options().maximum_history, database_settings().turbo))
     {
         POST(complete_get_address_utxo, ec, unspent_outputs{}, gate);
         return;
