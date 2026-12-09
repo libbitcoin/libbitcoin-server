@@ -1498,7 +1498,7 @@ options_metadata parser::load_settings() THROWS
     (
         "admin.maximum_history",
         setting<uint32_t>(&configured.server.admin.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "admin.maximum_subscriptions",
@@ -1630,7 +1630,7 @@ options_metadata parser::load_settings() THROWS
     (
         "native.maximum_history",
         setting<uint32_t>(&configured.server.native.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "native.maximum_subscriptions",
@@ -1767,7 +1767,7 @@ options_metadata parser::load_settings() THROWS
     (
         "bitcoind.maximum_history",
         setting<uint32_t>(&configured.server.bitcoind.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "bitcoind.conflicts",
@@ -1937,7 +1937,7 @@ options_metadata parser::load_settings() THROWS
     (
         "btcd.maximum_history",
         setting<uint32_t>(&configured.server.btcd.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "btcd.conflicts",
@@ -2090,7 +2090,7 @@ options_metadata parser::load_settings() THROWS
     (
         "electrum.maximum_history",
         setting<uint32_t>(&configured.server.electrum.maximum_history),
-        "The maximum number of address history entries upon one subscription, defaults to {}."
+        "The maximum number of address history entries upon one subscription, defaults to {} (0 disables)."
     )
     (
         "electrum.conflicts",
@@ -2278,7 +2278,7 @@ options_metadata parser::load_settings() THROWS
     (
         "sparrow.maximum_history",
         setting<uint32_t>(&configured.server.sparrow.maximum_history),
-        "The maximum number of address history entries upon one subscription, defaults to {}."
+        "The maximum number of address history entries upon one subscription, defaults to {} (0 disables)."
     )
     (
         "sparrow.conflicts",
@@ -2450,7 +2450,7 @@ options_metadata parser::load_settings() THROWS
     (
         "esplora.maximum_history",
         setting<uint32_t>(&configured.server.esplora.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "esplora.conflicts",

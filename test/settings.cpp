@@ -152,7 +152,7 @@ BC_AUTO_TEST_CASE(server__admin_server__defaults__expected)
     BC_REQUIRE_EQUAL(server.default_, "index.html");
 
     // native_server
-    BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
+    BC_REQUIRE_EQUAL(server.maximum_history, 0u);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);
 }
 
@@ -204,7 +204,7 @@ BC_AUTO_TEST_CASE(server__native_server__defaults__expected)
     BC_REQUIRE_EQUAL(server.default_, "index.html");
 
     // native_server
-    BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
+    BC_REQUIRE_EQUAL(server.maximum_history, 0u);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);
 }
 
@@ -243,7 +243,7 @@ BC_AUTO_TEST_CASE(server__bitcoind_server__defaults__expected)
     BC_REQUIRE_EQUAL(server.protocol_minimum, 300000u);
     BC_REQUIRE_EQUAL(server.protocol_maximum, 320000u);
     BC_REQUIRE(!server.enable_utxo);
-    BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
+    BC_REQUIRE_EQUAL(server.maximum_history, 0u);
     BC_REQUIRE(!server.conflicts);
     BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::expected);
 }
@@ -684,7 +684,7 @@ BC_AUTO_TEST_CASE(server__esplora_server__defaults__expected)
     const auto& server = instance.esplora;
 
     BC_REQUIRE_EQUAL(server.name, "esplora");
-    BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
+    BC_REQUIRE_EQUAL(server.maximum_history, 0u);
     BC_REQUIRE(!server.conflicts);
     BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::expected);
     BC_REQUIRE_EQUAL(server.protocol_version, 30000u);
@@ -751,7 +751,7 @@ BC_AUTO_TEST_CASE(server__electrum_server__defaults__expected)
 
     // electrum_server
     BC_REQUIRE_EQUAL(server.maximum_headers, 10u * 2016u);
-    BC_REQUIRE_EQUAL(server.maximum_history, 1'000'000u);
+    BC_REQUIRE_EQUAL(server.maximum_history, 0u);
     BC_REQUIRE(!server.conflicts);
     BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::expected);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);

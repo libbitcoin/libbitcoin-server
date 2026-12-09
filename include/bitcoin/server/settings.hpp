@@ -197,8 +197,8 @@ public:
         /// Recommended to be a multiple of difficulty retarget period.
         uint32_t maximum_headers{ 10 * 2016 };
 
-        /// Maximum number of address history entries upon one subscription.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one subscription, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Present each confirmable tx, conflicting txs together.
         bool conflicts{ false };
@@ -421,8 +421,8 @@ public:
         /// Validate the interface version and initialize the context.
         code initialize_context() NOEXCEPT override;
 
-        /// Maximum number of address history entries upon one index walk.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one index walk, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Present each confirmable tx, conflicting txs together.
         bool conflicts{ false };
@@ -521,8 +521,8 @@ public:
         using base = html_server;
         using base::base;
 
-        /// Maximum number of address history entries upon one index walk.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one index walk, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
@@ -549,8 +549,8 @@ public:
         /// Enable utxo set queries, which disables connection timeouts.
         bool enable_utxo{ false };
 
-        /// Maximum number of address history entries upon one index walk.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one index walk, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Present each confirmable tx, conflicting txs together.
         bool conflicts{ false };
