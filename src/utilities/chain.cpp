@@ -36,13 +36,13 @@ uint32_t median_time(const node::query& query,
     if (query.get_context(ctx, query.to_confirmed_child(link)))
         return ctx.mtp;
 
-    // The top block has no child, its promoted chain state carries the value.
-    const auto key = query.get_header_key(link);
-    const auto state = query.get_confirmed_chain_state(settings, key);
-    if (!state)
+    size_t height{};
+    uint32_t time{};
+    if (!query.get_height(height, link) ||
+        !query.get_median_time(time, settings, link, height))
         return {};
 
-    return chain::chain_state{ *state, settings }.context().median_time_past;
+    return time;
 }
 
 BC_POP_WARNING()
