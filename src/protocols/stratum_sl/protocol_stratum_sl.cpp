@@ -124,36 +124,14 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
     session->set_payout(managed ? chain::script{} : options_.payout,
         managed ? rig::party::miner : rig::party::pool);
     session->add_worker(identity, server::rig::to_worker(identity, {}));
-    channel_->register_rig(session, channel_t::service_t::stratum_sl,
+    channel_->identify(*session, channel_t::service_t::stratum_sl,
         channel_t::to_transport(false, channel_->websocket(),
-            channel_->secure()), channel_->client(), size,
-        BIND(handle_registered, _1, session));
-
-    return true;
-}
-
-// The session is registered with the extranonce the pool assigned.
-void protocol_stratum_sl::handle_registered(const code& ec,
-    const sl_rig::ptr& session) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (stopped())
-        return;
-
-    if (ec == network::error::oversubscribed)
-    {
-        register_failed(register_status::rejected, "extranonce-exhausted");
-        return;
-    }
-
-    if (ec)
-    {
-        stop(ec);
-        return;
-    }
+            channel_->secure()), channel_->client(),
+        server::rig::to_extranonce(channel_->identifier(), size));
 
     channel_->add_rig(rig_id, session);
     channel_->start_jobs();
+    return true;
 }
 
 void protocol_stratum_sl::register_failed(register_status status,
@@ -220,7 +198,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     if (!job)
     {
         const auto superseded = session->superseded(share.job_id);
-        reject_share(session->first_worker());
+        reject_share(*session);
         share_responded(share, share_status::stale, superseded ?
             "stale-prevhash" : "stale-job");
         return true;
@@ -228,7 +206,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
 
     if (share.ntime < job->timestamp)
     {
-        reject_share(session->first_worker());
+        reject_share(*session);
         share_responded(share, share_status::rejected, "time-too-old");
         return true;
     }
@@ -237,7 +215,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
         system_settings().timestamp_limit_seconds);
     if (share.ntime > limit)
     {
-        reject_share(session->first_worker());
+        reject_share(*session);
         share_responded(share, share_status::rejected, "time-too-new");
         return true;
     }

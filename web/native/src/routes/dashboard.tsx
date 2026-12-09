@@ -1,4 +1,5 @@
 import { type ReactNode } from 'react';
+import { SocketStatus } from '@/components/live-status';
 import { Link } from 'react-router-dom';
 import { type BlockSummary, useServerInfo } from '@/lib/api/client';
 import {
@@ -24,7 +25,7 @@ import { MinerShareCard } from '@/components/miner-share';
 import { BlockMinerValue } from '@/components/miner-value';
 import { WeakBranchBadge } from '@/components/branch-notice';
 import { Spinner } from '@/components/spinner';
-import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   blockByHashPath,
   blockByHeightPath,
@@ -100,11 +101,15 @@ export function DashboardPage() {
         </div>
       ) : null}
 
-      <header>
-        <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
-          Overview
-        </h1>
-        <p className="text-textMuted text-sm">The chain, pool and services of this node.</p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className={PAGE_LABEL}>Server</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
+            Overview
+          </h1>
+          <p className={PAGE_SUBTITLE}>The chain, pool and services of this node.</p>
+        </div>
+        <SocketStatus />
       </header>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">

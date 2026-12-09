@@ -44,6 +44,7 @@ function ExplorerLink({
 }
 import { NodeSyncProgress } from './node-sync-progress';
 import { TelemetryDashboard } from './telemetry-dashboard';
+import { PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/styles';
 
 interface OverviewProps {
   adminStatus: ConnectionStatus;
@@ -51,6 +52,7 @@ interface OverviewProps {
   explorer: string | undefined;
   host: AdminHost | null;
   metrics: MetricsSnapshot;
+  metricsDisabled: boolean;
   native: NativeTelemetry;
   sync: ChainSync | null;
   onMetrics: () => void;
@@ -64,7 +66,7 @@ const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 9, label: 'Block reorganized' },
 ];
 
-export function Overview({ adminStatus, endpoints, explorer, host, metrics, native, sync, onMetrics }: OverviewProps) {
+export function Overview({ adminStatus, endpoints, explorer, host, metrics, metricsDisabled, native, sync, onMetrics }: OverviewProps) {
   const configuration = native.configuration;
   const pooling = configuration?.network?.relay === true && sync?.blocksRemaining === 0;
   const activity = detectNodeActivity(metrics, 10, pooling);
@@ -105,8 +107,8 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, nati
 
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-accent text-2xl font-semibold">Overview</h1>
-          <p className="text-textMuted text-sm">The chain, pool and telemetry of this node.</p>
+          <h1 className={PAGE_TITLE}>Overview</h1>
+          <p className={PAGE_SUBTITLE}>The chain, pool and telemetry of this node.</p>
         </div>
       </header>
 
@@ -181,7 +183,7 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, nati
         />
       </dl>
 
-      <TelemetryDashboard metrics={metrics} host={host} />
+      <TelemetryDashboard metrics={metrics} metricsDisabled={metricsDisabled} host={host} />
 
       <section className="grid gap-6 xl:grid-cols-2">
         <div className="border-accent/30 bg-surface/80 overflow-hidden rounded-2xl border">

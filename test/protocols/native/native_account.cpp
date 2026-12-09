@@ -26,6 +26,13 @@ namespace http = network::http;
 #define BLOCK3_PK "pk%280494b9d3e76c5b1629ecf97fff95d7a4bbdac87cc26099ada28066c6ff1eb9191223cd897194a08d0c2726c5747f1db49e8cf90e75dc3e3550ae9b30086f3cd5aa%29"
 #define XPUB_A "xpub661MyMwAqRbcFWohJWt7PHsFEJfZAvw9ZxwQoDa4SoMgsDDM1T7WK3u9E4edkC4ugRnZ8E4xDZRpk8Rnts3Nbt97dPwT52CwBdDWroaZf8U"
 
+// Block 1 coinbase output script hash, as an addr descriptor.
+static std::string block1_key() NOEXCEPT
+{
+    const auto& output = *test::block1.transactions_ptr()->front()->outputs_ptr()->front();
+    return "addr%28" + system::encode_hash(system::sha256_hash(output.script().to_data(false))) + "%29";
+}
+
 BC_FIXTURE_TEST_SUITE(native_tests, native_ten_block_setup_fixture)
 
 // account
@@ -94,6 +101,14 @@ BC_AUTO_TEST_CASE(native__account_unconfirmed__used_key__empty)
 BC_AUTO_TEST_CASE(native__account_balance__used_key__coinbase_value)
 {
     BC_REQUIRE_EQUAL(get_json("/v1/account/" BLOCK1_PK "/balance?format=json").to_number<uint64_t>(), 5'000'000'000u);
+}
+
+BC_AUTO_TEST_CASE(native__account__addr_script_hash__coinbase_tx)
+{
+    const auto response = get_json("/v1/account/" + block1_key() + "?format=json");
+    BC_REQUIRE_EQUAL(response.at("txs").as_array().size(), 1u);
+    BC_REQUIRE(response.at("branches").as_array().front().at("next_address").is_null());
+    BC_REQUIRE_EQUAL(get_json("/v1/account/" + block1_key() + "/balance?format=json").to_number<uint64_t>(), 5'000'000'000u);
 }
 
 // wallet/subscribe

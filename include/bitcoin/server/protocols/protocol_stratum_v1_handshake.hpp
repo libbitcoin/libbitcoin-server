@@ -93,8 +93,6 @@ protected:
         rpc_interface::mining_extranonce_subscribe) NOEXCEPT;
 
 private:
-    void handle_registered(const code& ec) NOEXCEPT;
-    void handle_authorized(const code& ec) NOEXCEPT;
     void callback(const code& ec) NOEXCEPT;
     void complete() NOEXCEPT;
     void handle_timeout(const code& ec) NOEXCEPT;

@@ -16,7 +16,7 @@ import type { AdminMiningFrame, MiningRig } from '@/lib/admin-contract';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { formatInteger } from '@/lib/format';
-import { TABLE_FRAME, TABLE_HEADER } from '@/lib/styles';
+import { PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/styles';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
 import {
   formatDifficulty,
@@ -73,8 +73,8 @@ export function Mining({ metrics, explorer }: {
     <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-accent text-2xl font-semibold">Mining</h1>
-          <p className="text-textMuted text-sm">The rigs of the node&apos;s mining services.</p>
+          <h1 className={PAGE_TITLE}>Mining</h1>
+          <p className={PAGE_SUBTITLE}>The rigs of the node&apos;s mining services.</p>
         </div>
         <p className="text-textMuted text-sm">
           Fleet <strong className="text-textPrimary text-lg tabular-nums">{formatHashrate(fleet)}</strong> ·{' '}

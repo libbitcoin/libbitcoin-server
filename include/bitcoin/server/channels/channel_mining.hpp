@@ -44,7 +44,8 @@ public:
     struct mined
     {
         size_t height{};
-        database::worker_link worker{};
+        server::rig::ptr rig{};
+        std::string worker{};
         work block{};
     };
 
@@ -80,23 +81,21 @@ public:
     static transport_t to_transport(bool noised, bool websocket,
         bool secure) NOEXCEPT;
 
-    /// Register the rig with the pool, then its workers.
-    void register_rig(const rig::ptr& rig, service_t service,
-        transport_t transport, const std::string& client, size_t extranonce,
-        network::result_handler&& handler) NOEXCEPT;
+    /// Identify the rig to the pool, with its coinbase extranonce.
+    void identify(rig& rig, service_t service, transport_t transport,
+        const std::string& client, system::data_chunk&& extranonce) NOEXCEPT;
 
-    /// Add the worker to the rig, authorized by the pool once the rig is
-    /// registered.
-    void authorize_worker(const rig::ptr& rig, const std::string& name,
-        rig::worker&& worker, network::result_handler&& handler) NOEXCEPT;
-
-    /// Credit an accepted share to the worker, or count one rejected
-    /// against its rig.
-    void credit_share(const database::worker_link& worker, bool accepted,
+    /// Credit an accepted share to the worker of the rig, registering the
+    /// rig or the worker with the pool by its first.
+    void credit_share(rig& rig, const std::string& worker,
         const work& share) NOEXCEPT;
 
-    /// Record a block found by the worker, once the block is archived.
-    void found_block(const database::worker_link& worker,
+    /// Count a rejected share against the rig.
+    void reject_share(rig& rig) NOEXCEPT;
+
+    /// Record a block found by the worker of the rig, once the block is
+    /// archived.
+    void found_block(rig& rig, const std::string& worker,
         const work& block) NOEXCEPT;
 
     /// Add or remove a mining rig of the connection.
@@ -106,7 +105,7 @@ public:
     /// The mining rig of the identifier, empty if none.
     rig::ptr find_rig(uint32_t id) const NOEXCEPT;
 
-    /// The mining rigs of the connection, including those registering.
+    /// The mining rigs of the connection.
     size_t rig_count() const NOEXCEPT;
 
     /// The difficulty of a new rig, of the hash rate if automatic.
@@ -158,25 +157,20 @@ private:
     std::shared_ptr<channel_mining> self() NOEXCEPT;
     bool canceled(const code& ec) NOEXCEPT;
     void handle_stop(const code& ec) NOEXCEPT;
-    void handle_registered(const code& ec, const database::rig_link& link,
-        const system::data_chunk& extranonce, const rig::ptr& rig,
-        const network::result_handler& handler,
-        const gate_ptr& gate) NOEXCEPT;
-    void do_registered(const code& ec, const database::rig_link& link,
-        const system::data_chunk& extranonce, const rig::ptr& rig,
-        const network::result_handler& handler,
-        const gate_ptr& gate) NOEXCEPT;
-    void authorize_workers(const rig::ptr& rig,
-        const network::result_handler& handler,
-        const gate_ptr& gate) NOEXCEPT;
-    void handle_authorized(const code& ec, const database::worker_link& link,
+    void handle_rig(const code& ec, const database::rig_link& link,
+        const database::worker_link& worker, const rig::ptr& rig,
+        const std::string& name, const gate_ptr& gate) NOEXCEPT;
+    void do_rig(const code& ec, const database::rig_link& link,
+        const database::worker_link& worker, const rig::ptr& rig,
+        const std::string& name, const gate_ptr& gate) NOEXCEPT;
+    void handle_worker(const code& ec, const database::worker_link& worker,
         const rig::ptr& rig, const std::string& name,
-        const network::result_handler& handler,
         const gate_ptr& gate) NOEXCEPT;
-    void do_authorized(const code& ec, const database::worker_link& link,
+    void do_worker(const code& ec, const database::worker_link& worker,
         const rig::ptr& rig, const std::string& name,
-        const network::result_handler& handler,
         const gate_ptr& gate) NOEXCEPT;
+    void set_worker(rig& rig, const std::string& name,
+        const database::worker_link& link) NOEXCEPT;
     bool handle_chase(const code& ec, node::event_value value) NOEXCEPT;
     void handle_subscribe(const code& ec, node::object_key key) NOEXCEPT;
     void do_subscribe(const code& ec, node::object_key key) NOEXCEPT;
@@ -208,7 +202,6 @@ private:
     notifier* sink_{};
     node::object_key key_{};
     database::rig_links registered_{};
-    size_t registering_{};
     bool watching_{};
     std::unordered_map<uint32_t, rig::ptr> rigs_{};
     std::unordered_map<system::hash_digest, mined> mined_{};

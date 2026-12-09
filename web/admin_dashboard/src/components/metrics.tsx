@@ -1,9 +1,9 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { formatTimestamp } from '@/lib/format';
 import { sampleKey } from '@/lib/prometheus';
-import type { AdminMetricsState } from '@/lib/admin-metrics';
+import { METRICS_DISABLED, type AdminMetricsState } from '@/lib/admin-metrics';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
-import { HEADER_ACTION } from '@/lib/styles';
+import { HEADER_ACTION, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/styles';
 
 const valueFormatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 });
 
@@ -37,8 +37,8 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
     <section className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-accent text-2xl font-semibold">Metrics</h1>
-          <p className="text-textMuted text-sm">
+          <h1 className={PAGE_TITLE}>Metrics</h1>
+          <p className={PAGE_SUBTITLE}>
             The node&apos;s metrics, as served to Prometheus
             {poll.status === 'ready' ? `, at ${formatTimestamp(poll.time, false)}` : ''}.
           </p>
@@ -72,7 +72,7 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
           {poll.status === 'loading'
             ? 'Loading metrics…'
             : poll.status === 'disabled'
-              ? 'Metrics are disabled; set enable = true under [metrics] in the node configuration.'
+              ? METRICS_DISABLED
               : `Metrics unavailable: ${poll.message}`}
         </p>
       ) : families.length === 0 ? (

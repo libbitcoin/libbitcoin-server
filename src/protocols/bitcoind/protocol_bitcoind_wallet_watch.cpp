@@ -178,7 +178,7 @@ void protocol_bitcoind_wallet::handle_get_wallet_info(const code& ec,
     }
 
     const auto blank = wallets_.at(name).blank;
-    scan_wallet(name, [this, blank](const code& ec,
+    scan_wallet(name, scan_depth::count, [this, blank](const code& ec,
         const wallet_scan& scan) NOEXCEPT
     {
         if (ec)
@@ -192,7 +192,7 @@ void protocol_bitcoind_wallet::handle_get_wallet_info(const code& ec,
             { "walletname", scan.name },
             { "walletversion", wallet_version },
             { "format", "sqlite" },
-            { "txcount", scan.txs.size() },
+            { "txcount", scan.txcount },
             { "keypoolsize", 0 },
             { "keypoolsize_hd_internal", 0 },
             { "paytxfee", 0.0 },
@@ -339,7 +339,8 @@ void protocol_bitcoind_wallet::handle_get_balances(const code& ec,
         return;
     }
 
-    scan_wallet(name, [this](const code& ec, const wallet_scan& scan) NOEXCEPT
+    scan_wallet(name, scan_depth::coins, [this](const code& ec,
+        const wallet_scan& scan) NOEXCEPT
     {
         if (ec)
         {
@@ -352,7 +353,7 @@ void protocol_bitcoind_wallet::handle_get_balances(const code& ec,
         uint64_t immature{};
         for (const auto& coin: to_coins(scan))
         {
-            const auto value = coin.output->value;
+            const auto value = coin.output->out.value();
             if (coin.immature)
                 immature += value;
             else if (is_zero(coin.confirmations))
@@ -404,7 +405,7 @@ void protocol_bitcoind_wallet::handle_get_balance(const code& ec,
     }
 
     const auto minimum = to_count(minconf);
-    scan_wallet(name, [this, minimum](const code& ec,
+    scan_wallet(name, scan_depth::coins, [this, minimum](const code& ec,
         const wallet_scan& scan) NOEXCEPT
     {
         if (ec)
@@ -416,7 +417,7 @@ void protocol_bitcoind_wallet::handle_get_balance(const code& ec,
         uint64_t balance{};
         for (const auto& coin: to_coins(scan))
             if (!coin.immature && coin.confirmations >= minimum)
-                balance += coin.output->value;
+                balance += coin.output->out.value();
 
         send_result(to_btc(balance));
     });
@@ -455,8 +456,8 @@ void protocol_bitcoind_wallet::handle_list_unspent(const code& ec,
 
     const auto minimum = to_count(minconf);
     const auto maximum = to_count(maxconf);
-    scan_wallet(name, [this, minimum, maximum, include_unsafe,
-        filter = std::move(filter)](const code& ec,
+    scan_wallet(name, scan_depth::coins, [this, minimum, maximum,
+        include_unsafe, filter = std::move(filter)](const code& ec,
         const wallet_scan& scan) NOEXCEPT
     {
         if (ec)
@@ -468,31 +469,32 @@ void protocol_bitcoind_wallet::handle_list_unspent(const code& ec,
         json::array out{};
         for (const auto& coin: to_coins(scan))
         {
-            const auto& output = *coin.output;
+            const auto& point = coin.output->out.point();
+            const auto& key = coin.owner->key;
             const auto safe = !is_zero(coin.confirmations);
             if (coin.immature || coin.confirmations < minimum ||
                 coin.confirmations > maximum ||
                 (!safe && !include_unsafe) ||
-                (!filter.empty() && !filter.contains(output.key)))
+                (!filter.empty() && !filter.contains(key)))
                 continue;
 
             json::object item
             {
-                { "txid", encode_hash(coin.tx->hash) },
-                { "vout", output.index }
+                { "txid", encode_hash(point.hash()) },
+                { "vout", point.index() }
             };
 
-            const auto address = to_address(output.script, p2kh_, p2sh_,
-                witness_);
+            const auto& branch = scan.account.branches.at(coin.owner->branch);
+            const auto script = get_watched_script(branch, key);
+            const auto address = to_address(script, p2kh_, p2sh_, witness_);
             if (!address.empty())
                 item["address"] = address;
 
-            const auto& parent =
-                scan.account.branches.at(coin.branch).descriptor;
+            const auto& parent = branch.descriptor;
 
             item["label"] = "";
-            item["scriptPubKey"] = encode_base16(output.script.to_data(false));
-            item["amount"] = to_btc(output.value);
+            item["scriptPubKey"] = encode_base16(script.to_data(false));
+            item["amount"] = to_btc(coin.output->out.value());
             item["confirmations"] = coin.confirmations;
             item["spendable"] = false;
             item["solvable"] = true;
@@ -566,7 +568,7 @@ void protocol_bitcoind_wallet::issue_address(
     const auto position = sign_cast<size_t>(
         std::distance(list.begin(), match));
 
-    scan_wallet(name, [this, name, position](const code& ec,
+    scan_wallet(name, scan_depth::keys, [this, name, position](const code& ec,
         const wallet_scan& scan) NOEXCEPT
     {
         if (ec)
@@ -627,8 +629,8 @@ void protocol_bitcoind_wallet::handle_get_address_info(const code& ec,
     for (const auto& entry: wallets_.at(name).descriptors)
         internals.push_back(entry.internal);
 
-    scan_wallet(name, [this, address, script, internals](const code& ec,
-        const wallet_scan& scan) NOEXCEPT
+    scan_wallet(name, scan_depth::keys, [this, address, script,
+        internals](const code& ec, const wallet_scan& scan) NOEXCEPT
     {
         if (ec)
         {
@@ -770,12 +772,13 @@ void protocol_bitcoind_wallet::send_wallet_error(const code& ec) NOEXCEPT
 }
 
 void protocol_bitcoind_wallet::scan_wallet(const std::string& name,
-    wallet_scan::handler&& handler) NOEXCEPT
+    scan_depth depth, wallet_scan::handler&& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     const auto scan = to_shared<wallet_scan>();
     scan->name = name;
+    scan->depth = depth;
     scan->complete = std::move(handler);
     for (const auto& entry: wallets_.at(name).descriptors)
         scan->account.branches.emplace_back(entry.descriptor);
@@ -793,54 +796,128 @@ void protocol_bitcoind_wallet::do_scan_wallet(const wallet_scan_ptr& scan,
     scan->height = query.get_top_confirmed();
     scan->hash = query.get_top_confirmed_hash();
 
+    watched_walks walks{};
     for (auto& branch: scan->account.branches)
     {
-        if (const auto ec = scan_branch(branch, query, canceled_, limit))
+        const auto ec = scan->depth == scan_depth::keys ?
+            scan_branch(branch, query, canceled_, limit, watch_gap, turbo_) :
+            scan_branch(walks, branch, query, canceled_, limit, watch_gap,
+                turbo_);
+
+        if (ec)
         {
             POST(complete_wallet_scan, ec, scan, gate);
             return;
         }
     }
 
-    if (const auto ec = get_watched_txs(scan->txs, query, canceled_,
-        scan->account, limit))
+    code ec{};
+    switch (scan->depth)
     {
-        POST(complete_wallet_scan, ec, scan, gate);
-        return;
+        case scan_depth::count:
+            ec = scan_count(scan, gate, walks);
+            break;
+        case scan_depth::coins:
+            ec = scan_coins(scan, gate, walks);
+            break;
+        case scan_depth::keys:
+        default:
+            break;
     }
 
-    const auto pending = to_shared<database::tx_links>();
-    for (const auto& tx: scan->txs)
-        if (!tx.height.has_value())
-            pending->push_back(tx.link);
-
-    get_states(pending, true,
-        BIND(handle_wallet_states, _1, _2, scan, gate));
+    if (ec || scan->depth == scan_depth::keys)
+        POST(complete_wallet_scan, ec, scan, gate);
 }
 
-// Unconfirmed txs are kept only if confirmable, rivals included.
-void protocol_bitcoind_wallet::handle_wallet_states(const code& ec,
+// Confirmed txs are counted here, unconfirmed by pool state.
+code protocol_bitcoind_wallet::scan_count(const wallet_scan_ptr& scan,
+    const gate_t::ptr& gate, const watched_walks& walks) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    size_t confirmed{};
+    const auto pending = to_shared<database::tx_links>();
+    if (const auto ec = get_watched_count(confirmed, *pending, archive(),
+        canceled_, scan->account, walks, options().maximum_history, turbo_))
+        return ec;
+
+    get_states(pending, true,
+        BIND(handle_count_states, _1, _2, scan, gate, confirmed));
+
+    return error::success;
+}
+
+void protocol_bitcoind_wallet::handle_count_states(const code& ec,
     const node::pool_states_cptr& states, const wallet_scan_ptr& scan,
-    const gate_t::ptr& gate) NOEXCEPT
+    const gate_t::ptr& gate, size_t confirmed) NOEXCEPT
 {
     if (!ec)
     {
-        std::erase_if(scan->txs, [&](watched_tx& tx) NOEXCEPT
-        {
-            if (tx.height.has_value())
-                return false;
-
-            const auto state = states->find(tx.link.value);
-            if (state == states->end() ||
-                state->second.state != database::tx_state::confirmable)
-                return true;
-
-            tx.time = state->second.time;
-            return false;
-        });
+        scan->txcount = confirmed;
+        for (const auto& state: *states)
+            if (state.second.state == database::tx_state::confirmable)
+                ++scan->txcount;
     }
 
     POST(complete_wallet_scan, ec, scan, gate);
+}
+
+// The unspent outputs of each used key, pending outputs by pool state.
+code protocol_bitcoind_wallet::scan_coins(const wallet_scan_ptr& scan,
+    const gate_t::ptr& gate, const watched_walks& walks) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    const auto& query = archive();
+    const auto limit = options().maximum_history;
+    std::unordered_set<hash_digest> unique{};
+    const auto pending = to_shared<database::tx_links>();
+    const auto& branches = scan->account.branches;
+    for (size_t branch{}; branch < branches.size(); ++branch)
+    {
+        for (const auto& script: branches.at(branch).used)
+        {
+            if (!unique.insert(script.key).second)
+                continue;
+
+            auto& unspent = scan->unspent.emplace_back();
+            unspent.branch = branch;
+            unspent.key = script.key;
+            const auto walk = walks.find(script.key);
+            const auto ec = walk == walks.end() ?
+                query.get_unspent(canceled_, unspent.outputs, unspent.pending,
+                    script.key, limit, turbo_) :
+                query.get_unspent(canceled_, unspent.outputs, unspent.pending,
+                    walk->second.outputs, turbo_);
+
+            if (ec)
+                return ec;
+
+            const auto txs = database::pending_output::to_txs(unspent.pending);
+            pending->insert(pending->end(), txs.begin(), txs.end());
+        }
+    }
+
+    get_states(pending, true, BIND(handle_coin_states, _1, _2, scan, gate));
+    return error::success;
+}
+
+void protocol_bitcoind_wallet::handle_coin_states(const code& ec,
+    const node::pool_states_cptr& states, const wallet_scan_ptr& scan,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    auto result = ec;
+    for (auto& unspent: scan->unspent)
+    {
+        if (result)
+            break;
+
+        if (!database::unspent_output::filter_sort_and_dedup(unspent.outputs,
+            unspent.pending, *states))
+            result = database::error::integrity;
+    }
+
+    POST(complete_wallet_scan, result, scan, gate);
 }
 
 void protocol_bitcoind_wallet::complete_wallet_scan(const code& ec,
@@ -1000,31 +1077,17 @@ protocol_bitcoind_wallet::to_descriptor(watch_descriptor& out,
 protocol_bitcoind_wallet::wallet_coins protocol_bitcoind_wallet::to_coins(
     const wallet_scan& scan) NOEXCEPT
 {
-    std::set<std::pair<hash_digest, uint32_t>> spent{};
-    for (const auto& tx: scan.txs)
-        for (const auto& input: tx.inputs)
-            spent.emplace(input.prevout.hash(), input.prevout.index());
-
-    std::unordered_map<hash_digest, size_t> branches{};
-    for (size_t index{}; index < scan.account.branches.size(); ++index)
-        for (const auto& key: scan.account.branches.at(index).keys)
-            branches.emplace(key.first, index);
-
     wallet_coins out{};
-    for (const auto& tx: scan.txs)
+    for (const auto& unspent: scan.unspent)
     {
-        const auto confirmations = tx.height.has_value() ?
-            add1(floored_subtract(scan.height, tx.height.value())) : zero;
-
-        for (const auto& output: tx.outputs)
+        for (const auto& output: unspent.outputs)
         {
-            if (spent.contains({ tx.hash, output.index }))
-                continue;
+            const auto confirmations = output.confirmed() ?
+                add1(floored_subtract(scan.height, output.height)) : zero;
 
-            const auto branch = branches.find(output.key);
-            out.emplace_back(&tx, &output, confirmations,
-                tx.coinbase && confirmations < coinbase_maturity,
-                branch == branches.end() ? zero : branch->second);
+            out.emplace_back(&output, &unspent, confirmations,
+                output.confirmed() && is_zero(output.position) &&
+                confirmations < coinbase_maturity);
         }
     }
 

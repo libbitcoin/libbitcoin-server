@@ -206,7 +206,7 @@ BC_AUTO_TEST_CASE(stratum_v2__open_extended_mining_channel__address_user__succes
     BC_REQUIRE_EQUAL(success->channel_id, 1u);
     BC_REQUIRE_EQUAL(success->target, server::to_target_hash(stratum_v2_minimum_difficulty));
     BC_REQUIRE_EQUAL(success->extranonce_size, 8u);
-    BC_REQUIRE_EQUAL(success->extranonce_prefix.size(), 4u);
+    BC_REQUIRE_EQUAL(success->extranonce_prefix.size(), 8u);
     BC_REQUIRE_EQUAL(success->group_channel_id, 0u);
 }
 
@@ -339,7 +339,7 @@ BC_AUTO_TEST_CASE(stratum_v2__open_standard_mining_channel__address_user__succes
     BC_REQUIRE_EQUAL(success->request_id, 7u);
     BC_REQUIRE_EQUAL(success->channel_id, 1u);
     BC_REQUIRE_EQUAL(success->target, server::to_target_hash(stratum_v2_minimum_difficulty));
-    BC_REQUIRE_EQUAL(success->extranonce_prefix.size(), 12u);
+    BC_REQUIRE_EQUAL(success->extranonce_prefix.size(), 16u);
     BC_REQUIRE_EQUAL(success->group_channel_id, 0u);
 }
 
@@ -427,17 +427,20 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__valid_share__credited_to_w
     BC_REQUIRE_EQUAL(rigs.front().rejected, 0u);
 }
 
-BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__unknown_job__rejection_counted)
+BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__unknown_job_then_valid__rejection_counted)
 {
     const auto started = start_extended();
     auto share = to_share(started, 1, 1);
     share.job_id = 9;
     send_message(share);
     const auto error = receive_message<submit_shares_error>();
-    const auto rigs = mining_rigs(1);
+    send_message(to_share(started, 1, 2));
+    const auto success = receive_message<submit_shares_success>();
+    const auto rigs = mining_rigs(2);
     BC_REQUIRE(started.previous);
     BC_REQUIRE(error);
-    BC_REQUIRE_EQUAL(rigs.front().accepted, 0u);
+    BC_REQUIRE(success);
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
     BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
 }
 

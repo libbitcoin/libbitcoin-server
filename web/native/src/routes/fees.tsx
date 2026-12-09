@@ -6,6 +6,7 @@ import type { EstimateMode } from '@/lib/api/client';
 import { errorStatus } from '@/lib/api/errors';
 import { useFees, useUnconfirmedPool } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 const integer = new Intl.NumberFormat();
 const rate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
@@ -76,10 +77,11 @@ export function FeesPage() {
     <div className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
+          <p className={PAGE_LABEL}>Transaction Pool</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             Fees
           </h1>
-          <p className="text-textMuted text-sm">The fee rates of the pool, and the rates it projects to confirm.</p>
+          <p className={PAGE_SUBTITLE}>The fee rates of the pool, and the rates it projects to confirm.</p>
         </div>
       </header>
 

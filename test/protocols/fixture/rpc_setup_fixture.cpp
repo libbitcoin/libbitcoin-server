@@ -158,15 +158,7 @@ std::vector<server::mining_view::rig> rpc_setup_fixture::mining_rigs(
     using view = server::mining_view;
     const auto expires = steady_clock::now() + seconds(5);
 
-    // A worker of no rig is not authorized, which the pool answers in turn.
-    std::promise<code> settled{};
-    server_.authorize_worker({}, {}, {}, {}, [&](const code& ec,
-        const database::worker_link&) NOEXCEPT
-    {
-        settled.set_value(ec);
-    });
-
-    settled.get_future().get();
+    pool_tally();
     auto rigs = view::read(query_, server_.rig_frontier(), {}, view::now()).rigs;
     while (shares_of(rigs) < shares && steady_clock::now() < expires)
     {
@@ -175,6 +167,19 @@ std::vector<server::mining_view::rig> rpc_setup_fixture::mining_rigs(
     }
 
     return rigs;
+}
+
+// The pool answers in turn, so its totals follow the calls made before.
+node::mining_pool::tally rpc_setup_fixture::pool_tally()
+{
+    using tally = node::mining_pool::tally;
+    std::promise<tally> settled{};
+    server_.get_tally([&](const code&, const tally& value) NOEXCEPT
+    {
+        settled.set_value(value);
+    });
+
+    return settled.get_future().get();
 }
 
 code rpc_setup_fixture::submit(const system::chain::transaction& tx)

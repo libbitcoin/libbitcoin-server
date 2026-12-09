@@ -19,7 +19,7 @@ import {
   zeroBasedUnit,
 } from '@/lib/chart-data';
 import { axisRate } from '@/lib/mining/axis';
-import { adminMetricBase, type AdminHost } from '@/lib/admin-metrics';
+import { adminMetricBase, METRICS_DISABLED, type AdminHost } from '@/lib/admin-metrics';
 import { formatCapacity, formatInteger, formatScaled } from '@/lib/format';
 import type { MetricsSnapshot } from '@/lib/live-metrics';
 import { getSignalDefinition, type SignalUnit } from '@/lib/signal-catalog';
@@ -32,6 +32,7 @@ import { HEADER_ACTION } from '@/lib/styles';
 
 interface TelemetryDashboardProps {
   metrics: MetricsSnapshot;
+  metricsDisabled: boolean;
   host: AdminHost | null;
 }
 
@@ -121,7 +122,7 @@ function suffixForUnit(unit: SignalUnit): string {
     : unitSuffix(unit);
 }
 
-export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
+export function TelemetryDashboard({ metrics, metricsDisabled, host }: TelemetryDashboardProps) {
   const now = useCurrentTime();
   const [charts, setCharts] = useState(loadChartDefinitions);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -227,6 +228,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
               key={chart.id}
               chart={chart}
               metrics={metrics}
+              metricsDisabled={metricsDisabled}
               host={host}
               now={now}
               canMoveEarlier={index > 0}
@@ -281,6 +283,7 @@ export function TelemetryDashboard({ metrics, host }: TelemetryDashboardProps) {
 function TelemetryChartCard({
   chart,
   metrics,
+  metricsDisabled,
   host,
   now,
   canMoveEarlier,
@@ -294,6 +297,7 @@ function TelemetryChartCard({
 }: {
   chart: DashboardChartDefinition;
   metrics: MetricsSnapshot;
+  metricsDisabled: boolean;
   host: AdminHost | null;
   now: number;
   canMoveEarlier: boolean;
@@ -350,7 +354,10 @@ function TelemetryChartCard({
     () => (total === undefined ? undefined : (value: number) => `${valueFormatter(value)}% of ${total}`),
     [total, valueFormatter]
   );
-  const emptyMessage = `Waiting for ${series.length === 1 ? series[0]?.label?.toLowerCase() : 'the selected signals'}…`;
+  const polled = isTimeSeriesChart(chart) && chart.series.every((item) => item.signalId.startsWith('metrics:'));
+  const emptyMessage = metricsDisabled && polled
+    ? METRICS_DISABLED
+    : `Waiting for ${series.length === 1 ? series[0]?.label?.toLowerCase() : 'the selected signals'}…`;
 
   return (
     <article className="border-accent/30 bg-surface/80 min-w-0 overflow-hidden rounded-2xl border">

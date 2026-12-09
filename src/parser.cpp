@@ -1498,7 +1498,7 @@ options_metadata parser::load_settings() THROWS
     (
         "admin.maximum_history",
         setting<uint32_t>(&configured.server.admin.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "admin.maximum_subscriptions",
@@ -1630,7 +1630,7 @@ options_metadata parser::load_settings() THROWS
     (
         "native.maximum_history",
         setting<uint32_t>(&configured.server.native.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "native.maximum_subscriptions",
@@ -1765,14 +1765,9 @@ options_metadata parser::load_settings() THROWS
         "Enable utxo set queries, disabling connection timeouts, defaults to {}."
     )
     (
-        "bitcoind.trust_blocks",
-        setting<bool>(&configured.server.bitcoind.trust_blocks),
-        "Organize submitted blocks as a milestone, without validation, defaults to {}."
-    )
-    (
         "bitcoind.maximum_history",
         setting<uint32_t>(&configured.server.bitcoind.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "bitcoind.conflicts",
@@ -1942,7 +1937,7 @@ options_metadata parser::load_settings() THROWS
     (
         "btcd.maximum_history",
         setting<uint32_t>(&configured.server.btcd.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "btcd.conflicts",
@@ -1979,11 +1974,6 @@ options_metadata parser::load_settings() THROWS
         "btcd.enable_utxo",
         setting<bool>(&configured.server.btcd.enable_utxo),
         "Enable utxo set queries, disabling connection timeouts, defaults to {}."
-    )
-    (
-        "btcd.trust_blocks",
-        setting<bool>(&configured.server.btcd.trust_blocks),
-        "Organize submitted blocks as a milestone, without validation, defaults to {}."
     )
 
     /* [electrum] */
@@ -2100,7 +2090,7 @@ options_metadata parser::load_settings() THROWS
     (
         "electrum.maximum_history",
         setting<uint32_t>(&configured.server.electrum.maximum_history),
-        "The maximum number of address history entries upon one subscription, defaults to {}."
+        "The maximum number of address history entries upon one subscription, defaults to {} (0 disables)."
     )
     (
         "electrum.conflicts",
@@ -2288,7 +2278,7 @@ options_metadata parser::load_settings() THROWS
     (
         "sparrow.maximum_history",
         setting<uint32_t>(&configured.server.sparrow.maximum_history),
-        "The maximum number of address history entries upon one subscription, defaults to {}."
+        "The maximum number of address history entries upon one subscription, defaults to {} (0 disables)."
     )
     (
         "sparrow.conflicts",
@@ -2460,7 +2450,7 @@ options_metadata parser::load_settings() THROWS
     (
         "esplora.maximum_history",
         setting<uint32_t>(&configured.server.esplora.maximum_history),
-        "The maximum number of address history entries, defaults to {}."
+        "The maximum number of address history entries, defaults to {} (0 disables)."
     )
     (
         "esplora.conflicts",
@@ -2639,11 +2629,6 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.stratum_v1.authorize_timeout_seconds),
         "The seconds to subscribe and authorize a channel, defaults to {} (0 is unlimited)."
     )
-    (
-        "stratum_v1.check_blocks",
-        setting<bool>(&configured.server.stratum_v1.check_blocks),
-        "Validate found blocks, otherwise organized as a milestone, defaults to {}."
-    )
 
     /* [stratum_v2] */
     (
@@ -2821,11 +2806,6 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.stratum_v2.authorize_timeout_seconds),
         "The seconds to set up a connection and to open a channel, defaults to {} (0 is unlimited)."
     )
-    (
-        "stratum_v2.check_blocks",
-        setting<bool>(&configured.server.stratum_v2.check_blocks),
-        "Validate found blocks, otherwise organized as a milestone, defaults to {}."
-    )
     /* [stratum_sl] */
     (
         "stratum_sl.bind",
@@ -2981,11 +2961,6 @@ options_metadata parser::load_settings() THROWS
         "stratum_sl.authorize_timeout_seconds",
         setting<uint32_t>(&configured.server.stratum_sl.authorize_timeout_seconds),
         "The seconds to register a connection, defaults to {} (0 is unlimited)."
-    )
-    (
-        "stratum_sl.check_blocks",
-        setting<bool>(&configured.server.stratum_sl.check_blocks),
-        "Validate found blocks, otherwise organized as a milestone, defaults to {}."
     )
     /* [node] */
     (

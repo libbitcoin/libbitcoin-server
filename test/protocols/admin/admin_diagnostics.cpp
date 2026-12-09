@@ -155,6 +155,36 @@ BC_AUTO_TEST_CASE(admin__native_configuration__json__admin)
     BC_REQUIRE(admin.at("disk").is_number());
 }
 
+BC_AUTO_TEST_CASE(admin__native_configuration__payout_address__payout_account)
+{
+    config_.server.stratum_v1.connections = 1;
+    config_.server.stratum_v1.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    config_.server.stratum_sl.connections = 1;
+    config_.server.stratum_sl.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    const auto response = get_json("/v1/configuration?format=json");
+    const auto& accounts = response.at("admin").at("accounts").as_array();
+    BC_REQUIRE_EQUAL(accounts.size(), 1u);
+    BC_REQUIRE_EQUAL(accounts.at(0).as_string(), "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)");
+}
+
+BC_AUTO_TEST_CASE(admin__native_configuration__disabled_payout_address__empty)
+{
+    config_.server.stratum_v2.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    const auto response = get_json("/v1/configuration?format=json");
+    BC_REQUIRE(response.at("admin").at("accounts").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(admin__native_configuration__wallet_accounts__payout_ignored)
+{
+    config_.server.wallet.accounts = { "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)" };
+    config_.server.stratum_v1.connections = 1;
+    config_.server.stratum_v1.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    const auto response = get_json("/v1/configuration?format=json");
+    const auto& accounts = response.at("admin").at("accounts").as_array();
+    BC_REQUIRE_EQUAL(accounts.size(), 1u);
+    BC_REQUIRE_EQUAL(accounts.at(0).as_string(), "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)");
+}
+
 BC_AUTO_TEST_CASE(admin__native_top__default__not_acceptable)
 {
     BC_REQUIRE(get_status("/v1/top") == status::not_acceptable);
@@ -373,9 +403,8 @@ BC_AUTO_TEST_CASE(admin__mining__no_rigs__empty_rigs_and_blocks)
 
 BC_AUTO_TEST_CASE(admin__mining__rig_with_share_and_block__rig_and_block_listed)
 {
-    const auto worker = add_worker(add_rig());
-    add_share(worker, 0, 4'000'000'000);
-    add_share(worker, database::table::share::block, 4'000'000'000);
+    const auto link = add_rig(0, 4'000'000'000);
+    add_share(query_.rig.to_worker(link), database::table::share::block, 4'000'000'000);
     const auto response = get_json("/v1/mining?format=json");
     const auto& rig = response.at("rigs").as_array().at(0);
     const auto& block = response.at("blocks").as_array().at(0);
@@ -408,7 +437,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig__snapshot)
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
     BC_REQUIRE_EQUAL(snapshot.at("rigs").as_array().size(), 1u);
     BC_REQUIRE(snapshot.at("blocks").as_array().empty());
-    BC_REQUIRE_EQUAL(snapshot.at("next").as_int64(), 0);
+    BC_REQUIRE_EQUAL(snapshot.at("next").as_int64(), 1);
 }
 
 BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig_registered__registered_row)
@@ -427,7 +456,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig_registered__registered_row)
     BC_REQUIRE_EQUAL(rig.at("transport").as_string(), "tcp");
     BC_REQUIRE_EQUAL(rig.at("address").as_string(), "1.2.3.4:5");
     BC_REQUIRE_EQUAL(rig.at("client").as_string(), "client");
-    BC_REQUIRE(rig.at("workers").as_array().empty());
+    BC_REQUIRE_EQUAL(rig.at("workers").as_array().at(0).as_string(), "worker");
     BC_REQUIRE_EQUAL(rig.at("connected").as_int64(), 42'000);
     BC_REQUIRE_EQUAL(rig.at("rejected").as_int64(), 0);
 }
@@ -448,7 +477,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__share_accepted__accepted_row)
 {
     BC_REQUIRE(!ws_upgrade());
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
-    const auto link = add_share(add_worker(add_rig()));
+    const auto link = query_.rig.to_share(query_.rig.to_worker(add_rig()));
     fire(node::events::share_accepted, link.value);
     const auto notification = ws_receive_json();
     const auto& frame = notification.at("data");
@@ -486,7 +515,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__block_found__found_row_with_hash)
 {
     BC_REQUIRE(!ws_upgrade());
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
-    const auto link = add_share(add_worker(add_rig()), database::table::share::block);
+    const auto link = query_.rig.to_share(query_.rig.to_worker(add_rig(database::table::share::block)));
     fire(node::events::block_found, link.value);
     const auto notification = ws_receive_json();
     const auto& frame = notification.at("data");

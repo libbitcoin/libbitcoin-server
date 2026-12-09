@@ -180,15 +180,30 @@ void protocol_native::do_get_account(uint8_t media, const account_ptr& state,
 
     const auto& query = archive();
     const auto limit = options().maximum_history;
-    if (const auto ec = scan_branch(state->account.branches.front(), query,
-        stopping_, limit, state->gap))
+    watched_walks walks{};
+    if (const auto ec = scan_branch(walks, state->account.branches.front(),
+        query, stopping_, limit, state->gap, turbo_))
     {
         POST(complete_get_account, ec, media, state, view, gate);
         return;
     }
 
-    if (const auto ec = get_watched_txs(state->txs, query, stopping_,
-        state->account, limit))
+    if (view == account_view::balance)
+    {
+        const auto ec = get_watched_balance(state->balance, query, stopping_,
+            state->account, walks, limit, turbo_);
+
+        POST(complete_get_account, ec, media, state, view, gate);
+        return;
+    }
+
+    const auto ec = view == account_view::unconfirmed ?
+        get_unconfirmed_txs(state->txs, query, stopping_, state->account,
+            walks, limit, turbo_) :
+        get_watched_txs(state->txs, query, stopping_, state->account, walks,
+            limit, turbo_);
+
+    if (ec)
     {
         POST(complete_get_account, ec, media, state, view, gate);
         return;
@@ -212,7 +227,7 @@ void protocol_native::handle_account_states(const code& ec,
 {
     BC_ASSERT(!stranded());
 
-    if (ec || view == account_view::balance)
+    if (ec)
     {
         POST(complete_get_account, ec, media, state, view, gate);
         return;
@@ -295,8 +310,7 @@ void protocol_native::complete_get_account(const code& ec, uint8_t media,
     {
         case account_view::balance:
         {
-            complete_get_address_balance(ec, media,
-                get_confirmed_balance(state->txs), gate);
+            complete_get_address_balance(ec, media, state->balance, gate);
             return;
         }
         case account_view::subscribe:
@@ -563,7 +577,7 @@ void protocol_native::do_update_account(const update_ptr& update) NOEXCEPT
             links.push_back(link);
 
     if (const auto ec = get_watched_txs(update->txs, query, stopping_,
-        update->account, links))
+        update->account, links, turbo_))
     {
         POST(complete_update_account, ec, node::pool_states_cptr{}, update);
         return;
@@ -634,10 +648,7 @@ static void set_used(watched_branch& branch, const hash_digest& key) NOEXCEPT
         return;
 
     const auto index = found->second;
-    for (const auto& script: branch.descriptor.scripts(index))
-        if (script.hash() == key)
-            branch.used.emplace_back(index, script, key);
-
+    branch.used.emplace_back(index, key);
     branch.next = std::max(branch.next, add1(index));
 }
 
@@ -775,7 +786,9 @@ void protocol_native::do_expand_account(const std::string& name,
     const auto& query = archive();
     const auto limit = options().maximum_history;
     const auto found = emplace_shared<hashes>();
-    if (const auto ec = scan_branch(*delta, query, stopping_, limit, gap))
+    watched_walks walks{};
+    if (const auto ec = scan_branch(walks, *delta, query, stopping_, limit,
+        gap, turbo_))
     {
         POST(complete_expand_account, ec, name, delta, found);
         return;
@@ -784,7 +797,8 @@ void protocol_native::do_expand_account(const std::string& name,
     watched_account account{};
     account.branches.emplace_back(*delta);
     database::tx_links links{};
-    const auto ec = get_watched_links(links, query, stopping_, account, limit);
+    const auto ec = get_watched_links(links, query, stopping_, account, walks,
+        limit, turbo_);
     for (const auto& link: links)
         found->push_back(query.get_tx_key(link));
 

@@ -42,7 +42,7 @@ R"DELIM(<!doctype html>
       document.documentElement.dataset.theme = theme;
     </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <title>Libbitcoin Server</title>
+    <title>Libbitcoin</title>
     <script type="module" crossorigin src="/script.js"></script>
     <link rel="stylesheet" crossorigin href="/style.css">
   </head>

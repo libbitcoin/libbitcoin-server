@@ -74,7 +74,7 @@ protected:
 
     /// Check the worker's share of the job at the difficulty, with the
     /// extranonce rolled by the miner, setting its header (requires strand).
-    share_outcome check_share(rig& rig, const database::worker_link& worker,
+    share_outcome check_share(rig& rig, const std::string& worker,
         const job& job, double difficulty, uint32_t version,
         uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& rolled, system::chain::header& out,
@@ -83,25 +83,26 @@ protected:
     /// Check the worker's share of the job at the difficulty, with the
     /// coinbase (without witness) of the miner, setting its header (requires
     /// strand).
-    share_outcome check_coinbase(rig& rig, const database::worker_link& worker,
+    share_outcome check_coinbase(rig& rig, const std::string& worker,
         const job& job, double difficulty, uint32_t version,
         uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
 
-    /// Count a worker's share refused before it is checked (requires strand).
-    void reject_share(const database::worker_link& worker) NOEXCEPT;
+    /// Count a share of the rig refused before it is checked (requires
+    /// strand).
+    void reject_share(rig& rig) NOEXCEPT;
 
     /// Submit the block of the worker's accepted share if it mines one, and
     /// retarget the rig (requires strand).
-    void accept_share(rig& rig, const database::worker_link& worker,
+    void accept_share(rig& rig, const std::string& worker,
         const job& job, const system::chain::header& header,
         const system::data_chunk& rolled) NOEXCEPT;
 
     /// Submit the block of the worker's accepted share of the miner's
     /// coinbase (without witness) if it mines one, and retarget the rig
     /// (requires strand).
-    void accept_coinbase(rig& rig, const database::worker_link& worker,
+    void accept_coinbase(rig& rig, const std::string& worker,
         const job& job, const system::chain::header& header,
         const system::data_chunk& coinbase) NOEXCEPT;
 
@@ -114,14 +115,14 @@ private:
 
     work to_work(const rig& rig, uint32_t target,
         const database::header_link& header) const NOEXCEPT;
-    void submit_mined(const rig& rig, const database::worker_link& worker,
+    void submit_mined(rig& rig, const std::string& worker,
         const system::chain::header& header, const job& job,
         const system::data_chunk& unwitnessed) NOEXCEPT;
     share_outcome to_outcome(rig& rig, const job& job,
         double difficulty, uint32_t version, uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
-    void credit_share(const rig& rig, const database::worker_link& worker,
+    void credit_share(rig& rig, const std::string& worker,
         const job& job, double difficulty, share_outcome outcome) NOEXCEPT;
 
     // These are thread safe.

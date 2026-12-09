@@ -70,11 +70,14 @@ export interface HeaderTop {
   chain?: 'confirmed' | 'candidate';
 }
 
-/** The sizes and fee of a tx, the fee absent where it is not known. */
+/** The sizes and fee of a tx, with the total value of its inputs and of its
+ * outputs, each absent where it is not known. */
 export interface TransactionSizes {
   virtual: number;
   weight: number;
   fee?: number;
+  value?: number;
+  spend?: number;
 }
 
 /** A header of a branch: of a weak branch, or of the candidate lead. */
@@ -170,6 +173,7 @@ export interface TransactionOutput {
 export type TransactionOutputSpend = { outputIndex: number } & (
   | { status: 'unspent' }
   | { status: 'spent'; txid: string; inputIndex: number }
+  | { status: 'pending'; spenders: { txid: string; inputIndex: number }[] }
   | { status: 'unknown' }
 );
 
@@ -220,41 +224,6 @@ export interface BlockValidation {
   };
   /** Flags reported for this block's context, not inferred from activation heights. */
   rules?: Record<string, boolean>;
-}
-
-export interface AddressActivityItem {
-  txid: string;
-  valueChange: number;
-  /** Output index within the txid for received rows. */
-  outputIndex?: number;
-  /** Stable row ID in the received/spent ledger. */
-  id: string;
-  /** Direction relative to the address, in the received/spent ledger. */
-  direction: 'received' | 'sent';
-  /** For received rows: whether that output has been spent (undefined = not determined). */
-  spent?: boolean;
-  /** Opaque cursor to fetch the page after this item; absent on the last page. */
-  cursor?: string;
-}
-
-export interface AddressUtxo {
-  txid: string;
-  outputIndex: number;
-  valueSats: number;
-  status: 'confirmed' | 'unconfirmed';
-  blockHeight?: number;
-  blockHash?: string;
-  timestamp?: number;
-}
-
-export interface AddressSummary {
-  address: string;
-  addressType?: string;
-  balance: number;
-  totalReceived?: number;
-  totalSent?: number;
-  txCount?: number;
-  utxoCount?: number;
 }
 
 // A new top is contiguous when it extends the last top seen. Any other
@@ -336,9 +305,6 @@ export interface BlockchainClient {
     txid: string,
     outputIndices: number[]
   ): Promise<TransactionOutputSpend[]>;
-  getAddressSummary(address: string): Promise<AddressSummary>;
-  getAddressUtxos(address: string): Promise<AddressUtxo[]>;
-  getAddressTransactions(address: string, cursor?: string): Promise<AddressActivityItem[]>;
   subscribeToEvents(handler: BlockchainEventHandler): () => void;
   /** Template events are carried only while watched. */
   watchTemplates?(): () => void;
@@ -419,9 +385,8 @@ function resolveLibbitcoinBaseUrl() {
   return 'http://localhost:8080';
 }
 
-export function createBlockchainClient(options?: { turboEnabled?: boolean }): BlockchainClient {
+export function createBlockchainClient(): BlockchainClient {
   return createLibbitcoinClient({
     baseUrl: resolveLibbitcoinBaseUrl(),
-    turbo: options?.turboEnabled,
   });
 }

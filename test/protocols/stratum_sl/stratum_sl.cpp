@@ -82,8 +82,13 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_t
     const auto upgraded = upgrade();
     send_message(request);
     const auto response = receive_message<register_response>();
-    const auto rigs = mining_rigs();
+    const auto target = receive_message<set_target>();
+    const auto job = receive_message<mining_job>();
+    send_message(to_share({ response, target, job }, 0));
+    const auto accepted = receive_message<share_response>();
+    const auto rigs = mining_rigs(1);
     BC_REQUIRE(!upgraded);
+    BC_REQUIRE(accepted);
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == register_status::accepted);
     BC_REQUIRE_EQUAL(rigs.size(), 1u);
@@ -101,8 +106,13 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__agent_split_character__whole_characte
     const auto upgraded = upgrade();
     send_message(request);
     const auto response = receive_message<register_response>();
-    const auto rigs = mining_rigs();
+    const auto target = receive_message<set_target>();
+    const auto job = receive_message<mining_job>();
+    send_message(to_share({ response, target, job }, 0));
+    const auto accepted = receive_message<share_response>();
+    const auto rigs = mining_rigs(1);
     BC_REQUIRE(!upgraded);
+    BC_REQUIRE(accepted);
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == register_status::accepted);
     BC_REQUIRE_EQUAL(rigs.size(), 1u);
@@ -198,17 +208,35 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__valid__credited_to_worker, stratum_sl_te
     BC_REQUIRE_EQUAL(rigs.front().rejected, 0u);
 }
 
-BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__rejection_counted, stratum_sl_ten_block_setup_fixture)
+BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job_then_valid__rejection_counted, stratum_sl_ten_block_setup_fixture)
+{
+    const auto session = start();
+    auto share = to_share(session, 0);
+    share.job_id += 1;
+    send_message(share);
+    const auto rejected = receive_message<share_response>();
+    send_message(to_share(session, 1));
+    const auto accepted = receive_message<share_response>();
+    const auto rigs = mining_rigs(2);
+    BC_REQUIRE(rejected);
+    BC_REQUIRE(accepted);
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
+    BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__no_rig_row, stratum_sl_ten_block_setup_fixture)
 {
     const auto session = start();
     auto share = to_share(session, 0);
     share.job_id += 1;
     send_message(share);
     const auto response = receive_message<share_response>();
-    const auto rigs = mining_rigs(1);
+    const auto tally = pool_tally();
+    const auto rigs = mining_rigs();
     BC_REQUIRE(response);
-    BC_REQUIRE_EQUAL(rigs.front().accepted, 0u);
-    BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
+    BC_REQUIRE_EQUAL(tally.rigs, 0u);
+    BC_REQUIRE_EQUAL(tally.rejected, 0u);
+    BC_REQUIRE(rigs.empty());
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job__stale, stratum_sl_ten_block_setup_fixture)

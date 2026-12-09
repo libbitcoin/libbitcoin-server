@@ -21,7 +21,7 @@ export function AccountPage() {
   const { '*': path = '' } = useParams();
   const descriptor = linkedDescriptor(path);
   const accounts = useMemo(() => [descriptor], [descriptor]);
-  const { live, phase, opened, error } = useAccountFeed(accounts);
+  const { live, phase, opened, refused, error } = useAccountFeed(accounts);
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
   const [satoshis, setSatoshis] = useSatoshis();
   const [pageSatoshis, setPageSatoshis] = useWalletSatoshis();
@@ -45,7 +45,7 @@ export function AccountPage() {
         status={<FeedStatus live={live} phase={phase} />}
       />
       <FeedError error={error} />
-      <AccountCard descriptor={descriptor} account={opened[descriptor]} unit={unit} inSatoshis={inSatoshis} onUnit={toggleUnit} />
+      <AccountCard descriptor={descriptor} account={opened[descriptor]} refused={refused.includes(descriptor)} unit={unit} inSatoshis={inSatoshis} onUnit={toggleUnit} />
     </div>
   );
 }

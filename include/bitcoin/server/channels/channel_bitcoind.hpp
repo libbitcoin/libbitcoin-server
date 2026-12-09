@@ -47,7 +47,8 @@ public:
         bool in_band=false) NOEXCEPT
       : channel_rpc(session, log, socket, identifier, config, options, in_band),
         network::tracker<channel_bitcoind>(log),
-        error_status_(options.error_status)
+        error_status_(options.error_status),
+        connected_(network::unix_time())
     {
         using namespace server::bitcoind;
         version_ = version_floor(options.protocol_maximum);
@@ -91,13 +92,13 @@ public:
         username_ = username;
     }
 
-    /// Register the channel with the pool as a rig of one worker, if it is
-    /// not registered (requires strand).
-    void register_rig() NOEXCEPT;
+    /// Credit an accepted share to the channel's worker, registering the
+    /// channel with the pool as a rig of one worker by its first (requires
+    /// strand).
+    void credit_share(const work& share) NOEXCEPT;
 
-    /// Credit an accepted share to the channel's worker, or count one
-    /// rejected against its rig, registering the channel (requires strand).
-    void credit_share(bool accepted, const work& share) NOEXCEPT;
+    /// Count a rejected share against the channel's rig (requires strand).
+    void reject_share() NOEXCEPT;
 
     /// Record a block found by the channel's worker, once the block is
     /// archived (requires strand).
@@ -198,27 +199,31 @@ protected:
     }
 
 private:
-    // Work held until the pool has authorized the channel's worker.
+    // Work held while the pool registers the channel.
     struct credit
     {
-        bool block{};
-        bool accepted{};
+        enum class type : uint8_t
+        {
+            share,
+            block,
+            rejected
+        };
+
+        type kind{};
         work value{};
     };
 
-    void handle_registered(const code& ec,
-        const database::rig_link& link) NOEXCEPT;
-    void do_registered(const code& ec,
-        const database::rig_link& link) NOEXCEPT;
-    void handle_authorized(const code& ec,
-        const database::worker_link& link) NOEXCEPT;
-    void do_authorized(const code& ec,
-        const database::worker_link& link) NOEXCEPT;
+    void handle_registered(const code& ec, const database::rig_link& link,
+        const database::worker_link& worker) NOEXCEPT;
+    void do_registered(const code& ec, const database::rig_link& link,
+        const database::worker_link& worker) NOEXCEPT;
     void handle_stop(const code& ec) NOEXCEPT;
     void forward(const credit& item) NOEXCEPT;
+    void register_rig(const work& share) NOEXCEPT;
 
-    // This is thread safe.
+    // These are thread safe.
     const bool error_status_;
+    const uint32_t connected_;
 
     // These are protected by strand.
     server::bitcoind::version version_{};
@@ -227,6 +232,7 @@ private:
     database::rig_link rig_{};
     database::worker_link worker_{};
     std::vector<credit> credits_{};
+    uint32_t rejected_{};
     bool registering_{};
     bool watching_{};
     network::http::request_ptr current_{};

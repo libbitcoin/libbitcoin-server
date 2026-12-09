@@ -151,21 +151,6 @@ struct esplora_header_setup_fixture
     }
 };
 
-struct esplora_uncompressed_setup_fixture
-  : esplora_setup_fixture
-{
-    inline esplora_uncompressed_setup_fixture()
-      : esplora_setup_fixture([](test::query_t& query)
-        {
-            return test::setup_ten_block_store(query);
-        }, [](server::configuration& config)
-        {
-            config.server.esplora.compression = false;
-        })
-    {
-    }
-};
-
 struct esplora_ten_block_setup_fixture
   : esplora_setup_fixture
 {
@@ -299,6 +284,21 @@ struct esplora_scoped_credential_setup_fixture
         }, [](server::configuration& config)
         {
             config.server.esplora.credentials = { { ESPLORA_TEST_CREDENTIAL } };
+        })
+    {
+    }
+};
+
+struct esplora_compression_setup_fixture
+  : esplora_setup_fixture
+{
+    inline esplora_compression_setup_fixture()
+      : esplora_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](server::configuration& config)
+        {
+            config.server.esplora.compression = true;
         })
     {
     }

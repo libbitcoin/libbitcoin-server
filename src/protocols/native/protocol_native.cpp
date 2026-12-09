@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/parsers/parsers.hpp>
+#include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {
 namespace server {
@@ -95,7 +96,7 @@ void protocol_native::start() NOEXCEPT
     // Transaction methods.
     SUBSCRIBE_NATIVE(handle_get_tx, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_NATIVE(handle_get_tx_header, _1, _2, _3, _4, _5);
-    SUBSCRIBE_NATIVE(handle_get_tx_details, _1, _2, _3, _4, _5, _6);
+    SUBSCRIBE_NATIVE(handle_get_tx_details, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_tx_subscribe, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_post_tx_broadcast, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_post_tx_test, _1, _2, _3, _4, _5);
@@ -115,11 +116,11 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_output_subscribe, _1, _2, _3, _4, _5, _6, _7);
 
     // Address methods.
-    SUBSCRIBE_NATIVE(handle_get_address, _1, _2, _3, _4, _5, _6, _7, _8);
+    SUBSCRIBE_NATIVE(handle_get_address, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_NATIVE(handle_get_address_confirmed, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_address_unconfirmed, _1, _2, _3, _4, _5, _6, _7, _8);
+    SUBSCRIBE_NATIVE(handle_get_address_unconfirmed, _1, _2, _3, _4, _5, _6);
     SUBSCRIBE_NATIVE(handle_get_address_balance, _1, _2, _3, _4, _5, _6);
-    SUBSCRIBE_NATIVE(handle_get_address_subscribe, _1, _2, _3, _4, _5, _6, _7, _8, _9);
+    SUBSCRIBE_NATIVE(handle_get_address_subscribe, _1, _2, _3, _4, _5, _6, _7);
 
     // Account methods.
     SUBSCRIBE_NATIVE(handle_get_account, _1, _2, _3, _4, _5, _6);
@@ -133,7 +134,7 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_template_txs, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_template_txs_details, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_template_subscribe, _1, _2, _3, _4, _5);
-    SUBSCRIBE_NATIVE(handle_get_fees, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_get_fees, _1, _2, _3, _4);
 
     // Header methods.
     SUBSCRIBE_NATIVE(handle_get_headers, _1, _2, _3, _4);
@@ -146,8 +147,8 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_txs_details, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_confirmed, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_confirmed_details, _1, _2, _3, _4);
-    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed, _1, _2, _3, _4, _5);
-    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed_details, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed, _1, _2, _3, _4);
+    SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed_details, _1, _2, _3, _4);
     protocol_html::start();
 }
 
@@ -167,7 +168,7 @@ std::string protocol_native::allowed(
     const http::request& request) const NOEXCEPT
 {
     rpc::request_t model{};
-    if (native_target(model, request.target()))
+    if (to_target(model, request.target()))
         return protocol_html::allowed(request);
 
     return takes_body(model.method) ? "POST" : "GET";
@@ -209,7 +210,7 @@ void protocol_native::handle_receive_post(const code& ec,
     BC_POP_WARNING()
 
     rpc::request_t model{};
-    if (const auto fault = native_target(model, target))
+    if (const auto fault = to_target(model, target))
     {
         send_bad_target(fault, *reset_request());
         return;
@@ -272,7 +273,7 @@ bool protocol_native::try_dispatch_object(const http::request& request) NOEXCEPT
     BC_POP_WARNING()
 
     rpc::request_t model{};
-    if (const auto ec = native_target(model, target))
+    if (const auto ec = to_target(model, target))
     {
         // A target without a version or requesting html is a page request.
         if (ec == error::missing_version || ec == error::empty_path ||
@@ -354,7 +355,7 @@ void protocol_native::dispatch_websocket(const http::request& request) NOEXCEPT
     const auto target = frame.substr(zero, split);
 
     rpc::request_t model{};
-    if (const auto ec = native_target(model, target))
+    if (const auto ec = to_target(model, target))
     {
         send_bad_target(ec, request);
         return;
@@ -462,6 +463,11 @@ bool protocol_native::handle_chase(const code&,
                 PARALLEL(do_address_block, block.link);
             }
 
+            if (output_subscribe_.load(relaxed))
+            {
+                POST(update_outputs);
+            }
+
             break;
         }
         case node::chase::block_settled:
@@ -469,6 +475,11 @@ bool protocol_native::handle_chase(const code&,
             if (address_subscribe_.load(relaxed) != media_type::unknown)
             {
                 POST(do_settled);
+            }
+
+            if (output_subscribe_.load(relaxed))
+            {
+                POST(update_outputs);
             }
 
             break;
@@ -485,6 +496,11 @@ bool protocol_native::handle_chase(const code&,
             {
                 PARALLEL(do_address_block,
                     node::to_payload<node::chase::reorganized>(value).link);
+            }
+
+            if (output_subscribe_.load(relaxed))
+            {
+                POST(update_outputs);
             }
 
             break;
@@ -515,6 +531,11 @@ bool protocol_native::handle_chase(const code&,
             if (address_subscribe_.load(relaxed) != media_type::unknown)
             {
                 PARALLEL(do_address, database::tx_links{ link });
+            }
+
+            if (output_subscribe_.load(relaxed))
+            {
+                PARALLEL(do_output_tx, link);
             }
 
             break;
@@ -555,6 +576,33 @@ bool protocol_native::takes_body(const std::string& method) NOEXCEPT
     return
         method == interface::tx_broadcast::name ||
         method == interface::tx_test::name;
+}
+
+// An address of the target is resolved to its output script hash.
+code protocol_native::to_target(rpc::request_t& out,
+    const std::string_view& path) const NOEXCEPT
+{
+    if (const auto ec = native_target(out, path))
+        return ec;
+
+    auto& params = std::get<rpc::object_t>(out.params.value());
+    const auto found = params.find("address");
+    if (found == params.end())
+        return error::success;
+
+    const auto address = std::get_if<rpc::string_t>(&found->second.value());
+    if (is_null(address))
+        return error::invalid_hash;
+
+    chain::script script{};
+    const auto& prefixes = server_settings().wallet;
+    if (output_script(script, *address, prefixes.p2kh_prefix,
+        prefixes.p2sh_prefix, prefixes.witness_prefix))
+        return error::invalid_hash;
+
+    params.erase(found);
+    params["hash"] = emplace_shared<const hash_digest>(script.hash());
+    return error::success;
 }
 
 uint64_t protocol_native::to_subsidy(size_t height, bool bip42) const NOEXCEPT

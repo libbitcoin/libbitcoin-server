@@ -19,6 +19,7 @@ import {
   type Investigation,
   type SavedBookmark,
 } from '@/lib/utils/investigations';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 export function InvestigationsPage() {
   usePageTitle('Saved investigations');
@@ -92,10 +93,11 @@ export function InvestigationsPage() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
+          <p className={PAGE_LABEL}>Browser</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             Saved investigations
           </h1>
-          <p className="text-textMuted text-sm">
+          <p className={PAGE_SUBTITLE}>
             Bookmarks and notes are saved in this browser. Export a backup to keep them elsewhere.
           </p>
         </div>

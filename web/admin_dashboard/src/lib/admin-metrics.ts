@@ -3,6 +3,9 @@ import { parseMetrics, sampleKey, type MetricFamily } from './prometheus';
 
 export const ADMIN_METRICS_POLL_MS = 5_000;
 export const ADMIN_METRICS_STALE_MS = 15_000;
+
+/** The notice shown where metrics are disabled by the server. */
+export const METRICS_DISABLED = 'Metrics are disabled; set enable = true under [metrics] in the node configuration.';
 const REQUEST_TIMEOUT_MS = 10_000;
 
 const hostSchema = z.object({

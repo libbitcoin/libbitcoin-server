@@ -54,7 +54,7 @@ struct native_methods
 
         method<"tx", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "witness" },
         method<"tx_header", uint8_t, uint8_t, system::hash_cptr>{ "version", "media", "hash" },
-        method<"tx_details", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "conflicts" },
+        method<"tx_details", uint8_t, uint8_t, system::hash_cptr>{ "version", "media", "hash" },
         method<"tx_subscribe", uint8_t, uint8_t, optional<false>>{ "version", "media", "stop" },
         method<"tx_broadcast", uint8_t, uint8_t, system::chain::transaction::cptr>{ "version", "media", "transaction" },
         method<"tx_test", uint8_t, uint8_t, system::chain::transaction::cptr>{ "version", "media", "transaction" },
@@ -71,11 +71,11 @@ struct native_methods
         method<"output_spenders", uint8_t, uint8_t, system::hash_cptr, uint32_t>{ "version", "media", "hash", "index" },
         method<"output_subscribe", uint8_t, uint8_t, system::hash_cptr, uint32_t, optional<false>>{ "version", "media", "hash", "index", "stop" },
 
-        method<"address", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<true>, optional<to_value(database::pool_outcome::expected)>>{ "version", "media", "hash", "turbo", "conflicts", "balance" },
+        method<"address", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "turbo" },
         method<"address_confirmed", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "turbo" },
-        method<"address_unconfirmed", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<true>, optional<to_value(database::pool_outcome::expected)>>{ "version", "media", "hash", "turbo", "conflicts", "balance" },
+        method<"address_unconfirmed", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "turbo" },
         method<"address_balance", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "turbo" },
-        method<"address_subscribe", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<true>, optional<to_value(database::pool_outcome::expected)>, optional<false>>{ "version", "media", "hash", "turbo", "conflicts", "balance", "stop" },
+        method<"address_subscribe", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<false>>{ "version", "media", "hash", "turbo", "stop" },
 
         method<"account", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
         method<"account_confirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
@@ -87,7 +87,7 @@ struct native_methods
         method<"template_txs", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },
         method<"template_txs_details", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },
         method<"template_subscribe", uint8_t, uint8_t, optional<false>>{ "version", "media", "stop" },
-        method<"fees", uint8_t, uint8_t, optional<true>>{ "version", "media", "conflicts" },
+        method<"fees", uint8_t, uint8_t>{ "version", "media" },
 
         method<"headers", uint8_t, uint8_t>{ "version", "media" },
         method<"headers_confirmed", uint8_t, uint8_t>{ "version", "media" },
@@ -98,8 +98,8 @@ struct native_methods
         method<"txs_details", uint8_t, uint8_t>{ "version", "media" },
         method<"txs_confirmed", uint8_t, uint8_t>{ "version", "media" },
         method<"txs_confirmed_details", uint8_t, uint8_t>{ "version", "media" },
-        method<"txs_unconfirmed", uint8_t, uint8_t, optional<true>>{ "version", "media", "conflicts" },
-        method<"txs_unconfirmed_details", uint8_t, uint8_t, optional<true>>{ "version", "media", "conflicts" }
+        method<"txs_unconfirmed", uint8_t, uint8_t>{ "version", "media" },
+        method<"txs_unconfirmed_details", uint8_t, uint8_t>{ "version", "media" }
     };
 
     template <typename... Args>

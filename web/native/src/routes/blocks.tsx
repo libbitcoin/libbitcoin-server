@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { SocketStatus } from '@/components/live-status';
 import { Link } from 'react-router-dom';
 import { BlockLine } from '@/components/block-line';
 import { BlockMinerValue } from '@/components/miner-value';
@@ -17,7 +18,7 @@ import { useWindowScrollToBottom } from '@/lib/hooks/useWindowScrollToBottom';
 import { formatBytes, formatInteger } from '@/lib/utils/format';
 import { loadUnconfirmedOnly, saveUnconfirmedOnly } from '@/lib/utils/template-settings';
 import { blockByHashPath, blockByHeightPath, templatePath } from '@/lib/utils/routes';
-import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
+import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 
 const PAGE_SIZE = 30;
 const ROW = 44;
@@ -117,18 +118,20 @@ export function BlocksPage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
+          <p className={PAGE_LABEL}>Chain</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             Blocks
           </h1>
-          <p className="text-textMuted text-sm">
+          <p className={PAGE_SUBTITLE}>
             {unconfirmed
               ? 'The unconfirmed blocks this node has seen.'
               : 'The confirmed blocks and any unconfirmed blocks this node has seen.'}
           </p>
         </div>
-        <div className="text-sm">
+        <div className="flex flex-col items-end gap-3 text-sm">
+          <SocketStatus />
           <Toggle
             label="Blocks shown"
             options={filters}

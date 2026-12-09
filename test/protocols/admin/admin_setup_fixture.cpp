@@ -321,40 +321,47 @@ void admin_setup_fixture::fire(uint8_t event_, uint64_t value)
     log_.fire(event_, value);
 }
 
-// An active stratum v1 rig over tcp.
-database::rig_link admin_setup_fixture::add_rig()
-{
-    const network::config::address address{ "1.2.3.4:5" };
-    const std::string client{ "client" };
-    database::table::rig::record row{};
-    row.connected = 42;
-    row.service_ = database::table::rig::service::stratum_v1;
-    row.transport_ = database::table::rig::transport::tcp;
-    row.address = address.ip();
-    row.port = address.port();
-    std::copy_n(client.begin(), client.size(), row.client.begin());
-    return query_.rig.set_rig(row);
-}
-
-database::worker_link admin_setup_fixture::add_worker(
-    const database::rig_link& rig)
-{
-    const std::string name{ "worker" };
-    database::table::worker::record row{};
-    std::copy_n(name.begin(), name.size(), row.name.begin());
-    return query_.rig.set_worker(rig, row);
-}
-
 // A share of difficulty one at the time, of (or over) the top block.
-database::share_link admin_setup_fixture::add_share(
-    const database::worker_link& worker, uint8_t outcome, uint32_t time)
+static database::table::share::record to_share(test::query_t& query,
+    uint8_t outcome, uint32_t time)
 {
     database::table::share::record row{};
     row.target = 0x1d00ffff;
     row.time = time;
     row.outcome_ = outcome;
-    row.header_fk = query_.to_confirmed(9).value;
-    return query_.rig.set_share(worker, row);
+    row.header_fk = query.to_confirmed(9).value;
+    return row;
+}
+
+// An active stratum v1 rig over tcp, with its worker and their first share.
+database::rig_link admin_setup_fixture::add_rig(uint8_t outcome,
+    uint32_t time)
+{
+    const network::config::address address{ "1.2.3.4:5" };
+    const std::string client{ "client" };
+    const std::string name{ "worker" };
+    database::table::rig::record rig{};
+    rig.connected = 42;
+    rig.service_ = database::table::rig::service::stratum_v1;
+    rig.transport_ = database::table::rig::transport::tcp;
+    rig.address = address.ip();
+    rig.port = address.port();
+    std::copy_n(client.begin(), client.size(), rig.client.begin());
+    database::table::worker::record worker{};
+    std::copy_n(name.begin(), name.size(), worker.name.begin());
+
+    database::worker_link worker_link{};
+    database::share_link share_link{};
+    database::rig_link link{};
+    query_.rig.set_rig(link, worker_link, share_link, rig, worker,
+        to_share(query_, outcome, time));
+    return link;
+}
+
+database::share_link admin_setup_fixture::add_share(
+    const database::worker_link& worker, uint8_t outcome, uint32_t time)
+{
+    return query_.rig.set_share(worker, to_share(query_, outcome, time));
 }
 
 bool admin_setup_fixture::mine()
@@ -362,27 +369,21 @@ bool admin_setup_fixture::mine()
     using pool = node::mining_pool;
     const pool::work work{ 0x1d00ffff, query_.to_confirmed(9), false, false };
 
-    std::promise<database::rig_link> rig{};
+    database::rig_link rig{};
+    std::promise<database::worker_link> registered{};
     server_.register_rig({ pool::service_t::stratum_v1,
         pool::transport_t::tcp, network::config::address{ "1.2.3.4:5" },
-        "client" }, 4, [&](const code&, const database::rig_link& link,
-            const data_chunk&) NOEXCEPT
+        "client", {}, 42, 0 }, { "worker", pool::address_kind::none,
+        null_hash }, work, [&](const code&, const database::rig_link& link,
+            const database::worker_link& worker) NOEXCEPT
         {
-            rig.set_value(link);
+            rig = link;
+            registered.set_value(worker);
         });
 
-    std::promise<database::worker_link> worker{};
-    server_.authorize_worker(rig.get_future().get(), "worker",
-        pool::address_kind::none, null_hash, [&](const code&,
-            const database::worker_link& link) NOEXCEPT
-        {
-            worker.set_value(link);
-        });
-
-    const auto link = worker.get_future().get();
-    server_.credit_share(link, true, work);
-    server_.credit_share(link, false, work);
-    server_.found_block(link, work);
+    const auto worker = registered.get_future().get();
+    server_.reject_share(rig);
+    server_.found_block(worker, work);
 
     std::promise<code> settled{};
     server_.get_tally([&](const code& ec, const pool::tally&) NOEXCEPT

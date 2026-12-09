@@ -165,31 +165,12 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
         return;
 
     channel_->set_client(user_agent);
-    if (!channel_->rig()->link().is_terminal())
-    {
-        handle_registered(error::success);
-        return;
-    }
-
-    channel_->register_rig(channel_->rig(), channel_t::service_t::stratum_v1,
-        channel_t::to_transport(false, channel_->websocket(),
-            channel_->secure()), channel_->client(), options_.extranonce1_size,
-        BIND(handle_registered, _1));
-}
-
-// The subscription is answered with the extranonce the pool assigned.
-void protocol_stratum_v1_handshake::handle_registered(
-    const code& ec) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (stopped())
-        return;
-
-    if (ec)
-    {
-        stop(ec);
-        return;
-    }
+    if (!channel_->subscribed())
+        channel_->identify(*channel_->rig(),
+            channel_t::service_t::stratum_v1, channel_t::to_transport(false,
+                channel_->websocket(), channel_->secure()),
+            channel_->client(), rig::to_extranonce(channel_->identifier(),
+                options_.extranonce1_size));
 
     channel_->set_subscribed();
 
@@ -265,23 +246,7 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
     else if (output_script(own, account, p2kh_, p2sh_, witness_))
         own = {};
 
-    channel_->authorize_worker(channel_->rig(), username,
-        rig::to_worker(username, own), BIND(handle_authorized, _1));
-}
-
-void protocol_stratum_v1_handshake::handle_authorized(
-    const code& ec) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (stopped())
-        return;
-
-    if (ec)
-    {
-        stop(ec);
-        return;
-    }
-
+    channel_->rig()->add_worker(username, rig::to_worker(username, own));
     send_result(true);
     complete();
 }

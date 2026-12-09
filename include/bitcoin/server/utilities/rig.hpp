@@ -28,9 +28,12 @@ namespace server {
 /// payout, difficulty, the jobs issued to it and the shares it has submitted.
 /// Not thread safe.
 class BCS_API rig
+  : public std::enable_shared_from_this<rig>
 {
 public:
     typedef std::shared_ptr<rig> ptr;
+    using registration = node::mining_pool::registration;
+    using work = node::mining_pool::work;
 
     /// Jobs retained for share submission, the oldest dropped first.
     static constexpr size_t maximum_jobs = 16;
@@ -56,14 +59,15 @@ public:
         party payee{};
     };
 
-    /// A worker authorized on the rig, its link terminal until the pool has
-    /// authorized it.
+    /// A worker authorized on the rig, its link terminal until registered
+    /// with the pool and its blocks found held until then.
     struct worker
     {
         std::string label{};
         database::table::worker::address_kind kind{};
         system::hash_digest address{};
         database::worker_link link{};
+        std::vector<work> found{};
     };
 
     /// Bytes of the client of a rig's channel.
@@ -77,33 +81,43 @@ public:
     static worker to_worker(const std::string& name,
         const system::chain::script& address) NOEXCEPT;
 
+    /// The coinbase extranonce of the size of the only rig of a channel.
+    static system::data_chunk to_extranonce(uint64_t channel,
+        size_t size) NOEXCEPT;
+
+    /// The coinbase extranonce of the size of one of the rigs of a channel.
+    static system::data_chunk to_extranonce(uint64_t channel, uint32_t id,
+        size_t size) NOEXCEPT;
+
     explicit rig(double difficulty) NOEXCEPT;
 
-    /// The link of the rig in the pool, terminal until registered, and the
-    /// coinbase extranonce the pool assigned.
-    const database::rig_link& link() const NOEXCEPT;
+    /// The registration of the rig with the pool, with its coinbase
+    /// extranonce.
+    const registration& identity() const NOEXCEPT;
     const system::data_chunk& extranonce() const NOEXCEPT;
-    void set_registered(const database::rig_link& link,
-        const system::data_chunk& extranonce) NOEXCEPT;
+    void set_identity(registration&& identity) NOEXCEPT;
+
+    /// The link of the rig in the pool, terminal until registered.
+    const database::rig_link& link() const NOEXCEPT;
+    void set_link(const database::rig_link& link) NOEXCEPT;
+
+    /// Count a share rejected before the rig is registered.
+    void reject() NOEXCEPT;
 
     /// Add a worker by its name, false if the name is a worker of the rig.
     bool add_worker(const std::string& name, worker&& value) NOEXCEPT;
 
-    /// The link of the worker in the pool, terminal if not yet authorized by
-    /// the pool or not a worker of the rig.
-    database::worker_link to_worker(const std::string& name) const NOEXCEPT;
-    void set_worker(const std::string& name,
-        const database::worker_link& link) NOEXCEPT;
-
     /// The name is a worker of the rig.
     bool is_worker(const std::string& name) const NOEXCEPT;
+
+    /// The worker of the name, which is a worker of the rig.
+    worker& get_worker(const std::string& name) NOEXCEPT;
 
     /// The workers of the rig, by name.
     const std::map<std::string, worker>& workers() const NOEXCEPT;
 
-    /// The link of the first worker by name, terminal if none or not yet
-    /// authorized by the pool.
-    database::worker_link first_worker() const NOEXCEPT;
+    /// The name of the first worker by name, empty if none.
+    std::string first_worker() const NOEXCEPT;
 
     /// The script and party paid by the coinbase of the rig's jobs.
     const system::chain::script& payout() const NOEXCEPT;
@@ -159,7 +173,7 @@ private:
     using entry = std::pair<uint32_t, job::cptr>;
 
     database::rig_link link_{};
-    system::data_chunk extranonce_{};
+    registration identity_{};
     std::map<std::string, worker> workers_{};
     system::chain::script payout_{};
     party payee_{};

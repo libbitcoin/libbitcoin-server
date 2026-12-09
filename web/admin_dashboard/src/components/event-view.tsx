@@ -3,7 +3,7 @@ import { EVENT_DEFINITIONS, type EventCategory, getEventDefinition } from '@/lib
 import { formatEventValue, formatIsoTimestamp, formatTimestamp } from '@/lib/format';
 import type { RecentEvent } from '@/lib/live-metrics';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
-import { HEADER_ACTION, TABLE_HEADER } from '@/lib/styles';
+import { HEADER_ACTION, PAGE_SUBTITLE, PAGE_TITLE, TABLE_HEADER } from '@/lib/styles';
 
 const ROW_HEIGHT = 32;
 const COLUMNS = 'grid grid-cols-[8.5rem_10rem_minmax(0,1fr)] items-center gap-2 px-4';
@@ -63,8 +63,8 @@ export function EventView({ metrics, paused, onPausedChange, onClear }: EventVie
     <section className="space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-accent text-2xl font-semibold">Events</h1>
-          <p className="text-textMuted text-sm">The node&apos;s events as they occur.</p>
+          <h1 className={PAGE_TITLE}>Events</h1>
+          <p className={PAGE_SUBTITLE}>The node&apos;s events as they occur.</p>
         </div>
         <div className="flex gap-2">
           <button

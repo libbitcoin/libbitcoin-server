@@ -54,9 +54,11 @@ json::value account_json(const std::string& descriptor, size_t height,
     }
 
     json::array transactions{};
+    transactions.reserve(txs.size());
     for (const auto& tx: txs)
     {
         json::array outputs{};
+        outputs.reserve(tx.outputs.size());
         for (const auto& output: tx.outputs)
         {
             outputs.push_back(json::object
@@ -68,6 +70,7 @@ json::value account_json(const std::string& descriptor, size_t height,
         }
 
         json::array inputs{};
+        inputs.reserve(tx.inputs.size());
         for (const auto& input: tx.inputs)
         {
             inputs.push_back(json::object
@@ -164,8 +167,61 @@ static std::string to_reason(database::tx_state state) NOEXCEPT
     }
 }
 
+static json::value height_json(const std::optional<size_t>& height) NOEXCEPT
+{
+    return height.has_value() ? json::value(height.value()) : json::value{};
+}
+
+json::value output_json(const chain::point& point,
+    const output_snapshot& output) NOEXCEPT
+{
+    json::array spenders{};
+    for (const auto& spender: output.spenders)
+    {
+        spenders.push_back(json::object
+        {
+            { "hash", encode_hash(spender.point.hash()) },
+            { "index", spender.point.index() },
+            { "height", height_json(spender.height) }
+        });
+    }
+
+    return json::object
+    {
+        { "hash", encode_hash(point.hash()) },
+        { "index", point.index() },
+        { "height", height_json(output.height) },
+        { "spenders", std::move(spenders) }
+    };
+}
+
+json::value output_json(const chain::point& point,
+    database::tx_state state) NOEXCEPT
+{
+    return json::object
+    {
+        { "hash", encode_hash(point.hash()) },
+        { "index", point.index() },
+        { "removed", to_reason(state) }
+    };
+}
+
+json::value outpoints_json(const database::outpoints& set,
+    const address_heights& heights) NOEXCEPT
+{
+    json::array outpoints{};
+    for (size_t index{}; index < set.size(); ++index)
+    {
+        auto outpoint = value_from(set.at(index));
+        outpoint.as_object()["height"] = height_json(heights.at(index));
+        outpoints.push_back(std::move(outpoint));
+    }
+
+    return outpoints;
+}
+
 json::value address_json(const hash_digest& key,
-    const database::outpoints& added,
+    const database::outpoints& added, const address_heights& heights,
     const std::vector<address_removal>& removed) NOEXCEPT
 {
     json::array removals{};
@@ -179,7 +235,7 @@ json::value address_json(const hash_digest& key,
     return json::object
     {
         { "address", encode_hash(key) },
-        { "outpoints", value_from(added) },
+        { "outpoints", outpoints_json(added, heights) },
         { "removed", std::move(removals) }
     };
 }

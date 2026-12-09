@@ -197,8 +197,8 @@ public:
         /// Recommended to be a multiple of difficulty retarget period.
         uint32_t maximum_headers{ 10 * 2016 };
 
-        /// Maximum number of address history entries upon one subscription.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one subscription, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Present each confirmable tx, conflicting txs together.
         bool conflicts{ false };
@@ -281,9 +281,6 @@ public:
 
         /// Seconds to authorize a connection, zero is unlimited.
         uint32_t authorize_timeout_seconds{ 15 };
-
-        /// Validate found blocks, otherwise organized as a milestone.
-        bool check_blocks{ false };
     };
 
     /// Stratum v1 is served over tcp/s (json-rpc downgrade), http/s and ws/s,
@@ -340,7 +337,7 @@ public:
         size_t coinbase_extranonce_size() const NOEXCEPT override;
 
         /// Bytes of coinbase extranonce assigned to each channel.
-        uint8_t extranonce_prefix_size{ 4 };
+        uint8_t extranonce_prefix_size{ 8 };
 
         /// Bytes of coinbase extranonce rolled by an extended channel miner.
         uint8_t extranonce_size{ 8 };
@@ -424,8 +421,8 @@ public:
         /// Validate the interface version and initialize the context.
         code initialize_context() NOEXCEPT override;
 
-        /// Maximum number of address history entries upon one index walk.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one index walk, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Present each confirmable tx, conflicting txs together.
         bool conflicts{ false };
@@ -524,8 +521,8 @@ public:
         using base = html_server;
         using base::base;
 
-        /// Maximum number of address history entries upon one index walk.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one index walk, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
@@ -552,11 +549,8 @@ public:
         /// Enable utxo set queries, which disables connection timeouts.
         bool enable_utxo{ false };
 
-        /// Organize submitted blocks as a milestone, without validation.
-        bool trust_blocks{ false };
-
-        /// Maximum number of address history entries upon one index walk.
-        uint32_t maximum_history{ 1'000'000 };
+        /// Maximum number of address history entries upon one index walk, zero disables.
+        uint32_t maximum_history{ 0 };
 
         /// Present each confirmable tx, conflicting txs together.
         bool conflicts{ false };

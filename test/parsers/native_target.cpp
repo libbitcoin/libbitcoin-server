@@ -1492,10 +1492,15 @@ BC_AUTO_TEST_CASE(parsers__native_target__address_missing_hash__missing_hash)
     BC_REQUIRE_EQUAL(native_target(out, "/v3/address"), server::error::missing_hash);
 }
 
-BC_AUTO_TEST_CASE(parsers__native_target__address_invalid_hash__invalid_hash)
+BC_AUTO_TEST_CASE(parsers__native_target__address_not_hash__address)
 {
-    request_t out{};
-    BC_REQUIRE_EQUAL(native_target(out, "/v3/address/invalidhex"), server::error::invalid_hash);
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v3/address/invalidhex"));
+    BC_REQUIRE_EQUAL(request.method, "address");
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE(!object.contains("hash"));
+    BC_REQUIRE_EQUAL(std::get<string_t>(object.at("address").value()), "invalidhex");
 }
 
 BC_AUTO_TEST_CASE(parsers__native_target__address_invalid_subcomponent__invalid_subcomponent)

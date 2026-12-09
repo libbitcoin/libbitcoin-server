@@ -14,7 +14,7 @@ import {
   transactionOutputPath,
 } from '@/lib/utils/routes';
 import { rememberLibbitcoinAddressAlias } from '@/lib/utils/libbitcoin-address-alias';
-import { HEADER_ACTION } from '@/lib/utils/styles';
+import { HEADER_ACTION, PAGE_LABEL, PAGE_TITLE } from '@/lib/utils/styles';
 
 function getHttpStatus(error: unknown) {
   if (!error || typeof error !== 'object' || Array.isArray(error)) return;
@@ -122,10 +122,13 @@ export function SearchPage() {
 
   if (classification.type === 'unknown') {
     return (
-      <div className="text-textPrimary space-y-4 py-10">
-        <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
-          Unrecognized query
-        </h1>
+      <div className="text-textPrimary space-y-4">
+        <div>
+          <p className={PAGE_LABEL}>Search</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
+            Unrecognized query
+          </h1>
+        </div>
         <p className="text-textMuted">
           We couldn’t determine whether “{rawQuery}” is a block, transaction, or address.
         </p>
@@ -151,10 +154,13 @@ export function SearchPage() {
 
     if (blockLookup.isSuccess && transactionLookup.isSuccess) {
       return (
-        <div className="text-textPrimary space-y-4 py-10">
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
-            Hash has multiple matches
-          </h1>
+        <div className="text-textPrimary space-y-4">
+          <div>
+            <p className={PAGE_LABEL}>Search</p>
+            <h1 tabIndex={-1} className={PAGE_TITLE}>
+              Hash has multiple matches
+            </h1>
+          </div>
           <p className="text-textMuted break-all">
             Choose which resource you intended for “{hashValue}”.
           </p>
@@ -178,10 +184,13 @@ export function SearchPage() {
 
     if (blockMissing && transactionMissing) {
       return (
-        <div className="text-textPrimary space-y-4 py-10">
-          <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
-            Hash not found
-          </h1>
+        <div className="text-textPrimary space-y-4">
+          <div>
+            <p className={PAGE_LABEL}>Search</p>
+            <h1 tabIndex={-1} className={PAGE_TITLE}>
+              Hash not found
+            </h1>
+          </div>
           <p className="text-textMuted break-all">
             No block or transaction matched “{hashValue}” on {server.label}.
           </p>
@@ -194,10 +203,13 @@ export function SearchPage() {
 
     const retrying = blockLookup.isFetching || transactionLookup.isFetching;
     return (
-      <div className="text-textPrimary space-y-4 py-10">
-        <h1 tabIndex={-1} className="text-accent text-2xl font-semibold">
-          Hash lookup incomplete
-        </h1>
+      <div className="text-textPrimary space-y-4">
+        <div>
+          <p className={PAGE_LABEL}>Search</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
+            Hash lookup incomplete
+          </h1>
+        </div>
         <p className="text-textMuted">
           The server could not conclusively check both blocks and transactions.
         </p>

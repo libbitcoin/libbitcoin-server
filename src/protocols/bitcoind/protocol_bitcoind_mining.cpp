@@ -343,7 +343,7 @@ void protocol_bitcoind_mining::handle_submit_block(const code& ec,
         return;
     }
 
-    submit_block(header, block, options().trust_blocks, gate());
+    submit_block(header, block, false, gate());
 }
 
 // bip22: null when accepted, otherwise duplicate, inconclusive or reject token.
@@ -668,7 +668,6 @@ void protocol_bitcoind_mining::do_template(const code& ec,
         result.emplace("signet_challenge",
             encode_base16(bitcoin.signet_challenge.to_data(false)));
 
-    channel_->register_rig();
     finish_template(result);
     send_result(std::move(result));
 }
@@ -831,7 +830,7 @@ void protocol_bitcoind_mining::credit_submitted(const hash_digest& hash,
     BC_ASSERT(stranded());
     if (outcome != submission::accepted)
     {
-        channel_->credit_share(false, {});
+        channel_->reject_share();
         return;
     }
 
@@ -839,7 +838,7 @@ void protocol_bitcoind_mining::credit_submitted(const hash_digest& hash,
     const auto& query = archive();
     const auto link = query.to_header(hash);
     query.get_bits(bits, link);
-    channel_->credit_share(true, { bits, query.to_parent(link), true, false });
+    channel_->credit_share({ bits, query.to_parent(link), true, false });
     channel_->found_block({ bits, link, true, false });
 }
 

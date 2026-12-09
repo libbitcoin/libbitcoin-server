@@ -83,9 +83,9 @@ protected:
     }
 
     /// Submit the block, its gate held to the outcome (requires strand), a
-    /// trusted block organized as a milestone.
+    /// block valid by construction organized as a milestone.
     void submit_block(const header_cptr& header, const block_cptr& block,
-        bool trusted, const gate_t::ptr& gate) NOEXCEPT;
+        bool milestone, const gate_t::ptr& gate) NOEXCEPT;
 
     /// The outcome of the submitted block, with its code if rejected.
     virtual void handle_submitted(const system::hash_digest& hash,
@@ -98,16 +98,9 @@ protected:
 private:
     // Submit block completions (bounced to the channel strand).
     void handle_organize_block(const code& ec, size_t height,
-        const block_cptr& block, const gate_t::ptr& gate) NOEXCEPT;
-    void do_organize_block(const code& ec, const block_cptr& block,
+        const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT;
+    void do_organize_block(const code& ec, const system::hash_digest& hash,
         const gate_t::ptr& gate) NOEXCEPT;
-    void accept_block(const block_cptr& block,
-        const database::header_link& link, const gate_t::ptr& gate) NOEXCEPT;
-    void handle_archive_block(const code& ec, const system::hash_digest& hash,
-        size_t height, const database::header_link& link,
-        bool candidate) NOEXCEPT;
-    void do_archive_block(const code& ec, const system::hash_digest& hash,
-        const database::header_link& link, bool candidate) NOEXCEPT;
     void do_submitted(const code& ec, node::event_value value) NOEXCEPT;
     void complete(const database::header_link& link, submission outcome,
         const code& ec) NOEXCEPT;

@@ -10,9 +10,6 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  AddressActivityItem,
-  AddressSummary,
-  AddressUtxo,
   BlockchainClient,
   BlockchainClientConfiguration,
   BlockchainEventStatus,
@@ -576,15 +573,6 @@ export function useTransactionInputScriptHex(
   });
 }
 
-export function useAddressSummary(address: string) {
-  return useBlockchainQuery<AddressSummary>({
-    queryKey: ['address', address, 'summary'],
-    queryFn: (client) => client.getAddressSummary(address),
-    enabled: Boolean(address.trim()),
-    blockRefresh: 'always',
-  });
-}
-
 export function useTransactionOutputSpends(txid: string, outputIndices: number[]) {
   return useBlockchainQuery<TransactionOutputSpend[]>({
     queryKey: ['transaction', txid, 'outputSpends', outputIndices],
@@ -594,28 +582,11 @@ export function useTransactionOutputSpends(txid: string, outputIndices: number[]
   });
 }
 
-export function useAddressUtxos(address: string) {
-  return useBlockchainQuery<AddressUtxo[]>({
-    queryKey: ['address', address, 'utxos'],
-    queryFn: (client) => client.getAddressUtxos(address),
-    enabled: Boolean(address.trim()),
-    blockRefresh: 'always',
-  });
-}
-
-export function useAddressTransactions(address: string, cursor?: string) {
-  return useBlockchainQuery<AddressActivityItem[]>({
-    queryKey: ['address', address, 'transactions', { cursor: cursor ?? null }],
-    queryFn: (client) => client.getAddressTransactions(address, cursor),
-    enabled: Boolean(address.trim()),
-    blockRefresh: 'always',
-  });
-}
-
-export function useTransactionSizes(txid: string) {
+export function useTransactionSizes(txid: string, enabled = true) {
   return useBlockchainQuery<TransactionSizes>({
     queryKey: ['transaction', txid, 'sizes'],
     queryFn: (client) => client.getTransactionSizes(txid),
+    enabled,
     staleTime: Infinity,
     retry: false,
   });

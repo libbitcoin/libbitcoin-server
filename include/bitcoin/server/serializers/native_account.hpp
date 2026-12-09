@@ -25,9 +25,21 @@
 namespace libbitcoin {
 namespace server {
 
+/// Outpoints of an address, each with its confirmed height.
+BCS_API system::json::value outpoints_json(const database::outpoints& set,
+    const address_heights& heights) NOEXCEPT;
+
+/// The output resource of a point, its height and spenders.
+BCS_API system::json::value output_json(const system::chain::point& point,
+    const output_snapshot& output) NOEXCEPT;
+
+/// The output resource of a point removed, with the state of its tx.
+BCS_API system::json::value output_json(const system::chain::point& point,
+    database::tx_state state) NOEXCEPT;
+
 /// The address resource of a script hash, its added and removed outpoints.
 BCS_API system::json::value address_json(const system::hash_digest& key,
-    const database::outpoints& added,
+    const database::outpoints& added, const address_heights& heights,
     const std::vector<address_removal>& removed) NOEXCEPT;
 
 /// The account resource of a descriptor, its branches, watched txs and the

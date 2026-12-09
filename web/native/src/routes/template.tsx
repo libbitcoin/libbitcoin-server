@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { SocketStatus } from '@/components/live-status';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { BlockViewer } from '@/components/block-viewer';
 import { Spinner } from '@/components/spinner';
@@ -36,7 +37,7 @@ import {
   sectionSuffix,
   templatePath,
 } from '@/lib/utils/routes';
-import { HEADER_ACTION } from '@/lib/utils/styles';
+import { HEADER_ACTION, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 // A held arrow key pages no faster than this, in milliseconds.
 const REPEAT = 100;
@@ -195,13 +196,13 @@ export function TemplatePage() {
 
   return (
     <div className="space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-accentSecondary text-sm tracking-wide uppercase">Template</p>
-          <h1 tabIndex={-1} className="text-accent text-3xl font-semibold">
+          <p className={PAGE_LABEL}>Template</p>
+          <h1 tabIndex={-1} className={PAGE_TITLE}>
             {formatInteger(height)}
           </h1>
-          <p className="text-textMuted mt-2 text-sm">
+          <p className={PAGE_SUBTITLE}>
             {updated ? (
               <>
                 <RelativeTime timestamp={updated} /> · {formatTimestamp(updated)}
@@ -214,28 +215,31 @@ export function TemplatePage() {
             <StatusPill status="unconfirmed" />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to={previous}
-            className={HEADER_ACTION}
-          >
-            ← Previous
-          </Link>
-          {next ? (
+        <div className="flex flex-col items-end gap-3">
+          <SocketStatus />
+          <div className="flex flex-wrap items-center gap-3">
             <Link
-              to={next}
+              to={previous}
               className={HEADER_ACTION}
             >
-              Next →
+              ← Previous
             </Link>
-          ) : (
-            <span
-              aria-disabled="true"
-              className="border-accent/20 text-textMuted cursor-not-allowed rounded-md border px-3 py-2 text-sm opacity-50"
-            >
-              Next →
-            </span>
-          )}
+            {next ? (
+              <Link
+                to={next}
+                className={HEADER_ACTION}
+              >
+                Next →
+              </Link>
+            ) : (
+              <span
+                aria-disabled="true"
+                className="border-accent/20 text-textMuted cursor-not-allowed rounded-md border px-3 py-2 text-sm opacity-50"
+              >
+                Next →
+              </span>
+            )}
+          </div>
         </div>
       </header>
 

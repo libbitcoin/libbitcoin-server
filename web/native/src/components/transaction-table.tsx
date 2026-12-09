@@ -144,10 +144,10 @@ export function TransactionTable({
                     <RelativeTime timestamp={row.received} short />
                   </td>
                 )}
-                <td className="px-4 py-2 text-right">{formatInteger(row.fee)} sat</td>
-                <td className="px-4 py-2 text-right">{formatInteger(row.virtual)} vB</td>
-                <td className="px-4 py-2 text-right">{formatRate(rate(row))}</td>
-                <td className="px-4 py-2 text-right">{formatInteger(row.cluster)}</td>
+                <td className="px-4 py-2 text-right whitespace-nowrap">{formatInteger(row.fee)} sat</td>
+                <td className="px-4 py-2 text-right whitespace-nowrap">{formatInteger(row.virtual)} vB</td>
+                <td className="px-4 py-2 text-right whitespace-nowrap">{formatRate(rate(row))}</td>
+                <td className="px-4 py-2 text-right whitespace-nowrap">{formatInteger(row.cluster)}</td>
               </tr>
             ))}
           </tbody>
