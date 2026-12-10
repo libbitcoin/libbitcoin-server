@@ -425,6 +425,14 @@ const METRIC_TEMPLATES: ReadonlyArray<
     [['metrics:store-head', 'Head'], ['metrics:store-body', 'Body']],
   ],
   [
+    'Host',
+    'disk-io',
+    'Disk I/O',
+    'Bytes read from and written to the database volume per second.',
+    [['metrics:disk-read', 'Read'], ['metrics:disk-written', 'Written']],
+    'line',
+  ],
+  [
     'Node',
     'service-connections',
     'Service connections',
