@@ -330,20 +330,154 @@ code get_watched_count(size_t& confirmed, database::tx_links& pending,
     return error::success;
 }
 
-// An output of a used script, with its outpoint, whether its parent tx is
-// taken and the spending txs taken.
-struct resolved_output
-{
-    chain::outpoint outpoint{};
-    database::tx_links spenders{};
-    bool parent{};
-};
-
 code get_watched_txs(std::vector<watched_tx>& out, const node::query& query,
     const std::atomic_bool& cancel, const watched_account& account,
     size_t limit, bool turbo) NOEXCEPT
 {
     return get_watched_txs(out, query, cancel, account, {}, limit, turbo);
+}
+
+// The found outputs of one parent tx, by their positions in the found outputs,
+// with the hash of the parent, whether it is taken, and the index, value and
+// spending txs taken of each output.
+struct resolved_parent
+{
+    database::tx_link link{};
+    hash_digest hash{};
+    bool taken{};
+    std::vector<size_t> positions{};
+    std::vector<uint32_t> indexes{};
+    std::vector<uint64_t> values{};
+    std::vector<database::tx_links> spenders{};
+};
+
+static bool resolve_parent(resolved_parent& out, const node::query& query,
+    const found_outputs& found, bool unconfirmed) NOEXCEPT
+{
+    const auto count = out.positions.size();
+    out.indexes.resize(count);
+    out.values.resize(count);
+    out.spenders.resize(count);
+    out.hash = query.get_tx_key(out.link);
+    out.taken = !unconfirmed || !query.is_confirmed_tx(out.link);
+
+    std::unordered_map<database::output_link::integer, size_t> wanted{};
+    wanted.reserve(count);
+    for (size_t at{}; at < count; ++at)
+        wanted.emplace(found.outputs.at(out.positions.at(at)), at);
+
+    size_t matched{};
+    const auto outputs = query.to_outputs(out.link);
+    for (size_t index{}; index < outputs.size(); ++index)
+    {
+        const auto it = wanted.find(outputs.at(index));
+        if (it == wanted.end())
+            continue;
+
+        const auto at = it->second;
+        const auto point = possible_narrow_cast<uint32_t>(index);
+        auto& spenders = out.spenders.at(at);
+        if (!query.get_value(out.values.at(at), outputs.at(index)) ||
+            !to_spending_txs(spenders, query, { out.hash, point }))
+            return false;
+
+        if (unconfirmed)
+            std::erase_if(spenders,
+                [&](const database::tx_link& spender) NOEXCEPT
+                {
+                    return query.is_confirmed_tx(spender);
+                });
+
+        out.indexes.at(at) = point;
+        ++matched;
+    }
+
+    return matched == count;
+}
+
+// The block of each confirmed tx, then each block read once for the height,
+// time and positions of its txs.
+static bool set_confirmations(std::vector<watched_tx>& txs,
+    const node::query& query, const std::atomic_bool& cancel,
+    bool turbo) NOEXCEPT
+{
+    const auto policy = poolstl::execution::par_if(turbo, parallel_floor);
+    std::atomic_bool fail{};
+    std::vector<database::header_link> blocks(txs.size());
+    std::vector<database::tx_link> strongs(txs.size());
+    std::vector<size_t> indexes(txs.size());
+    std::iota(indexes.begin(), indexes.end(), zero);
+    std::for_each(policy, indexes.begin(), indexes.end(),
+        [&](size_t index) NOEXCEPT
+        {
+            if (cancel)
+                return;
+
+            auto& tx = txs.at(index);
+            if (tx.outputs.empty())
+                tx.hash = query.get_tx_key(tx.link);
+
+            tx.coinbase = query.is_coinbase(tx.link);
+            blocks.at(index) = query.find_strong(strongs.at(index), tx.link);
+            std::ranges::sort(tx.outputs, {}, &watched_output::index);
+        });
+
+    using block_txs = std::pair<const database::header_link::integer,
+        std::vector<size_t>>;
+    std::unordered_map<database::header_link::integer, std::vector<size_t>>
+        grouped{};
+    for (size_t index{}; index < txs.size(); ++index)
+        if (const auto& block = blocks.at(index); !block.is_terminal())
+            grouped[block.value].push_back(index);
+
+    std::vector<block_txs*> groups{};
+    groups.reserve(grouped.size());
+    for (auto& group: grouped)
+        groups.push_back(&group);
+
+    std::for_each(policy, groups.begin(), groups.end(),
+        [&](block_txs* group) NOEXCEPT
+        {
+            if (cancel || fail)
+                return;
+
+            size_t height{};
+            uint32_t time{};
+            const database::header_link block{ group->first };
+            if (!query.get_height(height, block) ||
+                !query.get_timestamp(time, block))
+            {
+                fail = true;
+                return;
+            }
+
+            const auto& members = group->second;
+            std::unordered_map<database::tx_link::integer, size_t> wanted{};
+            wanted.reserve(members.size());
+            for (const auto index: members)
+                wanted.emplace(strongs.at(index).value, index);
+
+            size_t matched{};
+            const auto links = query.to_transactions(block);
+            for (size_t position{}; position < links.size() &&
+                matched < members.size(); ++position)
+            {
+                const auto it = wanted.find(links.at(position));
+                if (it == wanted.end())
+                    continue;
+
+                auto& tx = txs.at(it->second);
+                tx.height = height;
+                tx.position = position;
+                tx.time = time;
+                ++matched;
+            }
+
+            if (matched != members.size())
+                fail = true;
+        });
+
+    return !fail;
 }
 
 // Unconfirmed only takes unconfirmed parents and spenders.
@@ -358,36 +492,39 @@ static code get_txs(std::vector<watched_tx>& out, const node::query& query,
         limit))
         return ec;
 
+    // The parent of each found output, and its position in that parent.
+    struct place
+    {
+        size_t parent{};
+        size_t at{};
+    };
+
+    const auto count = found.outputs.size();
+    std::vector<place> places(count);
+    std::vector<resolved_parent> parents{};
+    std::unordered_map<database::tx_link::integer, size_t> known{};
+    for (size_t position{}; position < count; ++position)
+    {
+        const auto& link = found.parents.at(position);
+        const auto [it, added] = known.try_emplace(link, parents.size());
+        if (added)
+            parents.emplace_back().link = link;
+
+        auto& parent = parents.at(it->second);
+        places.at(position) = { it->second, parent.positions.size() };
+        parent.positions.push_back(position);
+    }
+
     const auto policy = poolstl::execution::par_if(turbo, parallel_floor);
     std::atomic_bool fail{};
-    const auto& outputs = found.outputs;
-    std::vector<resolved_output> resolved(outputs.size());
-    std::transform(policy, outputs.cbegin(), outputs.cend(),
-        found.parents.cbegin(), resolved.begin(),
-        [&](const database::output_link& output,
-            const database::tx_link& parent) NOEXCEPT
+    std::for_each(policy, parents.begin(), parents.end(),
+        [&](resolved_parent& parent) NOEXCEPT
         {
-            resolved_output item{};
             if (cancel || fail)
-                return item;
+                return;
 
-            item.outpoint = query.get_outpoint(output);
-            if (!item.outpoint.point().is_valid() ||
-                !to_spending_txs(item.spenders, query, item.outpoint.point()))
-            {
+            if (!resolve_parent(parent, query, found, unconfirmed))
                 fail = true;
-                return item;
-            }
-
-            item.parent = !unconfirmed || !query.is_confirmed_tx(parent);
-            if (unconfirmed)
-                std::erase_if(item.spenders,
-                    [&](const database::tx_link& spender) NOEXCEPT
-                    {
-                        return query.is_confirmed_tx(spender);
-                    });
-
-            return item;
         });
 
     if (fail)
@@ -396,16 +533,17 @@ static code get_txs(std::vector<watched_tx>& out, const node::query& query,
     if (cancel)
         return database::error::query_canceled;
 
-    size_t parents{}, spends{};
-    for (const auto& item: resolved)
+    size_t taken{}, spends{};
+    for (const auto& parent: parents)
     {
-        parents += item.parent ? one : zero;
-        spends += item.spenders.size();
+        taken += parent.taken ? parent.positions.size() : zero;
+        for (const auto& spenders: parent.spenders)
+            spends += spenders.size();
     }
 
     std::unordered_map<database::tx_link::integer, size_t> positions{};
-    positions.reserve(parents + spends);
-    out.reserve(parents + spends);
+    positions.reserve(taken + spends);
+    out.reserve(taken + spends);
     const auto at = [&](database::tx_link::integer link) NOEXCEPT
         -> watched_tx&
     {
@@ -416,40 +554,26 @@ static code get_txs(std::vector<watched_tx>& out, const node::query& query,
         return out.at(it->second);
     };
 
-    for (size_t index{}; index < outputs.size(); ++index)
+    for (size_t position{}; position < count; ++position)
     {
-        const auto& item = resolved.at(index);
-        const auto& point = item.outpoint.point();
-        const auto value = item.outpoint.value();
-        const auto& key = *found.distinct.at(found.keys.at(index));
-        if (item.parent)
+        const auto& [index, member] = places.at(position);
+        const auto& parent = parents.at(index);
+        const chain::point point{ parent.hash, parent.indexes.at(member) };
+        const auto value = parent.values.at(member);
+        const auto& key = *found.distinct.at(found.keys.at(position));
+        if (parent.taken)
         {
-            auto& parent = at(found.parents.at(index));
-            parent.hash = point.hash();
-            parent.outputs.emplace_back(point.index(), value, key);
+            auto& tx = at(parent.link.value);
+            tx.hash = parent.hash;
+            tx.outputs.emplace_back(point.index(), value, key);
         }
 
-        for (const auto& spender: item.spenders)
+        for (const auto& spender: parent.spenders.at(member))
             at(spender).inputs.emplace_back(point, value, key);
     }
 
-    resolved = {};
-    std::for_each(policy, out.begin(), out.end(),
-        [&](watched_tx& tx) NOEXCEPT
-        {
-            if (cancel || fail)
-                return;
-
-            if (tx.outputs.empty())
-                tx.hash = query.get_tx_key(tx.link);
-
-            if (!set_confirmation(tx, query))
-                fail = true;
-
-            std::ranges::sort(tx.outputs, {}, &watched_output::index);
-        });
-
-    if (fail)
+    parents = {};
+    if (!set_confirmations(out, query, cancel, turbo))
         return database::error::integrity;
 
     if (cancel)
