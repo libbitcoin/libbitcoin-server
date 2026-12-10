@@ -128,7 +128,10 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "witness", wallet.witness_prefix },
                 { "silent", wallet.silent_prefix },
                 { "hd_private", wallet.hd_private_prefix },
-                { "hd_public", wallet.hd_public_prefix }
+                { "hd_public", wallet.hd_public_prefix },
+                { "donate_address", nullable(wallet.donate_address) },
+                { "donate_name", nullable(wallet.donate_name) },
+                { "donate_message", nullable(wallet.donate_message) }
             }
         },
         { "network", json::object
@@ -182,23 +185,23 @@ void protocol_native::handle_get_configuration(const code& ec,
 
     if (administrative())
     {
-        auto accounts = wallet.accounts;
-        const auto payout = [&](const auto& service) NOEXCEPT
-        {
-            if (!service.enabled() || service.payout_address.empty())
-                return;
+        json::object accounts{};
+        if (!wallet.donate_address.empty())
+            accounts.emplace("donate", "addr(" + wallet.donate_address + ")");
 
-            auto account = "addr(" + service.payout_address + ")";
-            if (!system::contains(accounts, account))
-                accounts.push_back(std::move(account));
+        const auto payout = [&](std::string_view name,
+            const auto& service) NOEXCEPT
+        {
+            if (service.enabled() && !service.payout_address.empty())
+                accounts.emplace(name, "addr(" + service.payout_address + ")");
         };
 
-        if (accounts.empty())
-        {
-            payout(services.stratum_v1);
-            payout(services.stratum_v2);
-            payout(services.stratum_sl);
-        }
+        payout("stratum_v1", services.stratum_v1);
+        payout("stratum_v2", services.stratum_v2);
+        payout("stratum_sl", services.stratum_sl);
+        for (size_t index{}; index < wallet.accounts.size(); ++index)
+            accounts.emplace("account" + std::to_string(add1(index)),
+                wallet.accounts.at(index));
 
         uint64_t capacity{};
         const auto disk = database::file::capacity(capacity,
@@ -207,7 +210,7 @@ void protocol_native::handle_get_configuration(const code& ec,
 
         model.emplace("admin", json::object
         {
-            { "accounts", json::value_from(accounts) },
+            { "accounts", std::move(accounts) },
             { "cores", database::cores() },
             { "memory", database::physical_memory() },
             { "disk", disk }

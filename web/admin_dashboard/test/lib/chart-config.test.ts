@@ -43,17 +43,22 @@ test('version 1 layout renumbers events and drops removed ones', () => {
       version1Chart('removed', ['event:11', 'event:12']),
     ],
   });
-  expect(signalIds(charts)).toEqual([['event:0', 'event:7', 'event:8', 'event:38']]);
+  expect(signalIds(charts)).toEqual([['event:0', 'event:9', 'event:7', 'event:12']]);
 });
 
 test('store reload series is dropped from a layout', () => {
   const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['event:12', 'event:13'], 'payload-maximum')] });
-  expect(signalIds(charts)).toEqual([['event:12']]);
+  expect(signalIds(charts)).toEqual([['event:23']]);
 });
 
-test('version 2 layout is not renumbered', () => {
+test('version 2 layout renumbers events', () => {
   const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['event:10'])] });
-  expect(signalIds(charts)).toEqual([['event:10']]);
+  expect(signalIds(charts)).toEqual([['event:15']]);
+});
+
+test('version 3 layout is not renumbered', () => {
+  const charts = parseChartDefinitions({ version: 3, charts: [version1Chart('kept', ['event:15'])] });
+  expect(signalIds(charts)).toEqual([['event:15']]);
 });
 
 test('removed signals are dropped from a version 2 layout', () => {
@@ -63,7 +68,7 @@ test('removed signals are dropped from a version 2 layout', () => {
 
 test('polled events are dropped from a version 2 layout', () => {
   const charts = parseChartDefinitions({ version: 2, charts: [version1Chart('kept', ['event:38', 'event:39', 'event:40'])] });
-  expect(signalIds(charts)).toEqual([['event:38']]);
+  expect(signalIds(charts)).toEqual([['event:12']]);
 });
 
 test('chart signals ignore series order and match a template copy', () => {

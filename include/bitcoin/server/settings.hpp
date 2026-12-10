@@ -493,6 +493,15 @@ public:
         uint32_t hd_private_prefix;
         uint32_t hd_public_prefix;
 
+        /// Donation payment address of the node.
+        std::string donate_address{};
+
+        /// Donation name of the node.
+        std::string donate_name{};
+
+        /// Donation message of the node.
+        std::string donate_message{};
+
         /// Account descriptors of the admin wallet.
         std::vector<std::string> accounts{};
 

@@ -34,6 +34,7 @@ import {
 } from '@/lib/utils/format';
 import { HEADER_ACTION, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 import { BlockSizeBar } from '@/components/block-size-bar';
+import { RollupCard } from '@/components/rollup-card';
 import { Spinner } from '@/components/spinner';
 import { CopyButton } from '@/components/copy-button';
 import { StatusPill } from '@/components/status-pill';
@@ -249,7 +250,7 @@ export function BlockPage() {
         </div>
       </header>
 
-      <section className="border-accent/30 bg-surface/80 grid gap-4 rounded-xl border p-6 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <RollupCard title="Block details">
         <InfoItem
           label="Transactions"
           value={formatNumber(block?.txCount, { maximumFractionDigits: 0 })}
@@ -298,7 +299,7 @@ export function BlockPage() {
           label="Coinbase"
           value={<CoinbaseTextValue coinbase={initialTransactions?.[0]} hash={block?.hash} />}
         />
-      </section>
+      </RollupCard>
 
       {(typeof size === 'number' ||
         (typeof stats?.nominal === 'number' && typeof weight === 'number')) && (

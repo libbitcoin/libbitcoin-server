@@ -10,7 +10,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 const hostSchema = z.object({
   admin: z.object({
-    accounts: z.array(z.string()),
+    accounts: z.record(z.string(), z.string()),
     cores: z.number().int().positive(),
     memory: z.number().int().nonnegative(),
     disk: z.number().int().nonnegative().nullable(),
@@ -195,6 +195,24 @@ export const ADMIN_METRIC_SIGNALS: readonly AdminMetricSignal[] = [
     'disk',
     'Free space on the database volume.'
   ),
+  {
+    id: 'metrics:disk-read',
+    label: 'Disk read rate',
+    payloadKind: 'bytes-per-second',
+    category: 'node resources',
+    description: 'Bytes read from the database volume per second.',
+    metric: 'bs_store_disk_read_bytes_total',
+    rate: 'second',
+  },
+  {
+    id: 'metrics:disk-written',
+    label: 'Disk write rate',
+    payloadKind: 'bytes-per-second',
+    category: 'node resources',
+    description: 'Bytes written to the database volume per second.',
+    metric: 'bs_store_disk_written_bytes_total',
+    rate: 'second',
+  },
   {
     id: 'metrics:pool-storage',
     label: 'Pool byte size',

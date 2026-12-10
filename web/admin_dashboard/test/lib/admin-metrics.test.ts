@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { AdminMetricsTracker } from '@/lib/admin-metrics';
 import { parseMetrics } from '@/lib/prometheus';
 
-const host = { accounts: [], cores: 4, memory: 1_000, disk: 2_000 };
+const host = { accounts: {}, cores: 4, memory: 1_000, disk: 2_000 };
 
 function metrics(sent: number, closed: number, cpu: number) {
   return parseMetrics(

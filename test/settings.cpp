@@ -849,6 +849,10 @@ BC_AUTO_TEST_CASE(wallet__defaults__mainnet__expected)
     BC_REQUIRE_EQUAL(instance.silent_prefix, prefix::sp::main::btc);
     BC_REQUIRE_EQUAL(instance.hd_private_prefix, prefix::hd::main::btc.prv);
     BC_REQUIRE_EQUAL(instance.hd_public_prefix, prefix::hd::main::btc.pub);
+    BC_REQUIRE(instance.donate_address.empty());
+    BC_REQUIRE(instance.donate_name.empty());
+    BC_REQUIRE(instance.donate_message.empty());
+    BC_REQUIRE(instance.accounts.empty());
 }
 
 BC_AUTO_TEST_CASE(wallet__defaults__testnet__expected)

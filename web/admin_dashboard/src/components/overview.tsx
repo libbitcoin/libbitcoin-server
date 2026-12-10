@@ -62,8 +62,8 @@ const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 3, label: 'Block archived' },
   { event: 4, label: 'Block validated' },
   { event: 5, label: 'Block confirmed' },
-  { event: 8, label: 'Block organized' },
-  { event: 9, label: 'Block reorganized' },
+  { event: 7, label: 'Block organized' },
+  { event: 8, label: 'Block reorganized' },
 ];
 
 export function Overview({ adminStatus, endpoints, explorer, host, metrics, metricsDisabled, native, sync, onMetrics }: OverviewProps) {

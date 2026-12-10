@@ -250,6 +250,11 @@ export function sameAccount(left: string, right: string): boolean {
 }
 
 /** A descriptor with each long key or address shortened, as an account name. */
+/** True if the descriptor is of a silent payment account (bip392). */
+export function isSilentAccount(descriptor: string): boolean {
+  return descriptor.startsWith('sp(');
+}
+
 export function accountName(descriptor: string): string {
   return descriptor.replace(/[A-Za-z0-9]{63,}/gu, (key) => `${key.slice(0, 8)}…${key.slice(-8)}`);
 }
@@ -955,7 +960,9 @@ export function refusal(descriptor: string, text: string): WalletFrame {
     case 'Bad Request':
       return { kind: 'rejected', descriptor, text: 'the descriptor is invalid, or its history or subscriptions exceed the limits of the node' };
     case 'Not Implemented':
-      return { kind: 'failed', descriptor, text: 'This node does not index addresses, so it cannot load accounts.' };
+      return isSilentAccount(descriptor)
+        ? { kind: 'failed', descriptor, text: 'This node does not index addresses and silent payments, so it cannot load silent payment accounts.' }
+        : { kind: 'failed', descriptor, text: 'This node does not index addresses, so it cannot load accounts.' };
     case 'Not Acceptable':
       return { kind: 'failed', descriptor, text: 'This node does not serve accounts in the binary format of this page.' };
     case 'Internal Server Error':

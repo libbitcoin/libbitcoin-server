@@ -78,14 +78,18 @@ code configuration::initialize_wallet() NOEXCEPT
 {
     const auto& wallet = server.wallet;
     const auto context = wallet.to_context();
-    for (const auto& account: wallet.accounts)
+    const auto valid = [&](const std::string& account) NOEXCEPT
     {
         const system::wallet::descriptor watched{ account, context };
-        if (!watched || watched.has_private_keys())
-        {
-            server.failure = "wallet";
-            return network::error::invalid_configuration;
-        }
+        return watched && !watched.has_private_keys();
+    };
+
+    if ((!wallet.donate_address.empty() &&
+        !valid("addr(" + wallet.donate_address + ")")) ||
+        !std::all_of(wallet.accounts.cbegin(), wallet.accounts.cend(), valid))
+    {
+        server.failure = "wallet";
+        return network::error::invalid_configuration;
     }
 
     return error::success;

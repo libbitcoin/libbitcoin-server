@@ -35,7 +35,8 @@ struct watched_script
 using watched_scripts = std::vector<watched_script>;
 
 /// A watched descriptor, its used scripts, the index following them, the
-/// index following those scanned and the index of each scanned key.
+/// index following those scanned, the index of each scanned key, the script of
+/// each silent payment output by index and the silent row scanned through.
 struct watched_branch
 {
     system::wallet::descriptor descriptor{};
@@ -43,6 +44,8 @@ struct watched_branch
     uint32_t next{};
     uint32_t end{};
     std::unordered_map<system::hash_digest, uint32_t> keys{};
+    system::chain::scripts silent{};
+    std::optional<size_t> cursor{};
 };
 
 using watched_branches = std::vector<watched_branch>;
@@ -66,7 +69,8 @@ struct watched_walk
 /// Walks of used scripts kept from a scan, by address index key.
 using watched_walks = std::unordered_map<system::hash_digest, watched_walk>;
 
-/// Scan a branch from its end through a gap of unused scripts past its next.
+/// Scan a branch from its end through a gap of unused scripts past its next,
+/// or a silent payment branch from its cursor through the written rows.
 BCS_API code scan_branch(watched_branch& branch, const node::query& query,
     const std::atomic_bool& cancel, size_t limit, uint32_t gap=watch_gap,
     bool turbo=false) NOEXCEPT;
@@ -167,9 +171,6 @@ struct watched_removal
 
 /// An outpoint left out of an address resource, with the state of its tx.
 using address_removal = std::pair<system::chain::outpoint, database::tx_state>;
-
-/// Confirmed heights of address outpoints, by position, none if pooled.
-using address_heights = std::vector<std::optional<size_t>>;
 
 /// An output and each of its spenders, with the confirmed height of each tx,
 /// none if pooled.

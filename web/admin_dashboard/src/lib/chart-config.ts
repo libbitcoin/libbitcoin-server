@@ -77,7 +77,7 @@ const poolHistogramSchema = z
 
 const dashboardChartSchema = z.union([chartDefinitionSchema, poolHistogramSchema]);
 
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
 
 const chartLayoutSchema = z
   .object({
@@ -130,7 +130,7 @@ const chainProgress: ChartDefinition = {
   range: 900,
   series: [
     series('progress-top', NATIVE_TOP_SIGNAL_ID, 'payload-latest', CHART_COLORS[0]),
-    series('progress-organized', eventSignalId(8), 'payload-latest', CHART_COLORS[2]),
+    series('progress-organized', eventSignalId(7), 'payload-latest', CHART_COLORS[2]),
     series('progress-confirmed', eventSignalId(5), 'payload-latest', CHART_COLORS[1]),
   ],
 };
@@ -164,7 +164,7 @@ const transactionArchiveRate: ChartDefinition = {
   visualization: 'line',
   scale: 'linear',
   range: 900,
-  series: [series('tx-archived', eventSignalId(7), 'occurrence-rate', CHART_COLORS[2])],
+  series: [series('tx-archived', eventSignalId(9), 'occurrence-rate', CHART_COLORS[2])],
 };
 
 const blockLifecycle: ChartDefinition = {
@@ -174,9 +174,9 @@ const blockLifecycle: ChartDefinition = {
   scale: 'compressed',
   range: 300,
   series: [
-    series('lifecycle-tx-archived', eventSignalId(7), 'occurrence-rate', CHART_COLORS[7]),
+    series('lifecycle-tx-archived', eventSignalId(9), 'occurrence-rate', CHART_COLORS[7]),
     series('lifecycle-header-organized', eventSignalId(1), 'occurrence-rate', CHART_COLORS[3]),
-    series('lifecycle-organized', eventSignalId(8), 'occurrence-rate', CHART_COLORS[6]),
+    series('lifecycle-organized', eventSignalId(7), 'occurrence-rate', CHART_COLORS[6]),
   ],
 };
 
@@ -188,11 +188,11 @@ const chainEvents: ChartDefinition = {
   range: 900,
   series: [
     series('events-header-reorganized', eventSignalId(2), 'occurrence-count', CHART_COLORS[3]),
-    series('events-block-reorganized', eventSignalId(9), 'occurrence-count', CHART_COLORS[2]),
+    series('events-block-reorganized', eventSignalId(8), 'occurrence-count', CHART_COLORS[2]),
     series('events-unconfirmable', eventSignalId(6), 'occurrence-count', CHART_COLORS[4]),
-    series('events-tx-dropped', eventSignalId(38), 'occurrence-count', CHART_COLORS[0]),
-    series('events-tx-refused', eventSignalId(36), 'occurrence-count', CHART_COLORS[1]),
-    series('events-tx-unserved', eventSignalId(37), 'occurrence-count', CHART_COLORS[7]),
+    series('events-tx-dropped', eventSignalId(12), 'occurrence-count', CHART_COLORS[0]),
+    series('events-tx-refused', eventSignalId(10), 'occurrence-count', CHART_COLORS[1]),
+    series('events-tx-unserved', eventSignalId(11), 'occurrence-count', CHART_COLORS[7]),
   ],
 };
 
@@ -203,8 +203,8 @@ const topLatency: ChartDefinition = {
   scale: 'compressed',
   range: 3600,
   series: [
-    series('top-header', eventSignalId(23), 'payload-average', CHART_COLORS[0]),
-    series('top-validate', eventSignalId(22), 'payload-average', CHART_COLORS[1]),
+    series('top-header', eventSignalId(34), 'payload-average', CHART_COLORS[0]),
+    series('top-validate', eventSignalId(33), 'payload-average', CHART_COLORS[1]),
   ],
 };
 
@@ -215,10 +215,10 @@ const poolAdmission: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('admission-submit', eventSignalId(25), 'payload-average', CHART_COLORS[0]),
-    series('admission-coverage', eventSignalId(26), 'payload-average', CHART_COLORS[1]),
-    series('admission-connect', eventSignalId(27), 'payload-average', CHART_COLORS[2]),
-    series('admission-admit', eventSignalId(28), 'payload-average', CHART_COLORS[3]),
+    series('admission-submit', eventSignalId(35), 'payload-average', CHART_COLORS[0]),
+    series('admission-coverage', eventSignalId(36), 'payload-average', CHART_COLORS[1]),
+    series('admission-connect', eventSignalId(37), 'payload-average', CHART_COLORS[2]),
+    series('admission-admit', eventSignalId(38), 'payload-average', CHART_COLORS[3]),
   ],
 };
 
@@ -229,13 +229,13 @@ const poolBlocks: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('pool-block-in', eventSignalId(30), 'payload-maximum', CHART_COLORS[2]),
-    series('pool-block-out', eventSignalId(31), 'payload-maximum', CHART_COLORS[4]),
-    series('pool-compact', eventSignalId(29), 'payload-maximum', CHART_COLORS[1]),
-    series('pool-context', eventSignalId(32), 'payload-maximum', CHART_COLORS[3]),
-    series('pool-template', eventSignalId(33), 'payload-maximum', CHART_COLORS[6]),
-    series('pool-project', eventSignalId(34), 'payload-maximum', CHART_COLORS[0]),
-    series('pool-list', eventSignalId(35), 'payload-maximum', CHART_COLORS[5]),
+    series('pool-block-in', eventSignalId(40), 'payload-maximum', CHART_COLORS[2]),
+    series('pool-block-out', eventSignalId(41), 'payload-maximum', CHART_COLORS[4]),
+    series('pool-compact', eventSignalId(39), 'payload-maximum', CHART_COLORS[1]),
+    series('pool-context', eventSignalId(42), 'payload-maximum', CHART_COLORS[3]),
+    series('pool-template', eventSignalId(43), 'payload-maximum', CHART_COLORS[6]),
+    series('pool-project', eventSignalId(44), 'payload-maximum', CHART_COLORS[0]),
+    series('pool-list', eventSignalId(45), 'payload-maximum', CHART_COLORS[5]),
   ],
 };
 
@@ -245,7 +245,7 @@ const poolRows: ChartDefinition = {
   visualization: 'step',
   scale: 'linear',
   range: 900,
-  series: [series('pool-rows', eventSignalId(24), 'payload-latest', CHART_COLORS[5])],
+  series: [series('pool-rows', eventSignalId(21), 'payload-latest', CHART_COLORS[5])],
 };
 
 const servingLatency: ChartDefinition = {
@@ -255,11 +255,11 @@ const servingLatency: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('serve-block', eventSignalId(14), 'payload-average', CHART_COLORS[0]),
-    series('serve-ancestry', eventSignalId(15), 'payload-average', CHART_COLORS[1]),
-    series('serve-filter', eventSignalId(16), 'payload-average', CHART_COLORS[2]),
-    series('serve-filter-hashes', eventSignalId(17), 'payload-average', CHART_COLORS[3]),
-    series('serve-filter-checkpoints', eventSignalId(18), 'payload-average', CHART_COLORS[4]),
+    series('serve-block', eventSignalId(25), 'payload-average', CHART_COLORS[0]),
+    series('serve-ancestry', eventSignalId(26), 'payload-average', CHART_COLORS[1]),
+    series('serve-filter', eventSignalId(27), 'payload-average', CHART_COLORS[2]),
+    series('serve-filter-hashes', eventSignalId(28), 'payload-average', CHART_COLORS[3]),
+    series('serve-filter-checkpoints', eventSignalId(29), 'payload-average', CHART_COLORS[4]),
   ],
 };
 
@@ -270,9 +270,9 @@ const signatureBatches: ChartDefinition = {
   scale: 'compressed',
   range: 900,
   series: [
-    series('batch-ecdsa', eventSignalId(19), 'payload-average', CHART_COLORS[0]),
-    series('batch-schnorr', eventSignalId(20), 'payload-average', CHART_COLORS[1]),
-    series('batch-silent', eventSignalId(21), 'payload-average', CHART_COLORS[2]),
+    series('batch-ecdsa', eventSignalId(30), 'payload-average', CHART_COLORS[0]),
+    series('batch-schnorr', eventSignalId(31), 'payload-average', CHART_COLORS[1]),
+    series('batch-silent', eventSignalId(32), 'payload-average', CHART_COLORS[2]),
   ],
 };
 
@@ -283,9 +283,9 @@ const storeOperations: ChartDefinition = {
   scale: 'compressed',
   range: 3600,
   series: [
-    series('store-snapshot', eventSignalId(11), 'payload-maximum', CHART_COLORS[0]),
-    series('store-prune', eventSignalId(12), 'payload-maximum', CHART_COLORS[1]),
-    series('store-compaction', eventSignalId(41), 'payload-maximum', CHART_COLORS[2]),
+    series('store-snapshot', eventSignalId(22), 'payload-maximum', CHART_COLORS[0]),
+    series('store-prune', eventSignalId(23), 'payload-maximum', CHART_COLORS[1]),
+    series('store-compaction', eventSignalId(46), 'payload-maximum', CHART_COLORS[2]),
   ],
 };
 
@@ -423,6 +423,14 @@ const METRIC_TEMPLATES: ReadonlyArray<
     'Store size',
     'Store head and body file sizes.',
     [['metrics:store-head', 'Head'], ['metrics:store-body', 'Body']],
+  ],
+  [
+    'Host',
+    'disk-io',
+    'Disk I/O',
+    'Bytes read from and written to the database volume per second.',
+    [['metrics:disk-read', 'Read'], ['metrics:disk-written', 'Written']],
+    'line',
   ],
   [
     'Node',
@@ -601,7 +609,7 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
       id: 'template-tx-fees',
       title: 'New transaction fee rate',
       scale: 'compressed',
-      series: [series('tx-fee-rate', eventSignalId(7), 'payload-average', CHART_COLORS[0])],
+      series: [series('tx-fee-rate', eventSignalId(9), 'payload-average', CHART_COLORS[0])],
     },
   },
   ...METRIC_TEMPLATES.map(
@@ -729,28 +737,37 @@ const VERSION_1_EVENTS: readonly (number | null)[] = [
   43,
 ];
 
+const VERSION_2_EVENTS: readonly number[] = [
+  0, 1, 2, 3, 4, 5, 6, 9, 7, 8, 15, 22,
+  23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,
+  21, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
+  10, 11, 12, 13, 14, 46, 47, 16, 17, 18, 19, 20,
+];
+
 const REMOVED_SIGNALS: ReadonlySet<unknown> = new Set([
   'mining:rejection-percent',
   ...POLLED_EVENT_IDS.map(eventSignalId),
   ...UNSERVED_EVENT_IDS.map(eventSignalId),
 ]);
 
-function renumberSignal(signalId: unknown): unknown {
+function renumberSignal(signalId: unknown, version: unknown): unknown {
   const match = typeof signalId === 'string' ? /^event:(\d+)$/u.exec(signalId) : null;
-  if (!match) return signalId;
-  const event = VERSION_1_EVENTS[Number(match[1])];
-  return event === undefined || event === null ? null : eventSignalId(event);
+  if (!match || version === LAYOUT_VERSION) return signalId;
+  const first = Number(match[1]);
+  const second = version === 1 ? VERSION_1_EVENTS[first] : first;
+  const event = typeof second === 'number' ? VERSION_2_EVENTS[second] : undefined;
+  return event === undefined ? null : eventSignalId(event);
 }
 
 function migrateSignal(signalId: unknown, version: unknown): unknown {
-  const migrated = version === 1 ? renumberSignal(signalId) : signalId;
+  const migrated = renumberSignal(signalId, version);
   return REMOVED_SIGNALS.has(migrated) ? null : migrated;
 }
 
 function migrateLayout(value: unknown): unknown {
   const layout = value as { version?: unknown; charts?: unknown } | null;
   const version = layout?.version;
-  if ((version !== 1 && version !== LAYOUT_VERSION) || !Array.isArray(layout?.charts)) return value;
+  if ((version !== 1 && version !== 2 && version !== LAYOUT_VERSION) || !Array.isArray(layout?.charts)) return value;
 
   const charts = (layout.charts as unknown[]).flatMap((chart) => {
     const { series: items } = chart as { series?: unknown };

@@ -17,6 +17,7 @@ import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from
 import {
   WALLET_READY,
   accountName,
+  isSilentAccount,
   addAccounts,
   splitAccounts,
   coinUnit,
@@ -539,11 +540,23 @@ export function AccountCard({
                 </div>
                 {receive && (
                   <div className="w-40 place-self-start">
-                    <Link to={addressPath(receive)} className="block" title={receive}>
-                      <AddressQRCode value={receive} />
-                    </Link>
+                    {isSilentAccount(descriptor) ? (
+                      <div title={receive}>
+                        <AddressQRCode value={receive} />
+                      </div>
+                    ) : (
+                      <Link to={addressPath(receive)} className="block" title={receive}>
+                        <AddressQRCode value={receive} />
+                      </Link>
+                    )}
                     <div className="text-textMuted mt-2 flex items-center justify-center gap-1 text-xs">
-                      <span>{address === undefined ? 'Next receive address' : 'This address'}</span>
+                      <span>
+                        {isSilentAccount(descriptor)
+                          ? 'Silent payment address'
+                          : address === undefined
+                            ? 'Next receive address'
+                            : 'This address'}
+                      </span>
                       <CopyButton value={receive} label="Copy address" />
                     </div>
                   </div>

@@ -1367,6 +1367,21 @@ options_metadata parser::load_settings() THROWS
         "The extended public key prefix, defaults to {} (use '70617039' for testnet)."
     )
     (
+        "wallet.donate_address",
+        setting<std::string>(&configured.server.wallet.donate_address),
+        "The donation payment address of the node."
+    )
+    (
+        "wallet.donate_name",
+        setting<std::string>(&configured.server.wallet.donate_name),
+        "The donation name of the node."
+    )
+    (
+        "wallet.donate_message",
+        setting<std::string>(&configured.server.wallet.donate_message),
+        "The donation message of the node."
+    )
+    (
         "wallet.account",
         setting<std::vector<std::string>>(&configured.server.wallet.accounts),
         "An account descriptor of the admin wallet, multiple allowed."

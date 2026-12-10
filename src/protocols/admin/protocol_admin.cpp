@@ -848,6 +848,17 @@ void protocol_admin::render_store(std::string& out) const NOEXCEPT
         out += std::format("bs_store_disk_free_bytes {}\n", space);
     }
 
+    uint64_t read{};
+    uint64_t written{};
+    if (database::storage_transfer(read, written, database_settings().path))
+    {
+        out += "# TYPE bs_store_disk_read_bytes_total counter\n";
+        out += std::format("bs_store_disk_read_bytes_total {}\n", read);
+        out += "# TYPE bs_store_disk_written_bytes_total counter\n";
+        out += std::format("bs_store_disk_written_bytes_total {}\n",
+            written);
+    }
+
     out += "# TYPE bs_store_fault gauge\n";
     out += std::format("bs_store_fault {}\n", to_int(query.is_fault()));
     out += "# TYPE bs_store_full gauge\n";

@@ -149,40 +149,41 @@ BC_AUTO_TEST_CASE(admin__native_configuration__json__admin)
     const auto response = get_json("/v1/configuration?format=json");
     const auto& admin = response.at("admin").as_object();
     BC_REQUIRE_EQUAL(admin.size(), 4u);
-    BC_REQUIRE(admin.at("accounts").as_array().empty());
+    BC_REQUIRE(admin.at("accounts").as_object().empty());
     BC_REQUIRE_EQUAL(admin.at("cores").to_number<uint64_t>(), database::cores());
     BC_REQUIRE_EQUAL(admin.at("memory").to_number<uint64_t>(), database::physical_memory());
     BC_REQUIRE(admin.at("disk").is_number());
 }
 
-BC_AUTO_TEST_CASE(admin__native_configuration__payout_address__payout_account)
+BC_AUTO_TEST_CASE(admin__native_configuration__payout_address__payout_accounts)
 {
     config_.server.stratum_v1.connections = 1;
     config_.server.stratum_v1.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
     config_.server.stratum_sl.connections = 1;
     config_.server.stratum_sl.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
     const auto response = get_json("/v1/configuration?format=json");
-    const auto& accounts = response.at("admin").at("accounts").as_array();
-    BC_REQUIRE_EQUAL(accounts.size(), 1u);
-    BC_REQUIRE_EQUAL(accounts.at(0).as_string(), "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)");
+    const auto& accounts = response.at("admin").at("accounts").as_object();
+    BC_REQUIRE_EQUAL(accounts.size(), 2u);
+    BC_REQUIRE_EQUAL(accounts.at("stratum_v1").as_string(), "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)");
+    BC_REQUIRE_EQUAL(accounts.at("stratum_sl").as_string(), "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)");
 }
 
 BC_AUTO_TEST_CASE(admin__native_configuration__disabled_payout_address__empty)
 {
     config_.server.stratum_v2.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
     const auto response = get_json("/v1/configuration?format=json");
-    BC_REQUIRE(response.at("admin").at("accounts").as_array().empty());
+    BC_REQUIRE(response.at("admin").at("accounts").as_object().empty());
 }
 
-BC_AUTO_TEST_CASE(admin__native_configuration__wallet_accounts__payout_ignored)
+BC_AUTO_TEST_CASE(admin__native_configuration__donate_payout_accounts__ordered)
 {
-    config_.server.wallet.accounts = { "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)" };
+    config_.server.wallet.donate_address = "1BitcoinEaterAddressDontSendf59kuE";
+    config_.server.wallet.accounts = { "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)", "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)" };
     config_.server.stratum_v1.connections = 1;
     config_.server.stratum_v1.payout_address = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
     const auto response = get_json("/v1/configuration?format=json");
-    const auto& accounts = response.at("admin").at("accounts").as_array();
-    BC_REQUIRE_EQUAL(accounts.size(), 1u);
-    BC_REQUIRE_EQUAL(accounts.at(0).as_string(), "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)");
+    const std::string expected{ R"json({"donate":"addr(1BitcoinEaterAddressDontSendf59kuE)","stratum_v1":"addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)","account1":"addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)","account2":"addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)"})json" };
+    BC_REQUIRE_EQUAL(system::json::serialize(response.at("admin").at("accounts")), expected);
 }
 
 BC_AUTO_TEST_CASE(admin__native_top__default__not_acceptable)

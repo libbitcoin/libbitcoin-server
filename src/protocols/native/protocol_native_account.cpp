@@ -158,9 +158,15 @@ void protocol_native::get_account_view(uint8_t media,
         return;
     }
 
+    const auto& watched = state->account.branches.front().descriptor;
+    if (!watched.silent_address().empty() && !archive().silent_enabled())
+    {
+        send_not_implemented();
+        return;
+    }
+
     if (view == account_view::unsubscribe)
     {
-        const auto& watched = state->account.branches.front().descriptor;
         unsubscribe_account(watched.encoded());
         send_empty();
         return;
@@ -472,6 +478,8 @@ bool protocol_native::subscribe_account(const account_state& state) NOEXCEPT
         subscription.spends = state.spends;
 
         accounts_.emplace(name, std::move(subscription));
+        if (branch.cursor.has_value())
+            silent_subscribe_.store(true, relaxed);
     }
 
     address_subscribe_.store(media_type::application_json, relaxed);
@@ -490,6 +498,11 @@ void protocol_native::unsubscribe_account(const std::string& name) NOEXCEPT
         release_address(key.first);
 
     accounts_.erase(state);
+    silent_subscribe_.store(std::any_of(accounts_.cbegin(), accounts_.cend(),
+        [](const auto& account) NOEXCEPT
+        {
+            return account.second.branch.cursor.has_value();
+        }), relaxed);
 }
 
 void protocol_native::do_settled() NOEXCEPT
@@ -864,6 +877,124 @@ void protocol_native::complete_expand_account(const code& ec,
 
     replay_touches(name, touches, *delta);
     expand_account(name, state.pending);
+}
+
+// Silent rows written since a scan may pay an account new outputs, whose
+// scripts are then held as those of any account.
+void protocol_native::do_silent_accounts() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    silent_queued_.store(false);
+    if (stopped())
+        return;
+
+    for (const auto& [name, state]: accounts_)
+        if (state.branch.cursor.has_value())
+            rescan_account(name);
+}
+
+void protocol_native::rescan_account(const std::string& name) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    auto& state = accounts_.at(name);
+    if (state.expanding)
+    {
+        state.rescan = true;
+        return;
+    }
+
+    state.expanding = true;
+    const auto delta = emplace_shared<watched_branch>(state.branch);
+    delta->used.clear();
+
+    hold_touches();
+    PARALLEL(do_rescan_account, name, delta, state.turbo);
+}
+
+void protocol_native::do_rescan_account(const std::string& name,
+    const branch_ptr& delta, bool turbo) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    const auto& query = archive();
+    const auto limit = options().maximum_history;
+    const auto found = emplace_shared<hashes>();
+    watched_walks walks{};
+    if (const auto ec = scan_branch(walks, *delta, query, stopping_, limit,
+        zero, turbo))
+    {
+        POST(complete_rescan_account, ec, name, delta, found);
+        return;
+    }
+
+    watched_account account{};
+    account.branches.emplace_back(*delta);
+    database::tx_links links{};
+    const auto ec = get_watched_links(links, query, stopping_, account, walks,
+        limit, turbo);
+    for (const auto& link: links)
+        found->push_back(query.get_tx_key(link));
+
+    POST(complete_rescan_account, ec, name, delta, found);
+}
+
+void protocol_native::complete_rescan_account(const code& ec,
+    const std::string& name, const branch_ptr& delta,
+    const hashes_ptr& found) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    const auto touches = release_touches();
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    const auto subscription = accounts_.find(name);
+    if (subscription == accounts_.end())
+        return;
+
+    auto& state = subscription->second;
+    auto& branch = state.branch;
+    state.expanding = false;
+    watched_branch added{};
+    for (const auto& key: delta->keys)
+    {
+        if (branch.keys.insert(key).second)
+        {
+            hold_address(key.first);
+            added.keys.insert(key);
+        }
+    }
+
+    branch.used.insert(branch.used.end(), delta->used.cbegin(),
+        delta->used.cend());
+
+    branch.silent = std::move(delta->silent);
+    branch.cursor = delta->cursor;
+    branch.next = delta->next;
+    branch.end = delta->end;
+    if (address_holders_.size() > options().maximum_subscriptions)
+    {
+        stop(network::error::oversubscribed);
+        return;
+    }
+
+    if (!found->empty())
+        update_account(name, *found);
+
+    replay_touches(name, touches, added);
+    if (state.rescan)
+    {
+        state.rescan = false;
+        rescan_account(name);
+    }
 }
 
 BC_POP_WARNING()
