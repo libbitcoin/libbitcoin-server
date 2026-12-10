@@ -105,6 +105,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\..\..\src\channels\channel_accounting.cpp">
+      <Filter>src\channels</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\channels\channel_bitcoind.cpp">
       <Filter>src\channels</Filter>
     </ClCompile>
@@ -167,6 +170,9 @@
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\parsers\native_target.cpp">
       <Filter>src\parsers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\src\protocols\accounting\protocol_accounting.cpp">
+      <Filter>src\protocols\accounting</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\admin\protocol_admin.cpp">
       <Filter>src\protocols\admin</Filter>
@@ -422,6 +428,12 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel.hpp">
       <Filter>include\bitcoin\server\channels</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_accounting.hpp">
+      <Filter>include\bitcoin\server\channels</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_admin.hpp">
+      <Filter>include\bitcoin\server\channels</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_bitcoind.hpp">
       <Filter>include\bitcoin\server\channels</Filter>
     </ClInclude>
@@ -588,6 +600,9 @@
       <Filter>include\bitcoin\server</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol.hpp">
+      <Filter>include\bitcoin\server\protocols</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_accounting.hpp">
       <Filter>include\bitcoin\server\protocols</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_admin.hpp">

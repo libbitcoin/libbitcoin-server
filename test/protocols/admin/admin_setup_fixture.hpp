@@ -58,6 +58,7 @@ struct admin_setup_fixture
     // Fire logger message/event (admin stream sources).
     void write(uint8_t level, const std::string& message);
     void fire(uint8_t event_, uint64_t value=zero);
+    void fire(uint8_t event_, const network::logger::object& value);
 
     // Write rig pool rows (admin mining sources), a rig with its worker
     // and their first share.
@@ -116,6 +117,27 @@ struct admin_metrics_setup_fixture
             config.node.metrics.enabled = true;
             config.node.currency_window_minutes = 0;
         }, true)
+    {
+    }
+};
+
+// Configured with the accounting service as the only service.
+struct accounting_setup_fixture
+  : admin_setup_fixture
+{
+    inline accounting_setup_fixture()
+      : admin_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](server::configuration& config)
+        {
+            auto& server = config.server;
+            server.admin.connections = 0;
+            server.native.connections = 0;
+            server.accounting.connections = 1;
+            server.accounting.binds.emplace_back(
+                system::ip::ipv4::loopback(), server.accounting.bind_port);
+        })
     {
     }
 };

@@ -41,14 +41,6 @@ using namespace std::placeholders;
 static_assert(node::events::unknown < 53u);
 static_assert(network::levels::verbose < 53u);
 
-// The events of the mining pool.
-constexpr uint64_t mining_events =
-    bit_right<uint64_t>(node::events::rig_registered) |
-    bit_right<uint64_t>(node::events::rig_deregistered) |
-    bit_right<uint64_t>(node::events::share_accepted) |
-    bit_right<uint64_t>(node::events::share_rejected) |
-    bit_right<uint64_t>(node::events::block_found);
-
 // The fields of a rig row and the names of its workers.
 static system::json::object to_identity(const mining_view::rig& rig) NOEXCEPT
 {
@@ -80,20 +72,6 @@ static system::json::object to_share(const mining_view::share& share) NOEXCEPT
     };
 }
 
-// The name of a mining pool event.
-static std::string to_name(uint8_t event_) NOEXCEPT
-{
-    switch (event_)
-    {
-        case node::events::rig_registered: return "registered";
-        case node::events::rig_deregistered: return "deregistered";
-        case node::events::share_accepted: return "accepted";
-        case node::events::share_rejected: return "rejected";
-        case node::events::block_found: return "found";
-        default: return {};
-    }
-}
-
 // Start.
 // ----------------------------------------------------------------------------
 
@@ -108,7 +86,7 @@ void protocol_admin::start() NOEXCEPT
     SUBSCRIBE_ADMIN(handle_get_log_subscribe, _1, _2, _3, _4);
     SUBSCRIBE_ADMIN(handle_get_event_subscribe, _1, _2, _3, _4);
     SUBSCRIBE_ADMIN(handle_get_mining, _1, _2, _3);
-    SUBSCRIBE_ADMIN(handle_get_mining_subscribe, _1, _2, _3);
+    SUBSCRIBE_ADMIN(handle_get_mining_subscribe, _1, _2, _3, _4);
     SUBSCRIBE_ADMIN(handle_get_metrics, _1, _2, _3);
     protocol_native::start();
 }
@@ -118,7 +96,6 @@ void protocol_admin::stopping(const code& ec) NOEXCEPT
     BC_ASSERT(stranded());
     log_interest_->set(zero);
     event_interest_->set(zero);
-    mining_interest_->set(zero);
     admin_dispatcher_.stop(ec);
     protocol_native::stopping(ec);
 }
@@ -308,9 +285,10 @@ void protocol_admin::handle_get_mining(const code& ec,
     send_json(mining_snapshot());
 }
 
-// The snapshot is followed by the rows of the pool's events.
+// The snapshot is followed by the feed of the channel.
 void protocol_admin::handle_get_mining_subscribe(const code& ec,
-    admin_interface::mining_subscribe, uint8_t /*version*/) NOEXCEPT
+    admin_interface::mining_subscribe, uint8_t /*version*/,
+    bool stop) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -323,13 +301,11 @@ void protocol_admin::handle_get_mining_subscribe(const code& ec,
         return;
     }
 
-    // log outlives node, so cannot hold shared_ptr to the protocol.
-    if (!mining_subscribed_)
+    channel_->set_feed(!stop);
+    if (stop)
     {
-        auto handler = BIND_WEAK(handle_mining, _1, _2, _3, _4);
-        mining_interest_->set(mining_events);
-        log.subscribe_events(mining_interest_, std::move(handler));
-        mining_subscribed_ = true;
+        send_empty();
+        return;
     }
 
     send_json(mining_snapshot());
@@ -389,20 +365,6 @@ bool protocol_admin::handle_event(const code& ec, uint8_t event_,
     return true;
 }
 
-bool protocol_admin::handle_mining(const code& ec, uint8_t event_,
-    const logger::event_value& value, const logger::time&) NOEXCEPT
-{
-    if (stopped(ec))
-        return false;
-
-    if (websocket())
-    {
-        POST(do_mining, event_, std::get<logger::object>(value));
-    }
-
-    return true;
-}
-
 // Notification event handlers.
 // ----------------------------------------------------------------------------
 // Posted to the protocol strand.
@@ -437,17 +399,6 @@ void protocol_admin::do_event(uint8_t event_, uint64_t zulu,
         { "value", value_ },
         { "time", zulu }
     });
-}
-
-void protocol_admin::do_mining(uint8_t event_,
-    const logger::object& value) NOEXCEPT
-{
-    BC_ASSERT(stranded() && websocket());
-
-    if (stopped())
-        return;
-
-    notify_json("mining", { { to_name(event_), value_from(*value) } });
 }
 
 // Utils.
@@ -633,7 +584,9 @@ void protocol_admin::render_services(std::string& out) const NOEXCEPT
             settings.stratum_v2.connections },
         std::tuple{ service::stratum_sl, "stratum_sl",
             settings.stratum_sl.connections },
-        std::tuple{ service::zmq, "zmq", settings.zmq.connections }
+        std::tuple{ service::zmq, "zmq", settings.zmq.connections },
+        std::tuple{ service::accounting, "accounting",
+            settings.accounting.connections }
     };
 
     out += "# TYPE bs_connections gauge\n";

@@ -278,46 +278,6 @@ BC_AUTO_TEST_CASE(mining_view__read__shares__next_is_share_count)
     BC_REQUIRE_EQUAL(read(5).next, 3u);
 }
 
-BC_AUTO_TEST_CASE(mining_view__read_rig__row__fields_workers_and_rejected)
-{
-    const auto link = add_rig("client", "first");
-    add_worker(link, "second");
-    query_.rig.set_rejected(link);
-    const auto out = view::read_rig(query_, link);
-    BC_REQUIRE_EQUAL(out.link, link.value);
-    BC_REQUIRE_EQUAL(out.service, "stratum_v2");
-    BC_REQUIRE_EQUAL(out.transport, "noise");
-    BC_REQUIRE_EQUAL(out.address, "1.2.3.4:5");
-    BC_REQUIRE_EQUAL(out.client, "client");
-    BC_REQUIRE_EQUAL(out.workers, string_list({ "second", "first" }));
-    BC_REQUIRE_EQUAL(out.connected, start * second);
-    BC_REQUIRE_EQUAL(out.rejected, 1u);
-}
-
-BC_AUTO_TEST_CASE(mining_view__read_share__share__rig_worker_and_next_height)
-{
-    const auto link = add_rig();
-    add_rig();
-    const auto share = query_.rig.to_share(add_worker(link, "name", start + 1u, 8));
-    const auto out = view::read_share(query_, share);
-    BC_REQUIRE_EQUAL(out.rig, link.value);
-    BC_REQUIRE_EQUAL(out.worker, "name");
-    BC_REQUIRE_EQUAL(out.hash, null_hash);
-    BC_REQUIRE_EQUAL(out.share.time, (start + 1u) * second);
-    BC_REQUIRE_EQUAL(out.share.height, 9u);
-    BC_REQUIRE_EQUAL(out.share.difficulty, 1.0);
-    BC_REQUIRE(!out.share.block);
-}
-
-BC_AUTO_TEST_CASE(mining_view__read_share__block_row__hash_and_own_height)
-{
-    const auto share = query_.rig.to_share(worker_of(add_rig("client", "worker", start + 2u, 9, database::table::share::block)));
-    const auto out = view::read_share(query_, share);
-    BC_REQUIRE_EQUAL(out.hash, test::block9_hash);
-    BC_REQUIRE_EQUAL(out.share.height, 9u);
-    BC_REQUIRE(out.share.block);
-}
-
 BC_AUTO_TEST_CASE(mining_view__read__minute_open__no_history)
 {
     add_rig("client", "worker", start + 1u);

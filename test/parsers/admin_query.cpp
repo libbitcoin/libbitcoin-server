@@ -151,6 +151,39 @@ BC_AUTO_TEST_CASE(parsers__admin_query__query_format_overrides_accept__true)
     BC_REQUIRE_EQUAL(strip_media(out), media_type::text_html);
 }
 
+// stop
+
+BC_AUTO_TEST_CASE(parsers__admin_query__stop_omitted__no_param)
+{
+    request_t out{};
+    out.params = object_t{};
+    BC_REQUIRE(admin_query(out, "/?format=json", {}));
+    BC_REQUIRE(!std::get<object_t>(out.params.value()).contains(admin::token::stop));
+}
+
+BC_AUTO_TEST_CASE(parsers__admin_query__stop_true__true)
+{
+    request_t out{};
+    out.params = object_t{};
+    BC_REQUIRE(admin_query(out, "/?stop=true&format=json", {}));
+    BC_REQUIRE(std::get<bool>(std::get<object_t>(out.params.value()).at(admin::token::stop).value()));
+}
+
+BC_AUTO_TEST_CASE(parsers__admin_query__stop_false__no_param)
+{
+    request_t out{};
+    out.params = object_t{};
+    BC_REQUIRE(admin_query(out, "/?stop=false&format=json", {}));
+    BC_REQUIRE(!std::get<object_t>(out.params.value()).contains(admin::token::stop));
+}
+
+BC_AUTO_TEST_CASE(parsers__admin_query__stop_invalid__false)
+{
+    request_t out{};
+    out.params = object_t{};
+    BC_REQUIRE(!admin_query(out, "/?stop=1&format=json", {}));
+}
+
 // filter
 
 BC_AUTO_TEST_CASE(parsers__admin_query__filter_omitted__no_param)

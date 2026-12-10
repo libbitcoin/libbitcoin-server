@@ -37,6 +37,7 @@ public:
     static constexpr bool delayed{ false };
 
     typedef std::shared_ptr<protocol_admin> ptr;
+    using channel_t = channel_admin;
     using admin_interface = server::interface::admin;
     using admin_dispatcher = network::rpc::dispatcher<admin_interface>;
 
@@ -48,8 +49,7 @@ public:
         log_interest_(system::emplace_shared<interest_t>(session->log)),
         event_interest_(system::emplace_shared<interest_t>(session->log,
             zero, network::logger::topic::events)),
-        mining_interest_(system::emplace_shared<interest_t>(session->log,
-            zero, network::logger::topic::events))
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
 
@@ -80,9 +80,6 @@ protected:
     bool handle_event(const code& ec, uint8_t event_,
         const network::logger::event_value& value,
         const network::logger::time& point) NOEXCEPT;
-    bool handle_mining(const code& ec, uint8_t event_,
-        const network::logger::event_value& value,
-        const network::logger::time& point) NOEXCEPT;
 
     /// Interface handlers.
     /// -----------------------------------------------------------------------
@@ -96,7 +93,8 @@ protected:
     void handle_get_mining(const code& ec,
         admin_interface::mining, uint8_t version) NOEXCEPT;
     void handle_get_mining_subscribe(const code& ec,
-        admin_interface::mining_subscribe, uint8_t version) NOEXCEPT;
+        admin_interface::mining_subscribe, uint8_t version,
+        bool stop) NOEXCEPT;
     void handle_get_metrics(const code& ec,
         admin_interface::metrics, uint8_t version) NOEXCEPT;
 
@@ -106,8 +104,6 @@ protected:
     void do_event(uint8_t event_, uint64_t zulu, uint64_t value) NOEXCEPT;
     void do_log(uint8_t level, uint64_t zulu,
         const std::string& message) NOEXCEPT;
-    void do_mining(uint8_t event_,
-        const network::logger::object& value) NOEXCEPT;
 
 private:
     using interest_t = network::logger::interest;
@@ -162,13 +158,12 @@ private:
     // These are thread safe.
     const interest_t::ptr log_interest_;
     const interest_t::ptr event_interest_;
-    const interest_t::ptr mining_interest_;
+    const channel_t::ptr channel_;
 
     // These are protected by strand.
     admin_dispatcher admin_dispatcher_{};
     bool log_subscribed_{};
     bool event_subscribed_{};
-    bool mining_subscribed_{};
 };
 
 } // namespace server

@@ -58,6 +58,7 @@
 #include <bitcoin/server/protocols/protocol_stratum_v2.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v2_setup.hpp>
 #include <bitcoin/server/protocols/protocol_zmq.hpp>
+#include <bitcoin/server/protocols/protocol_accounting.hpp>
 #include <bitcoin/server/protocols/protocol_admin.hpp>
 
 #endif
@@ -120,6 +121,7 @@ server::protocol → node::protocol
 └── protocol_http                      → network::protocol_http
     ├── protocol_esplora
     ├── protocol_html
+    │   ├── protocol_accounting
     │   ├── protocol_admin
     │   └── protocol_native
     ├── protocol_rpc<Interface> (universal json-rpc, dispatch by interface)

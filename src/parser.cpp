@@ -259,6 +259,7 @@ void parser::select_paths() NOEXCEPT
     secured(configured.server.stratum_v1);
     secured(configured.server.stratum_v2);
     secured(configured.server.stratum_sl);
+    secured(configured.server.accounting);
 
 #if defined (HAVE_WINDOWS)
     relative(configured.log.symbols_path);
@@ -1403,6 +1404,58 @@ options_metadata parser::load_settings() THROWS
         "signet.key",
         setting<std::vector<std::string>>(&configured.server.signet.keys_),
         "A key (wif) of the signet challenge, signing stratum blocks, multiple allowed."
+    )
+
+    /* [accounting] */
+    (
+        "accounting.bind",
+        setting<network::config::authorities>(&configured.server.accounting.binds),
+        "IP address to bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "accounting.safe",
+        setting<network::config::authorities>(&configured.server.accounting.safes),
+        "IP address to secure bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "accounting.cert_auth",
+        setting<config::path>(&configured.server.accounting.cert_auth),
+        "The trusted client certificate directory (*.PEM), enables client authentication."
+    )
+    (
+        "accounting.cert_path",
+        setting<config::path>(&configured.server.accounting.cert_path),
+        "The path to the server certificate file (.PEM), defaults to {}."
+    )
+    (
+        "accounting.key_path",
+        setting<config::path>(&configured.server.accounting.key_path),
+        "The path to the server private key file (.PEM), defaults to {}."
+    )
+    (
+        "accounting.key_pass",
+        secret<std::string>(&configured.server.accounting.key_pass),
+        "The password to decrypt the server private key file (.PEM), optional."
+    )
+    (
+        "accounting.connections",
+        setting<uint16_t>(&configured.server.accounting.connections),
+        "The required maximum number of connections, defaults to {}."
+    )
+    (
+        "accounting.maximum_backlog",
+        setting<uint32_t>(&configured.server.accounting.maximum_backlog),
+        "The maximum write backlog of a channel, defaults to {}."
+    )
+    (
+        "accounting.host",
+        setting<network::config::endpoints>(&configured.server.accounting.hosts),
+        "The host name (http verification), multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "accounting.origin",
+        setting<network::config::endpoints>(&configured.server.accounting.origins),
+        "The allowed origin (see CORS), multiple allowed, defaults to {} (disabled)."
     )
 
     /* [admin] */

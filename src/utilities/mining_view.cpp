@@ -45,111 +45,6 @@ static uint64_t to_minute(uint64_t time) NOEXCEPT
     return time - (time % minute);
 }
 
-// Each maximal invalid subpart (rfc3629) is replaced by U+FFFD.
-static std::string to_valid_utf8(const std::string& text) NOEXCEPT
-{
-    constexpr std::string_view replacement{ "\xef\xbf\xbd" };
-    std::string out{};
-    out.reserve(text.size());
-    size_t index{};
-    while (index < text.size())
-    {
-        const auto lead = to_unsigned(text[index]);
-        size_t needed{};
-        uint8_t lower{ 0x80 };
-        uint8_t upper{ 0xbf };
-        if (lead <= 0x7f)
-        {
-            out.push_back(text[index++]);
-            continue;
-        }
-
-        if (lead >= 0xc2 && lead <= 0xdf)
-        {
-            needed = 1;
-        }
-        else if (lead >= 0xe0 && lead <= 0xef)
-        {
-            needed = 2;
-            if (lead == 0xe0) lower = 0xa0;
-            if (lead == 0xed) upper = 0x9f;
-        }
-        else if (lead >= 0xf0 && lead <= 0xf4)
-        {
-            needed = 3;
-            if (lead == 0xf0) lower = 0x90;
-            if (lead == 0xf4) upper = 0x8f;
-        }
-        else
-        {
-            out.append(replacement);
-            ++index;
-            continue;
-        }
-
-        auto end = add1(index);
-        for (; !is_zero(needed) && end < text.size(); ++end, --needed)
-        {
-            const auto byte = to_unsigned(text[end]);
-            if (byte < lower || byte > upper)
-                break;
-
-            lower = 0x80;
-            upper = 0xbf;
-        }
-
-        if (is_zero(needed))
-            out.append(text, index, end - index);
-        else
-            out.append(replacement);
-
-        index = end;
-    }
-
-    return out;
-}
-
-// The text of a zero padded field of a row.
-template <size_t Size>
-static std::string to_text(const data_array<Size>& field) NOEXCEPT
-{
-    const auto end = std::find(field.begin(), field.end(), uint8_t{});
-    return to_valid_utf8(std::string{ field.begin(), end });
-}
-
-static std::string to_service(database::table::rig::service value) NOEXCEPT
-{
-    using service = database::table::rig::service;
-    switch (value)
-    {
-        case service::stratum_v1: return "stratum_v1";
-        case service::stratum_v2: return "stratum_v2";
-        case service::stratum_sl: return "stratum_sl";
-        case service::bitcoind: return "bitcoind";
-        case service::btcd: return "btcd";
-    }
-
-    return {};
-}
-
-static std::string to_transport(
-    database::table::rig::transport value) NOEXCEPT
-{
-    using transport = database::table::rig::transport;
-    switch (value)
-    {
-        case transport::tcp: return "tcp";
-        case transport::tls: return "tls";
-        case transport::ws: return "ws";
-        case transport::wss: return "wss";
-        case transport::noise: return "noise";
-        case transport::http: return "http";
-        case transport::https: return "https";
-    }
-
-    return {};
-}
-
 // The rig with the names of its workers, whose links are appended.
 static mining_view::rig to_rig(const node::query& query,
     const database::rig_link& link, database::worker_links& workers) NOEXCEPT
@@ -160,11 +55,11 @@ static mining_view::rig to_rig(const node::query& query,
 
     mining_view::rig out{};
     out.link = link.value;
-    out.service = to_service(row.service_);
-    out.transport = to_transport(row.transport_);
+    out.service = node::mining_event::to_service(row.service_);
+    out.transport = node::mining_event::to_transport(row.transport_);
     out.address = network::config::authority{ network::config::from_address(
         row.address), row.port }.to_string();
-    out.client = to_text(row.client);
+    out.client = node::mining_event::to_text(row.client);
     out.connected = row.connected * second;
     out.rejected = query.rig.get_rejected(link);
 
@@ -173,7 +68,8 @@ static mining_view::rig to_rig(const node::query& query,
         table::worker::record owner{};
         query.rig.get_worker(owner, worker_link{ worker });
         workers.push_back(worker);
-        if (auto name = to_text(owner.name); !name.empty())
+        auto name = node::mining_event::to_text(owner.name);
+        if (!name.empty())
             out.workers.push_back(std::move(name));
     }
 
@@ -305,32 +201,6 @@ mining_view mining_view::read(const node::query& query,
 
     for (size_t index{}; index < out.rigs.size(); ++index)
         set_history(out.rigs[index], work[index], current);
-
-    return out;
-}
-
-mining_view::rig mining_view::read_rig(const node::query& query,
-    const database::rig_link& link) NOEXCEPT
-{
-    database::worker_links workers{};
-    return to_rig(query, link, workers);
-}
-
-mining_view::credit mining_view::read_share(const node::query& query,
-    const database::share_link& link) NOEXCEPT
-{
-    using namespace database;
-    table::share::record row{};
-    table::worker::record worker{};
-    query.rig.get_share(row, link);
-    query.rig.get_worker(worker, worker_link{ row.worker_fk });
-
-    credit out{};
-    out.rig = worker.rig_fk;
-    out.worker = to_text(worker.name);
-    out.share = to_share(query, row);
-    if (out.share.block)
-        out.hash = query.get_header_key(header_link{ row.header_fk });
 
     return out;
 }

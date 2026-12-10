@@ -81,6 +81,15 @@ bool admin_query(rpc::request_t& out, const std::string& target,
         params[token::filter] = value;
     }
 
+    // Stop is optional<false>, so only set if true.
+    if (const auto stop = query.find(token::stop); stop != query.cend())
+    {
+        if (stop->second == token::true_)
+            params[token::stop] = true;
+        else if (stop->second != token::false_)
+            return false;
+    }
+
     const auto format = query[token::format];
 
     // Prioritize query string format over http headers.

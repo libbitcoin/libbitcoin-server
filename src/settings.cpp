@@ -93,11 +93,15 @@ namespace server {
 
 using namespace system::wallet;
 
+// The accounting service has no site.
+static const settings::embedded_pages no_pages{};
+
 // settings::settings
 settings::settings(system::chain::selection context,
     const embedded_pages& native_pages,
     const embedded_pages& admin_pages) NOEXCEPT
   : network(context),
+    accounting("accounting", no_pages),
     admin("admin", admin_pages),
     native("native", native_pages)
 {
@@ -114,6 +118,10 @@ settings::settings(system::chain::selection context,
     // Admin sessions are held open for monitoring, so they do not expire.
     admin.inactivity_minutes = 0;
     admin.expiration_minutes = 0;
+
+    // Accounting sessions are held open for the feed, so they do not expire.
+    accounting.inactivity_minutes = 0;
+    accounting.expiration_minutes = 0;
 
     // The largest btcd notification is a filtered block.
     btcd.maximum_backlog = 20 * network::megabyte;
@@ -195,6 +203,8 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     stratum_v2.safe_port = port(8943);
     stratum_sl.bind_port = port(9080);
     stratum_sl.safe_port = port(9043);
+    accounting.bind_port = port(9180);
+    accounting.safe_port = port(9143);
 
     // Service bindings without a port take the service's default port.
     admin.default_ports();
@@ -208,6 +218,7 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     stratum_v1.default_ports();
     stratum_v2.default_ports();
     stratum_sl.default_ports();
+    accounting.default_ports();
 
     admin.default_buffers();
     native.default_buffers();
@@ -220,6 +231,7 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     stratum_v1.default_buffers();
     stratum_v2.default_buffers();
     stratum_sl.default_buffers();
+    accounting.default_buffers();
 
     // Stratum local assigns all of the extranonce to a session when jobs are
     // signed.
@@ -257,6 +269,7 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     if (const auto ec = initialize(stratum_v1)) return ec;
     if (const auto ec = initialize(stratum_v2)) return ec;
     if (const auto ec = initialize(stratum_sl)) return ec;
+    if (const auto ec = initialize(accounting)) return ec;
     return initialize(zmq);
 }
 

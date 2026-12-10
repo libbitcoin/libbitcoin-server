@@ -20,6 +20,8 @@
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNELS_HPP
 
 #include <bitcoin/server/channels/channel.hpp>
+#include <bitcoin/server/channels/channel_accounting.hpp>
+#include <bitcoin/server/channels/channel_admin.hpp>
 #include <bitcoin/server/channels/channel_bitcoind.hpp>
 #include <bitcoin/server/channels/channel_btcd.hpp>
 #include <bitcoin/server/channels/channel_electrum.hpp>
@@ -63,6 +65,8 @@ server::channel → node::channel
 ├── channel_zmq        → network::channel_rpc<interface::zmq>
 └── channel_http       → network::channel_http
     ├── channel_html
+    │   └── channel_admin
+    │       └── channel_accounting
     └── channel_rpc          (universal json-rpc: tcp/s, http/s, ws/s)
         ├── channel_bitcoind
         │   └── channel_btcd

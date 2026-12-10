@@ -321,6 +321,12 @@ void admin_setup_fixture::fire(uint8_t event_, uint64_t value)
     log_.fire(event_, value);
 }
 
+void admin_setup_fixture::fire(uint8_t event_,
+    const network::logger::object& value)
+{
+    log_.fire(event_, value);
+}
+
 // A share of difficulty one at the time, of (or over) the top block.
 static database::table::share::record to_share(test::query_t& query,
     uint8_t outcome, uint32_t time)

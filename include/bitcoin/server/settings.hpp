@@ -602,6 +602,9 @@ public:
     /// signet block signing (stratum)
     signet_settings signet{};
 
+    /// accounting feed of the mining pool events (ws/s, no requests)
+    html_server accounting;
+
     /// admin web interface, isolated (http/s, stateless html)
     server::settings::native_server admin;
 
