@@ -77,7 +77,7 @@ BC_AUTO_TEST_CASE(native__account__text__base16_data)
     const auto data = get_data("/v1/account/" BLOCK1_PK "?format=data");
     const auto text = get_text("/v1/account/" BLOCK1_PK "?format=text");
     BC_REQUIRE(!data.empty());
-    BC_REQUIRE_EQUAL(text, encode_base16(data));
+    BC_REQUIRE_EQUAL(text, system::encode_base16(data));
 }
 
 BC_AUTO_TEST_CASE(native__account__invalid_view__bad_request)
