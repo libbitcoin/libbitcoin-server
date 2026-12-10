@@ -13,6 +13,7 @@ export function RouteContent() {
   const mainRef = useRef<HTMLElement>(null);
   const location = useLocation();
   const navigationType = useNavigationType();
+  const graph = /^\/v1\/tx\/[0-9a-f]{64}\/graph\/?$/iu.test(location.pathname);
 
   useEffect(() => {
     // ScrollRestoration owns POP navigation so Back/Forward returns users to
@@ -35,7 +36,11 @@ export function RouteContent() {
       <main
         ref={mainRef}
         tabIndex={-1}
-        className="mx-auto min-h-[calc(100vh-4rem)] max-w-7xl px-4 py-8"
+        className={
+          graph
+            ? 'mx-auto min-h-[calc(100vh-4rem)] max-w-[1920px] px-3 py-4 sm:px-5'
+            : 'mx-auto min-h-[calc(100vh-4rem)] max-w-7xl px-4 py-8'
+        }
       >
         <Outlet />
       </main>

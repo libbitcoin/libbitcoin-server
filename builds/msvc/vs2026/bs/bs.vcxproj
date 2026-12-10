@@ -220,6 +220,7 @@
     <None Include="..\..\..\..\web\native\index.html" />
     <None Include="..\..\..\..\web\native\package-lock.json" />
     <None Include="..\..\..\..\web\native\package.json" />
+    <None Include="..\..\..\..\web\native\src\app\account-feed.tsx" />
     <None Include="..\..\..\..\web\native\src\app\providers.tsx" />
     <None Include="..\..\..\..\web\native\src\app\route-navigation.tsx" />
     <None Include="..\..\..\..\web\native\src\app\router.tsx" />
@@ -234,6 +235,8 @@
     <None Include="..\..\..\..\web\native\src\components\copy-button.tsx" />
     <None Include="..\..\..\..\web\native\src\components\fee-chart.tsx" />
     <None Include="..\..\..\..\web\native\src\components\fit-hash.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\graph-inspector.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\graph-panels.tsx" />
     <None Include="..\..\..\..\web\native\src\components\hash-text.tsx" />
     <None Include="..\..\..\..\web\native\src\components\hashrate-chart.tsx" />
     <None Include="..\..\..\..\web\native\src\components\live-status.tsx" />
@@ -256,13 +259,20 @@
     <None Include="..\..\..\..\web\native\src\components\transaction-graph.tsx" />
     <None Include="..\..\..\..\web\native\src\components\transaction-table.tsx" />
     <None Include="..\..\..\..\web\native\src\components\view-frame.tsx" />
+    <None Include="..\..\..\..\web\native\src\graph-workspace.css" />
     <None Include="..\..\..\..\web\native\src\index.css" />
     <None Include="..\..\..\..\web\native\src\lib\api\client.tsx" />
     <None Include="..\..\..\..\web\native\src\lib\api\errors.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin-mapper.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\graph-export.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\graph-package.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\graph-workspace.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useBlockchainData.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphData.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphLive.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphWorkspace.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useNow.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useOutputFeed.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\usePageTitle.ts" />

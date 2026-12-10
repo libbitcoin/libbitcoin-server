@@ -1,4 +1,5 @@
 import { graphNodes } from './transaction-graph';
+import { graphFragment, type GraphView } from '../graph-workspace';
 
 export function dashboardPath() {
   return '/v1';
@@ -74,11 +75,19 @@ export function transactionPath(txid: string) {
   return `/v1/tx/${encodeURIComponent(txid)}`;
 }
 
-export function transactionGraphPath(txid: string, nodes: readonly string[] = []) {
+export function transactionGraphPath(
+  txid: string,
+  nodes: readonly string[] = [],
+  view?: GraphView
+) {
   const others = graphNodes(txid, nodes).filter((id) => id !== txid.toLowerCase());
-  // eslint-disable-next-line unicorn/no-array-sort -- The sites target ES2022.
   others.sort();
-  return `${transactionPath(txid)}/graph${others.length > 0 ? `#nodes=${others.join(',')}` : ''}`;
+  const fragment = view
+    ? graphFragment(others, view)
+    : others.length > 0
+      ? `nodes=${others.join(',')}`
+      : '';
+  return `${transactionPath(txid)}/graph${fragment ? `#${fragment}` : ''}`;
 }
 
 export function transactionInputPath(txid: string, inputIndex: number) {

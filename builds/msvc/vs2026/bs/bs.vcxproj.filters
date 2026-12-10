@@ -472,6 +472,9 @@
     <None Include="..\..\..\..\web\native\package.json">
       <Filter>web\native</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\app\account-feed.tsx">
+      <Filter>web\native\src\app</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\app\providers.tsx">
       <Filter>web\native\src\app</Filter>
     </None>
@@ -512,6 +515,12 @@
       <Filter>web\native\src\components</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\components\fit-hash.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\components\graph-inspector.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\components\graph-panels.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\components\hash-text.tsx">
@@ -580,6 +589,9 @@
     <None Include="..\..\..\..\web\native\src\components\view-frame.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\graph-workspace.css">
+      <Filter>web\native\src</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\index.css">
       <Filter>web\native\src</Filter>
     </None>
@@ -598,7 +610,25 @@
     <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts">
       <Filter>web\native\src\lib\api</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\lib\graph-export.ts">
+      <Filter>web\native\src\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\graph-package.ts">
+      <Filter>web\native\src\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\graph-workspace.ts">
+      <Filter>web\native\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\lib\hooks\useBlockchainData.ts">
+      <Filter>web\native\src\lib\hooks</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphData.ts">
+      <Filter>web\native\src\lib\hooks</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphLive.ts">
+      <Filter>web\native\src\lib\hooks</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphWorkspace.ts">
       <Filter>web\native\src\lib\hooks</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\hooks\useNow.ts">
