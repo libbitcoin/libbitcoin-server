@@ -121,20 +121,27 @@ export class MiningState {
     };
   }
 
-  #accept(credit: MiningCredit): boolean {
+  #share(credit: MiningCredit): MiningRig | null {
     const rig = this.#credit(credit);
-    if (!rig) return false;
+    if (!rig) return null;
     const work = this.#work.get(rig.id) ?? new Map<number, number>();
     const minute = toMinute(credit.time);
     work.set(minute, (work.get(minute) ?? 0) + credit.difficulty * HASHES_PER_DIFFICULTY);
     this.#work.set(rig.id, work);
-    this.#rigs.set(rig.id, { ...rig, accepted: rig.accepted + 1, difficulty: credit.difficulty });
+    const accepted = { ...rig, accepted: rig.accepted + 1, difficulty: credit.difficulty };
+    this.#rigs.set(rig.id, accepted);
+    return accepted;
+  }
+
+  #accept(credit: MiningCredit): boolean {
+    this.#share(credit);
     return false;
   }
 
+  // A block found is the share that found it.
   #find(credit: MiningCredit): boolean {
     const counted = this.#next !== null && credit.share < this.#next;
-    const rig = this.#credit(credit);
+    const rig = this.#share(credit);
     if (rig) this.#rigs.set(rig.id, { ...rig, blocks: rig.blocks + 1 });
     if (counted || credit.hash === undefined) return false;
     const block = { hash: credit.hash, height: credit.height, time: credit.time, rig: credit.rig };

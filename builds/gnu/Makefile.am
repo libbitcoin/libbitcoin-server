@@ -210,7 +210,6 @@ include_bitcoin_server_channels_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_sl.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v1.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v2.hpp \
-    ${srcdir}/../../include/bitcoin/server/channels/channel_submit.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_zmq.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channels.hpp
 
@@ -230,8 +229,7 @@ include_bitcoin_server_impl_protocolsdir = \
 
 include_bitcoin_server_impl_protocols_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/impl/protocols/protocol_mining.ipp \
-    ${srcdir}/../../include/bitcoin/server/impl/protocols/protocol_native.ipp \
-    ${srcdir}/../../include/bitcoin/server/impl/protocols/protocol_submit.ipp
+    ${srcdir}/../../include/bitcoin/server/impl/protocols/protocol_native.ipp
 
 include_bitcoin_server_interfacesdir = \
     ${includedir}/bitcoin/server/interfaces
@@ -317,7 +315,6 @@ include_bitcoin_server_protocols_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_stratum_v1_handshake.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_stratum_v2.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_stratum_v2_setup.hpp \
-    ${srcdir}/../../include/bitcoin/server/protocols/protocol_submit.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_sv2.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_zmq.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocols.hpp

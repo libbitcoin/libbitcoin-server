@@ -6,6 +6,7 @@ import {
   RouterProvider,
 } from 'react-router-dom';
 import { Suspense } from 'react';
+import { Spinner } from '@/components/spinner';
 import { AppShell } from './shell';
 import { DashboardPage } from '@/routes/dashboard';
 import { BlockPage } from '@/routes/block';
@@ -134,7 +135,13 @@ const router = createBrowserRouter(
 
 export function AppRouter() {
   return (
-    <Suspense fallback={<div className="p-6">Loading…</div>}>
+    <Suspense
+      fallback={
+        <div className="p-6">
+          <Spinner label="Loading…" />
+        </div>
+      }
+    >
       <RouterProvider router={router} />
     </Suspense>
   );

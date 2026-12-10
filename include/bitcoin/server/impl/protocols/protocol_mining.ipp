@@ -71,7 +71,7 @@ share_outcome CLASS::check_share(rig& rig,
         timestamp != job.timestamp || !rolled.empty()))
     {
         ec = system::error::invalid_signet_solution;
-        credit_share(rig, worker, job, difficulty, share_outcome::invalid);
+        mining_->reject_share(rig);
         return share_outcome::invalid;
     }
 
@@ -91,7 +91,7 @@ share_outcome CLASS::check_coinbase(rig& rig,
     const auto outcome = to_outcome(rig, job, difficulty, version,
         timestamp, nonce, coinbase, out, ec);
 
-    credit_share(rig, worker, job, difficulty, outcome);
+    credit_share(rig, worker, job, difficulty, outcome, out, coinbase);
     return outcome;
 }
 
@@ -152,28 +152,9 @@ share_outcome CLASS::to_outcome(rig& rig, const job& job,
 }
 
 TEMPLATE
-void CLASS::accept_share(rig& rig, const std::string& worker,
-    const job& job, const system::chain::header& header,
-    const system::data_chunk& rolled) NOEXCEPT
+void CLASS::retarget(rig& rig) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    using namespace system;
-    accept_coinbase(rig, worker, job, header, coinbase_unwitnessed(
-        mining_->job_prefix(job), splice(rig.extranonce(), rolled),
-        job.suffix));
-}
-
-TEMPLATE
-void CLASS::accept_coinbase(rig& rig, const std::string& worker,
-    const job& job, const system::chain::header& header,
-    const system::data_chunk& coinbase) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace system;
-
-    if (to_uintx(header.hash()) <= chain::compact::expand(header.bits()))
-        submit_mined(rig, worker, header, job, coinbase);
-
     mining_->retarget(rig);
 }
 
@@ -199,7 +180,9 @@ typename CLASS::work CLASS::to_work(const rig& rig, uint32_t target,
 // The target of a share is the easier of its job and its block.
 TEMPLATE
 void CLASS::credit_share(rig& rig, const std::string& worker,
-    const job& job, double difficulty, share_outcome outcome) NOEXCEPT
+    const job& job, double difficulty, share_outcome outcome,
+    const system::chain::header& header,
+    const system::data_chunk& coinbase) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     using namespace system;
@@ -214,97 +197,17 @@ void CLASS::credit_share(rig& rig, const std::string& worker,
         this->system_settings());
     const auto target = std::max(to_share_target(difficulty),
         chain::compact::expand(bits));
-    mining_->credit_share(rig, worker, to_work(rig,
-        chain::compact::compress(target), job.held->parent));
-}
+    auto share = to_work(rig, chain::compact::compress(target),
+        job.held->parent);
 
-// Blocks.
-// ----------------------------------------------------------------------------
-
-TEMPLATE
-void CLASS::submit_mined(rig& rig, const std::string& worker,
-    const system::chain::header& header, const job& job,
-    const system::data_chunk& unwitnessed) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    using namespace system;
-
-    const auto& query = this->archive();
-    const auto& links = job.held->links;
-    const auto coinbase = coinbase_wire(job.held->context, unwitnessed);
-
-    const auto hash = header.hash();
-    mining_->set_mined(hash, { job.held->context.height,
-        rig.shared_from_this(), worker, to_work(rig, header.bits(), {}) });
-
-    data_chunk data{};
-    write::bytes::data sink{ data };
-    header.to_data(sink);
-    sink.write_variable(add1(links.size()));
-    sink.write_bytes(coinbase);
-
-    for (const auto& link: links)
-    {
-        const auto tx = query.get_wire_tx(link, true);
-        if (tx.empty())
+    if (to_uintx(header.hash()) <= chain::compact::expand(header.bits()))
+        share.found = to_shared(node::mining_pool::solution
         {
-            handle_submitted(hash, submission::failed,
-                database::error::integrity);
-            return;
-        }
+            to_shared<chain::header>(header), {}, job.held,
+            coinbase_wire(job.held->context, coinbase)
+        });
 
-        sink.write_bytes(tx);
-    }
-
-    sink.flush();
-    const auto block = to_shared<chain::view::block>(std::move(data), true);
-    if (!block->is_valid())
-    {
-        handle_submitted(hash, submission::failed, database::error::integrity);
-        return;
-    }
-
-    this->submit_block(to_shared<chain::header>(header), block, true,
-        this->gate());
-}
-
-// The block is the template with the miner's valid header, so a block that
-// is not valid is a store integrity fault. One not confirmed is not a fault.
-TEMPLATE
-void CLASS::handle_submitted(const system::hash_digest& hash,
-    submission outcome, const code& ec) NOEXCEPT
-{
-    BC_ASSERT(this->stranded());
-    auto mined = mining_->take_mined(hash);
-    const auto block = "[" + system::encode_hash(hash) + ":" +
-        std::to_string(mined.height) + "]";
-
-    switch (outcome)
-    {
-        case submission::accepted:
-        case submission::duplicate:
-        {
-            LOGN("Stratum block accepted " << block);
-            mined.block.header = this->archive().to_header(hash);
-            mining_->found_block(*mined.rig, mined.worker, mined.block);
-            break;
-        }
-        case submission::inconclusive:
-        case submission::duplicate_inconclusive:
-        {
-            LOGN("Stratum block inconclusive " << block);
-            break;
-        }
-        case submission::duplicate_invalid:
-        case submission::bad_parent:
-        case submission::rejected:
-        case submission::failed:
-        {
-            LOGF("Stratum block invalid " << block << ", " << ec.message());
-            this->fault(database::error::integrity);
-            break;
-        }
-    }
+    mining_->credit_share(rig, worker, share);
 }
 
 BC_POP_WARNING()

@@ -151,6 +151,130 @@ json::value account_json(const std::string& descriptor, size_t height,
     };
 }
 
+data_chunk account_data(const std::string& descriptor, size_t height,
+    const watched_account& account, const std::vector<watched_tx>& txs,
+    const std::vector<watched_conflict>& conflicts, uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness) NOEXCEPT
+{
+    constexpr auto unconfirmed = max_uint32;
+    const auto address = [&](const chain::scripts& scripts) NOEXCEPT
+    {
+        return scripts.empty() ? std::string{} :
+            to_address(scripts.front(), p2kh, p2sh, witness);
+    };
+
+    std::unordered_map<hash_digest, size_t> keys{};
+    std::unordered_map<hash_digest, size_t> indexes{};
+    indexes.reserve(txs.size());
+    for (size_t index{}; index < txs.size(); ++index)
+    {
+        const auto& tx = txs.at(index);
+        indexes.emplace(tx.hash, index);
+        for (const auto& output: tx.outputs)
+            keys.emplace(output.key, keys.size());
+
+        for (const auto& input: tx.inputs)
+            keys.emplace(input.key, keys.size());
+    }
+
+    std::vector<const hash_digest*> table(keys.size());
+    for (const auto& [key, index]: keys)
+        table.at(index) = &key;
+
+    const auto write_hashes = [](auto& sink, const hashes& values) NOEXCEPT
+    {
+        sink.write_variable(values.size());
+        for (const auto& hash: values)
+            sink.write_bytes(hash);
+    };
+
+    data_chunk out{};
+    out.reserve(ceilinged_multiply(txs.size(), size_t{ 72 }));
+    write::bytes::data sink{ out };
+    sink.write_string(descriptor);
+    sink.write_4_bytes_little_endian(possible_narrow_cast<uint32_t>(height));
+
+    sink.write_variable(account.branches.size());
+    for (const auto& branch: account.branches)
+    {
+        sink.write_string(branch.descriptor.encoded());
+        sink.write_4_bytes_little_endian(branch.next);
+        sink.write_string(address(branch.descriptor.scripts(branch.next)));
+        sink.write_variable(branch.used.size());
+    }
+
+    sink.write_variable(table.size());
+    for (const auto key: table)
+        sink.write_bytes(*key);
+
+    sink.write_variable(txs.size());
+    for (const auto& tx: txs)
+    {
+        const auto tx_height = tx.height.has_value() ?
+            possible_narrow_cast<uint32_t>(tx.height.value()) : unconfirmed;
+
+        sink.write_bytes(tx.hash);
+        sink.write_4_bytes_little_endian(tx_height);
+        sink.write_variable(tx.position);
+        sink.write_4_bytes_little_endian(tx.time);
+        sink.write_byte(to_int<uint8_t>(tx.coinbase));
+
+        sink.write_variable(tx.outputs.size());
+        for (const auto& output: tx.outputs)
+        {
+            sink.write_variable(output.index);
+            sink.write_variable(output.value);
+            sink.write_variable(keys.at(output.key));
+        }
+
+        sink.write_variable(tx.inputs.size());
+        for (const auto& input: tx.inputs)
+        {
+            const auto& prevout = input.prevout.hash();
+            const auto found = indexes.find(prevout);
+            if (found == indexes.end())
+            {
+                sink.write_variable(zero);
+                sink.write_bytes(prevout);
+            }
+            else
+            {
+                sink.write_variable(add1(found->second));
+            }
+
+            sink.write_variable(input.prevout.index());
+            sink.write_variable(input.value);
+            sink.write_variable(keys.at(input.key));
+        }
+    }
+
+    sink.write_variable(conflicts.size());
+    for (const auto& conflict: conflicts)
+    {
+        sink.write_byte(to_int<uint8_t>(conflict.complete));
+        sink.write_byte(to_int<uint8_t>(conflict.exact));
+        write_hashes(sink, conflict.pessimistic);
+        write_hashes(sink, conflict.optimistic);
+        write_hashes(sink, conflict.expected);
+
+        sink.write_variable(conflict.txs.size());
+        for (const auto& tx: conflict.txs)
+        {
+            sink.write_bytes(tx.hash);
+            sink.write_variable(tx.spends.size());
+            for (const auto& spend: tx.spends)
+            {
+                sink.write_bytes(spend.point().hash());
+                sink.write_variable(spend.point().index());
+                sink.write_variable(spend.value());
+            }
+        }
+    }
+
+    sink.flush();
+    return out;
+}
+
 static std::string to_reason(database::tx_state state) NOEXCEPT
 {
     switch (state)

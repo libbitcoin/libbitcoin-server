@@ -415,7 +415,7 @@ BC_AUTO_TEST_CASE(admin__mining__rig_with_share_and_block__rig_and_block_listed)
     BC_REQUIRE_EQUAL(rig.at("client").as_string(), "client");
     BC_REQUIRE_EQUAL(rig.at("workers").as_array().at(0).as_string(), "worker");
     BC_REQUIRE_EQUAL(rig.at("connected").as_int64(), 42'000);
-    BC_REQUIRE_EQUAL(rig.at("accepted").as_int64(), 1);
+    BC_REQUIRE_EQUAL(rig.at("accepted").as_int64(), 2);
     BC_REQUIRE_EQUAL(rig.at("rejected").as_int64(), 0);
     BC_REQUIRE_EQUAL(rig.at("blocks").as_int64(), 1);
     BC_REQUIRE_EQUAL(rig.at("shares").as_array().size(), 2u);

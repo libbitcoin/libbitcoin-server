@@ -22,7 +22,6 @@
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
 #include <bitcoin/server/protocols/protocol_bitcoind_dispatch.hpp>
-#include <bitcoin/server/protocols/protocol_submit.hpp>
 
 namespace libbitcoin {
 
@@ -37,34 +36,30 @@ extern template class protocol_bitcoind_dispatch<
     interface::bitcoind_mining>;
 
 class BCS_API protocol_bitcoind_mining
-  : public protocol_submit<protocol_bitcoind_dispatch<interface::bitcoind_mining>>,
+  : public protocol_bitcoind_dispatch<interface::bitcoind_mining>,
     protected network::tracker<protocol_bitcoind_mining>
 {
 public:
     typedef std::shared_ptr<protocol_bitcoind_mining> ptr;
     using rpc_interface = interface::bitcoind_mining;
-    using submit_t = protocol_submit<protocol_bitcoind_dispatch<rpc_interface>>;
 
     inline protocol_bitcoind_mining(const auto& session,
         const network::channel::ptr& channel,
         const options_t& options) NOEXCEPT
-      : submit_t(session, channel, options),
+      : protocol_bitcoind_dispatch<rpc_interface>(session, channel, options),
         network::tracker<protocol_bitcoind_mining>(session->log),
         channel_(std::dynamic_pointer_cast<channel_bitcoind>(channel))
     {
     }
 
     void start() NOEXCEPT override;
+    void stopping(const code& ec) NOEXCEPT override;
 
 protected:
     /// The getnetworkhashps default window (blocks).
     static constexpr auto hash_ps_window = static_cast<size_t>(
         std::tuple_element_t<0, rpc_interface::get_network_hash_ps::
             args_native>::default_value());
-
-    /// Answer the submitted block (bip22).
-    void handle_submitted(const system::hash_digest& hash,
-        submission outcome, const code& ec) NOEXCEPT override;
 
     /// Network hashes per second over window blocks ending at target height.
     bool network_hash_ps(double& out, size_t target,
@@ -94,6 +89,36 @@ protected:
 
 private:
     using longpoll_race = network::race_any<const code&>;
+    using header_cptr = system::chain::header::cptr;
+    using block_cptr = system::chain::view::block::cptr;
+
+    // Outcome of a submitted block.
+    enum class submission
+    {
+        // Confirmable.
+        accepted,
+
+        // Archived before, and valid.
+        duplicate,
+
+        // Archived before, and not yet validated.
+        duplicate_inconclusive,
+
+        // Archived before (or its header), and not confirmable.
+        duplicate_invalid,
+
+        // Not of the candidate chain.
+        inconclusive,
+
+        // Parent is not confirmable.
+        bad_parent,
+
+        // Not valid, by the code.
+        rejected,
+
+        // Not determined, by fault.
+        failed
+    };
 
     struct longpoll
     {
@@ -112,6 +137,23 @@ private:
         const gate_t::ptr& gate) NOEXCEPT;
     virtual void do_mining_info(const code& ec, size_t pooled,
         const gate_t::ptr& gate) NOEXCEPT;
+
+    // Block is archived by mining pool as channel share, gate held until
+    // answered (bip22) as confirmable or not.
+    void submit_block(const header_cptr& header, const block_cptr& block,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void organize_block(const header_cptr& header, const block_cptr& block,
+        network::result_handler&& handler) NOEXCEPT;
+    void handle_organize_block(const code& ec,
+        const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT;
+    void do_organize_block(const code& ec, const system::hash_digest& hash,
+        const gate_t::ptr& gate) NOEXCEPT;
+    bool handle_chase(const code& ec, node::event_value value) NOEXCEPT;
+    void do_submitted(const code& ec, node::event_value value) NOEXCEPT;
+    void complete(const database::header_link& link, submission outcome,
+        const code& ec) NOEXCEPT;
+    void handle_submitted(const system::hash_digest& hash,
+        submission outcome, const code& ec) NOEXCEPT;
 
     // Organize completions (bounced to the channel strand).
     void handle_organize_header(const code& ec, size_t height,
@@ -142,9 +184,6 @@ private:
     void do_longpoll_complete(const code& ec,
         const longpoll::ptr& poll) NOEXCEPT;
     bool longpoll_done(const longpoll& poll) const NOEXCEPT;
-
-    void credit_submitted(const system::hash_digest& hash,
-        submission outcome) NOEXCEPT;
 
     // This is mostly thread safe, and used in a thread safe manner.
     const channel_bitcoind::ptr channel_;

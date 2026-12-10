@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstac
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CopyButton } from '@/components/copy-button';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
+import { SpinnerIcon } from '@/components/spinner';
 import { TransactionGraph } from '@/components/transaction-graph';
 import { useBlockchainClient } from '@/lib/api/client';
 import {
@@ -269,9 +270,14 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           {autoDiscover ? (
             selectedQuery.data ? (
               <>
-                {discovery.isFetching
-                  ? 'Discovering direct connections'
-                  : 'Direct connection discovery'}
+                {discovery.isFetching ? (
+                  <>
+                    <SpinnerIcon className="mr-2 h-3.5 w-3.5" />
+                    Discovering direct connections
+                  </>
+                ) : (
+                  'Direct connection discovery'
+                )}
                 {' · '}
                 {formatHash(selected, 6)}
                 {' · '}
@@ -289,7 +295,10 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
             ) : selectedQuery.isError ? (
               'Transaction data unavailable; retry the transaction to discover its connections.'
             ) : (
-              'Waiting for transaction data…'
+              <>
+                <SpinnerIcon className="mr-2 h-3.5 w-3.5" />
+                Waiting for transaction data…
+              </>
             )
           ) : (
             'Automatic discovery paused.'

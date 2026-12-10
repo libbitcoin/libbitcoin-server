@@ -72,9 +72,12 @@ BC_AUTO_TEST_CASE(native__account__unbalanced__bad_request)
     BC_REQUIRE_EQUAL(get_status("/v1/account/wpkh(" XPUB_A "/0/*?format=json"), http::status::bad_request);
 }
 
-BC_AUTO_TEST_CASE(native__account__text__not_acceptable)
+BC_AUTO_TEST_CASE(native__account__text__base16_data)
 {
-    BC_REQUIRE_EQUAL(get_status("/v1/account/" BLOCK1_PK "?format=text"), http::status::not_acceptable);
+    const auto data = get_data("/v1/account/" BLOCK1_PK "?format=data");
+    const auto text = get_text("/v1/account/" BLOCK1_PK "?format=text");
+    BC_REQUIRE(!data.empty());
+    BC_REQUIRE_EQUAL(text, encode_base16(data));
 }
 
 BC_AUTO_TEST_CASE(native__account__invalid_view__bad_request)

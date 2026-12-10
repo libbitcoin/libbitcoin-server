@@ -20,7 +20,6 @@
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_BITCOIND_HPP
 
 #include <bitcoin/server/channels/channel_rpc.hpp>
-#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/error/error.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
@@ -32,13 +31,19 @@ namespace server {
 /// Channel for the bitcoind service (universal json-rpc).
 class BCS_API channel_bitcoind
   : public channel_rpc,
-    public channel_submit,
     protected network::tracker<channel_bitcoind>
 {
 public:
     typedef std::shared_ptr<channel_bitcoind> ptr;
     using options_t = settings::bitcoind_server;
     using work = node::mining_pool::work;
+
+    /// Submitted block, gate held until outcome is reported.
+    struct pending
+    {
+        system::hash_digest hash;
+        gate_t::ptr gate;
+    };
 
     inline channel_bitcoind(const std::shared_ptr<server::session>& session,
         const network::logger& log,
@@ -92,17 +97,59 @@ public:
         username_ = username;
     }
 
-    /// Credit an accepted share to the channel's worker, registering the
-    /// channel with the pool as a rig of one worker by its first (requires
-    /// strand).
-    void credit_share(const work& share) NOEXCEPT;
+    /// Credit the share of a submitted block to the channel's worker,
+    /// registering the channel with the pool as a rig of one worker by its
+    /// first, and count one not archived as rejected (requires strand).
+    void credit_share(const work& share,
+        network::result_handler&& handler) NOEXCEPT;
 
-    /// Count a rejected share against the channel's rig (requires strand).
-    void reject_share() NOEXCEPT;
+    /// Hold submitted block to outcome, false if held (requires strand).
+    inline bool set_submitted(const database::header_link& link,
+        const system::hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        return submitted_.emplace(link.value, pending{ hash, gate }).second;
+    }
 
-    /// Record a block found by the channel's worker, once the block is
-    /// archived (requires strand).
-    void found_block(const work& block) NOEXCEPT;
+    /// True if any submitted block is held (requires strand).
+    inline bool has_submitted() const NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        return !submitted_.empty();
+    }
+
+    /// Submitted blocks held (requires strand).
+    inline std::vector<database::header_link> get_submitted() const NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        std::vector<database::header_link> out{};
+        out.reserve(submitted_.size());
+        for (const auto& entry: submitted_)
+            out.emplace_back(entry.first);
+
+        return out;
+    }
+
+    /// Release submitted block, empty if not held (requires strand).
+    inline std::optional<pending> take_submitted(
+        const database::header_link& link) NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        const auto it = submitted_.find(link.value);
+        if (it == submitted_.end())
+            return {};
+
+        const auto out = it->second;
+        submitted_.erase(it);
+        return out;
+    }
+
+    /// Release all submitted blocks (requires strand).
+    inline void clear_submitted() NOEXCEPT
+    {
+        BC_ASSERT(stranded());
+        submitted_.clear();
+    }
 
     /// Retain request in dispatch as non-handshake opener, dispatched again
     /// (under its own gate) when channel resumes reader.
@@ -199,27 +246,17 @@ protected:
     }
 
 private:
-    // Work held while the pool registers the channel.
-    struct credit
-    {
-        enum class type : uint8_t
-        {
-            share,
-            block,
-            rejected
-        };
-
-        type kind{};
-        work value{};
-    };
-
     void handle_registered(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker) NOEXCEPT;
+        const database::worker_link& worker,
+        const network::result_handler& handler) NOEXCEPT;
     void do_registered(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker) NOEXCEPT;
+        const database::worker_link& worker,
+        const network::result_handler& handler) NOEXCEPT;
+    void handle_credited(const code& ec,
+        const network::result_handler& handler) NOEXCEPT;
+    void do_credited(const code& ec,
+        const network::result_handler& handler) NOEXCEPT;
     void handle_stop(const code& ec) NOEXCEPT;
-    void forward(const credit& item) NOEXCEPT;
-    void register_rig(const work& share) NOEXCEPT;
 
     // These are thread safe.
     const bool error_status_;
@@ -231,10 +268,9 @@ private:
     std::string username_{};
     database::rig_link rig_{};
     database::worker_link worker_{};
-    std::vector<credit> credits_{};
     uint32_t rejected_{};
-    bool registering_{};
     bool watching_{};
+    std::unordered_map<database::header_link::integer, pending> submitted_{};
     network::http::request_ptr current_{};
     network::http::request_ptr opener_{};
 };

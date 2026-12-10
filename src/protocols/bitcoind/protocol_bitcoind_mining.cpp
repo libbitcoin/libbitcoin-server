@@ -130,7 +130,16 @@ void protocol_bitcoind_mining::start() NOEXCEPT
     SUBSCRIBE_BITCOIND(handle_get_block_template, _1, _2, _3);
     SUBSCRIBE_BITCOIND(handle_get_prioritised_transactions, _1, _2);
     SUBSCRIBE_BITCOIND(handle_prioritise_transaction, _1, _2);
-    submit_t::start();
+    subscribe_chase(BIND(handle_chase, _1, _2));
+    protocol_bitcoind_dispatch<rpc_interface>::start();
+}
+
+void protocol_bitcoind_mining::stopping(const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    unsubscribe_chase();
+    channel_->clear_submitted();
+    protocol_bitcoind_dispatch<rpc_interface>::stopping(ec);
 }
 
 // Mining methods.
@@ -343,11 +352,130 @@ void protocol_bitcoind_mining::handle_submit_block(const code& ec,
         return;
     }
 
-    submit_block(header, block, false, gate());
+    submit_block(header, block, gate());
+}
+
+void protocol_bitcoind_mining::submit_block(const header_cptr& header,
+    const block_cptr& block, const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    using namespace database;
+
+    const auto& query = archive();
+    const auto hash = header->hash();
+    const auto link = query.to_header(hash);
+    if (!link.is_terminal())
+    {
+        const auto state = query.get_block_state(link);
+        if (is_associated(state))
+        {
+            const auto confirmed = query.is_confirmed_block(link);
+            const auto valid = is_validated(state) || confirmed;
+            const auto duplicate = valid ? submission::duplicate :
+                submission::duplicate_inconclusive;
+
+            const auto invalid = is_unconfirmable(state);
+            const auto outcome = invalid ? submission::duplicate_invalid :
+                duplicate;
+
+            handle_submitted(hash, outcome, {});
+            return;
+        }
+
+        if (is_unconfirmable(state))
+        {
+            handle_submitted(hash, submission::duplicate_invalid, {});
+            return;
+        }
+    }
+
+    organize_block(header, block,
+        BIND(handle_organize_block, _1, hash, gate));
+}
+
+void protocol_bitcoind_mining::handle_organize_block(const code& ec,
+    const hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT
+{
+    if (stopped())
+        return;
+
+    POST(do_organize_block, ec, hash, gate);
+}
+
+// A block is archived with its header, so a weak branch is archived or not.
+void protocol_bitcoind_mining::do_organize_block(const code& ec,
+    const hash_digest& hash, const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    using namespace system::error;
+    using namespace database;
+
+    if (stopped())
+        return;
+
+    // An unknown header is unconfirmable only by its parent.
+    if (ec == database::error::block_unconfirmable)
+    {
+        handle_submitted(hash, submission::bad_parent, ec);
+        return;
+    }
+
+    if (ec && (ec != node::error::duplicate_header))
+    {
+        const auto invalid = block_error_category::contains(ec) ||
+            (ec == node::error::orphan_header);
+
+        const auto outcome = invalid ? submission::rejected :
+            submission::failed;
+
+        handle_submitted(hash, outcome, ec);
+        return;
+    }
+
+    // A block off the candidate chain is not awaited.
+    const auto& query = archive();
+    const auto link = query.to_header(hash);
+    if (link.is_terminal() || !query.is_candidate_header(link))
+    {
+        handle_submitted(hash, submission::inconclusive, {});
+        return;
+    }
+
+    // Validation may have completed before the block is held.
+    const auto state = query.get_block_state(link);
+    if (is_unconfirmable(state))
+    {
+        handle_submitted(hash, submission::rejected, {});
+        return;
+    }
+
+    if (database::is_confirmable(state) || query.is_confirmed_block(link))
+    {
+        handle_submitted(hash, submission::accepted, {});
+        return;
+    }
+
+    if (!channel_->set_submitted(link, hash, gate))
+        handle_submitted(hash, submission::duplicate_inconclusive, {});
+}
+
+// A block is a share of its own target, of a coinbase the miner built and
+// that pays the miner.
+void protocol_bitcoind_mining::organize_block(const header_cptr& header,
+    const block_cptr& block, network::result_handler&& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto parent = archive().to_header(header->previous_block_hash());
+    channel_->credit_share(
+        {
+            header->bits(), parent, true, false,
+            to_shared(node::mining_pool::solution{ header, block, {}, {} })
+        },
+        std::move(handler));
 }
 
 // bip22: null when accepted, otherwise duplicate, inconclusive or reject token.
-void protocol_bitcoind_mining::handle_submitted(const hash_digest& hash,
+void protocol_bitcoind_mining::handle_submitted(const hash_digest&,
     submission outcome, const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -397,14 +525,91 @@ void protocol_bitcoind_mining::handle_submitted(const hash_digest& hash,
         }
     }
 
-    credit_submitted(hash, outcome);
-
     if (outcome == submission::failed)
         send_error(error::bitcoind::internal_error);
     else if (outcome == submission::accepted)
         send_result(null_t{});
     else
         send_result(string_t{ result });
+}
+
+bool protocol_bitcoind_mining::handle_chase(const code& ec,
+    node::event_value value) NOEXCEPT
+{
+    // Do not pass ec to stopped, it is not a call status.
+    if (stopped())
+        return false;
+
+    switch (node::to_chase(value))
+    {
+        case node::chase::regressed:
+        case node::chase::disorganized:
+        case node::chase::unvalid:
+        case node::chase::confirmable:
+        case node::chase::unconfirmable:
+        {
+            POST(do_submitted, ec, value);
+            break;
+        }
+        default:
+        {
+            break;
+        }
+    }
+
+    return true;
+}
+
+// A submitted block leaving the candidate chain unconfirmed is inconclusive.
+void protocol_bitcoind_mining::do_submitted(const code& ec,
+    node::event_value value) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    using namespace node;
+
+    if (stopped() || !channel_->has_submitted())
+        return;
+
+    switch (to_chase(value))
+    {
+        case chase::confirmable:
+        {
+            const auto link = to_payload<chase::confirmable>(value).link;
+            complete(link, submission::accepted, {});
+            break;
+        }
+        case chase::unvalid:
+        {
+            const auto link = to_payload<chase::unvalid>(value).link;
+            complete(link, submission::rejected, ec);
+            break;
+        }
+        case chase::unconfirmable:
+        {
+            const auto link = to_payload<chase::unconfirmable>(value).link;
+            complete(link, submission::rejected, ec);
+            break;
+        }
+        default:
+        {
+            for (const auto& link: channel_->get_submitted())
+                if (!archive().is_candidate_header(link))
+                    complete(link, submission::inconclusive, {});
+
+            break;
+        }
+    }
+}
+
+void protocol_bitcoind_mining::complete(const database::header_link& link,
+    submission outcome, const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    const auto entry = channel_->take_submitted(link);
+    if (!entry)
+        return;
+
+    handle_submitted(entry->hash, outcome, ec);
 }
 
 // The response defers to organize completion (see dispatch).
@@ -817,29 +1022,6 @@ bool protocol_bitcoind_mining::longpoll_done(
     const longpoll& poll) const NOEXCEPT
 {
     return template_generation() > poll.sequence;
-}
-
-// Mining pool.
-// ----------------------------------------------------------------------------
-
-// An accepted block is a share of its own target, of a coinbase the miner
-// built and that pays the miner, and is a block found.
-void protocol_bitcoind_mining::credit_submitted(const hash_digest& hash,
-    submission outcome) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-    if (outcome != submission::accepted)
-    {
-        channel_->reject_share();
-        return;
-    }
-
-    uint32_t bits{};
-    const auto& query = archive();
-    const auto link = query.to_header(hash);
-    query.get_bits(bits, link);
-    channel_->credit_share({ bits, query.to_parent(link), true, false });
-    channel_->found_block({ bits, link, true, false });
 }
 
 BC_POP_WARNING()

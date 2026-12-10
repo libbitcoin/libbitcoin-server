@@ -11,7 +11,8 @@ import { addressPath, blockByHeightPath, dashboardPath, transactionOutputPath } 
 import { PAGE_ACTIONS, PAGE_ASIDE, PAGE_HEADER, PAGE_IDENTIFIER, PAGE_LABEL, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import { inferAddressType } from '@/lib/utils/address';
 import { formatAmount, inSatoshiUnits, satoshiUnit, setUnits, walletUnspent, type WalletAccount } from '@/lib/wallet';
-import { AccountCard, FeedError, FeedStatus, useAccountFeed, useCoinUnit, useSatoshis } from '@/routes/wallet';
+import { useAccountFeed } from '@/app/account-feed';
+import { AccountCard, FeedError, FeedStatus, useCoinUnit, useSatoshis } from '@/routes/wallet';
 import {
   lookupLibbitcoinAddressAlias,
   rememberLibbitcoinAddressAlias,
@@ -42,7 +43,7 @@ export function AddressPage() {
   const encoded = inferAddressType(addressValue) ? addressValue : undefined;
   const descriptor = paramValue ? `addr(${encoded ?? canonicalHash ?? paramValue.toLowerCase()})` : '';
   const accounts = useMemo(() => (descriptor ? [descriptor] : []), [descriptor]);
-  const { live, phase, opened, refused, error } = useAccountFeed(accounts);
+  const { live, phase, opened, refused, load, error } = useAccountFeed(accounts);
   const account = opened[descriptor] as WalletAccount | undefined;
   const unit = useCoinUnit();
   const [satoshis, setSatoshis] = useSatoshis();
@@ -108,6 +109,7 @@ export function AddressPage() {
         descriptor={descriptor}
         account={account}
         refused={refused.includes(descriptor)}
+        load={load(descriptor)}
         address={addressValue}
         unit={unit}
         inSatoshis={inSatoshis}

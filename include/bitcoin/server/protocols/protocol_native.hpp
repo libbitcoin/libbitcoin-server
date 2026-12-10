@@ -233,19 +233,20 @@ protected:
 
     void handle_get_account(const code& ec, interface::account,
         uint8_t version, uint8_t media, const std::string& descriptor,
-        uint32_t gap) NOEXCEPT;
+        uint32_t gap, bool turbo) NOEXCEPT;
     void handle_get_account_confirmed(const code& ec,
         interface::account_confirmed, uint8_t version, uint8_t media,
-        const std::string& descriptor, uint32_t gap) NOEXCEPT;
+        const std::string& descriptor, uint32_t gap, bool turbo) NOEXCEPT;
     void handle_get_account_unconfirmed(const code& ec,
         interface::account_unconfirmed, uint8_t version, uint8_t media,
-        const std::string& descriptor, uint32_t gap) NOEXCEPT;
+        const std::string& descriptor, uint32_t gap, bool turbo) NOEXCEPT;
     void handle_get_account_balance(const code& ec,
         interface::account_balance, uint8_t version, uint8_t media,
-        const std::string& descriptor, uint32_t gap) NOEXCEPT;
+        const std::string& descriptor, uint32_t gap, bool turbo) NOEXCEPT;
     void handle_get_account_subscribe(const code& ec,
         interface::account_subscribe, uint8_t version, uint8_t media,
-        const std::string& descriptor, uint32_t gap, bool stop) NOEXCEPT;
+        const std::string& descriptor, uint32_t gap, bool turbo,
+        bool stop) NOEXCEPT;
 
     void handle_get_template(const code& ec, interface::template_,
         uint8_t version, uint8_t media, uint32_t height) NOEXCEPT;
@@ -313,11 +314,12 @@ private:
     struct account_state
     {
         account_state(const std::string& expression, uint32_t gap,
-            const system::wallet::context& context) NOEXCEPT;
+            bool turbo, const system::wallet::context& context) NOEXCEPT;
         bool is_valid() const NOEXCEPT;
 
         std::string descriptor{};
         uint32_t gap{};
+        bool turbo{};
         size_t height{};
         uint64_t balance{};
         watched_account account{};
@@ -335,6 +337,7 @@ private:
         std::string descriptor{};
         watched_branch branch{};
         uint32_t gap{};
+        bool turbo{};
         uint32_t pending{};
         bool expanding{};
         bool updating{};
@@ -348,6 +351,7 @@ private:
     struct account_update
     {
         std::string name{};
+        bool turbo{};
         watched_account account{};
         system::hashes touched{};
         database::tx_links unconfirmed{};
@@ -481,7 +485,7 @@ private:
         const uint64_t balance, const gate_t::ptr& gate) NOEXCEPT;
 
     void get_account_view(uint8_t media, const std::string& descriptor,
-        uint32_t gap, account_view view) NOEXCEPT;
+        uint32_t gap, bool turbo, account_view view) NOEXCEPT;
     void do_get_account(uint8_t media, const account_ptr& state,
         account_view view, const gate_t::ptr& gate) NOEXCEPT;
     void handle_account_states(const code& ec,
@@ -503,7 +507,7 @@ private:
     void replay_touches(const std::string& name,
         const database::address_touches& touches,
         const watched_branch& branch) NOEXCEPT;
-    bool subscribe_account(const account_state& state, uint8_t media) NOEXCEPT;
+    bool subscribe_account(const account_state& state) NOEXCEPT;
     void unsubscribe_account(const std::string& name) NOEXCEPT;
     void update_accounts(const database::address_touches& touches) NOEXCEPT;
     void update_account(const std::string& name,
@@ -522,7 +526,7 @@ private:
     void advance_accounts(const database::address_touches& touches) NOEXCEPT;
     void expand_account(const std::string& name, uint32_t next) NOEXCEPT;
     void do_expand_account(const std::string& name, const branch_ptr& delta,
-        uint32_t gap) NOEXCEPT;
+        uint32_t gap, bool turbo) NOEXCEPT;
     void complete_expand_account(const code& ec, const std::string& name,
         const branch_ptr& delta, const hashes_ptr& found) NOEXCEPT;
 

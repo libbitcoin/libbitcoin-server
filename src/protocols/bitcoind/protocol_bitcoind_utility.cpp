@@ -392,6 +392,7 @@ void protocol_bitcoind_utility::handle_estimate_smart_fee(const code& ec,
     }
 
     // The estimator targets the next block as zero.
+    target = std::max(target, node::minimum_estimate_blocks);
     estimate(sub1(target), mode, BIND(handle_estimate, _1, _2, target, gate()));
 }
 

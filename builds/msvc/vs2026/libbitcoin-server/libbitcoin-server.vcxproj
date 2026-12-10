@@ -230,7 +230,6 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_sl.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v1.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v2.hpp" />
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_submit.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_zmq.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channels.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\configuration.hpp" />
@@ -314,7 +313,6 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v1_handshake.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v2.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v2_setup.hpp" />
-    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_submit.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_sv2.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_zmq.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocols.hpp" />
@@ -352,7 +350,6 @@
   <ItemGroup>
     <None Include="..\..\..\..\include\bitcoin\server\impl\protocols\protocol_mining.ipp" />
     <None Include="..\..\..\..\include\bitcoin\server\impl\protocols\protocol_native.ipp" />
-    <None Include="..\..\..\..\include\bitcoin\server\impl\protocols\protocol_submit.ipp" />
     <None Include="..\..\..\..\include\bitcoin\server\version.hpp.in" />
     <None Include="packages.config" />
   </ItemGroup>

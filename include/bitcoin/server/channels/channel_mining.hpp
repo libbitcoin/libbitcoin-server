@@ -19,7 +19,6 @@
 #ifndef LIBBITCOIN_SERVER_CHANNELS_CHANNEL_MINING_HPP
 #define LIBBITCOIN_SERVER_CHANNELS_CHANNEL_MINING_HPP
 
-#include <bitcoin/server/channels/channel_submit.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/settings.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
@@ -32,22 +31,12 @@ class session;
 /// Mining state of a channel: its rigs, the jobs of held templates issued to
 /// them and their difficulty. Requires the channel strand unless noted.
 class BCS_API channel_mining
-  : public channel_submit
 {
 public:
     using job = rig::job;
     using service_t = node::mining_pool::service_t;
     using transport_t = node::mining_pool::transport_t;
     using work = node::mining_pool::work;
-
-    /// A block mined by a worker, held to its outcome.
-    struct mined
-    {
-        size_t height{};
-        server::rig::ptr rig{};
-        std::string worker{};
-        work block{};
-    };
 
     /// Notifications of the channel, implemented by its mining protocol.
     struct BCS_API notifier
@@ -93,11 +82,6 @@ public:
     /// Count a rejected share against the rig.
     void reject_share(rig& rig) NOEXCEPT;
 
-    /// Record a block found by the worker of the rig, once the block is
-    /// archived.
-    void found_block(rig& rig, const std::string& worker,
-        const work& block) NOEXCEPT;
-
     /// Add or remove a mining rig of the connection.
     void add_rig(uint32_t id, const rig::ptr& rig) NOEXCEPT;
     void remove_rig(uint32_t id) NOEXCEPT;
@@ -122,12 +106,6 @@ public:
 
     /// Move the difficulty of the rig toward the share interval.
     void retarget(rig& rig) NOEXCEPT;
-
-    /// Hold a mined block to its outcome, and release it (default if it is
-    /// not held).
-    void set_mined(const system::hash_digest& hash,
-        const mined& block) NOEXCEPT;
-    mined take_mined(const system::hash_digest& hash) NOEXCEPT;
 
     /// The timer of the miner's authorization (thread safe).
     const network::deadline::ptr& authorize_timer() const NOEXCEPT;
@@ -204,7 +182,6 @@ private:
     database::rig_links registered_{};
     bool watching_{};
     std::unordered_map<uint32_t, rig::ptr> rigs_{};
-    std::unordered_map<system::hash_digest, mined> mined_{};
 };
 
 } // namespace server

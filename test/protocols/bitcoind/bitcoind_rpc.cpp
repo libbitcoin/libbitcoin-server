@@ -2218,6 +2218,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__estimatesmartfee__closed_pool__errors_with_block
     BC_REQUIRE(!result.as_object().contains("feerate"));
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__estimatesmartfee__one_block_target__two_blocks)
+{
+    const auto response = rpc("estimatesmartfee", "[1]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_object());
+    BC_REQUIRE_EQUAL(response.at("result").at("blocks").as_int64(), 2);
+}
+
 BC_FIXTURE_TEST_CASE(bitcoind_rpc__estimatesmartfee__empty_pool__zero_feerate, bitcoind_submit_setup_fixture)
 {
     const auto response = rpc("estimatesmartfee", R"([2,"CONSERVATIVE"])");

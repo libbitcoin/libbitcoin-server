@@ -126,6 +126,7 @@ static std::string to_service(database::table::rig::service value) NOEXCEPT
         case service::stratum_v2: return "stratum_v2";
         case service::stratum_sl: return "stratum_sl";
         case service::bitcoind: return "bitcoind";
+        case service::btcd: return "btcd";
     }
 
     return {};
@@ -290,10 +291,7 @@ mining_view mining_view::read(const node::query& query,
             rig.shares.push_back(share);
 
         if (found)
-        {
             ++rig.blocks;
-            continue;
-        }
 
         if (is_zero(rig.accepted++))
             rig.difficulty = difficulty;

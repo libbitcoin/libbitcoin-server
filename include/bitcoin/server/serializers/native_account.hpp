@@ -50,6 +50,14 @@ BCS_API system::json::value account_json(const std::string& descriptor,
     const std::vector<watched_conflict>& conflicts, uint8_t p2kh,
     uint8_t p2sh, const std::string& witness) NOEXCEPT;
 
+/// The account resource of account_json, serialized with each key and each
+/// input's in-set prevout tx by index.
+BCS_API system::data_chunk account_data(const std::string& descriptor,
+    size_t height, const watched_account& account,
+    const std::vector<watched_tx>& txs,
+    const std::vector<watched_conflict>& conflicts, uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness) NOEXCEPT;
+
 /// The account resource of the changed and removed txs of a descriptor.
 BCS_API system::json::value account_json(const std::string& descriptor,
     size_t height, const watched_account& account,

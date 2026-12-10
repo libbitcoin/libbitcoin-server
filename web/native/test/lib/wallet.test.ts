@@ -1,7 +1,10 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import {
   accountName,
   coinUnit,
+  decodeAccount,
+  refusal,
+  SNAPSHOT_TIMEOUT_MS,
   satoshiUnit,
   walletConflicts,
   formatCoins,
@@ -14,6 +17,7 @@ import {
   linkedDescriptor,
   postedAccounts,
   loadAccounts,
+  feedAccounts,
   feedTargets,
   openAccountFeed,
   mergeAccount,
@@ -28,6 +32,7 @@ import {
   walletBalance,
   walletEntries,
   walletOutcomes,
+  outcomeNames,
   walletUnspent,
   walletSummary,
   isTainted,
@@ -37,6 +42,7 @@ import {
   walletTxs,
   type WalletAccount,
   type WalletConflict,
+  type WalletFrame,
   type WalletTx,
 } from '@/lib/wallet';
 import type { SocketChannel } from '@/lib/api/client';
@@ -93,7 +99,7 @@ function memoryStorage(): Storage {
 }
 
 test('wallet__wallet_target__descriptor__encoded_subscribe', () => {
-  expect(walletTarget('wpkh(x/0/*)')).toBe('/v1/account/wpkh(x%2F0%2F*)/subscribe?format=json');
+  expect(walletTarget('wpkh(x/0/*)')).toBe('/v1/account/wpkh(x%2F0%2F*)/subscribe?format=data');
 });
 
 test('wallet__load_accounts__saved__saved', () => {
@@ -166,14 +172,21 @@ test('wallet__feed_targets__unchanged__none', () => {
   expect(feedTargets(['pk(a)'], ['pk(a)'])).toEqual([]);
 });
 
-// A socket that records targets sent and replies to them in order.
+// A socket that records targets sent and replies to them in order, as text
+// or as data.
 const fakeSocket = () => {
   let channel: SocketChannel | undefined;
   const sent: string[] = [];
   const replies: ((text: string) => void)[] = [];
-  const send = (target: string, reply: (text: string) => void) => {
+  const binaries: (((bytes: ArrayBuffer) => void) | undefined)[] = [];
+  const send = (
+    target: string,
+    reply: (text: string) => void,
+    data?: (bytes: ArrayBuffer) => void
+  ) => {
     sent.push(target);
     replies.push(reply);
+    binaries.push(data);
   };
   return {
     sent,
@@ -186,8 +199,79 @@ const fakeSocket = () => {
     connect: () => channel?.open(send),
     disconnect: () => channel?.close(),
     reply: (index: number, text: string) => replies[index](text),
+    binary: (index: number, bytes: ArrayBuffer) => binaries[index]?.(bytes),
   };
 };
+
+// The frames a feed gives its listener.
+const recorder = () => {
+  const frames: WalletFrame[] = [];
+  return { frames, listen: (frame: WalletFrame) => frames.push(frame) };
+};
+
+// Bytes of the node's binary account encoding.
+const compact = (value: number) =>
+  value < 0xfd ? [value] : [0xfd, value & 0xff, value >> 8];
+const word = (value: number) =>
+  [0, 8, 16, 24].map((shift) => (value >>> shift) & 0xff);
+const text = (value: string) =>
+  [...compact(value.length), ...[...value].map((char) => char.charCodeAt(0))];
+const fill = (byte: number) => new Array<number>(32).fill(byte);
+const hex = (byte: number) => byte.toString(16).padStart(2, '0').repeat(32);
+
+// An account of two txs, the second pending and spending the first, with a
+// conflict, in the node's binary account encoding.
+const accountData = () =>
+  new Uint8Array([
+    ...text('addr(x)'),
+    ...word(9),
+    ...compact(1),
+    ...[...text('addr(x)'), ...word(0), ...text('1a'), ...compact(1)],
+    ...[...compact(1), ...fill(0xaa)],
+    ...compact(2),
+    ...[...fill(0x01), ...word(5), ...compact(2), ...word(100), 1],
+    ...[...compact(1), ...compact(0), ...compact(50), ...compact(0)],
+    ...[...compact(1), ...compact(0), ...fill(0x0f), ...compact(3)],
+    ...[...compact(70), ...compact(0)],
+    ...[...fill(0x02), ...word(0xffffffff), ...compact(0), ...word(200), 0],
+    ...compact(0),
+    ...[...compact(1), ...compact(1), ...compact(0), ...compact(50)],
+    ...compact(0),
+    ...[...compact(1), 1, 0, ...compact(1), ...fill(0x02)],
+    ...[...compact(0), ...compact(0), ...compact(1), ...fill(0x02)],
+    ...[...compact(1), ...fill(0x01), ...compact(0), ...compact(50)],
+  ]).buffer;
+
+// The account of accountData.
+const dataAccount = (): WalletAccount => ({
+  descriptor: 'addr(x)',
+  height: 9,
+  branches: [
+    { descriptor: 'addr(x)', next_index: 0, next_address: '1a', used: 1 },
+  ],
+  txs: [
+    tx({
+      hash: hex(1),
+      height: 5,
+      position: 2,
+      time: 100,
+      coinbase: true,
+      outputs: [{ index: 0, value: 50 }],
+      inputs: [{ hash: hex(0x0f), index: 3, value: 70 }],
+    }),
+    tx({ hash: hex(2), time: 200, inputs: [coin(hex(1), 50)] }),
+  ],
+  conflicts: [
+    {
+      complete: true,
+      exact: false,
+      pessimistic: [hex(2)],
+      optimistic: [],
+      expected: [],
+      txs: [{ hash: hex(2), inputs: [coin(hex(1), 50)] }],
+    },
+  ],
+});
 
 const quiet = () => undefined;
 
@@ -295,6 +379,18 @@ test('wallet__wallet_outcomes__pool_outcomes__five_kinds', () => {
   const conflicts = [conflict([{ hash: 'p', spends: ['c'] }, { hash: 'q', spends: ['c'] }], { exact: true, pessimistic: ['p'], optimistic: ['q'], expected: ['p'] })];
   const entries = walletEntries([tx({ hash: 'p', outputs: [{ index: 0, value: 100 }] }), tx({ hash: 'q', outputs: [{ index: 0, value: 150 }] }), tx({ hash: 'u', outputs: [{ index: 0, value: 7 }] })], 9, conflicts);
   expect(walletOutcomes(entries, conflicts)).toEqual([{ txs: ['u', 'q'], value: 157, kinds: ['ceiling', 'optimistic'] }, { txs: ['u', 'p'], value: 107, kinds: ['expected', 'pessimistic'] }, { txs: [], value: 0, kinds: ['floor'] }]);
+});
+
+test('wallet__outcome_names__no_conflict__max_min_dropped', () => {
+  expect(outcomeNames({ txs: ['a'], value: -5, kinds: ['optimistic', 'expected', 'pessimistic', 'floor'] }, false)).toEqual(['expected', 'floor']);
+});
+
+test('wallet__outcome_names__bound_at_balance__confirmed', () => {
+  expect(outcomeNames({ txs: [], value: 0, kinds: ['ceiling'] }, true)).toEqual(['confirmed']);
+});
+
+test('wallet__outcome_names__conflict__max_min_kept', () => {
+  expect(outcomeNames({ txs: ['a'], value: 5, kinds: ['ceiling', 'optimistic'] }, true)).toEqual(['ceiling', 'optimistic']);
 });
 
 test('wallet__wallet_unspent__confirmed_spend__excluded', () => {
@@ -498,4 +594,135 @@ test('wallet__split_accounts__mixed_whitespace__descriptors', () => {
 
 test('wallet__split_accounts__addresses__addr_descriptors', () => {
   expect(splitAccounts('1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa wpkh(xpub/0/*)')).toEqual(['addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)', 'wpkh(xpub/0/*)']);
+});
+
+test('wallet__decode_account__binary__account', () => {
+  expect(decodeAccount(accountData())).toEqual(dataAccount());
+});
+
+test('wallet__decode_account__truncated__throws', () => {
+  expect(() => decodeAccount(accountData().slice(0, 40))).toThrow('The account data is truncated.');
+});
+
+test('wallet__decode_account__trailing_bytes__throws', () => {
+  expect(() => decodeAccount(new Uint8Array([...new Uint8Array(accountData()), 0]).buffer)).toThrow('The account data has trailing bytes.');
+});
+
+test('wallet__feed_accounts__released__latest_within_retention', () => {
+  const released = new Map([['a', 100], ['b', 900], ['c', 950], ['d', 990]]);
+  expect(feedAccounts(new Map([['h', 1]]), released, 1_000, 2, 500)).toEqual(['h', 'd', 'c']);
+});
+
+test('wallet__feed_accounts__expired__dropped', () => {
+  expect(feedAccounts(new Map(), new Map([['a', 0]]), 1_000, 3, 1_000)).toEqual([]);
+});
+
+test('wallet__wallet_target__no_turbo__turbo_false', () => {
+  expect(walletTarget('wpkh(x/0/*)', false)).toBe('/v1/account/wpkh(x%2F0%2F*)/subscribe?format=data&turbo=false');
+});
+
+test('wallet__open_account_feed__no_turbo__subscribed_with_turbo_false', () => {
+  const socket = fakeSocket();
+  const feed = openAccountFeed(socket.client, quiet, quiet, () => false);
+  socket.connect();
+  feed.set(['addr(x)']);
+  expect(socket.sent).toEqual([walletTarget('addr(x)', false)]);
+});
+
+test('wallet__refusal__statuses__rejected_or_failed', () => {
+  expect([refusal('pk(a)', 'Bad Request').kind, refusal('pk(a)', 'Not Implemented').kind, refusal('pk(a)', 'Internal Server Error').kind]).toEqual(['rejected', 'failed', 'failed']);
+});
+
+test('wallet__open_account_feed__binary_reply__loading_then_account', () => {
+  const socket = fakeSocket();
+  const { frames, listen } = recorder();
+  const feed = openAccountFeed(socket.client, listen, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  socket.binary(0, accountData());
+  expect(frames).toEqual([{ kind: 'loading', descriptor: 'addr(x)' }, { kind: 'account', account: dataAccount() }]);
+});
+
+test('wallet__open_account_feed__unreadable_reply__failed_and_stopped', () => {
+  const socket = fakeSocket();
+  const { frames, listen } = recorder();
+  const feed = openAccountFeed(socket.client, listen, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  socket.binary(0, new Uint8Array([1]).buffer);
+  expect(frames.at(-1)).toEqual({ kind: 'failed', descriptor: 'addr(x)', text: "The node's reply for the account could not be read (The account data is truncated.)." });
+  expect(socket.sent).toEqual([walletTarget('addr(x)'), walletStopTarget('addr(x)')]);
+});
+
+test('wallet__open_account_feed__not_implemented__failed_explained', () => {
+  const socket = fakeSocket();
+  const { frames, listen } = recorder();
+  const feed = openAccountFeed(socket.client, listen, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  socket.reply(0, 'Not Implemented');
+  expect(frames.at(-1)).toEqual({ kind: 'failed', descriptor: 'addr(x)', text: 'This node does not index addresses, so it cannot load accounts.' });
+});
+
+test('wallet__open_account_feed__no_reply__failed_at_timeout', () => {
+  vi.useFakeTimers();
+  const socket = fakeSocket();
+  const { frames, listen } = recorder();
+  const feed = openAccountFeed(socket.client, listen, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  vi.advanceTimersByTime(SNAPSHOT_TIMEOUT_MS);
+  vi.useRealTimers();
+  expect(frames.at(-1)).toEqual({ kind: 'failed', descriptor: 'addr(x)', text: 'The node did not return the account within 10 minutes.' });
+});
+
+test('wallet__open_account_feed__late_reply_after_failure__ignored', () => {
+  const socket = fakeSocket();
+  const { frames, listen } = recorder();
+  const feed = openAccountFeed(socket.client, listen, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  feed.cancel('addr(x)');
+  socket.binary(0, accountData());
+  expect(frames).toEqual([{ kind: 'loading', descriptor: 'addr(x)' }, { kind: 'failed', descriptor: 'addr(x)', text: 'Loading the account was stopped.' }]);
+});
+
+test('wallet__open_account_feed__closed_once_while_loading__subscribed_again', () => {
+  const socket = fakeSocket();
+  const feed = openAccountFeed(socket.client, quiet, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  socket.disconnect();
+  socket.connect();
+  expect(socket.sent).toEqual([walletTarget('addr(x)'), walletTarget('addr(x)')]);
+});
+
+test('wallet__open_account_feed__closed_twice_while_loading__failed', () => {
+  const socket = fakeSocket();
+  const { frames, listen } = recorder();
+  const feed = openAccountFeed(socket.client, listen, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  socket.disconnect();
+  socket.connect();
+  socket.disconnect();
+  socket.connect();
+  expect(frames.at(-1)).toEqual({ kind: 'failed', descriptor: 'addr(x)', text: 'The connection to the node closed while loading the account, more than once.' });
+  expect(socket.sent).toEqual([walletTarget('addr(x)'), walletTarget('addr(x)')]);
+});
+
+test('wallet__open_account_feed__failed_and_retried__subscribed_again', () => {
+  const socket = fakeSocket();
+  const feed = openAccountFeed(socket.client, quiet, quiet);
+  socket.connect();
+  feed.set(['addr(x)']);
+  socket.reply(0, 'Internal Server Error');
+  feed.retry('addr(x)');
+  expect(socket.sent).toEqual([walletTarget('addr(x)'), walletStopTarget('addr(x)'), walletTarget('addr(x)')]);
+});
+
+test('wallet__open_account_feed__no_channel__unavailable', () => {
+  const phases: string[] = [];
+  openAccountFeed({}, quiet, (phase) => phases.push(phase));
+  expect(phases).toEqual(['unavailable']);
 });

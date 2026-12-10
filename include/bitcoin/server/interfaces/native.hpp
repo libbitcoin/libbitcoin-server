@@ -77,11 +77,11 @@ struct native_methods
         method<"address_balance", uint8_t, uint8_t, system::hash_cptr, optional<true>>{ "version", "media", "hash", "turbo" },
         method<"address_subscribe", uint8_t, uint8_t, system::hash_cptr, optional<true>, optional<false>>{ "version", "media", "hash", "turbo", "stop" },
 
-        method<"account", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"account_confirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"account_unconfirmed", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"account_balance", uint8_t, uint8_t, string_t, optional<watch_gap>>{ "version", "media", "descriptor", "gap" },
-        method<"account_subscribe", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<false>>{ "version", "media", "descriptor", "gap", "stop" },
+        method<"account", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<true>>{ "version", "media", "descriptor", "gap", "turbo" },
+        method<"account_confirmed", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<true>>{ "version", "media", "descriptor", "gap", "turbo" },
+        method<"account_unconfirmed", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<true>>{ "version", "media", "descriptor", "gap", "turbo" },
+        method<"account_balance", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<true>>{ "version", "media", "descriptor", "gap", "turbo" },
+        method<"account_subscribe", uint8_t, uint8_t, string_t, optional<watch_gap>, optional<true>, optional<false>>{ "version", "media", "descriptor", "gap", "turbo", "stop" },
 
         method<"template", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },
         method<"template_txs", uint8_t, uint8_t, uint32_t>{ "version", "media", "height" },

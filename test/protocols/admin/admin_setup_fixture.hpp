@@ -114,6 +114,7 @@ struct admin_metrics_setup_fixture
         }, [](server::configuration& config)
         {
             config.node.metrics.enabled = true;
+            config.node.currency_window_minutes = 0;
         }, true)
     {
     }

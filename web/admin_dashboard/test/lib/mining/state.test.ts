@@ -105,7 +105,7 @@ describe('MiningState', () => {
     state.apply({ accepted: credit(0, '7') });
     expect(state.apply({ found: { ...credit(1, '7', 2, 'submitted'), hash: 'ab' } })).toBe(true);
     const mining = state.snapshot(START);
-    expect(mining.rigs[0]).toMatchObject({ accepted: 1, blocks: 1 });
+    expect(mining.rigs[0]).toMatchObject({ accepted: 2, blocks: 1 });
     expect(mining.rigs[0]?.shares[0]?.result).toBe('submitted');
     expect(mining.blocks).toEqual([{ hash: 'ab', height: 10, time: START + 2000, rig: '7' }]);
   });

@@ -576,7 +576,8 @@ def _expand(bits: str) -> int:
 
 
 def _template(config: dict) -> dict:
-    data = raw_rpc(config, "getblocktemplate", [{"rules": ["segwit"]}])
+    data = raw_rpc(config, "getblocktemplate",
+                   [{"rules": ["segwit", "consensuscleanup"]}])
     if data.get("error") is not None:
         pytest.skip(f"no template: {data['error']}")
     return data["result"]
@@ -727,20 +728,17 @@ def test_prioritisation_unimplemented(bitcoind_rpc_config, method, params):
     assert data["error"]["code"] == -33
 
 
-@pytest.mark.requires_pool
-def test_submitblock_mines_template(bitcoind_rpc_config):
+def _mine(config: dict) -> tuple:
     """
-    A block built from the template is accepted and becomes the top, and is a
-    duplicate when submitted again.
+    The hash, height and raw block of a block built from the template.
 
     The coinbase pays an anyone-can-spend output and follows bip34 (height)
-    and bip54 (sequence, locktime). Runs only where the target is reachable in
-    python and the template has no transactions (an empty regtest pool), as
-    it extends the chain.
+    and bip54 (sequence, locktime). Skips unless the target is reachable in
+    python and the template has no transactions (an empty regtest pool).
     """
     import struct
 
-    template = _template(bitcoind_rpc_config)
+    template = _template(config)
     target = int(template["target"], 16)
     if (1 << 256) // (target + 1) > _MAXIMUM_TRIES:
         pytest.skip("target not reachable in python (not regtest)")
@@ -786,14 +784,84 @@ def test_submitblock_mines_template(bitcoind_rpc_config):
         pytest.fail("no nonce meets the target")
 
     block = header + var(1) + witnessed
-    data = raw_rpc(bitcoind_rpc_config, "submitblock", [block.hex()])
+    return digest[::-1].hex(), height, block.hex()
+
+
+@pytest.mark.requires_pool
+def test_submitblock_mines_template(bitcoind_rpc_config):
+    """
+    A block built from the template is accepted and becomes the top, and is a
+    duplicate when submitted again. Extends the chain.
+    """
+    mined, _, block = _mine(bitcoind_rpc_config)
+    data = raw_rpc(bitcoind_rpc_config, "submitblock", [block])
     assert data.get("error") is None
     assert data["result"] is None
 
-    mined = digest[::-1].hex()
     assert send_rpc(bitcoind_rpc_config, "getbestblockhash")["result"] == mined
-    again = raw_rpc(bitcoind_rpc_config, "submitblock", [block.hex()])
+    again = raw_rpc(bitcoind_rpc_config, "submitblock", [block])
     assert again["result"] == "duplicate"
+
+
+def _submit(session, config: dict, block: str) -> Dict[str, Any]:
+    """Submit the block on the session's connection, which is kept open."""
+    response = session.post(
+        config["url"],
+        json={"jsonrpc": "2.0", "id": 0, "method": "submitblock",
+              "params": [block]},
+        auth=config.get("auth"),
+        timeout=config.get("timeout", TestConfig.DEFAULT_RPC_TIMEOUT))
+    response.raise_for_status()
+    return response.json()
+
+
+def _found(admin_config: dict, mined: str) -> tuple:
+    """The mining pool's found block of the hash, and the rig credited."""
+    try:
+        response = requests.get(
+            admin_config["base_url"] + "/v1/mining?format=json", timeout=30)
+        response.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        pytest.skip(f"admin mining snapshot unavailable: {e}")
+    snapshot = response.json()
+    blocks = [block for block in snapshot["blocks"] if block["hash"] == mined]
+    assert len(blocks) == 1
+    rigs = [rig for rig in snapshot["rigs"] if rig["id"] == blocks[0]["rig"]]
+    assert len(rigs) == 1
+    return blocks[0], rigs[0]
+
+
+@pytest.mark.requires_pool
+def test_submitblock_credits_rig(bitcoind_rpc_config, admin_config):
+    """
+    A submitted block is one share of its connection's rig, which the pool
+    registers with it and credits with the found block. A duplicate is neither
+    accepted nor rejected. Extends the chain.
+
+    The rig is active while its connection is open, so the block is submitted
+    on a kept connection and the pool read through the admin service.
+    """
+    mined, height, block = _mine(bitcoind_rpc_config)
+    with requests.Session() as session:
+        data = _submit(session, bitcoind_rpc_config, block)
+        assert data.get("error") is None
+        assert data["result"] is None
+
+        found, rig = _found(admin_config, mined)
+        assert found["height"] == height
+        assert rig["service"] == "bitcoind"
+        assert rig["accepted"] == 1
+        assert rig["blocks"] == 1
+        assert rig["rejected"] == 0
+        assert [share["result"] for share in rig["shares"]] == ["submitted"]
+        assert [share["height"] for share in rig["shares"]] == [height]
+
+        again = _submit(session, bitcoind_rpc_config, block)
+        assert again["result"] == "duplicate"
+        _, rig = _found(admin_config, mined)
+        assert rig["accepted"] == 1
+        assert rig["blocks"] == 1
+        assert rig["rejected"] == 0
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

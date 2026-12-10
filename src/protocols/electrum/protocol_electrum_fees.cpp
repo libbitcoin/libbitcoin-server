@@ -34,7 +34,7 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 using mode_t = node::estimate_mode;
 mode_t mode_from_string(const std::string& mode) NOEXCEPT
 {
-    if (mode.empty()) return mode_t::basic;
+    if (mode.empty()) return mode_t::economical;
     if (mode == "basic") return mode_t::basic;
     if (mode == "geometric") return mode_t::geometric;
     if (mode == "economical") return mode_t::economical;

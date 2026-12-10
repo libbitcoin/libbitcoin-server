@@ -243,10 +243,14 @@ export interface BlockchainEventStatus {
 
 export type BlockchainEventStatusHandler = (status: BlockchainEventStatus) => void;
 
+/** A request on the event socket, its reply as text, or as data if binary
+ * and a data handler is given. */
+export type SocketSend = (target: string, reply: (text: string) => void, data?: (bytes: ArrayBuffer) => void) => void;
+
 /** A party to the event socket: each request answered in request order, the
  * notifications the client does not consume, and each open and close. */
 export interface SocketChannel {
-  open(send: (target: string, reply: (text: string) => void) => void): void;
+  open(send: SocketSend): void;
   notify(text: string): void;
   close(): void;
 }

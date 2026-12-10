@@ -341,8 +341,8 @@ export async function fetchJson<T>(
   let url = normalized.includes('?')
     ? `${baseUrl}${normalized}`
     : `${baseUrl}${normalized}?format=json`;
-  if (turbo) {
-    url += url.includes('?') ? '&turbo=true' : '?turbo=true';
+  if (turbo === false) {
+    url += url.includes('?') ? '&turbo=false' : '?turbo=false';
   }
 
   // Independently cancellable requests must not share another caller's lifetime.
@@ -867,7 +867,7 @@ export function createLibbitcoinClient({
   let templateWatchers = 0;
   const statusListeners = new Set<BlockchainEventStatusHandler>();
   const channels = new Set<SocketChannel>();
-  let replies: ((text: string) => unknown)[] = [];
+  let replies: { text: (text: string) => unknown; data?: (bytes: ArrayBuffer) => unknown }[] = [];
   let socketOpen = false;
   let poller: ReturnType<typeof setInterval> | null = null;
   let socket: WebSocket | null = null;
@@ -1064,15 +1064,19 @@ export function createLibbitcoinClient({
   }
 
   // Each request on the open socket, its reply the next response.
-  function request(target: string, reply: (text: string) => unknown = () => undefined) {
+  function request(
+    target: string,
+    reply: (text: string) => unknown = () => undefined,
+    data?: (bytes: ArrayBuffer) => unknown
+  ) {
     if (socket?.readyState !== 1) return;
     socket.send(target);
-    replies.push(reply);
+    replies.push({ text: reply, data });
   }
 
   function openChannel(channel: SocketChannel) {
-    channel.open((target, reply) => {
-      request(target, reply);
+    channel.open((target, reply, data) => {
+      request(target, reply, data);
     });
   }
 
@@ -1137,6 +1141,7 @@ export function createLibbitcoinClient({
     try {
       closingSocket = false;
       socket = new WebSocket(websocketUrl);
+      socket.binaryType = 'arraybuffer';
       setEventTransport('connecting');
     } catch (error) {
       console.warn('Libbitcoin websocket unavailable, falling back to polling', error);
@@ -1213,11 +1218,17 @@ export function createLibbitcoinClient({
       if (socket !== activeSocket) return;
       void (async () => {
         try {
+          const data = replies[0]?.data;
+          if (event.data instanceof ArrayBuffer && data) {
+            replies.shift();
+            await data(event.data);
+            return;
+          }
           const text = await normalizeTextMessage(event.data);
           if (text === null || socket !== activeSocket) return;
           const notification = parseNotification(text);
           if (notification === null) {
-            await replies.shift()?.(text);
+            await replies.shift()?.text(text);
             return;
           }
           const height = parseTemplateSubscriptionMessage(text);
