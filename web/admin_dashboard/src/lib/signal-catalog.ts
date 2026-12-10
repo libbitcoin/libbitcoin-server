@@ -330,7 +330,7 @@ function createEventSignal(event: number): SignalDefinition {
     allowedMeasures: measuresForPayload(payloadKind),
     defaultMeasure: defaultMeasureForPayload(payloadKind),
     description:
-      event === 7
+      event === 9
         ? 'Newly archived transactions, including compact-block recovery. Occurrences measure archival, not all received transactions. Fee rate is normalized to sat/vB.'
         : payloadKind === 'unknown'
           ? 'Payload semantics are unknown; occurrence measurements are safe.'
