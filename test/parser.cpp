@@ -124,7 +124,7 @@ BC_AUTO_TEST_CASE(parser__parse__net_long_form__regtest_defaults)
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(2, argv, error));
     BC_REQUIRE(instance.configured.bitcoin.network == selection::regtest);
-    BC_REQUIRE_EQUAL(instance.configured.server.wallet.witness_prefix, "bcrt");
+    BC_REQUIRE_EQUAL(instance.configured.bitcoin.prefix.p2w, "bcrt");
 }
 
 BC_AUTO_TEST_CASE(parser__parse__net_bare__false)
@@ -510,6 +510,35 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_enabled__largest_address_coinbase)
     BC_REQUIRE(instance.parse(3, argv, error));
     BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 656u);
     BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+}
+
+BC_AUTO_TEST_CASE(parser__parse__prefix__configured)
+{
+    const auto config = write_config("[prefix]\np2kh = 111\np2sh = 196\nwif = 239\nwitness = tb\nsilent = tsp\nsilent_scan = tspscan\nsilent_spend = tspspend\nhd_private = 70615956\nhd_public = 70617039\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    const auto& prefix = instance.configured.bitcoin.prefix;
+    BC_REQUIRE_EQUAL(prefix.p2kh, system::wallet::ctx::btc::test.p2kh);
+    BC_REQUIRE_EQUAL(prefix.p2sh, system::wallet::ctx::btc::test.p2sh);
+    BC_REQUIRE_EQUAL(prefix.wif, system::wallet::ctx::btc::test.wif);
+    BC_REQUIRE_EQUAL(prefix.p2w, system::wallet::ctx::btc::test.p2w);
+    BC_REQUIRE_EQUAL(prefix.sp, system::wallet::ctx::btc::test.sp);
+    BC_REQUIRE_EQUAL(prefix.sp_scan, system::wallet::ctx::btc::test.sp_scan);
+    BC_REQUIRE_EQUAL(prefix.sp_spend, system::wallet::ctx::btc::test.sp_spend);
+    BC_REQUIRE_EQUAL(prefix.hd_prefixes(), system::wallet::ctx::btc::test.hd_prefixes());
+}
+
+BC_AUTO_TEST_CASE(parser__parse__prefix_on_testnet4__configured_governs)
+{
+    const auto config = write_config("[bitcoin]\nnetwork = testnet4\n[prefix]\nwitness = xx\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    BC_REQUIRE_EQUAL(instance.configured.bitcoin.prefix.p2w, "xx");
+    BC_REQUIRE_EQUAL(instance.configured.bitcoin.prefix.p2kh, system::wallet::ctx::btc::test.p2kh);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_payout_address__address_coinbase)

@@ -285,7 +285,6 @@ struct stratum_sl_regtest_setup_fixture
         {
             using namespace system::chain;
             config.bitcoin = system::settings{ selection::regtest };
-            config.server.wallet = { selection::regtest };
             config.server.stratum_sl.payout_address =
                 address(0x42, selection::regtest);
         })
@@ -307,7 +306,6 @@ struct stratum_sl_open_regtest_setup_fixture
         {
             using namespace system::chain;
             config.bitcoin = system::settings{ selection::regtest };
-            config.server.wallet = { selection::regtest };
             config.server.stratum_sl.graffiti_budget = 8;
             config.server.stratum_sl.miner_outputs = 4;
         })
@@ -329,7 +327,6 @@ struct stratum_sl_tagged_open_regtest_setup_fixture
         {
             using namespace system::chain;
             config.bitcoin = system::settings{ selection::regtest };
-            config.server.wallet = { selection::regtest };
             config.server.stratum_sl.coinbase_tag = "/pool/";
             config.server.stratum_sl.graffiti_budget = 8;
             config.server.stratum_sl.miner_outputs = 4;

@@ -98,7 +98,6 @@ settings::settings(system::chain::selection context,
     const embedded_pages& native_pages,
     const embedded_pages& admin_pages) NOEXCEPT
   : network(context),
-    wallet(context),
     admin("admin", admin_pages),
     native("native", native_pages)
 {
@@ -222,9 +221,8 @@ code settings::initialize() NOEXCEPT
     stratum_v2.default_buffers();
     stratum_sl.default_buffers();
 
-    // Stratum local parses its payout address with the wallet prefixes, and
-    // assigns all of the extranonce to a session when jobs are signed.
-    stratum_sl.prefixes = wallet.to_context();
+    // Stratum local assigns all of the extranonce to a session when jobs are
+    // signed.
     stratum_sl.signed_jobs = !signet.keys.empty();
 
     const auto initialize = [this](auto& service) NOEXCEPT
@@ -249,7 +247,7 @@ code settings::initialize() NOEXCEPT
     return initialize(zmq);
 }
 
-// settings::wallet_settings
+// settings::signet_settings
 // The challenge must be p2pk or bare multisig, each key of it, and enough
 // keys to satisfy it.
 code settings::signet_settings::initialize(const system::chain::script& challenge,
@@ -309,56 +307,6 @@ code settings::signet_settings::initialize(const system::chain::script& challeng
         secrets.push_back(item.second);
 
     return error::success;
-}
-
-settings::wallet_settings::wallet_settings() NOEXCEPT
-  : wallet_settings(system::chain::selection::mainnet)
-{
-}
-
-static const context& to_wallet_context(
-    system::chain::selection context) NOEXCEPT
-{
-    switch (context)
-    {
-        case system::chain::selection::testnet3:
-        case system::chain::selection::testnet4:
-        case system::chain::selection::testnet5:
-        case system::chain::selection::signet:
-            return ctx::btc::test;
-        case system::chain::selection::regtest:
-            return ctx::btc::regtest;
-        case system::chain::selection::mainnet:
-        case system::chain::selection::none:
-        default:
-            return ctx::btc::main;
-    }
-}
-
-settings::wallet_settings::wallet_settings(
-    system::chain::selection context) NOEXCEPT
-{
-    const auto& value = to_wallet_context(context);
-    p2kh_prefix = value.p2kh;
-    p2sh_prefix = value.p2sh;
-    wif_prefix = value.wif;
-    witness_prefix = value.p2w;
-    silent_prefix = value.sp;
-    hd_private_prefix = value.hd.prv;
-    hd_public_prefix = value.hd.pub;
-}
-
-context settings::wallet_settings::to_context() const NOEXCEPT
-{
-    return
-    {
-        { hd_private_prefix, hd_public_prefix },
-        witness_prefix,
-        p2kh_prefix,
-        p2sh_prefix,
-        wif_prefix,
-        silent_prefix
-    };
 }
 
 // settings::embedded_pages

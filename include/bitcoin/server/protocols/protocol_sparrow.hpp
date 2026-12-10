@@ -45,7 +45,7 @@ public:
         const options_t& options) NOEXCEPT
       : server::protocol_electrum(session, channel, options),
         network::tracker<protocol_sparrow>(session->log),
-        prefix_(session->server_settings().wallet.silent_prefix)
+        prefix_(session->system_settings().prefix.sp)
     {
     }
 

@@ -40,6 +40,7 @@ code configuration::initialize() NOEXCEPT
     if (const auto ec = node::configuration::initialize())
         return ec;
 
+    server.stratum_sl.prefixes = bitcoin.prefix;
     if (const auto ec = server.initialize())
         return ec;
 
@@ -55,12 +56,8 @@ code configuration::initialize_signet() NOEXCEPT
     if (!bitcoin.forks.signet)
         return error::success;
 
-    using namespace system::wallet;
-    const auto& wallet = server.wallet;
-    const auto versions = ec_private::to_versions(wallet.p2kh_prefix,
-        wallet.wif_prefix);
-
-    auto ec = server.signet.initialize(bitcoin.signet_challenge, versions);
+    auto ec = server.signet.initialize(bitcoin.signet_challenge,
+        bitcoin.prefix.versions());
     const auto stratum = server.stratum_v1.enabled() ||
         server.stratum_v2.enabled() || server.stratum_sl.enabled();
 
@@ -77,7 +74,7 @@ code configuration::initialize_signet() NOEXCEPT
 code configuration::initialize_wallet() NOEXCEPT
 {
     const auto& wallet = server.wallet;
-    const auto context = wallet.to_context();
+    const auto& context = bitcoin.prefix;
     const auto valid = [&](const std::string& account) NOEXCEPT
     {
         const system::wallet::descriptor watched{ account, context };

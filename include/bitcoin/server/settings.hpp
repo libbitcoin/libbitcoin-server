@@ -474,22 +474,9 @@ public:
         page_tags tags_{};
     };
 
-    /// Address encoding, implied by coin and network (not by forks).
+    /// Donation and admin wallet accounts.
     struct BCS_API wallet_settings
     {
-        DEFAULT_COPY_MOVE_DESTRUCT(wallet_settings);
-
-        wallet_settings() NOEXCEPT;
-        wallet_settings(system::chain::selection context) NOEXCEPT;
-
-        uint8_t p2kh_prefix;
-        uint8_t p2sh_prefix;
-        uint8_t wif_prefix;
-        std::string witness_prefix;
-        std::string silent_prefix;
-        uint32_t hd_private_prefix;
-        uint32_t hd_public_prefix;
-
         /// Donation payment address of the node.
         std::string donate_address{};
 
@@ -501,9 +488,6 @@ public:
 
         /// Account descriptors of the admin wallet.
         std::vector<std::string> accounts{};
-
-        /// The configured prefixes as a wallet context.
-        system::wallet::context to_context() const NOEXCEPT;
     };
 
     /// Signet block signing by the mining services.

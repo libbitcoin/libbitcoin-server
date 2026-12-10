@@ -202,11 +202,11 @@ void server_node::start_stratum_v1(const code& ec,
     }
 
     const auto& stratum = config_.server.stratum_v1;
-    const auto& wallet = config_.server.wallet;
+    const auto& prefix = config_.bitcoin.prefix;
     system::chain::script payout{};
     if (stratum.enabled() && !stratum.payout_address.empty() &&
-        output_script(payout, stratum.payout_address, wallet.p2kh_prefix,
-            wallet.p2sh_prefix, wallet.witness_prefix))
+        output_script(payout, stratum.payout_address, prefix.p2kh,
+            prefix.p2sh, prefix.p2w))
     {
         handler(network::error::invalid_configuration);
         return;

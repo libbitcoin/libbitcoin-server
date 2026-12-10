@@ -103,11 +103,11 @@ public:
         network::tracker<protocol_bitcoind>(session->log),
         channel_(std::dynamic_pointer_cast<channel_t>(channel)),
         options_(options),
-        p2kh_(session->server_settings().wallet.p2kh_prefix),
-        p2sh_(session->server_settings().wallet.p2sh_prefix),
+        p2kh_(session->system_settings().prefix.p2kh),
+        p2sh_(session->system_settings().prefix.p2sh),
         flags_(session->system_settings().flags()),
-        witness_(session->server_settings().wallet.witness_prefix),
-        context_(session->server_settings().wallet.to_context())
+        witness_(session->system_settings().prefix.p2w),
+        context_(session->system_settings().prefix)
     {
     }
 

@@ -97,7 +97,7 @@ void parser::derive_coinbase() NOEXCEPT
 
     size_t weight{};
     size_t sigops{};
-    const auto& wallet = configured.server.wallet;
+    const auto& prefix = configured.bitcoin.prefix;
     const auto reserve = [&](const settings::mining_server& stratum) NOEXCEPT
     {
         if (!stratum.enabled())
@@ -110,7 +110,7 @@ void parser::derive_coinbase() NOEXCEPT
         {
             chain::script out{};
             const auto ec = output_script(out, stratum.payout_address,
-                wallet.p2kh_prefix, wallet.p2sh_prefix, wallet.witness_prefix);
+                prefix.p2kh, prefix.p2sh, prefix.p2w);
 
             if (!ec)
             {
@@ -332,7 +332,6 @@ void parser::reset_network(chain::selection context) NOEXCEPT
     configured.network = network::settings{ context };
     configured.node = node::settings{ context };
     configured.server.network = context;
-    configured.server.wallet = server::settings::wallet_settings{ context };
 
     BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
     for (const auto& option: settings().options())
@@ -1330,42 +1329,54 @@ options_metadata parser::load_settings() THROWS
         "The socks5 proxy endpoint (port required)."
     )
 
-    /* [wallet] */
+    /* [prefix] */
     (
-        "wallet.p2kh_prefix",
-        setting<uint8_t>(&configured.server.wallet.p2kh_prefix),
+        "prefix.p2kh",
+        setting<uint8_t>(&configured.bitcoin.prefix.p2kh),
         "The pay-to-public-key-hash address prefix, defaults to {} (use '111' for testnet)."
     )
     (
-        "wallet.p2sh_prefix",
-        setting<uint8_t>(&configured.server.wallet.p2sh_prefix),
+        "prefix.p2sh",
+        setting<uint8_t>(&configured.bitcoin.prefix.p2sh),
         "The pay-to-script-hash address prefix, defaults to {} (use '196' for testnet)."
     )
     (
-        "wallet.wif_prefix",
-        setting<uint8_t>(&configured.server.wallet.wif_prefix),
+        "prefix.wif",
+        setting<uint8_t>(&configured.bitcoin.prefix.wif),
         "The wallet import format prefix, defaults to {} (use '239' for testnet)."
     )
     (
-        "wallet.witness_prefix",
-        setting<std::string>(&configured.server.wallet.witness_prefix),
+        "prefix.witness",
+        setting<std::string>(&configured.bitcoin.prefix.p2w),
         "The witness address prefix, defaults to {} (use 'tb' for testnet)."
     )
     (
-        "wallet.silent_prefix",
-        setting<std::string>(&configured.server.wallet.silent_prefix),
+        "prefix.silent",
+        setting<std::string>(&configured.bitcoin.prefix.sp),
         "The silent payment address prefix, defaults to {} (use 'tsp' for testnet)."
     )
     (
-        "wallet.hd_private_prefix",
-        setting<uint32_t>(&configured.server.wallet.hd_private_prefix),
+        "prefix.silent_scan",
+        setting<std::string>(&configured.bitcoin.prefix.sp_scan),
+        "The silent payment scan key prefix, defaults to {} (use 'tspscan' for testnet)."
+    )
+    (
+        "prefix.silent_spend",
+        setting<std::string>(&configured.bitcoin.prefix.sp_spend),
+        "The silent payment spend key prefix, defaults to {} (use 'tspspend' for testnet)."
+    )
+    (
+        "prefix.hd_private",
+        setting<uint32_t>(&configured.bitcoin.prefix.hd.prv),
         "The extended private key prefix, defaults to {} (use '70615956' for testnet)."
     )
     (
-        "wallet.hd_public_prefix",
-        setting<uint32_t>(&configured.server.wallet.hd_public_prefix),
+        "prefix.hd_public",
+        setting<uint32_t>(&configured.bitcoin.prefix.hd.pub),
         "The extended public key prefix, defaults to {} (use '70617039' for testnet)."
     )
+
+    /* [wallet] */
     (
         "wallet.donate_address",
         setting<std::string>(&configured.server.wallet.donate_address),

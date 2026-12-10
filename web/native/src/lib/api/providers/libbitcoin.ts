@@ -223,10 +223,12 @@ const configurationSchema = z.object({
   }),
   node: z.object({ network: z.string().trim().min(1) }).catchall(z.unknown()),
   network: z.record(z.string(), z.unknown()),
-  wallet: z.object({
+  prefix: z.object({
     p2kh: z.number().int().min(0).max(255),
     p2sh: z.number().int().min(0).max(255),
     witness: z.string().trim().min(1),
+  }),
+  wallet: z.object({
     donate_address: z.string().nullable().optional(),
     donate_name: z.string().nullable().optional(),
     donate_message: z.string().nullable().optional(),
@@ -251,7 +253,7 @@ function normalizeConfiguration(raw: unknown): BlockchainClientConfiguration {
   if (!parsed.success) {
     throw new Error('Invalid server configuration');
   }
-  const { store, node, wallet, forks, network } = parsed.data;
+  const { store, node, prefix, wallet, forks, network } = parsed.data;
   const served = raw as { server?: Record<string, AdvertisedService> };
   const flags = (source: Record<string, unknown>) =>
     Object.fromEntries(
@@ -272,7 +274,7 @@ function normalizeConfiguration(raw: unknown): BlockchainClientConfiguration {
     coin: enabledForks.includes('ltc_scrypt_proof_of_work') ? 'litecoin' : 'bitcoin',
     network: node.network,
     forks: enabledForks,
-    wallet: { p2pkh: wallet.p2kh, p2sh: wallet.p2sh, hrp: wallet.witness },
+    wallet: { p2pkh: prefix.p2kh, p2sh: prefix.p2sh, hrp: prefix.witness },
     ...(wallet.donate_address ? { donateAddress: wallet.donate_address } : {}),
     ...(wallet.donate_name ? { donateName: wallet.donate_name } : {}),
     ...(wallet.donate_message ? { donateMessage: wallet.donate_message } : {}),

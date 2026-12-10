@@ -8,6 +8,8 @@ interface Prefixes {
   wif: Readonly<Record<number, string>>;
   witness: Readonly<Record<string, string>>;
   silent: Readonly<Record<string, string>>;
+  silentScan: Readonly<Record<string, string>>;
+  silentSpend: Readonly<Record<string, string>>;
   hdPrivate: Readonly<Record<number, string>>;
   hdPublic: Readonly<Record<number, string>>;
 }
@@ -18,7 +20,9 @@ const PREFIXES: Readonly<Record<Coin, Prefixes>> = {
     p2sh: { 5: 'mainnet (3)', 196: 'test networks (2)' },
     wif: { 128: 'mainnet (5, K, L)', 239: 'test networks (9, c)' },
     witness: { bc: 'mainnet', tb: 'testnet and signet', bcrt: 'regtest' },
-    silent: { sp: 'mainnet', tsp: 'testnet and signet', sprt: 'regtest' },
+    silent: { sp: 'mainnet', tsp: 'test networks' },
+    silentScan: { spscan: 'mainnet', tspscan: 'test networks' },
+    silentSpend: { spspend: 'mainnet', tspspend: 'test networks' },
     hdPrivate: {
       0x0488ade4: 'mainnet (xprv)',
       0x049d7878: 'mainnet BIP49 (yprv)',
@@ -47,6 +51,8 @@ const PREFIXES: Readonly<Record<Coin, Prefixes>> = {
     wif: { 176: 'mainnet (6, T)', 239: 'test networks (9, c)' },
     witness: { ltc: 'mainnet', tltc: 'testnet', rltc: 'regtest' },
     silent: {},
+    silentScan: {},
+    silentSpend: {},
     hdPrivate: {
       0x0488ade4: 'mainnet (xprv)',
       0x019d9cfe: 'mainnet (Ltpv)',

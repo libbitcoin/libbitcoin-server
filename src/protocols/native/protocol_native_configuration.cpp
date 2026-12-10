@@ -49,6 +49,7 @@ void protocol_native::handle_get_configuration(const code& ec,
     const auto& node = node_settings();
     const auto& peer = network_settings();
     const auto& fork = system_settings().forks;
+    const auto& prefix = system_settings().prefix;
     const auto& wallet = server_settings().wallet;
     const auto silent = query.silent_enabled() ?
         json::value(query.silent_start_height()) : json::value(nullptr);
@@ -120,15 +121,21 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "privacy", node.provide_privacy }
             }
         },
+        { "prefix", json::object
+            {
+                { "p2kh", prefix.p2kh },
+                { "p2sh", prefix.p2sh },
+                { "wif", prefix.wif },
+                { "witness", prefix.p2w },
+                { "silent", prefix.sp },
+                { "silent_scan", prefix.sp_scan },
+                { "silent_spend", prefix.sp_spend },
+                { "hd_private", prefix.hd.prv },
+                { "hd_public", prefix.hd.pub }
+            }
+        },
         { "wallet", json::object
             {
-                { "p2kh", wallet.p2kh_prefix },
-                { "p2sh", wallet.p2sh_prefix },
-                { "wif", wallet.wif_prefix },
-                { "witness", wallet.witness_prefix },
-                { "silent", wallet.silent_prefix },
-                { "hd_private", wallet.hd_private_prefix },
-                { "hd_public", wallet.hd_public_prefix },
                 { "donate_address", nullable(wallet.donate_address) },
                 { "donate_name", nullable(wallet.donate_name) },
                 { "donate_message", nullable(wallet.donate_message) }

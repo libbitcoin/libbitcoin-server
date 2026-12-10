@@ -832,123 +832,6 @@ BC_AUTO_TEST_CASE(server__stratum_v2_server__defaults__expected)
     BC_REQUIRE(server.expiration() == minutes(0));
 }
 
-
-// [wallet]
-
-#define MAINNET_M "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi"
-#define TESTNET_M "tprv8ZgxMBicQKsPeDgjzdC36fs6bMjGApWDNLR9erAXMs5skhMv36j9MV5ecvfavji5khqjWaWSFhN3YcCUUdiKH6isR4Pwy3U5y5egddBr16m"
-
-BC_AUTO_TEST_CASE(wallet__defaults__mainnet__expected)
-{
-    const server::settings::wallet_settings instance{ selection::mainnet };
-    BC_REQUIRE_EQUAL(instance.p2kh_prefix, prefix::p2kh::main::btc);
-    BC_REQUIRE_EQUAL(instance.p2sh_prefix, prefix::p2sh::main::btc);
-    BC_REQUIRE_EQUAL(instance.wif_prefix, prefix::wif::main::btc);
-    BC_REQUIRE_EQUAL(instance.witness_prefix, prefix::p2w::main::btc);
-    BC_REQUIRE_EQUAL(instance.silent_prefix, prefix::sp::main::btc);
-    BC_REQUIRE_EQUAL(instance.hd_private_prefix, prefix::hd::main::btc.prv);
-    BC_REQUIRE_EQUAL(instance.hd_public_prefix, prefix::hd::main::btc.pub);
-    BC_REQUIRE(instance.donate_address.empty());
-    BC_REQUIRE(instance.donate_name.empty());
-    BC_REQUIRE(instance.donate_message.empty());
-    BC_REQUIRE(instance.accounts.empty());
-}
-
-BC_AUTO_TEST_CASE(wallet__defaults__testnet__expected)
-{
-    const server::settings::wallet_settings instance{ selection::testnet3 };
-    BC_REQUIRE_EQUAL(instance.p2kh_prefix, prefix::p2kh::test::btc);
-    BC_REQUIRE_EQUAL(instance.p2sh_prefix, prefix::p2sh::test::btc);
-    BC_REQUIRE_EQUAL(instance.wif_prefix, prefix::wif::test::btc);
-    BC_REQUIRE_EQUAL(instance.witness_prefix, prefix::p2w::test::btc);
-    BC_REQUIRE_EQUAL(instance.silent_prefix, prefix::sp::test::btc);
-    BC_REQUIRE_EQUAL(instance.hd_private_prefix, prefix::hd::test::btc.prv);
-    BC_REQUIRE_EQUAL(instance.hd_public_prefix, prefix::hd::test::btc.pub);
-}
-
-BC_AUTO_TEST_CASE(wallet__defaults__signet__testnet_expected)
-{
-    const server::settings::wallet_settings instance{ selection::signet };
-    BC_REQUIRE_EQUAL(instance.p2kh_prefix, prefix::p2kh::test::btc);
-    BC_REQUIRE_EQUAL(instance.p2sh_prefix, prefix::p2sh::test::btc);
-    BC_REQUIRE_EQUAL(instance.wif_prefix, prefix::wif::test::btc);
-    BC_REQUIRE_EQUAL(instance.witness_prefix, prefix::p2w::test::btc);
-    BC_REQUIRE_EQUAL(instance.silent_prefix, prefix::sp::test::btc);
-    BC_REQUIRE_EQUAL(instance.hd_private_prefix, prefix::hd::test::btc.prv);
-    BC_REQUIRE_EQUAL(instance.hd_public_prefix, prefix::hd::test::btc.pub);
-}
-
-BC_AUTO_TEST_CASE(wallet__defaults__regtest__testnet_versions_with_regtest_witness)
-{
-    const server::settings::wallet_settings instance{ selection::regtest };
-    BC_REQUIRE_EQUAL(instance.p2kh_prefix, prefix::p2kh::test::btc);
-    BC_REQUIRE_EQUAL(instance.p2sh_prefix, prefix::p2sh::test::btc);
-    BC_REQUIRE_EQUAL(instance.wif_prefix, prefix::wif::test::btc);
-    BC_REQUIRE_EQUAL(instance.witness_prefix, prefix::p2w::regtest::btc);
-    BC_REQUIRE_EQUAL(instance.silent_prefix, prefix::sp::regtest::btc);
-    BC_REQUIRE_EQUAL(instance.hd_private_prefix, prefix::hd::test::btc.prv);
-}
-
-BC_AUTO_TEST_CASE(wallet__to_context__mainnet__matches_predefined)
-{
-    const server::settings::wallet_settings instance{ selection::mainnet };
-    BC_REQUIRE_EQUAL(instance.to_context().hd_prefixes(), ctx::btc::main.hd_prefixes());
-    BC_REQUIRE_EQUAL(instance.to_context().versions(), ctx::btc::main.versions());
-    BC_REQUIRE_EQUAL(instance.to_context().p2w, ctx::btc::main.p2w);
-    BC_REQUIRE_EQUAL(instance.to_context().sp, ctx::btc::main.sp);
-}
-
-BC_AUTO_TEST_CASE(wallet__to_context__regtest__matches_predefined)
-{
-    const server::settings::wallet_settings instance{ selection::regtest };
-    BC_REQUIRE_EQUAL(instance.to_context().hd_prefixes(), ctx::btc::regtest.hd_prefixes());
-    BC_REQUIRE_EQUAL(instance.to_context().versions(), ctx::btc::regtest.versions());
-    BC_REQUIRE_EQUAL(instance.to_context().p2w, ctx::btc::regtest.p2w);
-    BC_REQUIRE_EQUAL(instance.to_context().sp, ctx::btc::regtest.sp);
-}
-
-BC_AUTO_TEST_CASE(wallet__to_context__testnet__parses_testnet_descriptor_only)
-{
-    const server::settings::wallet_settings instance{ selection::testnet3 };
-    BC_REQUIRE(descriptor("pkh(" TESTNET_M "/1/*)", instance.to_context()));
-    BC_REQUIRE(!descriptor("pkh(" MAINNET_M "/1/*)", instance.to_context()));
-}
-
-BC_AUTO_TEST_CASE(wallet__to_context__mainnet__parses_mainnet_descriptor_only)
-{
-    const server::settings::wallet_settings instance{ selection::mainnet };
-    BC_REQUIRE(descriptor("pkh(" MAINNET_M "/1/*)", instance.to_context()));
-    BC_REQUIRE(!descriptor("pkh(" TESTNET_M "/1/*)", instance.to_context()));
-}
-
-BC_AUTO_TEST_CASE(wallet__to_context__configured_prefixes__override_network)
-{
-    server::settings::wallet_settings instance{ selection::mainnet };
-    instance.hd_private_prefix = prefix::hd::test::btc.prv;
-    instance.hd_public_prefix = prefix::hd::test::btc.pub;
-    BC_REQUIRE(descriptor("pkh(" TESTNET_M "/1/*)", instance.to_context()));
-}
-
-BC_AUTO_TEST_CASE(wallet__default_construct__mainnet__expected)
-{
-    const server::settings::wallet_settings instance{};
-    BC_REQUIRE_EQUAL(instance.p2kh_prefix, prefix::p2kh::main::btc);
-    BC_REQUIRE_EQUAL(instance.p2sh_prefix, prefix::p2sh::main::btc);
-    BC_REQUIRE_EQUAL(instance.wif_prefix, prefix::wif::main::btc);
-    BC_REQUIRE_EQUAL(instance.witness_prefix, prefix::p2w::main::btc);
-    BC_REQUIRE_EQUAL(instance.hd_private_prefix, prefix::hd::main::btc.prv);
-    BC_REQUIRE_EQUAL(instance.hd_public_prefix, prefix::hd::main::btc.pub);
-}
-
-BC_AUTO_TEST_CASE(wallet__copy_construct__testnet__expected)
-{
-    const server::settings::wallet_settings original{ selection::testnet3 };
-    const server::settings::wallet_settings instance{ original };
-    BC_REQUIRE_EQUAL(instance.p2kh_prefix, prefix::p2kh::test::btc);
-    BC_REQUIRE_EQUAL(instance.witness_prefix, prefix::p2w::test::btc);
-    BC_REQUIRE_EQUAL(instance.hd_public_prefix, prefix::hd::test::btc.pub);
-}
-
 BC_AUTO_TEST_CASE(server__settings__initialize__native_safes_without_certificate__native_failure)
 {
     const auto undefined = server::settings::embedded_pages{};
@@ -1040,6 +923,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_payout__payout_script
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.connections = 1;
     instance.stratum_sl.payout_address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+    instance.stratum_sl.prefixes = system::settings{ selection::mainnet }.prefix;
     BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
     BC_REQUIRE_EQUAL(instance.stratum_sl.payout.to_data(false), system::base16_chunk("0014751e76e8199196d454941c45d1b3a323f1433bd6"));
 }
@@ -1110,7 +994,6 @@ BC_AUTO_TEST_CASE(server__settings__initialize_testnet4__offset_ports_testnet_wa
     const server::settings::embedded_pages pages{};
     server::settings instance{ selection::testnet4, pages, pages };
     BC_REQUIRE(instance.network == selection::testnet4);
-    BC_REQUIRE_EQUAL(instance.wallet.witness_prefix, "tb");
     BC_REQUIRE(!instance.initialize());
     BC_REQUIRE_EQUAL(instance.admin.bind_port, 48080u);
     BC_REQUIRE_EQUAL(instance.admin.safe_port, 48043u);
@@ -1139,7 +1022,6 @@ BC_AUTO_TEST_CASE(server__settings__initialize_testnet5__offset_ports_testnet_wa
     const server::settings::embedded_pages pages{};
     server::settings instance{ selection::testnet5, pages, pages };
     BC_REQUIRE(instance.network == selection::testnet5);
-    BC_REQUIRE_EQUAL(instance.wallet.witness_prefix, "tb");
     BC_REQUIRE(!instance.initialize());
     BC_REQUIRE_EQUAL(instance.admin.bind_port, 58080u);
     BC_REQUIRE_EQUAL(instance.admin.safe_port, 58043u);

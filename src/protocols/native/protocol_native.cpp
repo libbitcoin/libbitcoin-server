@@ -607,9 +607,9 @@ code protocol_native::to_target(rpc::request_t& out,
         return error::invalid_hash;
 
     chain::script script{};
-    const auto& prefixes = server_settings().wallet;
-    if (output_script(script, *address, prefixes.p2kh_prefix,
-        prefixes.p2sh_prefix, prefixes.witness_prefix))
+    const auto& prefixes = system_settings().prefix;
+    if (output_script(script, *address, prefixes.p2kh,
+        prefixes.p2sh, prefixes.p2w))
         return error::invalid_hash;
 
     params.erase(found);

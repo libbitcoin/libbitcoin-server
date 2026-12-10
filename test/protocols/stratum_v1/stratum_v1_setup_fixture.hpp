@@ -244,7 +244,6 @@ struct stratum_v1_regtest_setup_fixture
         {
             using namespace system::chain;
             config.bitcoin = system::settings{ selection::regtest };
-            config.server.wallet = { selection::regtest };
             config.server.stratum_v1.payout_address =
                 address(0x42, selection::regtest);
         })
