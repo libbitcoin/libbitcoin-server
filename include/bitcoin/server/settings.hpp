@@ -224,9 +224,6 @@ public:
         /// Arbitrary name returned by server.version and server.features.
         std::string server_name{ BC_ELECTRUM_SERVER_NAME };
 
-        /// Arbitrary string returned by server.donation_address.
-        std::string donation_address{};
-
         /// Arbitrary string returned by server.banner.
         std::string banner_message{};
 

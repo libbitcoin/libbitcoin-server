@@ -52,6 +52,7 @@ public:
         p2sh_(session->server_settings().wallet.p2sh_prefix),
         flags_(session->system_settings().flags()),
         witness_(session->server_settings().wallet.witness_prefix),
+        donate_(session->server_settings().wallet.donate_address),
         ping_timer_(std::make_shared<network::deadline>(session->log,
             channel->strand())),
         channel_(std::dynamic_pointer_cast<channel_t>(channel)),
@@ -536,6 +537,7 @@ private:
     const uint8_t p2sh_;
     const uint32_t flags_;
     const std::string witness_;
+    const std::string donate_;
     network::deadline::ptr ping_timer_;
     std::atomic_bool subscribed_height_{};
     std::atomic_bool subscribed_header_{};

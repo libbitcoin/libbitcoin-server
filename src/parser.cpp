@@ -2149,11 +2149,6 @@ options_metadata parser::load_settings() THROWS
         "String returned by server.version, defaults to {}."
     )
     (
-        "electrum.donation_address",
-        setting<std::string>(&configured.server.electrum.donation_address),
-        "String returned by server.donation_address, defaults to {}."
-    )
-    (
         "electrum.banner_message",
         setting<std::string>(&configured.server.electrum.banner_message),
         "String returned by server.banner, defaults to {}."
@@ -2335,11 +2330,6 @@ options_metadata parser::load_settings() THROWS
         "sparrow.server_name",
         setting<std::string>(&configured.server.sparrow.server_name),
         "String returned by server.version, defaults to {}."
-    )
-    (
-        "sparrow.donation_address",
-        setting<std::string>(&configured.server.sparrow.donation_address),
-        "String returned by server.donation_address, defaults to {}."
     )
     (
         "sparrow.banner_message",

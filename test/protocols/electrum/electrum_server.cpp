@@ -117,7 +117,7 @@ BC_AUTO_TEST_CASE(electrum__server_donation_address__jsonrpc_1__expected)
     const auto response = get(R"({"jsonrpc":"1.0","id":43,"method":"server.donation_address","params":[]})" "\n");
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
     REQUIRE_NO_THROW_TRUE(response.at("result").is_string());
-    BC_REQUIRE_EQUAL(response.at("result").as_string(), "donation_address");
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 }
 
 BC_AUTO_TEST_CASE(electrum__server_donation_address__jsonrpc_2__expected)
@@ -127,7 +127,7 @@ BC_AUTO_TEST_CASE(electrum__server_donation_address__jsonrpc_2__expected)
     const auto response = get(R"({"jsonrpc":"2.0","id":43,"method":"server.donation_address"})" "\n");
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
     REQUIRE_NO_THROW_TRUE(response.at("result").is_string());
-    BC_REQUIRE_EQUAL(response.at("result").as_string(), "donation_address");
+    BC_REQUIRE_EQUAL(response.at("result").as_string(), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
 }
 
 // server.features
