@@ -178,11 +178,11 @@ BC_AUTO_TEST_CASE(admin__native_configuration__disabled_payout_address__empty)
 BC_AUTO_TEST_CASE(admin__native_configuration__donate_payout_accounts__ordered)
 {
     config_.server.wallet.donate_address = system::wallet::address{ "1BitcoinEaterAddressDontSendf59kuE" };
-    config_.server.wallet.accounts = { system::wallet::descriptor{ "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)" }, system::wallet::descriptor{ "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)" } };
+    config_.server.wallet.accounts = { system::wallet::descriptor{ "addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)", system::wallet::btc_mainnet, false }, system::wallet::descriptor{ "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)", system::wallet::btc_mainnet, false } };
     config_.server.stratum_v1.connections = 1;
     config_.server.stratum_v1.payout_address = system::wallet::address{ "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" };
     const auto response = get_json("/v1/configuration?format=json");
-    const std::string expected{ R"json({"donate":"addr(1BitcoinEaterAddressDontSendf59kuE)","stratum_v1":"addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)","account1":"addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)#rsjl0crt","account2":"addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)#632p52jr"})json" };
+    const std::string expected{ R"json({"donate":"addr(1BitcoinEaterAddressDontSendf59kuE)","stratum_v1":"addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)","account1":"addr(3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy)","account2":"addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)"})json" };
     BC_REQUIRE_EQUAL(system::json::serialize(response.at("admin").at("accounts")), expected);
 }
 

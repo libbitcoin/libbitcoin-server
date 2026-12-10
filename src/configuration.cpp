@@ -91,7 +91,7 @@ code configuration::initialize_wallet() NOEXCEPT
     wallet.accounts.clear();
     for (const auto& account: wallet.accounts_)
     {
-        const system::wallet::descriptor watched{ account, prefix };
+        const system::wallet::descriptor watched{ account, prefix, false };
         if (!watched || watched.has_private_keys())
             return failed();
 
