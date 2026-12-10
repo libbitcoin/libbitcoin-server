@@ -106,7 +106,8 @@ protected:
     void do_event(uint8_t event_, uint64_t zulu, uint64_t value) NOEXCEPT;
     void do_log(uint8_t level, uint64_t zulu,
         const std::string& message) NOEXCEPT;
-    void do_mining(uint8_t event_, uint64_t value) NOEXCEPT;
+    void do_mining(uint8_t event_,
+        const network::logger::object& value) NOEXCEPT;
 
 private:
     using interest_t = network::logger::interest;

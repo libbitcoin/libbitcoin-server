@@ -80,18 +80,18 @@ static system::json::object to_share(const mining_view::share& share) NOEXCEPT
     };
 }
 
-// The share of the link, with the hash of its block if it is of one.
-static system::json::object to_credit(database::share_link::integer link,
-    const mining_view::credit& credit) NOEXCEPT
+// The name of a mining pool event.
+static std::string to_name(uint8_t event_) NOEXCEPT
 {
-    auto out = to_share(credit.share);
-    out["share"] = link;
-    out["rig"] = std::to_string(credit.rig);
-    out["worker"] = credit.worker;
-    if (credit.share.block)
-        out["hash"] = encode_hash(credit.hash);
-
-    return out;
+    switch (event_)
+    {
+        case node::events::rig_registered: return "registered";
+        case node::events::rig_deregistered: return "deregistered";
+        case node::events::share_accepted: return "accepted";
+        case node::events::share_rejected: return "rejected";
+        case node::events::block_found: return "found";
+        default: return {};
+    }
 }
 
 // Start.
@@ -397,7 +397,7 @@ bool protocol_admin::handle_mining(const code& ec, uint8_t event_,
 
     if (websocket())
     {
-        POST(do_mining, event_, logger::to_integer(value));
+        POST(do_mining, event_, std::get<logger::object>(value));
     }
 
     return true;
@@ -439,56 +439,15 @@ void protocol_admin::do_event(uint8_t event_, uint64_t zulu,
     });
 }
 
-// The value is the link of the event's row, written before the event.
-void protocol_admin::do_mining(uint8_t event_, uint64_t value) NOEXCEPT
+void protocol_admin::do_mining(uint8_t event_,
+    const logger::object& value) NOEXCEPT
 {
     BC_ASSERT(stranded() && websocket());
-    using namespace database;
 
     if (stopped())
         return;
 
-    const auto& query = archive();
-    const auto rig = possible_narrow_cast<rig_link::integer>(value);
-    const auto share = possible_narrow_cast<share_link::integer>(value);
-
-    switch (event_)
-    {
-        case node::events::rig_registered:
-        {
-            notify_json("mining", { { "registered", to_identity(
-                mining_view::read_rig(query, rig)) } });
-            return;
-        }
-        case node::events::rig_deregistered:
-        {
-            notify_json("mining", { { "deregistered", std::to_string(rig) } });
-            return;
-        }
-        case node::events::share_accepted:
-        {
-            notify_json("mining", { { "accepted", to_credit(share,
-                mining_view::read_share(query, share)) } });
-            return;
-        }
-        case node::events::share_rejected:
-        {
-            notify_json("mining", { { "rejected", system::json::object
-            {
-                { "rig", std::to_string(rig) },
-                { "count", query.rig.get_rejected(rig) }
-            } } });
-            return;
-        }
-        case node::events::block_found:
-        {
-            notify_json("mining", { { "found", to_credit(share,
-                mining_view::read_share(query, share)) } });
-            return;
-        }
-        default:
-            return;
-    }
+    notify_json("mining", { { to_name(event_), value_from(*value) } });
 }
 
 // Utils.
