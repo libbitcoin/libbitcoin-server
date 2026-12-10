@@ -317,9 +317,12 @@ const VALUE_AXIS_MINIMUM = 72;
 const VALUE_AXIS_PADDING = 18;
 
 // The width of the value axis, wide enough for its longest label.
+// uPlot caches the context font, so the measuring font must not outlive it.
 function valueAxisSize(chart: uPlot, values: readonly string[] | null, font: string): number {
+  chart.ctx.save();
   chart.ctx.font = font;
   const widest = (values ?? []).reduce((width, value) => Math.max(width, chart.ctx.measureText(value).width), 0);
+  chart.ctx.restore();
   return Math.max(VALUE_AXIS_MINIMUM, Math.ceil(widest + VALUE_AXIS_PADDING));
 }
 
