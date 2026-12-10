@@ -41,15 +41,17 @@ export async function fetchGraphTransaction(
 ): Promise<GraphTransaction> {
   hash.parse(txid);
   const [detailResult, inputResult, outputResult] = await Promise.allSettled([
-    fetchJson(endpoint, `/v1/tx/${txid}/details`, false, signal).then((raw) => details.parse(raw)),
+    fetchJson(endpoint, `/v1/tx/${txid}/details`, undefined, signal).then((raw) =>
+      details.parse(raw)
+    ),
     cached?.inputs
       ? Promise.resolve(cached.inputs)
-      : fetchJson(endpoint, `/v1/input/${txid}?format=json&witness=false`, false, signal).then(
+      : fetchJson(endpoint, `/v1/input/${txid}?format=json&witness=false`, undefined, signal).then(
           (raw) => inputs.parse(raw).map((input) => input.point)
         ),
     cached?.outputs
       ? Promise.resolve(cached.outputs)
-      : fetchJson(endpoint, `/v1/output/${txid}`, false, signal).then((raw) =>
+      : fetchJson(endpoint, `/v1/output/${txid}`, undefined, signal).then((raw) =>
           outputs.parse(raw).map((output) => output.value)
         ),
   ]);
@@ -85,7 +87,12 @@ export async function fetchGraphSpenders(
     return z
       .array(point)
       .parse(
-        await fetchJson(endpoint, `/v1/output/${txid}/${String(output)}/spenders`, false, signal)
+        await fetchJson(
+          endpoint,
+          `/v1/output/${txid}/${String(output)}/spenders`,
+          undefined,
+          signal
+        )
       );
   } catch (error) {
     // This native endpoint returns 404 when there are no known spenders.

@@ -11,6 +11,7 @@ import {
   transactionGraphPath,
 } from './routes';
 import { GRAPH_NODE_LIMIT } from './transaction-graph';
+import { graphViewSchema } from '../graph-workspace';
 
 export const INVESTIGATIONS_STORAGE_KEY = 'savedInvestigations';
 export const INBOX_ID = 'bookmarks';
@@ -35,7 +36,12 @@ const id = z.string().min(1).max(100);
 export const bookmarkTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('block'), hash, height: z.number().int().nonnegative().optional() }),
   z.object({ kind: z.literal('transaction'), txid: hash }),
-  z.object({ kind: z.literal('graph'), txid: hash, nodes: z.array(hash).max(GRAPH_NODE_LIMIT) }),
+  z.object({
+    kind: z.literal('graph'),
+    txid: hash,
+    nodes: z.array(hash).max(GRAPH_NODE_LIMIT),
+    view: graphViewSchema.optional(),
+  }),
   z.object({ kind: z.literal('address'), address, displayAddress: address.optional() }),
   z.object({ kind: z.literal('input'), txid: hash, index }),
   z.object({ kind: z.literal('output'), txid: hash, index }),
@@ -118,7 +124,7 @@ export function bookmarkPath(target: BookmarkTarget) {
       return transactionPath(target.txid);
     }
     case 'graph': {
-      return transactionGraphPath(target.txid, target.nodes);
+      return transactionGraphPath(target.txid, target.nodes, target.view);
     }
     case 'address': {
       return addressPath(target.address);

@@ -1,176 +1,296 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { CopyButton } from '@/components/copy-button';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
-import { SpinnerIcon } from '@/components/spinner';
+import { Spinner, SpinnerIcon } from '@/components/spinner';
 import { TransactionGraph } from '@/components/transaction-graph';
+import { TransactionInspector } from '@/components/graph-inspector';
+import { GraphConflicts, GraphPackagePanel } from '@/components/graph-panels';
 import { useBlockchainClient } from '@/lib/api/client';
-import {
-  fetchGraphSpenders,
-  fetchGraphTransaction,
-  type GraphPoint,
-  type GraphTransaction,
-} from '@/lib/api/transaction-graph';
+import { fetchGraphSpenders } from '@/lib/api/transaction-graph';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
-import { formatHash, formatNumber, formatSats } from '@/lib/utils/format';
+import { useGraphWorkspace } from '@/lib/hooks/useGraphWorkspace';
+import { useGraphData } from '@/lib/hooks/useGraphData';
+import { useGraphLive } from '@/lib/hooks/useGraphLive';
+import {
+  defaultGraphView,
+  graphBranches,
+  graphViewSchema,
+  visibleGraph,
+  type GraphCluster,
+  type GraphViewport,
+} from '@/lib/graph-workspace';
+import { downloadGraph, exportGraphSvg, graphSnapshot } from '@/lib/graph-export';
+import { formatHash, formatSats } from '@/lib/utils/format';
+import {
+  graphEdges,
+  graphNodes,
+  graphOutputGroups,
+  GRAPH_NODE_LIMIT,
+  type GraphEdge,
+} from '@/lib/utils/transaction-graph';
+import { GRAPH_GROUP_SIZE } from '@/lib/graph-workspace';
 import {
   transactionGraphPath,
   transactionInputPath,
   transactionOutputPath,
   transactionPath,
 } from '@/lib/utils/routes';
-import { HEADER_ACTION } from '@/lib/utils/styles';
-import {
-  GRAPH_BATCH_SIZE,
-  GRAPH_NODE_LIMIT,
-  graphEdges,
-  graphOutputGroups,
-  formatGraphFeeRate,
-  graphNodes,
-  graphRequestQueue,
-  readGraphNodes,
-} from '@/lib/utils/transaction-graph';
-
-const REFRESH_MS = 30_000;
+import { copyTextToClipboard } from '@/lib/utils/clipboard';
 
 export function TransactionGraphPage() {
   const { txid = '' } = useParams();
   const client = useBlockchainClient();
   const root = txid.toLowerCase();
-  const endpoint = client.metadata.endpoint ?? globalThis.location.origin;
   usePageTitle(`Transaction graph ${formatHash(root, 6)}`);
   if (!/^[0-9a-f]{64}$/u.test(root))
     return <p role="alert">A valid transaction ID is required to open a graph.</p>;
-  return <GraphSession key={`${endpoint}:${root}`} root={root} endpoint={endpoint} />;
+  return (
+    <GraphSession
+      key={`${client.metadata.endpoint ?? ''}:${root}`}
+      root={root}
+      endpoint={client.metadata.endpoint ?? globalThis.location.origin}
+    />
+  );
 }
 
+const snapshotViewSchema = z.object({
+  kind: z.literal('libbitcoin-transaction-graph-snapshot'),
+  version: z.literal(1),
+  root: z.string().regex(/^[0-9a-f]{64}$/u),
+  workspace: z.object({
+    ids: z.array(z.string().regex(/^[0-9a-f]{64}$/u)).max(GRAPH_NODE_LIMIT),
+    view: graphViewSchema,
+  }),
+});
+
 function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const client = useBlockchainClient();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const workspace = useGraphWorkspace(root, endpoint);
+  const { state, change, view } = workspace;
+  const selected = state.view.selected;
+  const model = useGraphData(endpoint, state);
   const container = useRef<HTMLDivElement>(null);
-  const [queue] = useState(() => graphRequestQueue());
-  const { ids, truncated } = useMemo(
-    () => readGraphNodes(root, location.hash),
-    [root, location.hash]
-  );
-  const [selection, setSelection] = useState(root);
-  const selected = ids.includes(selection) ? selection : root;
-  const [edgeId, setEdgeId] = useState<string>();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const inspectorToggle = useRef<HTMLButtonElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [notice, setNotice] = useState('');
-  const [autoDiscover, setAutoDiscover] = useState(true);
-  const [hidden, setHidden] = useState<string[]>([]);
-  const queries = useQueries({
-    queries: ids.map((txid) => ({
-      queryKey: [endpoint, 'transaction-graph', txid],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        queue(
-          () =>
-            fetchGraphTransaction(
-              endpoint,
-              txid,
-              signal,
-              queryClient.getQueryData<GraphTransaction>([endpoint, 'transaction-graph', txid])
-            ),
-          signal
-        ),
-      staleTime: REFRESH_MS,
-      refetchInterval: REFRESH_MS,
-      retry: false,
-    })),
-  });
-  const nodes = ids.map((txid, index) => ({
-    txid,
-    data: queries[index].data,
-    error: queries[index].isError,
-  }));
-  const data = new Map(
-    nodes.flatMap((node) => (node.data ? [[node.txid, node.data] as const] : []))
-  );
-  const { edges, total } = graphEdges(ids, data);
-  const selectedEdge = edges.find((edge) => edge.id === edgeId);
-  const selectedGroup = selectedEdge
-    ? graphOutputGroups(edges).find(
-        (group) =>
-          group.from === selectedEdge.from &&
-          group.output === selectedEdge.output &&
-          group.spenders.length > 1
-      )
-    : undefined;
-  const selectedQuery = queries[ids.indexOf(selected)];
-  const discovery = useDirectConnections(
-    endpoint,
-    selected,
-    selectedQuery.data,
-    autoDiscover,
-    queue
-  );
-  const directIds = useMemo(
-    () =>
-      [
-        ...new Set([
-          ...(selectedQuery.data?.coinbase
-            ? []
-            : (selectedQuery.data?.inputs?.map((point) => point.hash) ?? [])),
-          ...(discovery.data?.pages.flatMap((page) =>
-            page.flatMap((result) => result.spenders?.map((point) => point.hash) ?? [])
-          ) ?? []),
-        ]),
-      ].filter((id) => id !== selected && !/^0{64}$/u.test(id)),
-    [selected, selectedQuery.data, discovery.data]
-  );
-  const checked = discovery.data?.pages.reduce((sum, page) => sum + page.length, 0) ?? 0;
-  const failed =
-    discovery.data?.pages.reduce(
-      (sum, page) => sum + page.filter((result) => result.failed).length,
-      0
-    ) ?? 0;
-  const omitted = directIds.filter((id) => !ids.includes(id) && !hidden.includes(id)).length;
-  const suppressed = directIds.filter((id) => hidden.includes(id)).length;
-  const busy = queries.some((query) => query.isFetching) || (autoDiscover && discovery.isFetching);
-  const errors = queries.filter((query) => query.isError).length;
-  const setIds = useCallback(
-    (next: string[]) => {
-      void navigate(
-        {
-          pathname: transactionGraphPath(root).split('#')[0],
-          search: location.search,
-          hash: transactionGraphPath(root, next).split('#')[1] ?? '',
-        },
-        { replace: true }
-      );
-    },
-    [navigate, root, location.search]
-  );
+  const [search, setSearch] = useState('');
+  const [edge, setEdge] = useState<GraphEdge>();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => {
-    // Network results arrive after the selection event; keep the shareable URL in sync.
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
-    if (!autoDiscover) return;
-    const next = graphNodes(root, [...ids, ...directIds.filter((id) => !hidden.includes(id))]);
-    if (next.length > ids.length) setIds(next);
-  }, [autoDiscover, directIds, hidden, ids, root, setIds]);
-  const add = (candidates: string[]) => {
-    setHidden((current) => current.filter((id) => !candidates.includes(id)));
-    const next = graphNodes(root, [...ids, ...candidates]);
-    if (next.length === ids.length && candidates.some((id) => !ids.includes(id))) {
-      setNotice(
-        `This graph is limited to ${String(GRAPH_NODE_LIMIT)} transactions. Remove a transaction or start a new graph to explore further.`
+    const element = container.current;
+    if (!element) return;
+    const measure = () => {
+      element.style.setProperty(
+        '--graph-top',
+        `${String(element.getBoundingClientRect().top + window.scrollY)}px`
       );
-    } else {
+    };
+    measure();
+    const changed = () => {
+      setIsFullscreen(document.fullscreenElement === element);
+    };
+    window.addEventListener('resize', measure);
+    document.addEventListener('fullscreenchange', changed);
+    return () => {
+      window.removeEventListener('resize', measure);
+      document.removeEventListener('fullscreenchange', changed);
+    };
+  }, []);
+  const allEdges = graphEdges(state.ids, model.data);
+  const inputPoints = new Set(
+    model.selected?.inputs?.map((point) => `${point.hash}:${String(point.index)}`)
+  );
+  const parents = [
+    ...new Set([
+      ...model.parents,
+      ...allEdges.edges.filter((item) => item.to === selected).map((item) => item.from),
+    ]),
+  ];
+  const spenders = [
+    ...new Set([
+      ...model.spenders,
+      ...allEdges.edges.filter((item) => item.from === selected).map((item) => item.to),
+    ]),
+  ];
+  const competitors = [
+    ...new Set([
+      ...model.competitors,
+      ...allEdges.edges
+        .filter(
+          (item) => item.to !== selected && inputPoints.has(`${item.from}:${String(item.output)}`)
+        )
+        .map((item) => item.to),
+    ]),
+  ];
+  const branches = graphBranches(selected, parents, spenders, competitors, state.ids);
+  const visible = visibleGraph(branches, state.view, state.ids);
+  const visibleKey = visible.ids.join(',');
+  useEffect(() => {
+    if (!state.view.autoDiscover) return;
+    change(
+      (current) => ({
+        ...current,
+        ids: graphNodes(root, [...current.ids, ...visibleKey.split(',')]),
+      }),
+      false
+    );
+  }, [visibleKey, state.view.autoDiscover, root, change]);
+  const displayedNodes = visible.ids.map(
+    (txid) =>
+      model.nodes.find((node) => node.txid === txid) ?? {
+        txid,
+        data: undefined,
+        error: state.ids.length >= GRAPH_NODE_LIMIT,
+      }
+  );
+  const displayedEdges = graphEdges(visible.ids, model.data);
+  const watched = useMemo(() => {
+    const inputs = model.selected?.coinbase ? [] : (model.selected?.inputs ?? []);
+    // Split the watch budget between selected inputs and outputs.
+    return [
+      ...inputs.slice(0, 12),
+      ...(model.selected?.outputs ?? [])
+        .slice(0, Math.max(12, 24 - inputs.length))
+        .map((_, index) => ({ hash: selected, index })),
+    ];
+  }, [selected, model.selected]);
+  const live = useGraphLive(client, watched, state.view.live, model.refresh);
+  const busy = model.queries.some((query) => query.isFetching) || model.discovery.isFetching;
+  const errors = model.queries.filter((query) => query.isError).length;
+  const checked = model.lookups.filter((item) => item.kind === 'output').length;
+  const failed = model.lookups.filter((item) => item.failed).length;
+  const complete = Boolean(
+    model.selected &&
+    model.selected.inputs !== null &&
+    model.selected.outputs !== null &&
+    model.lookups.length === model.points.length &&
+    !failed &&
+    !model.discovery.isError
+  );
+  const known = [...new Set([selected, ...parents, ...spenders, ...competitors, ...state.ids])];
+  const conflictCount = model.lookups.filter(
+    (item) => new Set(item.spenders?.map((point) => point.hash)).size > 1
+  ).length;
+  const conflicts = [
+    ...new Map([
+      ...graphOutputGroups(allEdges.edges)
+        .filter((group) => group.from === selected || inputPoints.has(group.id))
+        .map(
+          (group) =>
+            [
+              group.id,
+              {
+                point: { hash: group.from, index: group.output },
+                kind: group.from === selected ? ('output' as const) : ('input' as const),
+                spenders: group.edges.map((item) => ({ hash: item.to, index: item.input })),
+                failed: false,
+              },
+            ] as const
+        ),
+      ...model.lookups.map(
+        (item) => [`${item.point.hash}:${String(item.point.index)}`, item] as const
+      ),
+    ]).values(),
+  ];
+  const select = (id: string) => {
+    if (!state.ids.includes(id) && state.ids.length >= GRAPH_NODE_LIMIT) {
       setNotice(
-        candidates.some((id) => !next.includes(id))
-          ? 'Some transactions did not fit. Remove transactions to make room.'
-          : ''
+        'This workspace has reached its loaded-transaction limit. Remove an explored transaction or use Start here.'
       );
-      setIds(next);
+      return;
+    }
+    change((current) => ({
+      ids: graphNodes(root, [...current.ids, id]),
+      view: {
+        ...current.view,
+        selected: id,
+        hidden: current.view.hidden.filter((value) => value !== id),
+        viewport: null,
+        inspector: true,
+      },
+    }));
+    setEdge(undefined);
+    setSearch('');
+  };
+  const add = (ids: string[]) => {
+    change((current) => ({
+      ...current,
+      ids: graphNodes(root, [...current.ids, ...ids]),
+      view: { ...current.view, hidden: current.view.hidden.filter((id) => !ids.includes(id)) },
+    }));
+    if (new Set([...state.ids, ...ids]).size > GRAPH_NODE_LIMIT)
+      setNotice(
+        `Only ${String(GRAPH_NODE_LIMIT)} transaction details can be loaded in one workspace. Additional connections remain discoverable.`
+      );
+  };
+  const closeInspector = () => {
+    view({ inspector: false });
+    inspectorToggle.current?.focus();
+  };
+  const reveal = (ids: string[]) => {
+    change((current) => {
+      const expanded = { ...current.view.expanded };
+      for (const branch of branches) {
+        const last = branch.ids.reduce(
+          (found, id, index) => (ids.includes(id) ? index : found),
+          -1
+        );
+        if (last >= 0)
+          expanded[branch.key] = Math.max(expanded[branch.key] ?? GRAPH_GROUP_SIZE, last + 1);
+      }
+      return {
+        ids: graphNodes(root, [...current.ids, ...ids]),
+        view: {
+          ...current.view,
+          hidden: current.view.hidden.filter((id) => !ids.includes(id)),
+          expanded,
+        },
+      };
+    });
+  };
+  const expand = (cluster: GraphCluster) => {
+    const count = Math.min(GRAPH_NODE_LIMIT, cluster.ids.length, cluster.shown + GRAPH_GROUP_SIZE);
+    if (
+      state.ids.length >= GRAPH_NODE_LIMIT &&
+      cluster.ids.slice(cluster.shown, count).some((id) => !state.ids.includes(id))
+    ) {
+      setNotice(
+        'The workspace has reached its 240-transaction detail limit. Remove explored transactions, or select a connection and use Start here to explore a separate graph.'
+      );
+      return;
+    }
+    change((current) => ({
+      ids: graphNodes(root, [...current.ids, ...cluster.ids.slice(0, count)]),
+      view: { ...current.view, expanded: { ...current.view.expanded, [cluster.key]: count } },
+    }));
+  };
+  const setCamera = useCallback(
+    (viewport: GraphViewport) => {
+      view({ viewport }, false);
+    },
+    [view]
+  );
+  const copyLink = async () => {
+    const url = new URL(
+      transactionGraphPath(root, state.ids, state.view),
+      globalThis.location.origin
+    );
+    url.search = location.search;
+    try {
+      if (!(await copyTextToClipboard(url.href))) throw new Error('Clipboard unavailable');
+      setNotice('Link copied. It restores this view using the destination node’s current data.');
+    } catch {
+      setNotice('The link could not be copied. You can copy it from the address bar.');
     }
   };
-  const select = (txid: string) => {
-    setSelection(txid);
-    setEdgeId(undefined);
-  };
-  const fullScreen = async () => {
+  const fullscreen = async () => {
     try {
       await (document.fullscreenElement
         ? document.exitFullscreen()
@@ -179,85 +299,287 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       setNotice('Fullscreen is unavailable in this browser.');
     }
   };
+  const importView = async (file: File) => {
+    if (file.size > 2_000_000) {
+      setNotice('The view file exceeds the 2 MB limit.');
+      return;
+    }
+    try {
+      const parsed = snapshotViewSchema.parse(JSON.parse(await file.text()) as unknown);
+      if (parsed.root === root) change(() => parsed.workspace);
+      else
+        void navigate(
+          transactionGraphPath(parsed.root, parsed.workspace.ids, parsed.workspace.view)
+        );
+      setNotice(
+        'View restored. Transaction data is read from this node; the exported historical values are not treated as live data.'
+      );
+    } catch {
+      setNotice('This is not a supported transaction graph view.');
+    }
+  };
+  const inspectEdge = (next: GraphEdge) => {
+    if (next.from !== selected && next.to !== selected) select(next.to);
+    setEdge(next);
+    view({ inspector: true, panel: 'transaction' });
+  };
+  const filtered = search.trim()
+    ? known.filter((id) => id.includes(search.trim().toLowerCase())).slice(0, 8)
+    : [];
   return (
     <div
       ref={container}
-      className="bg-background fullscreen:p-5 space-y-5 overflow-auto rounded-xl p-1"
+      className="graph-workspace"
+      onKeyDown={(event) => {
+        if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable]'))
+          return;
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+          event.preventDefault();
+          if (event.shiftKey) workspace.redo();
+          else workspace.undo();
+        }
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+          event.preventDefault();
+          workspace.redo();
+        }
+        if (event.key === 'Escape') {
+          const menu = event.currentTarget.querySelector<HTMLDetailsElement>('details[open]');
+          if (menu) {
+            menu.open = false;
+            menu.querySelector('summary')?.focus();
+          } else closeInspector();
+        }
+      }}
     >
-      <header className="flex flex-wrap items-start justify-between gap-4">
+      <header className="graph-workspace-header">
         <div>
-          <p className="text-accentSecondary text-sm tracking-wide uppercase">
-            Explore connections
-          </p>
-          <h1 className="text-accent text-3xl font-semibold">Transaction graph</h1>
-          <p className="text-textMuted mt-2 max-w-2xl text-sm">
-            Direct parents and known spenders are discovered automatically for the selected
-            transaction. Select another card to explore its immediate connections.
-          </p>
+          <p className="graph-eyebrow">Transaction connections</p>
+          <h1>Transaction graph</h1>
+          <Link className="graph-root-link" to={transactionPath(root)} title={root}>
+            {formatHash(root, 10)}
+          </Link>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link className={HEADER_ACTION} to={transactionPath(root)}>
+        <div className="graph-header-actions">
+          <Link className="graph-tool" to={transactionPath(root)}>
             Transaction details
           </Link>
-          <SaveBookmarkButton target={{ kind: 'graph', txid: root, nodes: ids }} />
+          <SaveBookmarkButton
+            target={{ kind: 'graph', txid: root, nodes: state.ids, view: state.view }}
+            compact
+          />
+          <button
+            type="button"
+            className="graph-tool"
+            onClick={() => {
+              void copyLink();
+            }}
+          >
+            Share view
+          </button>
+          <details
+            className="graph-menu"
+            onClick={(event) => {
+              if ((event.target as Element).closest('button')) event.currentTarget.open = false;
+            }}
+          >
+            <summary className="graph-tool">Export</summary>
+            <div>
+              <button
+                type="button"
+                onClick={() => {
+                  const element =
+                    container.current?.querySelector<SVGSVGElement>('[data-graph-canvas]');
+                  if (element) {
+                    downloadGraph(
+                      exportGraphSvg(element),
+                      'image/svg+xml',
+                      `graph-${root.slice(0, 12)}.svg`
+                    );
+                    setNotice('Exported the currently visible graph as SVG.');
+                  }
+                }}
+              >
+                Visible graph · SVG
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadGraph(
+                    graphSnapshot(
+                      root,
+                      state,
+                      [...model.data.values()],
+                      {
+                        checked: model.lookups.length,
+                        total: model.points.length,
+                        failed,
+                      },
+                      model.nodes.filter((node) => node.error).map((node) => node.txid)
+                    ),
+                    'application/json',
+                    `graph-${root.slice(0, 12)}.json`
+                  );
+                  setNotice('Exported a timestamped snapshot and restorable view.');
+                }}
+              >
+                Snapshot and view · JSON
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  fileInput.current?.click();
+                }}
+              >
+                Open view from JSON
+              </button>
+            </div>
+          </details>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            hidden
+            aria-label="Import graph view"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void importView(file);
+              event.target.value = '';
+            }}
+          />
           {document.fullscreenEnabled && (
             <button
               type="button"
-              className={HEADER_ACTION}
+              className="graph-tool graph-fullscreen"
               onClick={() => {
-                void fullScreen();
+                void fullscreen();
               }}
             >
-              Fullscreen
+              {isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
             </button>
           )}
         </div>
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-        <div className="text-textMuted flex flex-wrap gap-x-5 gap-y-2">
-          <span>
-            {ids.length} / {GRAPH_NODE_LIMIT} transactions
-          </span>
-          <span>
-            {total} connections{total > edges.length ? ` (${String(edges.length)} drawn)` : ''}
-          </span>
-          <span>{busy ? 'Updating…' : 'Refreshes every 30 seconds'}</span>
-        </div>
-        <div className="flex gap-2">
+      <div className="graph-workspace-toolbar">
+        <div className="graph-tool-group" role="group" aria-label="Graph view">
           <button
             type="button"
-            className={HEADER_ACTION}
-            disabled={busy}
+            className="graph-tool"
+            aria-pressed={state.view.mode === 'focus'}
             onClick={() => {
-              for (const query of queries) void query.refetch();
-              if (autoDiscover && selectedQuery.data?.outputs?.length) void discovery.refetch();
+              view({ mode: 'focus', viewport: null });
             }}
           >
-            Refresh
+            Focus
           </button>
           <button
             type="button"
-            className={HEADER_ACTION}
-            disabled={ids.length === 1 && hidden.length === 0}
+            className="graph-tool"
+            aria-pressed={state.view.mode === 'overview'}
             onClick={() => {
-              select(root);
-              setIds([root]);
-              setHidden([]);
-              setNotice('');
+              view({ mode: 'overview', viewport: null });
             }}
           >
-            Reset graph
+            Overview
+          </button>
+        </div>
+        <div className="graph-search">
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+            }}
+            placeholder="Find a transaction…"
+            aria-label="Find a transaction in this graph"
+          />
+          {search && (
+            <div className="graph-search-results">
+              {filtered.map((id) => (
+                <button
+                  type="button"
+                  key={id}
+                  onClick={() => {
+                    select(id);
+                  }}
+                >
+                  {formatHash(id, 12)}
+                </button>
+              ))}
+              {filtered.length === 0 && <span>No matching discovered transactions.</span>}
+            </div>
+          )}
+        </div>
+        <div className="graph-tool-group">
+          <button
+            type="button"
+            className="graph-tool"
+            disabled={!workspace.canUndo}
+            onClick={workspace.undo}
+            title="Undo (Ctrl+Z)"
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="graph-tool"
+            disabled={!workspace.canRedo}
+            onClick={workspace.redo}
+            title="Redo (Ctrl+Shift+Z)"
+          >
+            Redo
+          </button>
+          <button
+            type="button"
+            className="graph-tool"
+            onClick={() => {
+              view({ expanded: {}, viewport: null });
+            }}
+          >
+            Collapse
+          </button>
+          <button
+            type="button"
+            className="graph-tool"
+            ref={inspectorToggle}
+            aria-controls="graph-inspector"
+            aria-expanded={state.view.inspector}
+            onClick={() => {
+              view({ inspector: !state.view.inspector });
+            }}
+          >
+            {state.view.inspector ? 'Hide inspector' : 'Inspector'}
           </button>
         </div>
       </div>
-      <div className="border-accent/25 bg-surface space-y-2 rounded-lg border p-3 text-sm">
-        <label className="flex cursor-pointer items-center gap-2">
+      <div className="graph-workspace-status">
+        <span>
+          {visible.ids.length} shown · {known.length} known · {state.ids.length} loaded
+        </span>
+        <button
+          type="button"
+          className="graph-status-button"
+          aria-expanded={detailsOpen}
+          aria-busy={busy}
+          onClick={() => {
+            setDetailsOpen(!detailsOpen);
+          }}
+        >
+          {busy && <SpinnerIcon className="mr-2 h-3.5 w-3.5" />}
+          {busy
+            ? 'Updating…'
+            : complete
+              ? 'Connections checked'
+              : state.view.autoDiscover
+                ? 'Discovery incomplete'
+                : 'Discovery paused'}{' '}
+          <span aria-hidden="true">⌄</span>
+        </button>
+        <label>
           <input
             type="checkbox"
-            className="accent-accent"
-            checked={autoDiscover}
+            checked={state.view.autoDiscover}
             onChange={(event) => {
-              setAutoDiscover(event.target.checked);
+              view({ autoDiscover: event.target.checked });
               if (!event.target.checked)
                 void queryClient.cancelQueries({
                   queryKey: [endpoint, 'transaction-graph-discovery', selected],
@@ -266,594 +588,317 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           />
           Automatically discover direct connections
         </label>
-        <p role="status" className="text-textMuted">
-          {autoDiscover ? (
-            selectedQuery.data ? (
-              <>
-                {discovery.isFetching ? (
-                  <>
-                    <SpinnerIcon className="mr-2 h-3.5 w-3.5" />
-                    Discovering direct connections
-                  </>
-                ) : (
-                  'Direct connection discovery'
-                )}
-                {' · '}
-                {formatHash(selected, 6)}
-                {' · '}
-                {selectedQuery.data.outputs === null
-                  ? 'Outputs unavailable'
-                  : `${String(checked)} / ${String(selectedQuery.data.outputs.length)} outputs checked`}
-                {' · '}
-                {directIds.length} direct transactions found.
-                {selectedQuery.data.inputs === null &&
-                  !selectedQuery.data.coinbase &&
-                  ' Parents unavailable.'}
-                {(failed > 0 || discovery.isError) &&
-                  ` Discovery incomplete: ${failed > 0 ? `${String(failed)} output lookups failed` : 'a lookup failed'}.`}
-              </>
-            ) : selectedQuery.isError ? (
-              'Transaction data unavailable; retry the transaction to discover its connections.'
-            ) : (
-              <>
-                <SpinnerIcon className="mr-2 h-3.5 w-3.5" />
-                Waiting for transaction data…
-              </>
-            )
-          ) : (
-            'Automatic discovery paused.'
-          )}
-        </p>
-        {autoDiscover && omitted > 0 && ids.length >= GRAPH_NODE_LIMIT && (
-          <p className="text-accentSecondary">
-            {omitted} more direct transactions found. The graph is limited to {GRAPH_NODE_LIMIT}{' '}
-            transactions; remove transactions or choose Start here to explore further.
-          </p>
-        )}
-        {autoDiscover && suppressed > 0 && (
-          <p className="text-textMuted">
-            {suppressed} removed transactions kept hidden. Reset graph to include them again.
-          </p>
-        )}
-        {autoDiscover &&
-          selectedQuery.data &&
-          (failed > 0 ||
-            discovery.isError ||
-            selectedQuery.data.inputs === null ||
-            selectedQuery.data.outputs === null) && (
+        <label className="graph-live">
+          <input
+            type="checkbox"
+            checked={state.view.live}
+            onChange={(event) => {
+              view({ live: event.target.checked });
+            }}
+          />
+          {!state.view.live
+            ? 'Updates paused'
+            : live.connected
+              ? `Live · ${String(live.connected)} watched`
+              : 'Polling · 30s'}
+        </label>
+        <button type="button" className="graph-tool" disabled={busy} onClick={model.refresh}>
+          Refresh
+        </button>
+      </div>
+      {detailsOpen && (
+        <div className="graph-discovery-detail" role="status">
+          <span>
+            {checked} / {model.selected?.outputs?.length ?? 0} outputs checked ·{' '}
+            {model.lookups.filter((item) => item.kind === 'input').length} input outpoints checked
+            for competitors · {new Set([...parents, ...spenders, ...competitors]).size} direct
+            transactions found.
+          </span>
+          {failed > 0 && <span>{failed} lookups failed. Retained results may be stale.</span>}
+          {model.selected?.inputs === null && <span>Inputs unavailable.</span>}
+          {model.selected?.outputs === null && <span>Outputs unavailable.</span>}
+          {state.view.hidden.length > 0 && (
             <button
               type="button"
-              className={HEADER_ACTION}
-              disabled={busy}
+              className="graph-tool"
               onClick={() => {
-                if (selectedQuery.data.inputs === null || selectedQuery.data.outputs === null)
-                  void selectedQuery.refetch();
-                if (selectedQuery.data.outputs?.length) void discovery.refetch();
+                view({ hidden: [] });
               }}
             >
-              Retry discovery
+              Restore {state.view.hidden.length} hidden transactions
             </button>
           )}
-      </div>
-      {(notice || truncated || errors > 0) && (
-        <p
-          role="status"
-          className="border-accentSecondary/40 bg-surface text-textMuted rounded-lg border p-3 text-sm"
-        >
-          {notice ||
-            (truncated
-              ? 'The saved link contains invalid or excess transactions; only valid transactions within the graph limit were opened.'
-              : `${String(errors)} transaction reads failed. Any retained data is marked stale. Select a transaction to retry.`)}
-        </p>
-      )}
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <TransactionGraph
-          root={root}
-          nodes={nodes}
-          edges={edges}
-          selected={selected}
-          selectedEdge={selectedEdge?.id}
-          autoFit={autoDiscover}
-          onSelect={select}
-          onSelectEdge={(edge) => {
-            setSelection(edge.to);
-            setEdgeId(edge.id);
-          }}
-        />
-        <aside
-          aria-label="Transaction inspector"
-          className="border-accent/25 bg-surface min-w-0 space-y-4 rounded-xl border p-4"
-        >
-          {selectedEdge && (
-            <div className="border-accent/40 space-y-2 rounded-lg border p-3 text-sm">
-              <p className="text-accent font-semibold">
-                {selectedGroup ? 'Competing spends' : 'Spending connection'}
-              </p>
-              <Link
-                className="text-accent block break-all hover:underline"
-                to={transactionOutputPath(selectedEdge.from, selectedEdge.output)}
-              >
-                Output {selectedEdge.output} · {formatHash(selectedEdge.from, 6)}
-              </Link>
-              <p className="text-textMuted">
-                Spent output:{' '}
-                {selectedEdge.value === undefined ? 'unavailable' : formatSats(selectedEdge.value)}
-              </p>
-              {selectedGroup && (
-                <>
-                  <p className="text-textMuted text-xs">
-                    These {selectedGroup.spenders.length} transactions in this graph spend the same
-                    output. The amount describes that single output.
-                  </p>
-                  <ul className="space-y-2" aria-label="Competing spending transactions">
-                    {selectedGroup.spenders.map((txid) => {
-                      const node = nodes.find((item) => item.txid === txid);
-                      const edge = selectedGroup.edges.find((item) => item.to === txid);
-                      if (!edge) return null;
-                      return (
-                        <li key={txid}>
-                          <button
-                            type="button"
-                            className="border-accent/30 hover:bg-accent/10 aria-pressed:bg-accent/10 w-full space-y-1 rounded-lg border p-2 text-left"
-                            aria-pressed={selected === txid}
-                            aria-label={`Select competing transaction ${txid}`}
-                            onClick={() => {
-                              setSelection(txid);
-                              setEdgeId(edge.id);
-                            }}
-                          >
-                            <span className="text-accent block font-mono text-xs">
-                              {formatHash(txid, 8)}
-                            </span>
-                            <span className="text-textMuted block text-xs">
-                              {node?.data?.status ?? 'unavailable'}
-                              {node?.error && node.data ? ' · stale' : ''}
-                              {node?.data?.height === undefined
-                                ? ''
-                                : ` · Block ${formatNumber(node.data.height)}`}
-                            </span>
-                            <span className="text-textMuted block text-xs">
-                              Fee rate: {node?.data ? formatGraphFeeRate(node.data) : 'Unavailable'}
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </>
-              )}
-              <Link
-                className="text-accent block break-all hover:underline"
-                to={transactionInputPath(selectedEdge.to, selectedEdge.input)}
-              >
-                Input {selectedEdge.input} · {formatHash(selectedEdge.to, 6)}
-              </Link>
-            </div>
-          )}
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-accent text-lg font-semibold">Selected transaction</h2>
-            <CopyButton value={selected} label="Copy selected transaction ID" />
-          </div>
-          <Link
-            className="text-textPrimary block font-mono text-xs break-all hover:underline"
-            to={transactionPath(selected)}
-          >
-            {selected}
-          </Link>
-          {selectedQuery.isPending && (
-            <p role="status" className="text-textMuted text-sm">
-              Loading transaction…
-            </p>
-          )}
-          {selectedQuery.isError && (
-            <div role="alert" className="text-accentSecondary space-y-2 text-sm">
-              <p>
-                {selectedQuery.data
-                  ? 'The last update failed; the displayed status may be stale.'
-                  : 'Transaction unavailable. The node may not have its data.'}
-              </p>
-              <button
-                type="button"
-                className={HEADER_ACTION}
-                disabled={selectedQuery.isFetching}
-                onClick={() => {
-                  void selectedQuery.refetch();
-                }}
-              >
-                Retry transaction
-              </button>
-            </div>
-          )}
-          {selectedQuery.data && (
-            <TransactionInspector
-              key={selected}
-              tx={selectedQuery.data}
-              endpoint={endpoint}
-              ids={ids}
-              add={add}
-              select={select}
-              queue={queue}
-              refresh={() => {
-                void selectedQuery.refetch();
-              }}
-            />
-          )}
-          <div className="border-accent/20 flex flex-wrap gap-2 border-t pt-4">
-            <Link className={HEADER_ACTION} to={transactionGraphPath(selected)}>
-              Start here
-            </Link>
-            {selected !== root && (
-              <button
-                type="button"
-                className={HEADER_ACTION}
-                onClick={() => {
-                  setHidden((current) => [...current, selected]);
-                  setIds(ids.filter((id) => id !== selected));
-                  select(root);
-                }}
-              >
-                Remove from graph
-              </button>
-            )}
-          </div>
-        </aside>
-      </div>
-      <p className="text-textMuted text-xs">
-        Connections describe spent outputs; they do not establish ownership or trace particular
-        input funds to destination outputs. Competing spends are grouped by the same transaction ID
-        and output index. Only connections in this graph are shown; a missing connection does not
-        establish that an output is unspent. Saved graphs reopen these transactions using the node’s
-        current data.
-      </p>
-    </div>
-  );
-}
-
-/** Scan every output in small batches; only the selected transaction expands automatically. */
-function useDirectConnections(
-  endpoint: string,
-  txid: string,
-  tx: GraphTransaction | undefined,
-  enabled: boolean,
-  queue: ReturnType<typeof graphRequestQueue>
-) {
-  const queryClient = useQueryClient();
-  const count = tx?.outputs?.length ?? 0;
-  const query = useInfiniteQuery({
-    queryKey: [endpoint, 'transaction-graph-discovery', txid, count],
-    initialPageParam: 0,
-    queryFn: ({ pageParam, signal }) =>
-      Promise.all(
-        Array.from({ length: Math.min(GRAPH_BATCH_SIZE, count - pageParam) }, (_, offset) => {
-          const index = pageParam + offset;
-          const key = [endpoint, 'transaction-graph-spenders', txid, index];
-          return queue(async () => {
-            try {
-              const spenders = await fetchGraphSpenders(endpoint, txid, index, signal);
-              signal.throwIfAborted();
-              queryClient.setQueryData(key, spenders);
-              return { index, spenders, failed: false };
-            } catch {
-              signal.throwIfAborted();
-              return {
-                index,
-                spenders: queryClient.getQueryData<GraphPoint[]>(key) ?? null,
-                failed: true,
-              };
-            }
-          }, signal);
-        })
-      ),
-    getNextPageParam: (lastPage, _pages, start) =>
-      start + lastPage.length < count ? start + lastPage.length : undefined,
-    enabled: enabled && count > 0,
-    staleTime: REFRESH_MS,
-    refetchInterval: enabled ? REFRESH_MS : false,
-    retry: false,
-  });
-  const { hasNextPage, isFetching, isError, fetchNextPage } = query;
-  const pages = query.data?.pages.length ?? 0;
-  useEffect(() => {
-    // Continue when each asynchronous batch completes, including immediately cached responses.
-    // eslint-disable-next-line react-you-might-not-need-an-effect/no-event-handler
-    if (enabled && hasNextPage && !isFetching && !isError) void fetchNextPage();
-  }, [enabled, hasNextPage, isFetching, isError, fetchNextPage, pages]);
-  return query;
-}
-
-function TransactionInspector({
-  tx,
-  endpoint,
-  ids,
-  add,
-  select,
-  queue,
-  refresh,
-}: {
-  tx: GraphTransaction;
-  endpoint: string;
-  ids: string[];
-  add: (ids: string[]) => void;
-  select: (id: string) => void;
-  queue: ReturnType<typeof graphRequestQueue>;
-  refresh: () => void;
-}) {
-  const [tab, setTab] = useState<'inputs' | 'outputs'>('inputs');
-  const [page, setPage] = useState(0);
-  const parents = [
-    ...new Set(
-      tx.inputs?.filter((point) => !/^0{64}$/u.test(point.hash)).map((point) => point.hash)
-    ),
-  ];
-  const remaining = parents.filter((id) => !ids.includes(id));
-  const count =
-    tab === 'inputs' ? (tx.coinbase ? 0 : (tx.inputs?.length ?? 0)) : (tx.outputs?.length ?? 0);
-  const start = page * GRAPH_BATCH_SIZE;
-  const full = ids.length >= GRAPH_NODE_LIMIT;
-  return (
-    <>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-        <dt className="text-textMuted">Status</dt>
-        <dd className="text-textPrimary">
-          {tx.status}
-          {tx.height === undefined ? '' : ` · ${formatNumber(tx.height)}`}
-        </dd>
-        <dt className="text-textMuted">Virtual size</dt>
-        <dd>{formatNumber(tx.virtual)} vB</dd>
-        <dt className="text-textMuted">Fee</dt>
-        <dd>{tx.coinbase ? 'Coinbase' : formatSats(tx.fee)}</dd>
-        <dt className="text-textMuted">Fee rate</dt>
-        <dd>{formatGraphFeeRate(tx)}</dd>
-      </dl>
-      {(tx.inputs === null || tx.outputs === null) && (
-        <div className="text-accentSecondary space-y-2 text-sm">
-          <p>
-            {tx.inputs === null ? 'Inputs' : 'Outputs'} unavailable. Connections are incomplete.
-          </p>
-          <button type="button" className={HEADER_ACTION} onClick={refresh}>
-            Retry missing data
-          </button>
-        </div>
-      )}
-      {!tx.coinbase && (
-        <button
-          type="button"
-          className={`${HEADER_ACTION} w-full justify-center`}
-          disabled={remaining.length === 0 || full}
-          onClick={() => {
-            add(remaining.slice(0, GRAPH_BATCH_SIZE));
-          }}
-        >
-          {remaining.length > 0
-            ? `Add ${String(Math.min(GRAPH_BATCH_SIZE, remaining.length, GRAPH_NODE_LIMIT - ids.length))} parent transactions`
-            : 'No more parents to add'}
-        </button>
-      )}
-      <div className="flex gap-2" role="group" aria-label="Connection direction">
-        {(['inputs', 'outputs'] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={tab === value}
-            className={`${HEADER_ACTION} flex-1 justify-center ${tab === value ? 'bg-accent/10' : ''}`}
-            onClick={() => {
-              setTab(value);
-              setPage(0);
-            }}
-          >
-            {value === 'inputs' ? 'Inputs' : 'Outputs'} (
-            {value === 'inputs' ? (tx.inputs?.length ?? '?') : (tx.outputs?.length ?? '?')})
-          </button>
-        ))}
-      </div>
-      {tx.coinbase && tab === 'inputs' && (
-        <p className="text-textMuted text-sm">Coinbase transactions have no parent transaction.</p>
-      )}
-      <div className="space-y-2">
-        {tab === 'inputs' &&
-          !tx.coinbase &&
-          tx.inputs?.slice(start, start + GRAPH_BATCH_SIZE).map((point, offset) => (
-            <div key={start + offset} className="border-accent/20 rounded-lg border p-3 text-xs">
-              <p className="text-textMuted">
-                Input {start + offset} ← output {point.index}
-              </p>
-              <p className="my-2 font-mono">{formatHash(point.hash, 7)}</p>
-              <button
-                type="button"
-                className={HEADER_ACTION}
-                disabled={full && !ids.includes(point.hash)}
-                onClick={() => {
-                  if (ids.includes(point.hash)) select(point.hash);
-                  else add([point.hash]);
-                }}
-              >
-                {ids.includes(point.hash) ? 'Select parent' : 'Add parent'}
-              </button>
-            </div>
-          ))}
-        {tab === 'outputs' &&
-          tx.outputs
-            ?.slice(start, start + GRAPH_BATCH_SIZE)
-            .map((value, offset) => (
-              <GraphOutput
-                key={start + offset}
-                txid={tx.txid}
-                index={start + offset}
-                value={value}
-                endpoint={endpoint}
-                ids={ids}
-                add={add}
-                select={select}
-                queue={queue}
-              />
-            ))}
-      </div>
-      {count > GRAPH_BATCH_SIZE && (
-        <div className="flex items-center justify-between gap-2 text-xs">
           <button
             type="button"
-            className={HEADER_ACTION}
-            disabled={page === 0}
+            className="graph-tool"
+            disabled={busy}
             onClick={() => {
-              setPage(page - 1);
+              view({ autoDiscover: true });
+              model.refresh();
             }}
           >
-            Previous
+            {state.view.autoDiscover ? 'Retry discovery' : 'Resume discovery'}
+          </button>
+          <button
+            type="button"
+            className="graph-tool"
+            onClick={() => {
+              change(() => ({ ids: [root], view: defaultGraphView(root) }));
+              setEdge(undefined);
+            }}
+          >
+            Reset graph
           </button>
           <span>
-            {start + 1}–{Math.min(start + GRAPH_BATCH_SIZE, count)} of {count}
+            Discovery checks every selected output. Collapsed branches are counted, not discarded.
+            Live output watches are limited to 24; archive queries continue to include other known
+            competitors.
           </span>
-          <button
-            type="button"
-            className={HEADER_ACTION}
-            disabled={start + GRAPH_BATCH_SIZE >= count}
-            onClick={() => {
-              setPage(page + 1);
-            }}
-          >
-            Next
-          </button>
         </div>
       )}
-    </>
-  );
-}
-
-function GraphOutput({
-  txid,
-  index,
-  value,
-  endpoint,
-  ids,
-  add,
-  select,
-  queue,
-}: {
-  txid: string;
-  index: number;
-  value: number;
-  endpoint: string;
-  ids: string[];
-  add: (ids: string[]) => void;
-  select: (id: string) => void;
-  queue: ReturnType<typeof graphRequestQueue>;
-}) {
-  const [open, setOpen] = useState(false);
-  const [page, setPage] = useState(0);
-  const query = useQuery({
-    queryKey: [endpoint, 'transaction-graph-spenders', txid, index],
-    queryFn: ({ signal }) => queue(() => fetchGraphSpenders(endpoint, txid, index, signal), signal),
-    enabled: open,
-    staleTime: REFRESH_MS,
-    refetchInterval: open ? REFRESH_MS : false,
-    retry: false,
-  });
-  const spenders = query.data ?? [];
-  const uniqueSpenders = [...new Set(spenders.map((point) => point.hash))];
-  const remaining = uniqueSpenders.filter((id) => !ids.includes(id));
-  return (
-    <div className="border-accent/20 space-y-2 rounded-lg border p-3 text-xs">
-      <div className="flex flex-wrap justify-between gap-2">
-        <Link className="text-accent hover:underline" to={transactionOutputPath(txid, index)}>
-          Output {index}
-        </Link>
-        <span>{formatSats(value)}</span>
-      </div>
-      <button
-        type="button"
-        className={HEADER_ACTION}
-        aria-expanded={open}
-        onClick={() => {
-          setOpen(!open);
-        }}
-      >
-        {open ? 'Hide spenders' : 'Find spenders'}
-      </button>
-      {open && (
-        <>
-          {query.isPending && <p role="status">Looking up spenders…</p>}
-          {query.isError && (
-            <div role="alert">
-              <p>Spenders could not be checked{query.data ? '; the list may be stale' : ''}.</p>
-              <button
-                type="button"
-                className={HEADER_ACTION}
-                disabled={query.isFetching}
-                onClick={() => {
-                  void query.refetch();
-                }}
-              >
-                Retry spenders
-              </button>
-            </div>
-          )}
-          {query.isSuccess && spenders.length === 0 && (
-            <p className="text-textMuted">No known spenders.</p>
-          )}
-          {uniqueSpenders.length > 1 && (
-            <div className="text-accentSecondary space-y-1">
-              <p className="font-semibold">Competing spends · {uniqueSpenders.length}</p>
-              <p className="text-textMuted">These transactions spend the same output.</p>
-            </div>
-          )}
-          {remaining.length > 1 && (
+      {(notice ||
+        workspace.storageError ||
+        errors > 0 ||
+        displayedEdges.total > displayedEdges.edges.length) && (
+        <div className="graph-notice" role="status">
+          <span>
+            {notice ||
+              (workspace.storageError
+                ? 'This view could not be saved on this device. Share or export it before leaving.'
+                : errors
+                  ? `${String(errors)} transaction reads failed. Retained data is marked stale; select a transaction to retry.`
+                  : `${String(displayedEdges.edges.length)} of ${String(displayedEdges.total)} connections are drawn. Narrow the selection to inspect the remaining connections.`)}
+          </span>
+          {notice && (
             <button
               type="button"
-              className={HEADER_ACTION}
-              disabled={ids.length >= GRAPH_NODE_LIMIT}
+              aria-label="Dismiss message"
               onClick={() => {
-                add(remaining.slice(0, GRAPH_BATCH_SIZE));
+                setNotice('');
               }}
             >
-              Add next {Math.min(remaining.length, GRAPH_BATCH_SIZE)} spenders
+              ×
             </button>
           )}
-          {spenders.slice(page * GRAPH_BATCH_SIZE, (page + 1) * GRAPH_BATCH_SIZE).map((point) => (
-            <div
-              key={`${point.hash}:${String(point.index)}`}
-              className="border-accent/30 space-y-1 border-l-2 pl-2"
-            >
-              <p className="font-mono">{formatHash(point.hash, 6)}</p>
-              <p className="text-textMuted">Input {point.index}</p>
-              <button
-                type="button"
-                className={HEADER_ACTION}
-                disabled={ids.length >= GRAPH_NODE_LIMIT && !ids.includes(point.hash)}
-                onClick={() => {
-                  if (ids.includes(point.hash)) select(point.hash);
-                  else add([point.hash]);
-                }}
-              >
-                {ids.includes(point.hash) ? 'Select spender' : 'Add spender'}
-              </button>
-            </div>
-          ))}
-          {spenders.length > GRAPH_BATCH_SIZE && (
-            <div className="flex justify-between gap-2">
-              <button
-                type="button"
-                className={HEADER_ACTION}
-                disabled={page === 0}
-                onClick={() => {
-                  setPage(page - 1);
-                }}
-              >
-                Previous spenders
-              </button>
-              <button
-                type="button"
-                className={HEADER_ACTION}
-                disabled={(page + 1) * GRAPH_BATCH_SIZE >= spenders.length}
-                onClick={() => {
-                  setPage(page + 1);
-                }}
-              >
-                Next spenders
-              </button>
-            </div>
-          )}
-        </>
+        </div>
       )}
+      <div className={`graph-workspace-body ${state.view.inspector ? 'graph-inspector-open' : ''}`}>
+        <TransactionGraph
+          root={root}
+          nodes={displayedNodes}
+          edges={displayedEdges.edges}
+          selected={selected}
+          selectedEdge={edge?.id}
+          clusters={visible.clusters}
+          viewport={state.view.viewport}
+          amounts={state.view.amounts}
+          onView={setCamera}
+          onSelect={select}
+          onSelectEdge={inspectEdge}
+          onExpand={expand}
+          onAmounts={(amounts) => {
+            view({ amounts });
+          }}
+        />
+        {state.view.inspector && (
+          <aside
+            id="graph-inspector"
+            className="graph-inspector"
+            aria-label="Transaction inspector"
+          >
+            <div className="graph-inspector-heading">
+              <h2>
+                {state.view.panel === 'transaction'
+                  ? 'Selected transaction'
+                  : state.view.panel === 'conflicts'
+                    ? 'Competing spends'
+                    : state.view.panel === 'package'
+                      ? 'Dependencies'
+                      : 'Observed activity'}
+              </h2>
+              <button
+                type="button"
+                className="graph-tool"
+                aria-label="Close inspector"
+                onClick={closeInspector}
+              >
+                ×
+              </button>
+            </div>
+            <div className="graph-panel-tabs" role="group" aria-label="Inspector view">
+              {(['transaction', 'conflicts', 'package', 'activity'] as const).map((panel) => (
+                <button
+                  type="button"
+                  key={panel}
+                  aria-pressed={state.view.panel === panel}
+                  onClick={() => {
+                    view({ panel });
+                  }}
+                >
+                  {panel === 'transaction'
+                    ? 'Details'
+                    : panel === 'conflicts'
+                      ? `Conflicts${conflictCount ? ` (${String(conflictCount)})` : ''}`
+                      : panel === 'package'
+                        ? 'Package'
+                        : 'Activity'}
+                </button>
+              ))}
+            </div>
+            <div className="graph-inspector-content">
+              <div className="graph-selected-id">
+                <Link to={transactionPath(selected)}>{formatHash(selected, 12)}</Link>
+                <CopyButton value={selected} label="Copy selected transaction ID" />
+              </div>
+              {state.view.panel === 'transaction' && (
+                <>
+                  {edge && (
+                    <div className="graph-connection-detail">
+                      <strong>Spending connection</strong>
+                      <Link to={transactionOutputPath(edge.from, edge.output)}>
+                        Output {edge.output} · {formatHash(edge.from, 6)}
+                      </Link>
+                      <p>
+                        Spent output:{' '}
+                        {edge.value === undefined ? 'unavailable' : formatSats(edge.value)}
+                      </p>
+                      <Link to={transactionInputPath(edge.to, edge.input)}>
+                        Input {edge.input} · {formatHash(edge.to, 6)}
+                      </Link>
+                      <button
+                        type="button"
+                        className="graph-tool"
+                        onClick={() => {
+                          view({ panel: 'conflicts' });
+                        }}
+                      >
+                        Compare competing spends
+                      </button>
+                    </div>
+                  )}
+                  {model.selectedQuery.isPending && <Spinner label="Loading transaction…" />}
+                  {model.selectedQuery.isError && (
+                    <div className="graph-notice" role="alert">
+                      <span>
+                        {model.selected
+                          ? 'The last update failed; retained transaction data is stale.'
+                          : 'Transaction unavailable. The node may not have its data.'}
+                      </span>
+                      <button
+                        type="button"
+                        className="graph-tool"
+                        onClick={() => {
+                          void model.selectedQuery.refetch();
+                        }}
+                      >
+                        Retry transaction
+                      </button>
+                    </div>
+                  )}
+                  {model.selected && (
+                    <TransactionInspector
+                      key={selected}
+                      tx={model.selected}
+                      endpoint={endpoint}
+                      ids={state.ids}
+                      add={reveal}
+                      select={select}
+                      queue={model.queue}
+                      live={state.view.live}
+                      refresh={() => {
+                        void model.selectedQuery.refetch();
+                      }}
+                    />
+                  )}
+                </>
+              )}
+              {state.view.panel === 'conflicts' && (
+                <GraphConflicts
+                  key={selected}
+                  lookups={conflicts}
+                  transactions={model.data}
+                  stale={new Set(model.nodes.filter((node) => node.error).map((node) => node.txid))}
+                  selected={selected}
+                  complete={complete}
+                  onSelect={select}
+                  onLoad={add}
+                />
+              )}
+              {state.view.panel === 'package' && (
+                <GraphPackagePanel
+                  key={selected}
+                  selected={selected}
+                  transaction={model.load}
+                  spenders={(id, index, signal) =>
+                    model.queue(() => fetchGraphSpenders(endpoint, id, index, signal), signal)
+                  }
+                  onAdd={add}
+                  onSelect={select}
+                />
+              )}
+              {state.view.panel === 'activity' && (
+                <div className="graph-panel-stack">
+                  <p className="graph-help">
+                    Changes observed while this graph is open. This is not a historical node log.
+                    Background or disconnected periods can contain gaps.
+                  </p>
+                  <button
+                    type="button"
+                    className="graph-tool"
+                    disabled={!live.activity.length}
+                    onClick={live.clearActivity}
+                  >
+                    Clear activity
+                  </button>
+                  {live.activity.length === 0 && (
+                    <p className="graph-empty">No changes observed yet.</p>
+                  )}
+                  <ol className="graph-activity">
+                    {live.activity.map((item) => (
+                      <li key={item.id}>
+                        <time dateTime={new Date(item.time).toISOString()}>
+                          {new Date(item.time).toLocaleTimeString()}
+                        </time>
+                        <strong>{item.title}</strong>
+                        <p>{item.body}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
+              <div className="graph-inspector-actions">
+                <Link className="graph-tool" to={transactionGraphPath(selected)}>
+                  Start here
+                </Link>
+                {selected !== root && (
+                  <button
+                    type="button"
+                    className="graph-tool"
+                    onClick={() => {
+                      change((current) => ({
+                        ids: current.ids.filter((id) => id !== selected),
+                        view: {
+                          ...current.view,
+                          hidden: [...new Set([...current.view.hidden, selected])],
+                          selected: root,
+                          viewport: null,
+                        },
+                      }));
+                      setEdge(undefined);
+                    }}
+                  >
+                    Remove from graph
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+        )}
+      </div>
+      <p className="graph-semantics">
+        Connections identify spent outputs, not ownership or particular input funds flowing to
+        destination outputs. Missing connections do not establish that an output is unspent.
+      </p>
     </div>
   );
 }
