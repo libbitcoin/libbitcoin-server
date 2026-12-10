@@ -561,12 +561,12 @@ options_metadata parser::load_settings() THROWS
     (
         "forks.difficult",
         setting<bool>(&configured.bitcoin.forks.difficult),
-        "Require difficult blocks, defaults to {} (use false for testnet)."
+        "Require difficult blocks, defaults to {}."
     )
     (
         "forks.retarget",
         setting<bool>(&configured.bitcoin.forks.retarget),
-        "Retarget difficulty, defaults to {} (use false for regtest)."
+        "Retarget difficulty, defaults to {}."
     )
     (
         "forks.bip16",
@@ -1333,47 +1333,47 @@ options_metadata parser::load_settings() THROWS
     (
         "prefix.p2kh",
         setting<uint8_t>(&configured.bitcoin.prefix.p2kh),
-        "The pay-to-public-key-hash address prefix, defaults to {} (use '111' for testnet)."
+        "The pay-to-public-key-hash address prefix, defaults to {}."
     )
     (
         "prefix.p2sh",
         setting<uint8_t>(&configured.bitcoin.prefix.p2sh),
-        "The pay-to-script-hash address prefix, defaults to {} (use '196' for testnet)."
+        "The pay-to-script-hash address prefix, defaults to {}."
     )
     (
         "prefix.wif",
         setting<uint8_t>(&configured.bitcoin.prefix.wif),
-        "The wallet import format prefix, defaults to {} (use '239' for testnet)."
+        "The wallet import format prefix, defaults to {}."
     )
     (
         "prefix.witness",
         setting<std::string>(&configured.bitcoin.prefix.p2w),
-        "The witness address prefix, defaults to {} (use 'tb' for testnet)."
+        "The witness address prefix, defaults to {}."
     )
     (
         "prefix.silent",
         setting<std::string>(&configured.bitcoin.prefix.sp),
-        "The silent payment address prefix, defaults to {} (use 'tsp' for testnet)."
+        "The silent payment address prefix, defaults to {}."
     )
     (
         "prefix.silent_scan",
         setting<std::string>(&configured.bitcoin.prefix.sp_scan),
-        "The silent payment scan key prefix, defaults to {} (use 'tspscan' for testnet)."
+        "The silent payment scan key prefix, defaults to {}."
     )
     (
         "prefix.silent_spend",
         setting<std::string>(&configured.bitcoin.prefix.sp_spend),
-        "The silent payment spend key prefix, defaults to {} (use 'tspspend' for testnet)."
+        "The silent payment spend key prefix, defaults to {}."
     )
     (
         "prefix.hd_private",
         setting<uint32_t>(&configured.bitcoin.prefix.hd.prv),
-        "The extended private key prefix, defaults to {} (use '70615956' for testnet)."
+        "The extended private key prefix, defaults to {}."
     )
     (
         "prefix.hd_public",
         setting<uint32_t>(&configured.bitcoin.prefix.hd.pub),
-        "The extended public key prefix, defaults to {} (use '70617039' for testnet)."
+        "The extended public key prefix, defaults to {}."
     )
 
     /* [wallet] */
