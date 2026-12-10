@@ -42,7 +42,7 @@ stratum_sl_setup_fixture::stratum_sl_setup_fixture(
             stratum.inactivity_minutes = 1;
             stratum.minimum_difficulty = stratum_sl_minimum_difficulty;
             stratum.share_interval_seconds = 0;
-            stratum.payout_address = address(0x01);
+            stratum.payout_address_ = address(0x01);
             config.node.currency_window_minutes = 0;
 
             if (configure)

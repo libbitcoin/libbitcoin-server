@@ -188,7 +188,7 @@ struct stratum_sl_payout_setup_fixture
             return test::setup_ten_block_store(query);
         }, [](configuration& config)
         {
-            config.server.stratum_sl.payout_address = address(0x42);
+            config.server.stratum_sl.payout_address_ = address(0x42);
         })
     {
     }
@@ -285,7 +285,7 @@ struct stratum_sl_regtest_setup_fixture
         {
             using namespace system::chain;
             config.bitcoin = system::settings{ selection::regtest };
-            config.server.stratum_sl.payout_address =
+            config.server.stratum_sl.payout_address_ =
                 address(0x42, selection::regtest);
         })
     {

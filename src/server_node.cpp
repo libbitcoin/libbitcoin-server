@@ -201,17 +201,6 @@ void server_node::start_stratum_v1(const code& ec,
         return;
     }
 
-    const auto& stratum = config_.server.stratum_v1;
-    const auto& prefix = config_.bitcoin.prefix;
-    system::chain::script payout{};
-    if (stratum.enabled() && !stratum.payout_address.empty() &&
-        output_script(payout, stratum.payout_address, prefix.p2kh,
-            prefix.p2sh, prefix.p2w))
-    {
-        handler(network::error::invalid_configuration);
-        return;
-    }
-
     attach_stratum_v1_session()->start(
         std::bind(&server_node::start_stratum_v2, this, _1, handler));
 }

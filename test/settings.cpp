@@ -773,7 +773,7 @@ BC_AUTO_TEST_CASE(server__stratum_v1_server__defaults__expected)
     const auto& server = instance.stratum_v1;
 
     // stratum_v1_server
-    BC_REQUIRE(server.payout_address.empty());
+    BC_REQUIRE(server.payout_address_.empty());
     BC_REQUIRE(server.coinbase_tag.empty());
     BC_REQUIRE_EQUAL(server.extranonce1_size, 4u);
     BC_REQUIRE_EQUAL(server.extranonce2_size, 4u);
@@ -809,7 +809,7 @@ BC_AUTO_TEST_CASE(server__stratum_v2_server__defaults__expected)
     const auto& server = instance.stratum_v2;
 
     // stratum_v2_server
-    BC_REQUIRE(server.payout_address.empty());
+    BC_REQUIRE(server.payout_address_.empty());
     BC_REQUIRE(server.coinbase_tag.empty());
     BC_REQUIRE_EQUAL(server.extranonce_prefix_size, 8u);
     BC_REQUIRE_EQUAL(server.extranonce_size, 8u);
@@ -837,7 +837,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__native_safes_without_certificate
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     instance.native.safes.emplace_back("127.0.0.1:443");
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::tls_use_certificate);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::tls_use_certificate);
     BC_REQUIRE_EQUAL(instance.failure, "native");
 }
 
@@ -845,7 +845,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__default__no_failure)
 {
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.failure.empty());
 }
 
@@ -854,7 +854,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_session_extranonce_ov
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.extranonce_prefix_size = 9;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
     BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
 }
 
@@ -864,7 +864,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_extranonce_over_sixte
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.extranonce_prefix_size = 8;
     instance.stratum_sl.extranonce_size = 9;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
     BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
 }
 
@@ -872,10 +872,10 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_signed_extranonce_ove
 {
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::mainnet, undefined, undefined };
-    instance.signet.keys = { "key" };
+    instance.signet.keys_ = { "key" };
     instance.stratum_sl.extranonce_prefix_size = 4;
     instance.stratum_sl.extranonce_size = 5;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
     BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
 }
 
@@ -883,10 +883,10 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_signed_extranonce_eig
 {
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::mainnet, undefined, undefined };
-    instance.signet.keys = { "key" };
+    instance.signet.keys_ = { "key" };
     instance.stratum_sl.extranonce_prefix_size = 4;
     instance.stratum_sl.extranonce_size = 4;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
 }
 
 BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_extranonce_at_limits__success)
@@ -895,7 +895,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_extranonce_at_limits_
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.extranonce_prefix_size = 8;
     instance.stratum_sl.extranonce_size = 8;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
 }
 
 BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_without_payout__stratum_sl_failure)
@@ -903,7 +903,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_without_payout__strat
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.connections = 1;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
     BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
 }
 
@@ -912,8 +912,8 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_invalid_payout__strat
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.connections = 1;
-    instance.stratum_sl.payout_address = "bogus";
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::invalid_configuration);
+    instance.stratum_sl.payout_address_ = "bogus";
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
     BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
 }
 
@@ -922,10 +922,46 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_payout__payout_script
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.connections = 1;
-    instance.stratum_sl.payout_address = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
-    instance.stratum_sl.prefixes = system::settings{ selection::mainnet }.prefix;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    instance.stratum_sl.payout_address_ = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE_EQUAL(instance.stratum_sl.payout.to_data(false), system::base16_chunk("0014751e76e8199196d454941c45d1b3a323f1433bd6"));
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_v1_payout__payout_address_and_script)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_v1.payout_address_ = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
+    BC_REQUIRE_EQUAL(instance.stratum_v1.payout_address.encoded(), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+    BC_REQUIRE(instance.stratum_v1.payout == system::wallet::payment_address{ "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" }.output_script());
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_v1_unmatched_payout__stratum_v1_failure)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_v1.payout_address_ = "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn";
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.failure, "stratum_v1");
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_v2_invalid_payout__stratum_v2_failure)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_v2.payout_address_ = "bogus";
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.failure, "stratum_v2");
+}
+
+BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_silent_payout__stratum_sl_failure)
+{
+    const auto undefined = server::settings::embedded_pages{};
+    server::settings instance{ selection::mainnet, undefined, undefined };
+    instance.stratum_sl.payout_address_ = "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv";
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.failure, "stratum_sl");
 }
 
 BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_miner_outputs__no_payout)
@@ -934,7 +970,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__stratum_sl_miner_outputs__no_pay
     server::settings instance{ selection::mainnet, undefined, undefined };
     instance.stratum_sl.connections = 1;
     instance.stratum_sl.miner_outputs = 1;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.stratum_sl.payout.ops().empty());
 }
 
@@ -945,7 +981,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize_mainnet__service_ports)
     const server::settings::embedded_pages pages{};
     server::settings instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.network == selection::mainnet);
-    BC_REQUIRE(!instance.initialize());
+    BC_REQUIRE(!instance.initialize(system::wallet::ctx::btc::main));
     BC_REQUIRE_EQUAL(instance.admin.bind_port, 8080u);
     BC_REQUIRE_EQUAL(instance.admin.safe_port, 8043u);
     BC_REQUIRE_EQUAL(instance.native.bind_port, 8180u);
@@ -994,7 +1030,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize_testnet4__offset_ports_testnet_wa
     const server::settings::embedded_pages pages{};
     server::settings instance{ selection::testnet4, pages, pages };
     BC_REQUIRE(instance.network == selection::testnet4);
-    BC_REQUIRE(!instance.initialize());
+    BC_REQUIRE(!instance.initialize(system::wallet::ctx::btc::main));
     BC_REQUIRE_EQUAL(instance.admin.bind_port, 48080u);
     BC_REQUIRE_EQUAL(instance.admin.safe_port, 48043u);
     BC_REQUIRE_EQUAL(instance.native.bind_port, 48180u);
@@ -1022,7 +1058,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize_testnet5__offset_ports_testnet_wa
     const server::settings::embedded_pages pages{};
     server::settings instance{ selection::testnet5, pages, pages };
     BC_REQUIRE(instance.network == selection::testnet5);
-    BC_REQUIRE(!instance.initialize());
+    BC_REQUIRE(!instance.initialize(system::wallet::ctx::btc::main));
     BC_REQUIRE_EQUAL(instance.admin.bind_port, 58080u);
     BC_REQUIRE_EQUAL(instance.admin.safe_port, 58043u);
     BC_REQUIRE_EQUAL(instance.native.bind_port, 58180u);
@@ -1050,7 +1086,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize_regtest_network__offset_ports)
     const server::settings::embedded_pages pages{};
     server::settings instance{ selection::mainnet, pages, pages };
     instance.network = selection::regtest;
-    BC_REQUIRE(!instance.initialize());
+    BC_REQUIRE(!instance.initialize(system::wallet::ctx::btc::main));
     BC_REQUIRE_EQUAL(instance.admin.bind_port, 28080u);
     BC_REQUIRE_EQUAL(instance.admin.safe_port, 28043u);
     BC_REQUIRE_EQUAL(instance.native.bind_port, 28180u);
@@ -1079,7 +1115,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize_unported_bind__default_port)
     server::settings instance{ selection::testnet4, pages, pages };
     instance.electrum.binds.emplace_back(system::ip::address{}, 0_u16);
     instance.electrum.binds.emplace_back(system::ip::address{}, 42_u16);
-    BC_REQUIRE(!instance.initialize());
+    BC_REQUIRE(!instance.initialize(system::wallet::ctx::btc::main));
     BC_REQUIRE_EQUAL(instance.electrum.binds.front().port(), 48580u);
     BC_REQUIRE_EQUAL(instance.electrum.binds.back().port(), 42u);
 }
@@ -1143,7 +1179,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__admin_safes_with_certificate__se
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.admin);
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.admin.secure());
     BC_REQUIRE(!instance.admin.authenticate());
 }
@@ -1154,7 +1190,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__admin_certificate_authority__aut
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.admin);
     instance.admin.cert_auth = clients;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.admin.secure());
     BC_REQUIRE(instance.admin.authenticate());
 }
@@ -1164,7 +1200,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__native_safes_with_certificate__s
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.native);
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.native.secure());
     BC_REQUIRE(!instance.native.authenticate());
 }
@@ -1175,7 +1211,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__native_certificate_authority__au
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.native);
     instance.native.cert_auth = clients;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.native.secure());
     BC_REQUIRE(instance.native.authenticate());
 }
@@ -1185,7 +1221,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__bitcoind_safes_with_certificate_
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.bitcoind);
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.bitcoind.secure());
     BC_REQUIRE(!instance.bitcoind.authenticate());
 }
@@ -1196,7 +1232,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__bitcoind_certificate_authority__
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.bitcoind);
     instance.bitcoind.cert_auth = clients;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.bitcoind.secure());
     BC_REQUIRE(instance.bitcoind.authenticate());
 }
@@ -1206,7 +1242,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__btcd_safes_with_certificate__sec
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.btcd);
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.btcd.secure());
     BC_REQUIRE(!instance.btcd.authenticate());
 }
@@ -1217,7 +1253,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__btcd_certificate_authority__auth
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.btcd);
     instance.btcd.cert_auth = clients;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.btcd.secure());
     BC_REQUIRE(instance.btcd.authenticate());
 }
@@ -1227,7 +1263,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__electrum_safes_with_certificate_
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.electrum);
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.electrum.secure());
     BC_REQUIRE(!instance.electrum.authenticate());
 }
@@ -1238,7 +1274,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__electrum_certificate_authority__
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.electrum);
     instance.electrum.cert_auth = clients;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.electrum.secure());
     BC_REQUIRE(instance.electrum.authenticate());
 }
@@ -1248,7 +1284,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__sparrow_safes_with_certificate__
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.sparrow);
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.sparrow.secure());
     BC_REQUIRE(!instance.sparrow.authenticate());
 }
@@ -1259,7 +1295,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__sparrow_certificate_authority__a
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.sparrow);
     instance.sparrow.cert_auth = clients;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.sparrow.secure());
     BC_REQUIRE(instance.sparrow.authenticate());
 }
@@ -1269,7 +1305,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__esplora_safes_with_certificate__
     const auto undefined = server::settings::embedded_pages{};
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.esplora);
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.esplora.secure());
     BC_REQUIRE(!instance.esplora.authenticate());
 }
@@ -1280,7 +1316,7 @@ BC_AUTO_TEST_CASE(server__settings__initialize__esplora_certificate_authority__a
     server::settings instance{ selection::none, undefined, undefined };
     secure(instance.esplora);
     instance.esplora.cert_auth = clients;
-    BC_REQUIRE_EQUAL(instance.initialize(), network::error::success);
+    BC_REQUIRE_EQUAL(instance.initialize(system::wallet::ctx::btc::main), network::error::success);
     BC_REQUIRE(instance.esplora.secure());
     BC_REQUIRE(instance.esplora.authenticate());
 }
@@ -1311,60 +1347,60 @@ BC_AUTO_TEST_CASE(settings__signet__no_keys__success_no_secrets)
 {
     settings::signet_settings instance{};
     BC_REQUIRE(!instance.initialize(two_key_challenge(1), system::wallet::ec_private::mainnet));
-    BC_REQUIRE(instance.secrets.empty());
+    BC_REQUIRE(instance.keys.empty());
 }
 
 BC_AUTO_TEST_CASE(settings__signet__p2pk_key__one_secret)
 {
     settings::signet_settings instance{};
-    instance.keys = { to_wif(signet1) };
+    instance.keys_ = { to_wif(signet1) };
     BC_REQUIRE(!instance.initialize(system::chain::script{ key_push(signet1) + " checksig" }, system::wallet::ec_private::mainnet));
-    BC_REQUIRE_EQUAL(instance.secrets.size(), 1u);
-    BC_REQUIRE(instance.secrets.front() == signet1);
+    BC_REQUIRE_EQUAL(instance.keys.size(), 1u);
+    BC_REQUIRE(instance.keys.front() == signet1);
 }
 
 BC_AUTO_TEST_CASE(settings__signet__reversed_keys__challenge_order)
 {
     settings::signet_settings instance{};
-    instance.keys = { to_wif(signet2), to_wif(signet1) };
+    instance.keys_ = { to_wif(signet2), to_wif(signet1) };
     BC_REQUIRE(!instance.initialize(two_key_challenge(2), system::wallet::ec_private::mainnet));
-    BC_REQUIRE_EQUAL(instance.secrets.size(), 2u);
-    BC_REQUIRE(instance.secrets.front() == signet1);
-    BC_REQUIRE(instance.secrets.back() == signet2);
+    BC_REQUIRE_EQUAL(instance.keys.size(), 2u);
+    BC_REQUIRE(instance.keys.front() == signet1);
+    BC_REQUIRE(instance.keys.back() == signet2);
 }
 
 BC_AUTO_TEST_CASE(settings__signet__key_not_in_challenge__invalid_configuration)
 {
     settings::signet_settings instance{};
-    instance.keys = { to_wif(signet3) };
+    instance.keys_ = { to_wif(signet3) };
     BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(1), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
 }
 
 BC_AUTO_TEST_CASE(settings__signet__below_threshold__invalid_configuration)
 {
     settings::signet_settings instance{};
-    instance.keys = { to_wif(signet1) };
+    instance.keys_ = { to_wif(signet1) };
     BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(2), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
 }
 
 BC_AUTO_TEST_CASE(settings__signet__duplicate_key__invalid_configuration)
 {
     settings::signet_settings instance{};
-    instance.keys = { to_wif(signet1), to_wif(signet1) };
+    instance.keys_ = { to_wif(signet1), to_wif(signet1) };
     BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(2), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
 }
 
 BC_AUTO_TEST_CASE(settings__signet__open_challenge_key__invalid_configuration)
 {
     settings::signet_settings instance{};
-    instance.keys = { to_wif(signet1) };
+    instance.keys_ = { to_wif(signet1) };
     BC_REQUIRE_EQUAL(instance.initialize(system::chain::script{ "1" }, system::wallet::ec_private::mainnet), network::error::invalid_configuration);
 }
 
 BC_AUTO_TEST_CASE(settings__signet__malformed_key__invalid_configuration)
 {
     settings::signet_settings instance{};
-    instance.keys = { "not a key" };
+    instance.keys_ = { "not a key" };
     BC_REQUIRE_EQUAL(instance.initialize(two_key_challenge(1), system::wallet::ec_private::mainnet), network::error::invalid_configuration);
 }
 

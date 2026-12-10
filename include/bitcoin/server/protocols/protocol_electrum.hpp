@@ -52,7 +52,7 @@ public:
         p2sh_(session->system_settings().prefix.p2sh),
         flags_(session->system_settings().flags()),
         witness_(session->system_settings().prefix.p2w),
-        donate_(session->server_settings().wallet.donate_address),
+        donate_(session->server_settings().wallet.donate_address.encoded()),
         ping_timer_(std::make_shared<network::deadline>(session->log,
             channel->strand())),
         channel_(std::dynamic_pointer_cast<channel_t>(channel)),

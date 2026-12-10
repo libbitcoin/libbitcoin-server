@@ -106,10 +106,10 @@ void parser::derive_coinbase() NOEXCEPT
         // A p2kh output carries the only legacy sigop of an address.
         auto payout = max_address_script;
         auto operations = chain::heavy_sigops_factor;
-        if (!stratum.payout_address.empty())
+        if (!stratum.payout_address_.empty())
         {
             chain::script out{};
-            const auto ec = output_script(out, stratum.payout_address,
+            const auto ec = output_script(out, stratum.payout_address_,
                 prefix.p2kh, prefix.p2sh, prefix.p2w);
 
             if (!ec)
@@ -148,7 +148,7 @@ void parser::derive_coinbase() NOEXCEPT
     }
 
     // A signet solution is carried by the coinbase commitment.
-    const auto signers = configured.server.signet.keys.size();
+    const auto signers = configured.server.signet.keys_.size();
     if (configured.bitcoin.forks.signet && !is_zero(signers))
         weight += signet_solution_size(signers) *
             (chain::base_size_contribution + chain::total_size_contribution);
@@ -1379,7 +1379,7 @@ options_metadata parser::load_settings() THROWS
     /* [wallet] */
     (
         "wallet.donate_address",
-        setting<std::string>(&configured.server.wallet.donate_address),
+        setting<std::string>(&configured.server.wallet.donate_address_),
         "The donation payment address of the node."
     )
     (
@@ -1394,14 +1394,14 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "wallet.account",
-        setting<std::vector<std::string>>(&configured.server.wallet.accounts),
+        setting<std::vector<std::string>>(&configured.server.wallet.accounts_),
         "An account descriptor of the admin wallet, multiple allowed."
     )
 
     /* [signet] */
     (
         "signet.key",
-        setting<std::vector<std::string>>(&configured.server.signet.keys),
+        setting<std::vector<std::string>>(&configured.server.signet.keys_),
         "A key (wif) of the signet challenge, signing stratum blocks, multiple allowed."
     )
 
@@ -2607,7 +2607,7 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "stratum_v1.payout_address",
-        setting<std::string>(&configured.server.stratum_v1.payout_address),
+        setting<std::string>(&configured.server.stratum_v1.payout_address_),
         "The address paid by the coinbase, defaults to {} (the worker name)."
     )
     (
@@ -2754,7 +2754,7 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "stratum_v2.payout_address",
-        setting<std::string>(&configured.server.stratum_v2.payout_address),
+        setting<std::string>(&configured.server.stratum_v2.payout_address_),
         "The address paid by the coinbase, defaults to {} (the user identity)."
     )
     (
@@ -2930,7 +2930,7 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "stratum_sl.payout_address",
-        setting<std::string>(&configured.server.stratum_sl.payout_address),
+        setting<std::string>(&configured.server.stratum_sl.payout_address_),
         "The address paid by the coinbase, required without miner outputs."
     )
     (

@@ -151,7 +151,7 @@ settings::settings(system::chain::selection context,
 }
 
 // The service contexts are read from configured files, once, at startup.
-code settings::initialize() NOEXCEPT
+code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
 {
     // Service ports are offset by chain.
     const auto port = [this](uint16_t base) NOEXCEPT
@@ -223,7 +223,20 @@ code settings::initialize() NOEXCEPT
 
     // Stratum local assigns all of the extranonce to a session when jobs are
     // signed.
-    stratum_sl.signed_jobs = !signet.keys.empty();
+    stratum_sl.signed_jobs = !signet.keys_.empty();
+
+    const auto payout = [&](mining_server& service) NOEXCEPT
+    {
+        const auto ec = service.initialize_payout(prefix);
+        if (ec)
+            failure = service.name;
+
+        return ec;
+    };
+
+    if (const auto ec = payout(stratum_v1)) return ec;
+    if (const auto ec = payout(stratum_v2)) return ec;
+    if (const auto ec = payout(stratum_sl)) return ec;
 
     const auto initialize = [this](auto& service) NOEXCEPT
     {
@@ -254,8 +267,8 @@ code settings::signet_settings::initialize(const system::chain::script& challeng
     uint16_t versions) NOEXCEPT
 {
     using namespace system;
-    secrets.clear();
-    if (keys.empty())
+    keys.clear();
+    if (keys_.empty())
         return error::success;
 
     uint32_t required{ 1 };
@@ -268,7 +281,7 @@ code settings::signet_settings::initialize(const system::chain::script& challeng
         return network::error::invalid_configuration;
 
     std::vector<std::pair<size_t, ec_secret>> ordered{};
-    for (const auto& key: keys)
+    for (const auto& key: keys_)
     {
         const wallet::ec_private secret{ key, versions };
         if (!secret)
@@ -304,7 +317,7 @@ code settings::signet_settings::initialize(const system::chain::script& challeng
         });
 
     for (const auto& item: ordered)
-        secrets.push_back(item.second);
+        keys.push_back(item.second);
 
     return error::success;
 }
@@ -385,6 +398,23 @@ code settings::bitcoind_server::initialize_context() NOEXCEPT
 }
 
 // Tag and extranonce are each a single push within the coinbase script.
+code settings::mining_server::initialize_payout(
+    const system::wallet::context& prefix) NOEXCEPT
+{
+    payout_address = {};
+    payout = {};
+    if (payout_address_.empty())
+        return network::error::success;
+
+    payout_address = system::wallet::address{ payout_address_ };
+    if (!payout_address.matches(prefix) || payout_address.is_silent())
+        return network::error::invalid_configuration;
+
+    payout = payout_address.output_script(prefix);
+    return payout.serialized_size(false) > max_address_script ?
+        network::error::invalid_configuration : network::error::success;
+}
+
 code settings::mining_server::initialize_context() NOEXCEPT
 {
     using namespace system::chain;
@@ -558,13 +588,7 @@ code settings::stratum_sl_server::initialize_context() NOEXCEPT
         return network::error::invalid_configuration;
 
     // A server managed payout pays the payout address.
-    payout = {};
-    if (!enabled() || !is_zero(miner_outputs))
-        return network::error::success;
-
-    const auto ec = output_script(payout, payout_address, prefixes.p2kh,
-        prefixes.p2sh, prefixes.p2w);
-    return ec || payout.serialized_size(false) > max_address_script ?
+    return enabled() && is_zero(miner_outputs) && !payout_address ?
         network::error::invalid_configuration : network::error::success;
 }
 

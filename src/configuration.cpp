@@ -40,8 +40,7 @@ code configuration::initialize() NOEXCEPT
     if (const auto ec = node::configuration::initialize())
         return ec;
 
-    server.stratum_sl.prefixes = bitcoin.prefix;
-    if (const auto ec = server.initialize())
+    if (const auto ec = server.initialize(bitcoin.prefix))
         return ec;
 
     if (const auto ec = initialize_signet())
@@ -61,7 +60,7 @@ code configuration::initialize_signet() NOEXCEPT
     const auto stratum = server.stratum_v1.enabled() ||
         server.stratum_v2.enabled() || server.stratum_sl.enabled();
 
-    if (!ec && stratum && server.signet.secrets.empty() &&
+    if (!ec && stratum && server.signet.keys.empty() &&
         !is_open_challenge(bitcoin.signet_challenge))
         ec = network::error::invalid_configuration;
 
@@ -73,20 +72,30 @@ code configuration::initialize_signet() NOEXCEPT
 
 code configuration::initialize_wallet() NOEXCEPT
 {
-    const auto& wallet = server.wallet;
-    const auto& context = bitcoin.prefix;
-    const auto valid = [&](const std::string& account) NOEXCEPT
-    {
-        const system::wallet::descriptor watched{ account, context };
-        return watched && !watched.has_private_keys();
-    };
-
-    if ((!wallet.donate_address.empty() &&
-        !valid("addr(" + wallet.donate_address + ")")) ||
-        !std::all_of(wallet.accounts.cbegin(), wallet.accounts.cend(), valid))
+    auto& wallet = server.wallet;
+    const auto& prefix = bitcoin.prefix;
+    const auto failed = [&]() NOEXCEPT
     {
         server.failure = "wallet";
         return network::error::invalid_configuration;
+    };
+
+    wallet.donate_address = {};
+    if (!wallet.donate_address_.empty())
+    {
+        wallet.donate_address = system::wallet::address{ wallet.donate_address_ };
+        if (!wallet.donate_address.matches(prefix))
+            return failed();
+    }
+
+    wallet.accounts.clear();
+    for (const auto& account: wallet.accounts_)
+    {
+        const system::wallet::descriptor watched{ account, prefix };
+        if (!watched || watched.has_private_keys())
+            return failed();
+
+        wallet.accounts.push_back(watched);
     }
 
     return error::success;

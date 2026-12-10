@@ -176,7 +176,7 @@ void protocol_stratum_v1_handshake::handle_mining_subscribe(const code& ec,
 
     // A signed job (signet) leaves the miner no extranonce.
     const auto id = encode_base16(to_big_endian(channel_->identifier()));
-    const auto signer = !server_settings().signet.secrets.empty();
+    const auto signer = !server_settings().signet.keys.empty();
     send_result(array_t
     {
         array_t
@@ -222,11 +222,9 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
         }
     }
 
-    chain::script payout{};
-    const auto& address = options_.payout_address;
-    const auto name = address.empty() ? account : address;
-
-    if (output_script(payout, name, p2kh_, p2sh_, witness_) ||
+    const auto pool = static_cast<bool>(options_.payout_address);
+    auto payout = options_.payout;
+    if ((!pool && output_script(payout, account, p2kh_, p2sh_, witness_)) ||
         payout.serialized_size(false) > max_address_script ||
         (channel_->has_payout() && payout != channel_->rig()->payout()))
     {
@@ -237,11 +235,11 @@ void protocol_stratum_v1_handshake::handle_mining_authorize(const code& ec,
     // The payout of the rig is set by its first authorized worker.
     if (!channel_->has_payout())
         channel_->rig()->set_payout(payout,
-            address.empty() ? rig::party::miner : rig::party::pool);
+            pool ? rig::party::pool : rig::party::miner);
 
     // The worker's own address, none if its account is not one (pooled).
     chain::script own{};
-    if (address.empty())
+    if (!pool)
         own = payout;
     else if (output_script(own, account, p2kh_, p2sh_, witness_))
         own = {};
@@ -282,7 +280,7 @@ void protocol_stratum_v1_handshake::handle_mining_configure(const code& ec,
         }
 
         // A signed job (signet) is valid only with its own version.
-        const auto signer = !server_settings().signet.secrets.empty();
+        const auto signer = !server_settings().signet.keys.empty();
         mask &= signer ? 0_u32 : version_rolling_mask;
         channel_->set_mask(mask);
         result.emplace(*name, true);

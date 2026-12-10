@@ -171,7 +171,7 @@ TEMPLATE
 typename CLASS::work CLASS::to_work(const rig& rig, uint32_t target,
     const database::header_link& header) const NOEXCEPT
 {
-    const auto pooled = !options_.payout_address.empty() &&
+    const auto pooled = options_.payout_address &&
         !rig.payout().ops().empty();
 
     return { target, header, false, pooled };
