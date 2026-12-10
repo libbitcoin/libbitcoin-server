@@ -71,13 +71,14 @@ void executor::subscribe_events(std::ostream& sink)
     (
         event_interest_,
         [&sink, start = logger::now()](const code& ec, uint8_t event_,
-            uint64_t value, const logger::time& point)
+            const logger::event_value& value, const logger::time& point)
         {
             if (ec)
                 return false;
 
             const auto time = duration_cast<seconds>(point - start).count();
-            sink << fired_.at(event_) << " " << value << " " << time << std::endl;
+            sink << fired_.at(event_) << " " << logger::to_integer(value)
+                << " " << time << std::endl;
             return true;
         }
     );
