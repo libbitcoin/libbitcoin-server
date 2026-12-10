@@ -4,6 +4,7 @@ import {
   coinUnit,
   decodeAccount,
   refusal,
+  isSilentAccount,
   SNAPSHOT_TIMEOUT_MS,
   satoshiUnit,
   walletConflicts,
@@ -627,6 +628,14 @@ test('wallet__open_account_feed__no_turbo__subscribed_with_turbo_false', () => {
   socket.connect();
   feed.set(['addr(x)']);
   expect(socket.sent).toEqual([walletTarget('addr(x)', false)]);
+});
+
+test('wallet__is_silent_account__sp__true', () => {
+  expect([isSilentAccount('sp(spscan1q)'), isSilentAccount('wpkh(x)'), isSilentAccount('addr(sp1q)')]).toEqual([true, false, false]);
+});
+
+test('wallet__refusal__silent_not_implemented__silent_text', () => {
+  expect(refusal('sp(a)', 'Not Implemented')).toEqual({ kind: 'failed', descriptor: 'sp(a)', text: 'This node does not index addresses and silent payments, so it cannot load silent payment accounts.' });
 });
 
 test('wallet__refusal__statuses__rejected_or_failed', () => {

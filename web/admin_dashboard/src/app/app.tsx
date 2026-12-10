@@ -16,7 +16,7 @@ import { loadLogFilter, saveLogFilter } from '@/lib/log-settings';
 import { chainSync } from '@/lib/sync-status';
 import { useAdminTelemetry, useNativeTelemetry } from '@/lib/use-telemetry';
 import { useCurrentTime } from '@/lib/use-current-time';
-import { openWallet } from '@/lib/wallet-opener';
+import { openWallet, walletAccounts } from '@/lib/wallet-opener';
 import { coinOf } from '@/lib/wallet-prefixes';
 import { pathOf, viewOf, type DashboardView } from '@/lib/dashboard-view';
 import { HEADER_ACTION } from '@/lib/styles';
@@ -176,18 +176,18 @@ export function App() {
               ))}
               {explorer ? (
                 <a href={`${explorer}/v1`} target="_blank" rel="noopener noreferrer" className={`${NAVIGATION_ITEM} text-textMuted`}>
-                  Explorer
+                  Explore
                 </a>
               ) : (
                 <span className={`${NAVIGATION_ITEM} text-textMuted cursor-not-allowed opacity-50`} title="The native site is not advertised">
-                  Explorer
+                  Explore
                 </span>
               )}
               {explorer ? (
                 <button
                   type="button"
                   onClick={() => {
-                    openWallet(explorer, host?.accounts ?? []);
+                    openWallet(explorer, walletAccounts(host?.accounts ?? {}));
                   }}
                   className={`${NAVIGATION_ITEM} text-textMuted`}
                 >

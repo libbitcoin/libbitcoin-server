@@ -103,10 +103,79 @@ code scan_branch(watched_branch& branch, const node::query& query,
     return scan_branch(walks, branch, query, cancel, limit, gap, turbo);
 }
 
+// Outputs paying the receiver or its change label are indexed in the order
+// found [bip352].
+static code scan_silent(watched_walks& walks, watched_branch& branch,
+    const node::query& query, const std::atomic_bool& cancel, size_t limit,
+    const ec_secret& scan, const ec_compressed& spend) NOEXCEPT
+{
+    constexpr uint32_t change_label{};
+    if (!query.silent_enabled())
+        return error::not_implemented;
+
+    const silent_payment scanner{ scan, spend, { change_label } };
+    if (!scanner)
+        return error::invalid_argument;
+
+    const auto start = branch.descriptor.silent_height();
+    if (!branch.cursor.has_value())
+        branch.cursor = query.get_silent_floor(start, false);
+
+    const auto first = branch.cursor.value();
+    const auto last = query.get_silent_frontier(first);
+    database::silent_matches matches{};
+    database::tx_links unconfirmed{};
+    if (!query.get_silent_matches(matches, unconfirmed, cancel,
+        scanner.keys(), first, last, start, max_size_t, false))
+        return database::error::query_canceled;
+
+    branch.cursor = last;
+    for (const auto& [height, hash, summary]: matches)
+    {
+        const auto tx = query.get_transaction(query.to_tx(hash), false);
+        if (!tx)
+            return database::error::integrity;
+
+        silent_payment::scan_outputs outputs{};
+        silent_payment::scan_matches found{};
+        if (!silent_payment::get_outputs(outputs, *tx) ||
+            !scanner.scan(found, summary, outputs))
+            continue;
+
+        for (const auto& match: found)
+        {
+            const auto& script = tx->outputs_ptr()->at(match.index)->script();
+            const auto index = possible_narrow_cast<uint32_t>(
+                branch.silent.size());
+
+            key_probe probe{ script.hash() };
+            if (!branch.keys.emplace(probe.key, index).second)
+                continue;
+
+            branch.silent.push_back(script);
+            if (const auto ec = probe_key(probe, query, cancel, limit))
+                return ec;
+
+            branch.used.emplace_back(index, probe.key);
+            if (probe.walked)
+                walks.emplace(probe.key, std::move(probe.walk));
+        }
+    }
+
+    branch.end = possible_narrow_cast<uint32_t>(branch.silent.size());
+    branch.next = branch.end;
+    return error::success;
+}
+
 code scan_branch(watched_walks& walks, watched_branch& branch,
     const node::query& query, const std::atomic_bool& cancel, size_t limit,
     uint32_t gap, bool turbo) NOEXCEPT
 {
+    ec_secret scan{};
+    ec_compressed spend{};
+    if (branch.descriptor.silent_keys(scan, spend))
+        return scan_silent(walks, branch, query, cancel, limit, scan, spend);
+
     const auto ranged = branch.descriptor.ranged();
     const auto window = [&]() NOEXCEPT
     {
@@ -841,6 +910,9 @@ chain::script get_watched_script(const watched_branch& branch,
     const auto index = branch.keys.find(key);
     if (index == branch.keys.end())
         return {};
+
+    if (index->second < branch.silent.size())
+        return branch.silent.at(index->second);
 
     for (const auto& script: branch.descriptor.scripts(index->second))
         if (script.hash() == key)

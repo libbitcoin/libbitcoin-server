@@ -463,6 +463,12 @@ bool protocol_native::handle_chase(const code&,
                 PARALLEL(do_address_block, block.link);
             }
 
+            if (silent_subscribe_.load(relaxed) &&
+                !silent_queued_.exchange(true))
+            {
+                POST(do_silent_accounts);
+            }
+
             if (output_subscribe_.load(relaxed))
             {
                 POST(update_outputs);
@@ -531,6 +537,12 @@ bool protocol_native::handle_chase(const code&,
             if (address_subscribe_.load(relaxed) != media_type::unknown)
             {
                 PARALLEL(do_address, database::tx_links{ link });
+            }
+
+            if (silent_subscribe_.load(relaxed) &&
+                !silent_queued_.exchange(true))
+            {
+                POST(do_silent_accounts);
             }
 
             if (output_subscribe_.load(relaxed))

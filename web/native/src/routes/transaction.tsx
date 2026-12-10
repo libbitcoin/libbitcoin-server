@@ -1,4 +1,5 @@
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
+import { RollupCard } from '@/components/rollup-card';
 import { CopyButton } from '@/components/copy-button';
 import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { StatusPill } from '@/components/status-pill';
@@ -243,7 +244,7 @@ export function TransactionPage() {
         </div>
       </header>
 
-      <section className="border-accent/30 bg-surface/80 grid gap-4 rounded-xl border p-6 text-sm sm:grid-cols-2 lg:grid-cols-3">
+      <RollupCard title="Transaction details">
         <InfoItem label="Confirmations" value={confirmations ?? '—'} />
         <InfoItem
           label="Block height"
@@ -296,7 +297,7 @@ export function TransactionPage() {
         {tx?.inputs[0]?.isCoinbase && (
           <InfoItem label="Miner" value={<MinerValue coinbase={tx} />} />
         )}
-      </section>
+      </RollupCard>
 
       {tx && targetKind && !targetAvailable && (
         <p role="alert" className="text-accentSecondary text-sm">

@@ -33,9 +33,11 @@ json::value account_json(const std::string& descriptor, size_t height,
     const std::vector<watched_conflict>& conflicts, uint8_t p2kh,
     uint8_t p2sh, const std::string& witness) NOEXCEPT
 {
-    const auto address = [&](const chain::scripts& scripts) NOEXCEPT
+    const auto address = [&](const watched_branch& branch) NOEXCEPT
     {
-        const auto text = scripts.empty() ? std::string{} :
+        const auto& watched = branch.descriptor;
+        const auto scripts = watched.scripts(branch.next);
+        const auto text = scripts.empty() ? watched.silent_address() :
             to_address(scripts.front(), p2kh, p2sh, witness);
 
         return text.empty() ? json::value{} : json::value(text);
@@ -48,7 +50,7 @@ json::value account_json(const std::string& descriptor, size_t height,
         {
             { "descriptor", branch.descriptor.encoded() },
             { "next_index", branch.next },
-            { "next_address", address(branch.descriptor.scripts(branch.next)) },
+            { "next_address", address(branch) },
             { "used", branch.used.size() }
         });
     }
@@ -157,9 +159,11 @@ data_chunk account_data(const std::string& descriptor, size_t height,
     uint8_t p2sh, const std::string& witness) NOEXCEPT
 {
     constexpr auto unconfirmed = max_uint32;
-    const auto address = [&](const chain::scripts& scripts) NOEXCEPT
+    const auto address = [&](const watched_branch& branch) NOEXCEPT
     {
-        return scripts.empty() ? std::string{} :
+        const auto& watched = branch.descriptor;
+        const auto scripts = watched.scripts(branch.next);
+        return scripts.empty() ? watched.silent_address() :
             to_address(scripts.front(), p2kh, p2sh, witness);
     };
 
@@ -199,7 +203,7 @@ data_chunk account_data(const std::string& descriptor, size_t height,
     {
         sink.write_string(branch.descriptor.encoded());
         sink.write_4_bytes_little_endian(branch.next);
-        sink.write_string(address(branch.descriptor.scripts(branch.next)));
+        sink.write_string(address(branch));
         sink.write_variable(branch.used.size());
     }
 
@@ -330,22 +334,8 @@ json::value output_json(const chain::point& point,
     };
 }
 
-json::value outpoints_json(const database::outpoints& set,
-    const address_heights& heights) NOEXCEPT
-{
-    json::array outpoints{};
-    for (size_t index{}; index < set.size(); ++index)
-    {
-        auto outpoint = value_from(set.at(index));
-        outpoint.as_object()["height"] = height_json(heights.at(index));
-        outpoints.push_back(std::move(outpoint));
-    }
-
-    return outpoints;
-}
-
 json::value address_json(const hash_digest& key,
-    const database::outpoints& added, const address_heights& heights,
+    const database::outpoints& added,
     const std::vector<address_removal>& removed) NOEXCEPT
 {
     json::array removals{};
@@ -359,7 +349,7 @@ json::value address_json(const hash_digest& key,
     return json::object
     {
         { "address", encode_hash(key) },
-        { "outpoints", outpoints_json(added, heights) },
+        { "outpoints", value_from(added) },
         { "removed", std::move(removals) }
     };
 }

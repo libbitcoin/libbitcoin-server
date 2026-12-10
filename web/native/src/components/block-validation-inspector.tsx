@@ -71,7 +71,7 @@ export function BlockValidationInspector({
           }}
           className="text-accent flex w-full items-center justify-between gap-4 rounded-xl px-6 py-4 text-left font-semibold"
         >
-          Block validation inspector
+          Block validation
           <ChevronDownIcon
             aria-hidden="true"
             className={`h-5 w-5 shrink-0 transition-transform ${expanded ? 'rotate-180' : ''}`}

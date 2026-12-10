@@ -79,8 +79,8 @@ void protocol_native::do_get_address(uint8_t media, bool turbo,
     if (const auto ec = archive().get_address_outpoints(stopping_, *set,
         *pending, *hash, options().maximum_history, turbo))
     {
-        POST(complete_get_address, ec, media, database::outpoints{},
-            address_heights{}, false, subscribed, gate);
+        POST(complete_get_address, ec, media, database::outpoints{}, false,
+            subscribed, gate);
         return;
     }
 
@@ -103,17 +103,14 @@ void protocol_native::finish_get_address(const code& ec,
     if (!result && !node::query::filter_outpoints(*set, *pending, *states))
         result = database::error::integrity;
 
-    auto heights = !result && (media == json || subscribed) ?
-        to_heights(*set) : address_heights{};
-
-    POST(complete_get_address, result, media, std::move(*set),
-        std::move(heights), unconfirmed, subscribed, gate);
+    POST(complete_get_address, result, media, std::move(*set), unconfirmed,
+        subscribed, gate);
 }
 
 // This is shared by the three get_address... methods.
 void protocol_native::complete_get_address(const code& ec, uint8_t media,
-    const database::outpoints& set, const address_heights& heights,
-    bool unconfirmed, const hash_cptr& subscribed,
+    const database::outpoints& set, bool unconfirmed,
+    const hash_cptr& subscribed,
     const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -122,7 +119,7 @@ void protocol_native::complete_get_address(const code& ec, uint8_t media,
         return;
 
     if (subscribed)
-        subscribed_address(ec, *subscribed, set, heights, unconfirmed);
+        subscribed_address(ec, *subscribed, set, unconfirmed);
 
     if (ec == database::error::depth_limited)
     {
@@ -152,32 +149,13 @@ void protocol_native::complete_get_address(const code& ec, uint8_t media,
             send_text(to_hex_array(set, size));
             return;
         case json:
-            send_json(outpoints_json(set, heights));
+            send_json(value_from(set));
             return;
     }
 
     send_not_found();
 }
 
-// Confirmed height of each outpoint (of a confirmed or pooled tx).
-address_heights protocol_native::to_heights(
-    const database::outpoints& set) const NOEXCEPT
-{
-    const auto& query = archive();
-    address_heights heights(set.size());
-    std::transform(set.cbegin(), set.cend(), heights.begin(),
-        [&query](const auto& outpoint) NOEXCEPT -> std::optional<size_t>
-        {
-            size_t height{};
-            const auto tx = query.to_tx(outpoint.point().hash());
-            if (query.get_tx_height(height, tx))
-                return height;
-
-            return {};
-        });
-
-    return heights;
-}
 
 // handle_get_address_confirmed
 // ----------------------------------------------------------------------------
@@ -210,9 +188,8 @@ void protocol_native::do_get_address_confirmed(uint8_t media, bool turbo,
     const auto& query = archive();
     auto ec = query.get_confirmed_unspent_outpoints(stopping_, set, *hash,
         options().maximum_history, turbo);
-    auto heights = !ec && media == json ? to_heights(set) : address_heights{};
-    POST(complete_get_address, ec, media, std::move(set), std::move(heights),
-        false, hash_cptr{}, gate);
+    POST(complete_get_address, ec, media, std::move(set), false, hash_cptr{},
+        gate);
 }
 
 // handle_get_address_unconfirmed
@@ -247,8 +224,8 @@ void protocol_native::do_get_address_unconfirmed(uint8_t media, bool turbo,
     if (const auto ec = archive().get_unconfirmed_unspent_outpoints(stopping_,
         *set, *pending, *hash, options().maximum_history, turbo))
     {
-        POST(complete_get_address, ec, media, database::outpoints{},
-            address_heights{}, false, hash_cptr{}, gate);
+        POST(complete_get_address, ec, media, database::outpoints{}, false,
+            hash_cptr{}, gate);
         return;
     }
 
@@ -375,7 +352,7 @@ void protocol_native::handle_get_address_subscribe(const code& ec,
 // The outpoints of a subscribed address, its touches during the scan queued.
 void protocol_native::subscribed_address(const code& ec,
     const hash_digest& key, const database::outpoints& set,
-    const address_heights& heights, bool unconfirmed) NOEXCEPT
+    bool unconfirmed) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -392,7 +369,6 @@ void protocol_native::subscribed_address(const code& ec,
 
     auto& state = subscription->second;
     state.outpoints = set;
-    state.heights = heights;
     state.unconfirmed = unconfirmed;
     state.scanning = false;
     if (state.queued)
@@ -429,7 +405,7 @@ void protocol_native::do_update_address(const hash_cptr& key,
         *pending, *key, options().maximum_history, turbo))
     {
         POST(complete_update_address, ec, key, database::outpoints{},
-            address_heights{}, std::vector<address_removal>{}, false);
+            std::vector<address_removal>{}, false);
         return;
     }
 
@@ -466,16 +442,13 @@ void protocol_native::finish_update_address(const code& ec,
     if (!result && !node::query::filter_outpoints(*set, *pending, *states))
         result = database::error::integrity;
 
-    auto heights = result ? address_heights{} : to_heights(*set);
     POST(complete_update_address, result, key, std::move(*set),
-        std::move(heights), std::move(pooled), unconfirmed);
+        std::move(pooled), unconfirmed);
 }
 
-// Outpoints added to, changed in height or removed from a subscribed address
-// are notified.
+// Outpoints added to or removed from a subscribed address are notified.
 void protocol_native::complete_update_address(const code& ec,
     const hash_cptr& key, const database::outpoints& set,
-    const address_heights& heights,
     const std::vector<address_removal>& states, bool unconfirmed) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -496,25 +469,9 @@ void protocol_native::complete_update_address(const code& ec,
     }
 
     database::outpoints added{};
-    address_heights added_heights{};
-    for (size_t index{}; index < set.size(); ++index)
-    {
-        const auto& outpoint = set.at(index);
-        const auto& height = heights.at(index);
-        const auto prior = std::lower_bound(state.outpoints.cbegin(),
-            state.outpoints.cend(), outpoint);
-        const auto found = prior != state.outpoints.cend() &&
-            *prior == outpoint;
-
-        if (!found || state.heights.at(std::distance(
-            state.outpoints.cbegin(), prior)) != height)
-        {
-            added.push_back(outpoint);
-            added_heights.push_back(height);
-        }
-    }
-
     database::outpoints dropped{};
+    std::set_difference(set.cbegin(), set.cend(), state.outpoints.cbegin(),
+        state.outpoints.cend(), std::back_inserter(added));
     std::set_difference(state.outpoints.cbegin(), state.outpoints.cend(),
         set.cbegin(), set.cend(), std::back_inserter(dropped));
 
@@ -532,11 +489,9 @@ void protocol_native::complete_update_address(const code& ec,
     }
 
     state.outpoints = set;
-    state.heights = heights;
     state.unconfirmed = unconfirmed;
     if (!added.empty() || !removed.empty())
-        notify_json("address", address_json(*key, added, added_heights,
-            removed));
+        notify_json("address", address_json(*key, added, removed));
 
     if (state.queued)
     {

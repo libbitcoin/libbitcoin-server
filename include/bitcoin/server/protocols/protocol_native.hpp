@@ -340,6 +340,7 @@ private:
         bool turbo{};
         uint32_t pending{};
         bool expanding{};
+        bool rescan{};
         bool updating{};
         bool queued{};
         system::hashes touched{};
@@ -366,7 +367,6 @@ private:
     {
         bool turbo{};
         database::outpoints outpoints{};
-        address_heights heights{};
         bool unconfirmed{};
         bool scanning{};
         bool queued{};
@@ -442,12 +442,10 @@ private:
         const std::shared_ptr<database::pending_outputs>& pending,
         const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec, uint8_t media,
-        const database::outpoints& set, const address_heights& heights,
-        bool unconfirmed, const system::hash_cptr& subscribed,
+        const database::outpoints& set, bool unconfirmed, const system::hash_cptr& subscribed,
         const gate_t::ptr& gate) NOEXCEPT;
     void subscribed_address(const code& ec, const system::hash_digest& key,
-        const database::outpoints& set, const address_heights& heights,
-        bool unconfirmed) NOEXCEPT;
+        const database::outpoints& set, bool unconfirmed) NOEXCEPT;
     void update_address(const system::hash_digest& key) NOEXCEPT;
     void do_update_address(const system::hash_cptr& key,
         bool turbo) NOEXCEPT;
@@ -456,9 +454,8 @@ private:
         const std::shared_ptr<database::outpoints>& set,
         const std::shared_ptr<database::pending_outputs>& pending) NOEXCEPT;
     void complete_update_address(const code& ec, const system::hash_cptr& key,
-        const database::outpoints& set, const address_heights& heights,
+        const database::outpoints& set,
         const std::vector<address_removal>& states, bool unconfirmed) NOEXCEPT;
-    address_heights to_heights(const database::outpoints& set) const NOEXCEPT;
 
     void update_outputs() NOEXCEPT;
     void update_output(const system::chain::point& point) NOEXCEPT;
@@ -528,6 +525,12 @@ private:
     void do_expand_account(const std::string& name, const branch_ptr& delta,
         uint32_t gap, bool turbo) NOEXCEPT;
     void complete_expand_account(const code& ec, const std::string& name,
+        const branch_ptr& delta, const hashes_ptr& found) NOEXCEPT;
+    void do_silent_accounts() NOEXCEPT;
+    void rescan_account(const std::string& name) NOEXCEPT;
+    void do_rescan_account(const std::string& name, const branch_ptr& delta,
+        bool turbo) NOEXCEPT;
+    void complete_rescan_account(const code& ec, const std::string& name,
         const branch_ptr& delta, const hashes_ptr& found) NOEXCEPT;
 
     void get_template_view(uint32_t height, template_view view,
@@ -645,6 +648,8 @@ private:
     std::atomic_bool output_subscribe_{};
 
     std::atomic<media_type> address_subscribe_{ media_type::unknown };
+    std::atomic_bool silent_subscribe_{};
+    std::atomic_bool silent_queued_{};
 
     // These are protected by strand.
     std::unordered_map<system::hash_digest, address_subscription>

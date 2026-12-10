@@ -1,4 +1,5 @@
-import { type ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
+import { XMarkIcon } from '@heroicons/react/24/outline';
 import { SocketStatus } from '@/components/live-status';
 import { Link } from 'react-router-dom';
 import { type BlockSummary, useServerInfo } from '@/lib/api/client';
@@ -25,8 +26,11 @@ import { MinerShareCard } from '@/components/miner-share';
 import { BlockMinerValue } from '@/components/miner-value';
 import { WeakBranchBadge } from '@/components/branch-notice';
 import { Spinner } from '@/components/spinner';
+import QRCode from 'react-qr-code';
+import { CopyButton } from '@/components/copy-button';
 import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
+  addressPath,
   blockByHashPath,
   blockByHeightPath,
   blocksPath,
@@ -40,9 +44,11 @@ import {
 const DASHBOARD_BLOCK_SAMPLE_SIZE = 144;
 const LATEST_BLOCK_TABLE_LIMIT = 8;
 const RECENT_TRANSACTION_LIMIT = 10;
+const DONATE_CLOSED_KEY = 'dashboardDonateClosed';
 
 export function DashboardPage() {
   usePageTitle();
+  const [donateClosed, setDonateClosed] = useState(() => sessionStorage.getItem(DONATE_CLOSED_KEY) === 'true');
   const info = useServerInfo();
   const { data: fees } = useFees();
   const estimate = fees?.estimates?.economical?.['1'];
@@ -74,6 +80,7 @@ export function DashboardPage() {
     isFetching: configurationFetching,
     refetch: retryConfiguration,
   } = useServerConfiguration();
+  const donateAddress = donateClosed ? undefined : configuration?.donateAddress;
   const {
     data: blocks,
     isLoading: blocksLoading,
@@ -112,7 +119,18 @@ export function DashboardPage() {
         <SocketStatus />
       </header>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+      <section className={`grid gap-4 sm:grid-cols-2 ${donateAddress ? 'xl:grid-cols-4' : 'xl:grid-cols-6'}`}>
+        {donateAddress && (
+          <Donate
+            address={donateAddress}
+            name={configuration?.donateName}
+            message={configuration?.donateMessage}
+            onClose={() => {
+              sessionStorage.setItem(DONATE_CLOSED_KEY, 'true');
+              setDonateClosed(true);
+            }}
+          />
+        )}
         <OverviewCard
           label="Top Block"
           value={
@@ -539,6 +557,63 @@ function PanelStat({ label, value }: { label: string; value: ReactNode }) {
     <div className="border-accentSecondary/20 bg-accent/5 rounded-xl border p-3">
       <p className="text-accentSecondary text-xs tracking-wide uppercase">{label}</p>
       <p className="text-textPrimary mt-2 text-sm">{value}</p>
+    </div>
+  );
+}
+
+// The node's donation name linked to its address, the address copyable, its
+// message and its code.
+function Donate({
+  address,
+  name,
+  message,
+  onClose,
+}: {
+  address: string;
+  name?: string;
+  message?: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="border-accent/30 bg-surface/80 relative flex items-center gap-4 rounded-2xl border p-5 sm:col-span-2">
+      <button
+        type="button"
+        aria-label="Close"
+        title="Close"
+        className="text-textMuted hover:text-accent absolute top-2 right-2"
+        onClick={onClose}
+      >
+        <XMarkIcon className="h-4 w-4" aria-hidden="true" />
+      </button>
+      <div className={`min-w-0 space-y-2 ${message ? 'max-w-[50%] shrink-0' : 'flex-1'}`}>
+        <p className="text-accentSecondary text-xs tracking-wide uppercase">Donate</p>
+        <Link
+          to={addressPath(address)}
+          title={address}
+          className="text-accent hover:text-accentSecondary block truncate text-2xl font-semibold"
+        >
+          {name ?? address}
+        </Link>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="text-textMuted truncate font-mono text-sm" title={address}>
+            {address}
+          </span>
+          <CopyButton value={address} label="Copy donation address" />
+        </div>
+      </div>
+      {message && (
+        <p className="text-textMuted min-w-0 flex-1 self-start text-left text-sm leading-relaxed">{message}</p>
+      )}
+      <Link to={addressPath(address)} title={address} className="mr-3 w-20 shrink-0">
+        <QRCode
+          value={address}
+          size={80}
+          style={{ height: 'auto', maxWidth: '100%', width: '100%' }}
+          bgColor="transparent"
+          fgColor="var(--theme-accent)"
+          level="Q"
+        />
+      </Link>
     </div>
   );
 }

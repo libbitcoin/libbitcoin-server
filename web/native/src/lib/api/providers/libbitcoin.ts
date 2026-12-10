@@ -1,5 +1,9 @@
 import { z } from 'zod';
+import { AddressQueriesDisabledError } from '@/lib/api/errors';
 import {
+  AddressActivityItem,
+  AddressSummary,
+  AddressUtxo,
   AdvertisedService,
   BlockchainClientConfiguration,
   BlockHeaderDetail,
@@ -35,6 +39,7 @@ import {
   mapPrunedInput,
   mapTransaction,
   outputAddresses,
+  scriptHashFromAddress,
 } from './libbitcoin-mapper';
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
 import { isAddressPath } from '@/lib/utils/routes';
@@ -222,6 +227,9 @@ const configurationSchema = z.object({
     p2kh: z.number().int().min(0).max(255),
     p2sh: z.number().int().min(0).max(255),
     witness: z.string().trim().min(1),
+    donate_address: z.string().nullable().optional(),
+    donate_name: z.string().nullable().optional(),
+    donate_message: z.string().nullable().optional(),
   }),
   forks: z.record(z.string(), z.boolean()),
   server: z
@@ -265,6 +273,9 @@ function normalizeConfiguration(raw: unknown): BlockchainClientConfiguration {
     network: node.network,
     forks: enabledForks,
     wallet: { p2pkh: wallet.p2kh, p2sh: wallet.p2sh, hrp: wallet.witness },
+    ...(wallet.donate_address ? { donateAddress: wallet.donate_address } : {}),
+    ...(wallet.donate_name ? { donateName: wallet.donate_name } : {}),
+    ...(wallet.donate_message ? { donateMessage: wallet.donate_message } : {}),
     ...(typeof store.pruned === 'number' ? { pruned: store.pruned } : {}),
     server: served.server ?? {},
     source: raw,
@@ -413,14 +424,16 @@ async function tryFetchJson<T>(baseUrl: string, path: string, turbo?: boolean): 
 async function fetchBytes(baseUrl: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
   const controller = new AbortController();
   let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = new Promise<never>((_resolve, reject) => {
-    timeout = setTimeout(() => {
-      const seconds = String(HTTP_REQUEST_TIMEOUT_MS / 1_000);
-      const error = new Error(`Request timed out after ${seconds} seconds`);
-      reject(error);
-      controller.abort(error);
-    }, HTTP_REQUEST_TIMEOUT_MS);
-  });
+  const deadline = isAddressPath(path)
+    ? undefined
+    : new Promise<never>((_resolve, reject) => {
+        timeout = setTimeout(() => {
+          const seconds = String(HTTP_REQUEST_TIMEOUT_MS / 1_000);
+          const error = new Error(`Request timed out after ${seconds} seconds`);
+          reject(error);
+          controller.abort(error);
+        }, HTTP_REQUEST_TIMEOUT_MS);
+      });
 
   try {
     const request = (async () => {
@@ -438,7 +451,7 @@ async function fetchBytes(baseUrl: string, path: string, signal?: AbortSignal): 
       return new Uint8Array(await response.arrayBuffer());
     })();
     // Bound body consumption too, even if the transport ignores cancellation.
-    return await Promise.race([request, deadline]);
+    return await (deadline ? Promise.race([request, deadline]) : request);
   } finally {
     clearTimeout(timeout);
   }
@@ -790,7 +803,71 @@ function isTxPoint(value: unknown): value is TxPoint {
   );
 }
 
+type AddressOutpoint = { point: TxPoint; value: number };
+
+const OUTPOINT_SIZE = 44;
+
+// Outpoints as data: each a tx hash, a 32 bit index and a 64 bit value.
+function toAddressOutpoints(bytes: Uint8Array): AddressOutpoint[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const outpoints: AddressOutpoint[] = [];
+  for (let start = 0; start + OUTPOINT_SIZE <= bytes.length; start += OUTPOINT_SIZE) {
+    let hash = '';
+    for (let index = start + HASH_SIZE - 1; index >= start; index--) hash += HEX[bytes[index]];
+    const index = view.getUint32(start + HASH_SIZE, true);
+    const low = view.getUint32(start + HASH_SIZE + 4, true);
+    const high = view.getUint32(start + HASH_SIZE + 8, true);
+    outpoints.push({ point: { hash, index }, value: high * 2 ** 32 + low });
+  }
+  return outpoints;
+}
+
+function parseAddressOutpoints(value: unknown, endpoint: string): AddressOutpoint[] {
+  if (
+    !Array.isArray(value) ||
+    !value.every(
+      (entry): entry is AddressOutpoint =>
+        isRecord(entry) &&
+        isTxPoint(entry.point) &&
+        typeof entry.value === 'number' &&
+        Number.isFinite(entry.value) &&
+        entry.value >= 0
+    )
+  ) {
+    throw new TypeError(`Invalid response from ${endpoint}`);
+  }
+  return value;
+}
+
+// Confirmed unspent outputs, empty when there are none (404). Other failures
+// propagate so an outage is never shown as a zero balance.
+async function fetchConfirmedUtxos(baseUrl: string, hash: string, turbo: boolean): Promise<AddressOutpoint[]> {
+  const endpoint = `/v1/address/${hash}/confirmed?format=json`;
+  const confirmed = await fetchJsonOrNullOnNotFound<unknown>(baseUrl, endpoint, turbo);
+  return confirmed === null ? [] : parseAddressOutpoints(confirmed, endpoint);
+}
+
+// Every received output (spent and unspent), empty for an unused address (404).
+async function fetchAddressOutputs(baseUrl: string, hash: string, turbo: boolean): Promise<AddressOutpoint[]> {
+  try {
+    return toAddressOutpoints(await fetchBytes(baseUrl, `/v1/address/${hash}?format=data${turbo ? '' : '&turbo=false'}`));
+  } catch (error) {
+    if (error instanceof LibbitcoinApiError && error.status === 404) return [];
+    throw error;
+  }
+}
+
+// The ledger is paged by received output, so spender lookups are bounded by
+// the page size, not the address history.
+const ADDRESS_PAGE_SIZE = 25;
+const ADDRESS_OUTPUTS_TTL_MS = 30_000;
 const SPENDER_LOOKUP_CONCURRENCY = 8;
+
+function parseOffsetCursor(cursor?: string): number {
+  if (cursor === undefined) return 0;
+  const offset = Number(cursor);
+  return Number.isInteger(offset) && offset > 0 ? offset : 0;
+}
 
 // Returns the spending outpoint for an output, or null when unspent (404).
 async function fetchOutputSpender(
@@ -858,6 +935,52 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
+// One page of received outputs as ledger rows: each output received, and each
+// spent output also sent by its spender, right after its receipt.
+async function buildAddressLedgerPage(
+  baseUrl: string,
+  pageOutputs: AddressOutpoint[],
+  nextCursor: string | null
+): Promise<AddressActivityItem[]> {
+  const spenders = await mapWithConcurrency(pageOutputs, SPENDER_LOOKUP_CONCURRENCY, (output) =>
+    fetchOutputSpender(baseUrl, output.point.hash, output.point.index)
+  );
+
+  const items: AddressActivityItem[] = [];
+  for (const [i, output] of pageOutputs.entries()) {
+    const { hash, index } = output.point;
+    const spender = spenders[i];
+    items.push({
+      id: `in:${hash}:${String(index)}`,
+      txid: hash,
+      outputIndex: index,
+      valueChange: output.value,
+      direction: 'received',
+      spent: spender !== null,
+      ...(nextCursor === null ? {} : { cursor: nextCursor }),
+    });
+    if (spender) {
+      items.push({
+        id: `out:${hash}:${String(index)}`,
+        txid: spender.hash,
+        valueChange: -output.value,
+        direction: 'sent',
+        ...(nextCursor === null ? {} : { cursor: nextCursor }),
+      });
+    }
+  }
+  return items;
+}
+
+function resolveAddressBalance(balanceRaw: unknown, utxos: AddressOutpoint[]) {
+  if (typeof balanceRaw === 'number' && Number.isFinite(balanceRaw)) return balanceRaw;
+  if (typeof balanceRaw === 'string' && balanceRaw.trim()) {
+    const parsed = Number(balanceRaw);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return utxos.reduce((total, utxo) => total + utxo.value, 0);
+}
+
 export function createLibbitcoinClient({
   baseUrl,
   pollIntervalMs = 15000,
@@ -921,6 +1044,44 @@ export function createLibbitcoinClient({
   async function resolveNetworkParams() {
     const config = configuration ?? (await ensureConfiguration());
     return config.wallet;
+  }
+
+  const addressOutputsCache = new Map<string, { outputs: AddressOutpoint[]; expiresAt: number }>();
+  const confirmedUtxosCache = new Map<string, { request: Promise<AddressOutpoint[]>; expiresAt: number }>();
+
+  // The received outputs, kept briefly so paging does not refetch them.
+  async function getAddressOutputsCached(hash: string, turbo: boolean) {
+    const now = Date.now();
+    const cached = addressOutputsCache.get(hash);
+    if (cached && cached.expiresAt > now) return cached.outputs;
+    const outputs = await fetchAddressOutputs(baseUrl, hash, turbo);
+    addressOutputsCache.set(hash, { outputs, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
+    return outputs;
+  }
+
+  async function getConfirmedUtxosCached(hash: string, turbo: boolean) {
+    const now = Date.now();
+    const cached = confirmedUtxosCache.get(hash);
+    if (cached && cached.expiresAt > now) return cached.request;
+
+    const request = fetchConfirmedUtxos(baseUrl, hash, turbo);
+    confirmedUtxosCache.set(hash, { request, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
+    try {
+      return await request;
+    } catch (error) {
+      if (confirmedUtxosCache.get(hash)?.request === request) confirmedUtxosCache.delete(hash);
+      throw error;
+    }
+  }
+
+  // The address of the page, its script hash, or a refusal where disabled.
+  async function resolveAddressHash(address: string) {
+    const networkParams = await resolveNetworkParams();
+    const scriptInfo = scriptHashFromAddress(address, networkParams);
+    if (!scriptInfo) throw new Error('Unsupported address format for libbitcoin adapter');
+    const config = configuration ?? (await ensureConfiguration());
+    if (!config.address) throw new AddressQueriesDisabledError();
+    return scriptInfo;
   }
 
   function getEventStatus(): BlockchainEventStatus {
@@ -1785,6 +1946,57 @@ export function createLibbitcoinClient({
           return { outputIndex, status: 'unknown' };
         }
       });
+    },
+
+    async getAddressSummary(address: string, turbo: boolean): Promise<AddressSummary> {
+      const scriptInfo = await resolveAddressHash(address);
+      const [balanceRaw, utxos] = await Promise.all([
+        tryFetchJson<unknown>(baseUrl, `/v1/address/${scriptInfo.hash}/balance?format=json`, turbo),
+        getConfirmedUtxosCached(scriptInfo.hash, turbo),
+      ]);
+
+      return {
+        address,
+        addressType: scriptInfo.type,
+        balance: resolveAddressBalance(balanceRaw, utxos),
+        utxoCount: utxos.length,
+      };
+    },
+
+    async getAddressUtxos(address: string, turbo: boolean): Promise<AddressUtxo[]> {
+      const scriptInfo = await resolveAddressHash(address);
+      const utxos = await getConfirmedUtxosCached(scriptInfo.hash, turbo);
+      return utxos.map((utxo) => ({
+        txid: utxo.point.hash,
+        outputIndex: utxo.point.index,
+        valueSats: utxo.value,
+        status: 'confirmed',
+      }));
+    },
+
+    async getAddressOutputs(address: string, turbo: boolean): Promise<AddressUtxo[]> {
+      const scriptInfo = await resolveAddressHash(address);
+      const outputs = await getAddressOutputsCached(scriptInfo.hash, turbo);
+      return outputs.map((output) => ({
+        txid: output.point.hash,
+        outputIndex: output.point.index,
+        valueSats: output.value,
+        status: 'confirmed',
+      }));
+    },
+
+    async getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]> {
+      const scriptInfo = await resolveAddressHash(address);
+      const outputs = await getAddressOutputsCached(scriptInfo.hash, turbo);
+      const offset = parseOffsetCursor(cursor);
+      const nextOffset = offset + ADDRESS_PAGE_SIZE;
+      const nextCursor = nextOffset < outputs.length ? String(nextOffset) : null;
+      return buildAddressLedgerPage(baseUrl, outputs.slice(offset, nextOffset), nextCursor);
+    },
+
+    forgetAddress(hash: string) {
+      addressOutputsCache.delete(hash);
+      confirmedUtxosCache.delete(hash);
     },
 
     subscribeToEvents(handler: BlockchainEventHandler): () => void {

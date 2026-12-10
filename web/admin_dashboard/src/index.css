@@ -10,6 +10,10 @@ body {
   @apply bg-background text-textPrimary font-sans;
 }
 
+button:not(:disabled) {
+  cursor: pointer;
+}
+
 ::selection {
   @apply bg-accent text-background;
 }

@@ -53,15 +53,6 @@ static chain::outpoint outpoint1() NOEXCEPT
     return chain::outpoint{ point, 5000000000 };
 }
 
-// An outpoint as the json address resources present it, with its height.
-static json::value presented(const chain::outpoint& outpoint,
-    const json::value& height) NOEXCEPT
-{
-    auto value = value_from(outpoint);
-    value.as_object()["height"] = height;
-    return value;
-}
-
 BC_FIXTURE_TEST_SUITE(native_tests, native_ten_block_setup_fixture)
 
 // address
@@ -83,7 +74,7 @@ BC_AUTO_TEST_CASE(native__address__json__expected)
     BC_REQUIRE(response.is_array());
     BC_REQUIRE_EQUAL(response.as_array().size(), 1u);
     BC_REQUIRE_EQUAL(response.as_array().front().as_object().at("value").as_int64(), 5000000000);
-    BC_REQUIRE_EQUAL(response.as_array().front(), presented(outpoint1(), 1u));
+    BC_REQUIRE_EQUAL(response.as_array().front(), value_from(outpoint1()));
 }
 
 BC_AUTO_TEST_CASE(native__address__no_turbo__expected)
@@ -114,9 +105,9 @@ BC_AUTO_TEST_CASE(native__address_confirmed__data__expected)
     BC_REQUIRE_EQUAL(get_data("/v1/address/" + funded() + "/confirmed?format=data"), outpoint1().to_data());
 }
 
-BC_AUTO_TEST_CASE(native__address_confirmed__json__height)
+BC_AUTO_TEST_CASE(native__address_confirmed__json__expected)
 {
-    BC_REQUIRE_EQUAL(get_json("/v1/address/" + funded() + "/confirmed?format=json").as_array().front(), presented(outpoint1(), 1u));
+    BC_REQUIRE_EQUAL(get_json("/v1/address/" + funded() + "/confirmed?format=json").as_array().front(), value_from(outpoint1()));
 }
 
 BC_AUTO_TEST_CASE(native__address_confirmed__unfunded__not_found)
@@ -252,7 +243,7 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__confirmed_receipt__added_outpoin
     BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "address");
     BC_REQUIRE_EQUAL(data.at("address").as_string(), funded());
     BC_REQUIRE_EQUAL(data.at("outpoints").as_array().size(), 1u);
-    BC_REQUIRE_EQUAL(data.at("outpoints").at(0), presented(outpoint1(), 1u));
+    BC_REQUIRE_EQUAL(data.at("outpoints").at(0), value_from(outpoint1()));
     BC_REQUIRE(data.at("removed").as_array().empty());
 }
 
@@ -260,7 +251,7 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__reorganized_receipt__removed_out
 {
     BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE_EQUAL(ws_get_json("/v1/address/" + funded() + "/subscribe?format=json").as_array().front(), presented(outpoint1(), 1u));
+    BC_REQUIRE_EQUAL(ws_get_json("/v1/address/" + funded() + "/subscribe?format=json").as_array().front(), value_from(outpoint1()));
     BC_REQUIRE(query_.pop_confirmed());
     notify(node::chases::reorganized{ query_.to_header(test::block1.hash()).value });
     const auto notification = test::parse_json(to_string(ws_receive()));
@@ -345,8 +336,8 @@ BC_AUTO_TEST_CASE(native__address_unconfirmed__json__unconfirmed_outputs)
     BC_REQUIRE(response.is_array());
 
     const auto& outputs = response.as_array();
-    BC_REQUIRE(contains(outputs, presented(chain::outpoint{ chain::point{ pooled_parent().hash(false), 0 }, 0x10 }, nullptr)));
-    BC_REQUIRE(contains(outputs, presented(chain::outpoint{ chain::point{ pooled_child().hash(false), 0 }, 0x10 }, nullptr)));
+    BC_REQUIRE(contains(outputs, value_from(chain::outpoint{ chain::point{ pooled_parent().hash(false), 0 }, 0x10 })));
+    BC_REQUIRE(contains(outputs, value_from(chain::outpoint{ chain::point{ pooled_child().hash(false), 0 }, 0x10 })));
 }
 
 BC_AUTO_TEST_SUITE_END()
