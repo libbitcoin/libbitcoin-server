@@ -1,0 +1,14 @@
+# Prometheus scrape configuration for bs, for use with bs.json.
+# The target is the [admin] binding of a node with [metrics] enable = true.
+# The dashboard shows one node, so scrape only one.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: bs
+    metrics_path: /v1/metrics
+    params:
+      format: [text]
+    static_configs:
+      - targets: ["localhost:8080"]
