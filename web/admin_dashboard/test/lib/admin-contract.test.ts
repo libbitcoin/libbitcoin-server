@@ -69,7 +69,7 @@ test('admin_contract__parse_admin_frame__registered__mining_event_frame', () => 
 });
 
 test('admin_contract__parse_admin_frame__deregistered__mining_event_frame', () => {
-  const frame = parseAdminFrame(JSON.stringify({ deregistered: '7' }));
+  const frame = parseAdminFrame(JSON.stringify({ deregistered: { rig: '7', reason: 'channel stopped' } }));
   expect(frame !== null && isAdminMiningEventFrame(frame)).toBe(true);
 });
 

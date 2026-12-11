@@ -356,7 +356,7 @@ void protocol_stratum_v2::submit_share(const share& share,
     if (!job)
     {
         const auto stale = rig->issued(share.job_id);
-        reject_share(*rig);
+        reject_share(*rig, rig->first_worker(), rejection::stale);
         share_failed(share, stale ? "stale-share" : "invalid-job-id");
         return;
     }

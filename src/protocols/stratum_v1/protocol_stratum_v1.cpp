@@ -96,7 +96,7 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     const auto job = rig.find(id);
     if (!job)
     {
-        reject_share(rig);
+        reject_share(rig, worker_name, rejection::stale);
         send_code(job_not_found);
         return;
     }

@@ -100,10 +100,10 @@ bool channel_mining::canceled(const code& ec) NOEXCEPT
 
 // private
 // The rigs registered by the channel are deregistered at its stop.
-void channel_mining::handle_stop(const code&) NOEXCEPT
+void channel_mining::handle_stop(const code& ec) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    session_->deregister_rigs(registered_);
+    session_->deregister_rigs(registered_, ec);
     registered_.clear();
 }
 
@@ -183,13 +183,14 @@ void channel_mining::credit_share(rig& rig, const std::string& name,
                 rig.shared_from_this(), name, channel_.gate()));
 }
 
-void channel_mining::reject_share(rig& rig) NOEXCEPT
+void channel_mining::reject_share(rig& rig, const std::string& worker,
+    rejection reason) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
     if (rig.link().is_terminal())
         rig.reject();
     else
-        session_->reject_share(rig.link());
+        session_->reject_share(rig.link(), worker, reason);
 }
 
 // private
@@ -217,7 +218,8 @@ void channel_mining::do_rig(const code& ec, const database::rig_link& link,
 
     if (channel_.stopped())
     {
-        session_->deregister_rigs({ link.value });
+        session_->deregister_rigs({ link.value },
+            network::error::channel_stopped);
         return;
     }
 
@@ -285,7 +287,8 @@ void channel_mining::remove_rig(uint32_t id) NOEXCEPT
     const auto& link = it->second->link();
     if (!link.is_terminal())
     {
-        session_->deregister_rigs({ link.value });
+        session_->deregister_rigs({ link.value },
+            network::error::channel_dropped);
         std::erase(registered_, link.value);
     }
 

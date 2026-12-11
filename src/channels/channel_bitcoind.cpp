@@ -90,7 +90,8 @@ void channel_bitcoind::do_registered(const code& ec,
 
     if (stopped())
     {
-        session()->deregister_rigs({ link.value });
+        session()->deregister_rigs({ link.value },
+            network::error::channel_stopped);
         handler(network::error::channel_stopped);
         return;
     }
@@ -127,18 +128,19 @@ void channel_bitcoind::do_credited(const code& ec,
         if (rig_.is_terminal())
             rejected_ = ceilinged_add(rejected_, 1_u32);
         else
-            session()->reject_share(rig_);
+            session()->reject_share(rig_, {},
+                node::mining_pool::rejection::invalid);
     }
 
     handler(ec);
 }
 
 // private
-void channel_bitcoind::handle_stop(const code&) NOEXCEPT
+void channel_bitcoind::handle_stop(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (!rig_.is_terminal())
-        session()->deregister_rigs({ rig_.value });
+        session()->deregister_rigs({ rig_.value }, ec);
 }
 
 BC_POP_WARNING()

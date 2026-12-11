@@ -465,7 +465,7 @@ const miningCreditSchema = miningShareSchema.extend({
 // The row of a mining pool event, each sent as the event occurs.
 const adminMiningEventFrameSchema = z.union([
   z.object({ registered: miningIdentitySchema }),
-  z.object({ deregistered: z.string() }),
+  z.object({ deregistered: z.object({ rig: z.string(), reason: z.string() }) }),
   z.object({ accepted: miningCreditSchema }),
   z.object({ rejected: z.object({ rig: z.string(), count: miningCountSchema }) }),
   z.object({ found: miningCreditSchema }),

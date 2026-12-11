@@ -37,6 +37,7 @@ public:
     using service_t = node::mining_pool::service_t;
     using transport_t = node::mining_pool::transport_t;
     using work = node::mining_pool::work;
+    using rejection = node::mining_pool::rejection;
 
     /// Notifications of the channel, implemented by its mining protocol.
     struct BCS_API notifier
@@ -79,8 +80,9 @@ public:
     void credit_share(rig& rig, const std::string& worker,
         const work& share) NOEXCEPT;
 
-    /// Count a rejected share against the rig.
-    void reject_share(rig& rig) NOEXCEPT;
+    /// Count a rejected share against the rig, of the named worker if known.
+    void reject_share(rig& rig, const std::string& worker,
+        rejection reason) NOEXCEPT;
 
     /// Add or remove a mining rig of the connection.
     void add_rig(uint32_t id, const rig::ptr& rig) NOEXCEPT;

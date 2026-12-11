@@ -53,7 +53,7 @@ export class MiningState {
   apply(frame: AdminMiningEventFrame): boolean {
     if (this.#next === null) return false;
     if ('registered' in frame) return this.#identify(frame.registered);
-    if ('deregistered' in frame) return this.#remove(frame.deregistered);
+    if ('deregistered' in frame) return this.#remove(frame.deregistered.rig);
     if ('accepted' in frame) return this.#accept(frame.accepted);
     if ('found' in frame) return this.#find(frame.found);
     const rig = this.#rigs.get(frame.rejected.rig);

@@ -71,7 +71,7 @@ share_outcome CLASS::check_share(rig& rig,
         timestamp != job.timestamp || !rolled.empty()))
     {
         ec = system::error::invalid_signet_solution;
-        mining_->reject_share(rig);
+        mining_->reject_share(rig, worker, rejection::invalid);
         return share_outcome::invalid;
     }
 
@@ -159,10 +159,22 @@ void CLASS::retarget(rig& rig) NOEXCEPT
 }
 
 TEMPLATE
-void CLASS::reject_share(rig& rig) NOEXCEPT
+void CLASS::reject_share(rig& rig, const std::string& worker,
+    rejection reason) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
-    mining_->reject_share(rig);
+    mining_->reject_share(rig, worker, reason);
+}
+
+TEMPLATE
+typename CLASS::rejection CLASS::to_rejection(share_outcome outcome) NOEXCEPT
+{
+    switch (outcome)
+    {
+        case share_outcome::duplicate: return rejection::duplicate;
+        case share_outcome::low_difficulty: return rejection::difficulty;
+        default: return rejection::invalid;
+    }
 }
 
 // The pool builds the coinbase, which pays the pool if its payout is
@@ -189,7 +201,7 @@ void CLASS::credit_share(rig& rig, const std::string& worker,
 
     if (outcome != share_outcome::accepted)
     {
-        mining_->reject_share(rig);
+        mining_->reject_share(rig, worker, to_rejection(outcome));
         return;
     }
 
@@ -199,6 +211,7 @@ void CLASS::credit_share(rig& rig, const std::string& worker,
         chain::compact::expand(bits));
     auto share = to_work(rig, chain::compact::compress(target),
         job.held->parent);
+    share.hash = header.hash();
 
     if (to_uintx(header.hash()) <= chain::compact::expand(header.bits()))
         share.found = to_shared(node::mining_pool::solution

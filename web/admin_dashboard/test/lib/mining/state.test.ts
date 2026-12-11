@@ -60,7 +60,7 @@ describe('MiningState', () => {
 
   test('removes a deregistered rig', () => {
     const state = registered();
-    expect(state.apply({ deregistered: '7' })).toBe(true);
+    expect(state.apply({ deregistered: { rig: '7', reason: 'channel stopped' } })).toBe(true);
     expect(state.snapshot(START).rigs).toEqual([]);
   });
 

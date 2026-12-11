@@ -413,7 +413,8 @@ bool admin_setup_fixture::mine()
             registered.set_value(link);
         });
 
-    server_.reject_share(registered.get_future().get());
+    server_.reject_share(registered.get_future().get(), "worker",
+        node::mining_pool::rejection::stale);
 
     std::promise<code> settled{};
     server_.get_tally([&](const code& ec, const pool::tally&) NOEXCEPT
