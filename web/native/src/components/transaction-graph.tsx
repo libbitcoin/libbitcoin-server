@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { SvgSpinnerIcon } from '@/components/spinner';
 import type { GraphTransaction } from '@/lib/api/transaction-graph';
 import {
   GRAPH_MAX_ZOOM,
@@ -21,6 +22,7 @@ export interface GraphNodeView {
   txid: string;
   data?: GraphTransaction;
   error: boolean;
+  failure?: string;
 }
 const clampZoom = (value: number) => Math.min(GRAPH_MAX_ZOOM, Math.max(GRAPH_MIN_ZOOM, value));
 const initialCamera = { x: 100, y: 200, zoom: 1, width: 1000, height: 650 };
@@ -261,7 +263,7 @@ export function TransactionGraph({
         event.deltaY *
         (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? current.current.height : 1);
       zoomAt(
-        Math.exp(-Math.max(-150, Math.min(150, delta)) * 0.008),
+        Math.exp(-Math.max(-150, Math.min(150, delta)) * 0.0015),
         event.clientX - rect.left,
         event.clientY - rect.top
       );
@@ -643,7 +645,7 @@ export function TransactionGraph({
                     }
                   }}
                 >
-                  <title>{`${node.txid} · ${status}${node.error && node.data ? ' · stale' : ''}`}</title>
+                  <title>{`${node.txid} · ${status}${node.error && node.data ? ' · stale' : ''}${node.failure ? ` · ${node.failure}` : ''}`}</title>
                   <rect className="graph-card" width={W} height={H} rx="12" />
                   <circle className="graph-status-dot" cx="18" cy="23" r={compact ? 6 : 4} />
                   {!micro && (
@@ -684,13 +686,14 @@ export function TransactionGraph({
                   )}
                   {!compact && (
                     <>
-                      <text x="16" y="78" className="graph-label">
+                      {!node.data && !node.error && <SvgSpinnerIcon x={21} y={74} />}
+                      <text x={!node.data && !node.error ? 32 : 16} y="78" className="graph-label">
                         {node.data
                           ? node.data.coinbase
                             ? 'Coinbase'
                             : `${formatNumber(node.data.virtual)} vB`
                           : node.error
-                            ? 'Select to retry'
+                            ? (node.failure ?? 'Failed')
                             : 'Loading…'}
                       </text>
                       <text x="204" y="78" textAnchor="end" className="graph-label">
@@ -698,6 +701,11 @@ export function TransactionGraph({
                           ? ''
                           : `Block ${formatNumber(node.data.height)}`}
                       </text>
+                      {!node.data && node.error && (
+                        <text x="16" y="102" className="graph-label">
+                          Select to retry
+                        </text>
+                      )}
                       {node.data && !node.data.coinbase && (
                         <text x="16" y="102" className="graph-label">
                           Fee rate · {formatGraphFeeRate(node.data)}

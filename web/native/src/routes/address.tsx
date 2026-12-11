@@ -1,3 +1,4 @@
+import { ErrorLine, ErrorPanel, errorText } from '@/components/error-notice';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
@@ -167,14 +168,14 @@ export function AddressPage() {
   const amount = (value?: number) => (value === undefined ? '—' : `${formatAmount(value, false)} ${unit}`);
   const utxoKey = `${client.metadata.endpoint ?? ''}|${addressValue}`;
   const visibleLimit = utxoLimit.key === utxoKey ? utxoLimit.limit : UTXO_PAGE_SIZE;
-  const visibleUtxos = (utxos.data ?? []).slice(0, visibleLimit);
-  const utxoTotal = (utxos.data ?? []).reduce((total, utxo) => total + utxo.valueSats, 0);
-  const received = outputs.data?.reduce((total, output) => total + output.valueSats, 0);
+  const visibleUtxos = utxos.data?.slice(0, visibleLimit) ?? [];
+  const utxoTotal = utxos.data?.total ?? 0;
+  const received = outputs.data?.total;
 
   return (
     <div className="space-y-8">
       <header className={PAGE_HEADER}>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className={PAGE_LABEL}>Address</p>
           <h1 tabIndex={-1} className={PAGE_TITLE}>
             {addressValue.length > 8 ? `${addressValue.slice(0, 8)}…` : addressValue}
@@ -185,11 +186,13 @@ export function AddressPage() {
           </div>
         </div>
         <div className={PAGE_ASIDE}>
-          {!disabled && <LiveStatus state={phase === 'connected' ? 'live' : phase} />}
+          {!disabled && canonicalHash !== null && <LiveStatus state={phase === 'connected' ? 'live' : phase} />}
           <div className={PAGE_ACTIONS}>
-            <Link to={accountPath(descriptor)} className={BUTTON}>
-              Account
-            </Link>
+            {canonicalHash !== null && (
+              <Link to={accountPath(descriptor)} className={BUTTON}>
+                Account
+              </Link>
+            )}
             {outputs.data && (
               <SaveBookmarkButton
                 target={{ kind: 'address', address: canonicalHash ?? addressValue, displayAddress: encoded }}
@@ -205,12 +208,7 @@ export function AddressPage() {
           <p className="text-textMuted mt-1">This server is configured without an address index.</p>
         </div>
       ) : outputs.isError ? (
-        <div role="alert" className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Could not load address</p>
-          <p className="text-textMuted mt-1 break-words">
-            {outputs.error instanceof Error ? outputs.error.message : 'Unknown error'}
-          </p>
-        </div>
+        <ErrorPanel title="Could not load address" error={outputs.error} />
       ) : null}
 
       <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto]">
@@ -257,7 +255,7 @@ export function AddressPage() {
             </h2>
             <p className="text-textMuted text-sm tabular-nums" aria-live="polite">
               {utxos.isLoading
-                ? 'Loading outputs…'
+                ? <Spinner label="Loading outputs…" />
                 : utxos.isError
                   ? 'Outputs unavailable'
                   : `${(utxos.data?.length ?? 0).toLocaleString()} output${utxos.data?.length === 1 ? '' : 's'} · ${amount(utxoTotal)}`}
@@ -286,11 +284,8 @@ export function AddressPage() {
                 {utxos.isError && (
                   <tr>
                     <td colSpan={2} className="px-4 py-6 text-center">
-                      <div role="alert">
-                        <p className="text-accentSecondary">Could not load unspent outputs.</p>
-                        <p className="text-textMuted mt-1 text-xs break-words">
-                          {utxos.error instanceof Error ? utxos.error.message : 'Unknown error'}
-                        </p>
+                      <div>
+                        <ErrorLine>Could not load unspent outputs. {errorText(utxos.error)}</ErrorLine>
                         <button
                           type="button"
                           onClick={() => {
@@ -299,7 +294,7 @@ export function AddressPage() {
                           disabled={utxos.isFetching}
                           className={`mt-3 ${BUTTON}`}
                         >
-                          {utxos.isFetching ? 'Retrying…' : 'Retry'}
+                          {utxos.isFetching ? <Spinner label="Retrying…" className="" /> : 'Retry'}
                         </button>
                       </div>
                     </td>
@@ -381,8 +376,8 @@ export function AddressPage() {
                 )}
                 {transactions.isError && activity.length === 0 && (
                   <tr>
-                    <td colSpan={3} className="text-accentSecondary px-4 py-6 text-center">
-                      Could not load transactions.
+                    <td colSpan={3} className="px-4 py-6 text-center">
+                      <ErrorLine>Could not load transactions. {errorText(transactions.error)}</ErrorLine>
                     </td>
                   </tr>
                 )}
@@ -421,9 +416,7 @@ export function AddressPage() {
           {hasMore && (
             <div className="mt-4 flex flex-col items-center gap-3">
               {loadMoreError && (
-                <p role="alert" className="text-accentSecondary text-center text-sm break-words">
-                  Could not load more transactions. {loadMoreError}
-                </p>
+                <ErrorLine className="text-center">Could not load more transactions. {errorText(loadMoreError)}</ErrorLine>
               )}
               <button
                 type="button"
@@ -433,7 +426,7 @@ export function AddressPage() {
                 disabled={isFetchingMore}
                 className={BUTTON}
               >
-                {isFetchingMore ? 'Loading more…' : loadMoreError ? 'Retry loading transactions' : 'Load more transactions'}
+                {isFetchingMore ? <Spinner label="Loading more…" className="" /> : loadMoreError ? 'Retry loading transactions' : 'Load more transactions'}
               </button>
             </div>
           )}

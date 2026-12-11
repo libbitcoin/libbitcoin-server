@@ -12,7 +12,7 @@ import {
 import {
   AddressActivityItem,
   AddressSummary,
-  AddressUtxo,
+  AddressOutputs,
   BlockchainClient,
   BlockchainClientConfiguration,
   BlockchainEventStatus,
@@ -586,7 +586,7 @@ export function useAddressSummary(address: string, turbo: boolean, enabled = tru
 }
 
 export function useAddressUtxos(address: string, turbo: boolean, enabled = true) {
-  return useBlockchainQuery<AddressUtxo[]>({
+  return useBlockchainQuery<AddressOutputs>({
     queryKey: ['address', address, 'utxos', turbo],
     queryFn: (client) => client.getAddressUtxos(address, turbo),
     enabled: enabled && Boolean(address.trim()),
@@ -595,7 +595,7 @@ export function useAddressUtxos(address: string, turbo: boolean, enabled = true)
 }
 
 export function useAddressOutputs(address: string, turbo: boolean) {
-  return useBlockchainQuery<AddressUtxo[]>({
+  return useBlockchainQuery<AddressOutputs>({
     queryKey: ['address', address, 'outputs', turbo],
     queryFn: (client) => client.getAddressOutputs(address, turbo),
     enabled: Boolean(address.trim()),

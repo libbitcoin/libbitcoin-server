@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useSyncExternalStore } from 're
 import type { ReactNode } from 'react';
 import type { Miner } from '@/lib/utils/miner';
 import { createLibbitcoinClient } from './providers/libbitcoin';
+import type { PoolLease, PoolListener } from './request-pool';
 
 /** A block by hash, confirmed height or candidate height. */
 export interface BlockReference {
@@ -247,6 +248,13 @@ export interface AddressActivityItem {
   cursor?: string;
 }
 
+/** Outputs of an address, counted and summed, read a range at a time. */
+export interface AddressOutputs {
+  readonly length: number;
+  readonly total: number;
+  slice(start: number, end?: number): AddressUtxo[];
+}
+
 export interface AddressUtxo {
   txid: string;
   outputIndex: number;
@@ -351,9 +359,9 @@ export interface BlockchainClient {
     outputIndices: number[]
   ): Promise<TransactionOutputSpend[]>;
   getAddressSummary(address: string, turbo: boolean): Promise<AddressSummary>;
-  getAddressUtxos(address: string, turbo: boolean): Promise<AddressUtxo[]>;
+  getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs>;
   /** Every output received by the address, spent or not. */
-  getAddressOutputs(address: string, turbo: boolean): Promise<AddressUtxo[]>;
+  getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs>;
   getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]>;
   /** Drops cached data of an address (script hash) so the next read is current. */
   forgetAddress?(hash: string): void;
@@ -366,6 +374,8 @@ export interface BlockchainClient {
   subscribeToEventStatus?(handler: BlockchainEventStatusHandler): () => void;
   /** The event socket shared with a channel, kept open while it remains. */
   openChannel?(channel: SocketChannel): () => void;
+  /** A request socket held for a listener, undefined without a socket. */
+  leaseSocket?(listener: PoolListener): PoolLease | undefined;
 }
 
 const BlockchainClientContext = createContext<BlockchainClient | null>(null);

@@ -1,11 +1,12 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ErrorLine } from '@/components/error-notice';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LiveStatus } from '@/components/live-status';
-import { ChevronDownIcon } from '@heroicons/react/24/outline';
+import { ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Link, useNavigate } from 'react-router-dom';
 import { AddressQRCode } from '@/components/qr-code';
 import { CopyButton } from '@/components/copy-button';
 import { RelativeTime } from '@/components/relative-time';
-import { Spinner, SpinnerIcon } from '@/components/spinner';
+import { Spinner } from '@/components/spinner';
 import { useAccountFeed, type AccountLoad } from '@/app/account-feed';
 import { type TransactionSizes } from '@/lib/api/client';
 import { formatTimestamp } from '@/lib/utils/format';
@@ -44,13 +45,13 @@ import {
   walletEntries,
   walletOutcomes,
   walletSummary,
-  walletTxs,
   outcomeNames,
   type OutcomeName,
   type TxStatus,
   type WalletAccount,
   type WalletConflict,
   type WalletEntry,
+  type WalletLedger,
   type WalletTx,
   type WalletOutcome,
   type WalletPhase,
@@ -108,9 +109,7 @@ function AccountPending({ load }: { load?: AccountLoad }) {
   if (load?.failure !== undefined) {
     return (
       <div className="space-y-3">
-        <p role="alert" className="text-sm text-red-300">
-          {load.failure}
-        </p>
+        <ErrorLine>{load.failure}</ErrorLine>
         <button type="button" className={ACTION} onClick={load.retry}>
           Retry
         </button>
@@ -216,12 +215,15 @@ export function loadedAccounts(
 }
 
 /** The error of a feed or form. */
-export function FeedError({ error }: { error?: string }) {
+export function FeedError({ error, onClose }: { error?: string; onClose: () => void }) {
   if (error === undefined) return null;
   return (
-    <p role="alert" className={`${CARD} text-sm text-red-300`}>
-      {error}
-    </p>
+    <div className={`${CARD} flex items-start justify-between gap-4`}>
+      <ErrorLine>{error}</ErrorLine>
+      <button type="button" aria-label="Close" title="Close" className="text-textMuted hover:text-accent shrink-0" onClick={onClose}>
+        <XMarkIcon className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -321,7 +323,12 @@ export function WalletPage() {
         </button>
       </form>
 
-      <FeedError error={error} />
+      <FeedError
+        error={error}
+        onClose={() => {
+          setError(undefined);
+        }}
+      />
 
       {accounts.map((descriptor, index) => (
         <AccountCard
@@ -383,6 +390,8 @@ export function AccountCard({
   onMoveEarlier,
   onMoveLater,
   onRemove,
+  onAdd,
+  added = false,
 }: {
   descriptor: string;
   account?: WalletAccount;
@@ -398,13 +407,17 @@ export function AccountCard({
   onMoveEarlier?: () => void;
   onMoveLater?: () => void;
   onRemove?: () => void;
+  onAdd?: () => void;
+  added?: boolean;
 }) {
   const conflicts = useMemo(() => account?.conflicts ?? [], [account]);
   const entries = useMemo(
-    () => (account ? walletEntries(walletTxs([account]), account.height, conflicts) : []),
+    () => (account ? walletEntries(account.txs, account.height, conflicts) : walletEntries([], 0)),
     [account, conflicts]
   );
   const balance = useMemo(() => walletBalance(entries, conflicts), [entries, conflicts]);
+  const [legend, setLegend] = useState(false);
+  const [gutter, setGutter] = useState(0);
   const outcomes = useMemo(() => walletOutcomes(entries, conflicts), [entries, conflicts]);
   const receive = account?.branches[0]?.next_address ?? '';
   const shown = inSatoshis ? satoshiUnit(unit) : unit;
@@ -426,10 +439,7 @@ export function AccountCard({
             {refused || load?.failure !== undefined || load?.phase === 'unavailable' ? (
               'Unavailable'
             ) : (
-              <>
-                <SpinnerIcon className="mr-1.5 h-3.5 w-3.5" />
-                Loading…
-              </>
+              <Spinner label="Loading…" />
             )}
           </span>
         ) : (
@@ -479,6 +489,7 @@ export function AccountCard({
       {!collapsed && (
         <div className={`space-y-5 p-6 ${address === undefined ? 'border-accent/20 border-t' : ''}`}>
           <div className="flex flex-wrap justify-end gap-2">
+            {onAdd && <CardAction onClick={added ? undefined : onAdd}>{added ? 'In wallet' : 'Add to wallet'}</CardAction>}
             <CardAction
               onClick={
                 account &&
@@ -564,26 +575,45 @@ export function AccountCard({
               </div>
 
               {outcomes.length > 1 && (
-                <OutcomeList
-                  outcomes={outcomes}
-                  entries={entries}
-                  held={held}
-                  conflicted={conflicts.length > 0}
-                  inSatoshis={inSatoshis}
-                />
+                <Rollup title={`${outcomes.length.toLocaleString()} Outcomes`}>
+                  <OutcomeList
+                    outcomes={outcomes}
+                    pending={entries.pending}
+                    held={held}
+                    conflicted={conflicts.length > 0}
+                    inSatoshis={inSatoshis}
+                    indent={entries.length > 0 ? gutter : 0}
+                  />
+                </Rollup>
               )}
 
 
-              <div>
-                <h3 className="text-accent mb-3 text-lg font-semibold">
-                  {entries.length.toLocaleString()} Transaction{entries.length === 1 ? '' : 's'}
-                </h3>
+              <Rollup
+                title={`${entries.length.toLocaleString()} Transaction${entries.length === 1 ? '' : 's'}`}
+                action={
+                  entries.length > 0 && (
+                    <button
+                      type="button"
+                      aria-expanded={legend}
+                      onClick={() => {
+                        setLegend(!legend);
+                      }}
+                      className="text-accent cursor-pointer text-sm"
+                    >
+                      {legend ? 'Hide legend' : 'Legend'}
+                    </button>
+                  )
+                }
+              >
                 {entries.length === 0 ? (
                   <p className="text-textMuted text-sm">No transactions yet.</p>
                 ) : (
-                  <TransactionList entries={entries} conflicts={conflicts} unit={shown} inSatoshis={inSatoshis} onUnit={toggleUnit} />
+                  <>
+                    {legend && <LedgerLegend />}
+                    <TransactionList entries={entries} conflicts={conflicts} unit={shown} inSatoshis={inSatoshis} onUnit={toggleUnit} onGutter={setGutter} />
+                  </>
                 )}
-              </div>
+              </Rollup>
             </>
           )}
         </div>
@@ -592,82 +622,179 @@ export function AccountCard({
   );
 }
 
+// A section under a heading that opens and closes it, open at first.
+function Rollup({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-4">
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+          }}
+          className="text-accent flex items-center gap-2 text-lg font-semibold"
+        >
+          {title}
+          <ChevronDownIcon aria-hidden="true" className={`h-5 w-5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </h3>
+      {open && action}
+      </div>
+      {open && children}
+    </div>
+  );
+}
+
 // The outcomes of the pending txs on the range from the least to the most,
 // then each as a ledger of the txs that confirm in it up from the balance.
 function OutcomeList({
   outcomes,
-  entries,
+  pending,
   held,
   conflicted,
   inSatoshis,
+  indent,
 }: {
   outcomes: readonly WalletOutcome[];
-  entries: readonly WalletEntry[];
+  pending: readonly WalletEntry[];
   held: number;
   conflicted: boolean;
   inSatoshis: boolean;
+  indent: number;
 }) {
   const named = outcomes.map((outcome) => ({ outcome, names: outcomeNames(outcome, conflicted) }));
   const points = [
     ...named.map(({ outcome, names }) => ({ value: outcome.value, names })),
     ...(outcomes.some((outcome) => outcome.value === 0) ? [] : [{ value: 0, names: ['confirmed' as const] }]),
   ];
+  points.sort((a, b) => a.value - b.value);
   const values = points.map((point) => point.value);
   const low = Math.min(...values);
   const span = Math.max(...values) - low || 1;
   const at = (value: number) => ((value - low) / span) * 100;
   const sorted = [...named].sort((a, b) => b.outcome.value - a.outcome.value);
+  const placed = useLabelRows(points.map((point) => `${outcomeLabel(point.names)} ${formatAmount(held + point.value, inSatoshis)}`).join());
 
   return (
-    <div>
-      <h3 className="text-accent mb-3 text-lg font-semibold">{outcomes.length.toLocaleString()} Outcomes</h3>
-      <div className="border-accent/20 @container rounded-lg border px-4">
-        <div className="bg-accent/40 relative mx-1 mt-5 mb-14 h-px">
-          {points.map((point) => {
-            const left = at(point.value);
-            const place = left <= 0 ? 'left-0 text-left' : left >= 100 ? 'right-0 text-right' : '-translate-x-1/2 text-center';
-            return (
-              <div key={point.value} className="absolute top-0" style={{ left: `${String(left)}%` }}>
-                <span className="bg-accent absolute -top-1.5 h-3 w-px" />
-                <span className={`absolute top-3 text-xs whitespace-nowrap ${place}`}>
-                  <span className="block">{outcomeLabel(point.names)}</span>
-                  <span className="text-textMuted block tabular-nums">{formatAmount(held + point.value, inSatoshis)}</span>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <ul className={`divide-accent/10 border-accent/10 grid gap-x-4 divide-y border-t ${OUTCOME_COLUMNS}`}>
-          {sorted.map(({ outcome, names }) => (
-            <OutcomeItem key={outcome.txs.join()} outcome={outcome} label={outcomeLabel(names)} entries={entries} held={held} inSatoshis={inSatoshis} />
-          ))}
-        </ul>
+    <div className="border-accent/20 @container rounded-lg border px-4">
+      <div
+        ref={placed.bar}
+        className="bg-accent/40 relative mx-1 h-px"
+        style={{
+          marginTop: `${String(placed.above === 0 ? 20 : LABEL_TOP + placed.above * LABEL_ROW)}px`,
+          marginBottom: `${String(LABEL_TOP + Math.max(placed.below, 1) * LABEL_ROW + 8)}px`,
+        }}
+      >
+        {points.map((point, index) => {
+          const left = at(point.value);
+          const label = placed.labels[index];
+          const offset = LABEL_TOP + (label?.row ?? 0) * LABEL_ROW;
+          const above = label?.side === 'above';
+          return (
+            <Fragment key={point.value}>
+              <span className="bg-accent absolute -top-1.5 h-3 w-px" style={{ left: `${String(left)}%` }} />
+              {label !== undefined && label.row > 0 && (
+                <span
+                  className="bg-accent/30 absolute w-px"
+                  style={{ left: `${String(left)}%`, height: `${String(offset - 8)}px`, ...(above ? { bottom: '6px' } : { top: '6px' }) }}
+                />
+              )}
+              <span
+                data-label
+                className={`absolute text-xs whitespace-nowrap ${label ? '' : 'invisible'}`}
+                style={{
+                  left: `${String(label?.x ?? 0)}px`,
+                  textAlign: label?.align ?? 'center',
+                  ...(above ? { bottom: `${String(offset - 4)}px` } : { top: `${String(offset)}px` }),
+                }}
+                data-at={left}
+              >
+                <span className="block">{outcomeLabel(point.names)}</span>
+                <span className="text-textMuted block tabular-nums">{formatAmount(held + point.value, inSatoshis)}</span>
+              </span>
+            </Fragment>
+          );
+        })}
       </div>
+      <ul className={`divide-accent/10 border-accent/10 grid gap-x-4 divide-y border-t @3xl:gap-x-3 ${OUTCOME_COLUMNS}`} style={{ paddingLeft: indent }}>
+        {sorted.map(({ outcome, names }) => (
+          <OutcomeItem key={outcome.txs.join()} outcome={outcome} label={outcomeLabel(names)} pending={pending} held={held} inSatoshis={inSatoshis} />
+        ))}
+      </ul>
     </div>
   );
 }
 
-const OUTCOME_COLUMNS = 'grid-cols-[minmax(0,1fr)_auto_1rem] @xl:grid-cols-[max-content_minmax(0,1fr)_11rem_1rem]';
+const LABEL_TOP = 16;
+const LABEL_ROW = 36;
+const LABEL_GAP = 12;
+
+interface PlacedLabel {
+  x: number;
+  row: number;
+  side: 'below' | 'above';
+  align: 'left' | 'center' | 'right';
+}
+
+// Labels of a bar, each aligned on its tick toward the middle of the bar, in
+// the first lane where it overlaps no other label: below, above, then further
+// rows of each. Labels are in tick order.
+function useLabelRows(key: string) {
+  const bar = useRef<HTMLDivElement>(null);
+  const [placed, setPlaced] = useState<{ labels: PlacedLabel[]; below: number; above: number }>({ labels: [], below: 1, above: 0 });
+  useLayoutEffect(() => {
+    const element = bar.current;
+    if (!element) return;
+    const place = () => {
+      const width = element.offsetWidth;
+      const ends: number[] = [];
+      const labels = [...element.querySelectorAll<HTMLElement>('[data-label]')].map((label) => {
+        const size = label.offsetWidth;
+        const at = Number(label.dataset.at);
+        const tick = (at / 100) * width;
+        const align = at < 50 ? 'left' : at > 50 ? 'right' : 'center';
+        const start = align === 'left' ? tick : align === 'right' ? tick - size : tick - size / 2;
+        const x = Math.min(Math.max(start, 0), Math.max(width - size, 0));
+        let lane = ends.findIndex((end) => end + LABEL_GAP <= x);
+        if (lane < 0) lane = ends.push(0) - 1;
+        ends[lane] = x + size;
+        return { x, row: Math.floor(lane / 2), side: lane % 2 === 0 ? 'below' : 'above', align } as const;
+      });
+      setPlaced({ labels, below: Math.ceil(ends.length / 2), above: Math.floor(ends.length / 2) });
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [key]);
+  return { bar, ...placed };
+}
+
+const OUTCOME_COLUMNS =
+  'grid-cols-[minmax(0,1fr)_auto_1rem] @xl:grid-cols-[max-content_minmax(0,1fr)_auto_11rem_1rem] @3xl:grid-cols-[max-content_minmax(0,1fr)_8.5rem_8rem_2rem]';
 const SUBGRID = 'col-span-full grid grid-cols-subgrid';
 
 function OutcomeItem({
   outcome,
   label,
-  entries,
+  pending,
   held,
   inSatoshis,
 }: {
   outcome: WalletOutcome;
   label: string;
-  entries: readonly WalletEntry[];
+  pending: readonly WalletEntry[];
   held: number;
   inSatoshis: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const confirms = new Set(outcome.txs);
-  const pending = entries.filter((entry) => entry.tx.height === null);
   const rows = pending.filter((entry) => confirms.has(entry.tx.hash));
-  const totals = rows.reduceRight<number[]>((after, entry) => [(after[0] ?? held) + entry.amount, ...after], []);
   const format = (satoshis: number) => formatAmount(satoshis, inSatoshis);
 
   return (
@@ -683,27 +810,24 @@ function OutcomeItem({
         title={`${rows.length.toLocaleString()} of ${pending.length.toLocaleString()} unconfirmed`}
       >
         <span className="truncate text-sm">{label}</span>
-        <span className={`hidden text-right text-sm tabular-nums @xl:block ${outcome.value < 0 ? SPENT : outcome.value > 0 ? RECEIVED : 'text-textMuted'}`}>
+        <span className={`hidden text-right text-sm tabular-nums @xl:col-start-3 @xl:block ${changeTone(outcome.value)}`}>
           {signed(outcome.value, inSatoshis)}
         </span>
-        <span className="text-right tabular-nums">{format(held + outcome.value)}</span>
+        <span className="text-right text-sm tabular-nums">{format(held + outcome.value)}</span>
         {rows.length > 0 ? (
-          <ChevronDownIcon aria-hidden="true" className={`text-accent h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDownIcon aria-hidden="true" className={`text-accent h-4 w-4 shrink-0 justify-self-end transition-transform ${open ? 'rotate-180' : ''}`} />
         ) : (
           <span />
         )}
       </button>
       {open && rows.length > 0 && (
-        <ul className={`divide-accent/10 mt-2 mb-1 divide-y text-xs ${SUBGRID}`}>
-          {rows.map((entry, index) => (
+        <ul className={`divide-accent/10 mt-2 mb-1 divide-y text-sm ${SUBGRID}`}>
+          {rows.map((entry) => (
             <li key={entry.tx.hash} className={`items-baseline py-1.5 ${SUBGRID}`}>
               <Link to={transactionPath(entry.tx.hash)} className="text-accent hover:text-accentSecondary min-w-0 truncate font-mono @xl:col-start-2">
                 {entry.tx.hash}
               </Link>
-              <span className="flex justify-end gap-3 tabular-nums">
-                <span className={entry.amount < 0 ? SPENT : undefined}>{signed(entry.amount, inSatoshis)}</span>
-                <span className="text-textMuted">{format(totals[index])}</span>
-              </span>
+              <span className={`text-right tabular-nums ${changeTone(entry.amount)}`}>{signed(entry.amount, inSatoshis)}</span>
             </li>
           ))}
         </ul>
@@ -711,6 +835,8 @@ function OutcomeItem({
     </li>
   );
 }
+
+const changeTone = (value: number) => (value < 0 ? SPENT : value > 0 ? RECEIVED : 'text-textMuted');
 
 const signed = (value: number, inSatoshis: boolean) => `${value > 0 ? '+' : ''}${formatAmount(value, inSatoshis)}`;
 
@@ -732,44 +858,35 @@ function TransactionList({
   unit,
   inSatoshis,
   onUnit,
+  onGutter,
 }: {
-  entries: readonly WalletEntry[];
+  entries: WalletLedger;
   conflicts: readonly WalletConflict[];
   unit: string;
   inSatoshis: boolean;
   onUnit: () => void;
+  onGutter: (gutter: number) => void;
 }) {
   const [shown, setShown] = useState(TX_PAGE);
-  const totals = useMemo(() => {
-    const running = runningTotals(entries);
-    return new Map(entries.map((entry, index) => [entry, running[index]]));
-  }, [entries]);
+  const totals = useMemo(() => runningTotals(entries), [entries]);
   const [oldest, setOldest] = useState(false);
-  const ordered = useMemo(() => (oldest ? [...entries].reverse() : entries), [entries, oldest]);
-  const frameRef = useRef<HTMLDivElement>(null);
-  const [compact, setCompact] = useState(false);
-  useLayoutEffect(() => {
-    const frame = frameRef.current;
-    if (!frame) return;
-    const measure = () => {
-      setCompact(frame.offsetWidth < COMPACT_WIDTH);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(frame);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
+  const rowOf = useCallback((index: number) => (oldest ? entries.length - 1 - index : index), [entries, oldest]);
+  const ordered = useMemo(
+    () => Array.from({ length: Math.min(shown, entries.length) }, (_, index) => entries.entry(rowOf(index))),
+    [entries, rowOf, shown]
+  );
+  const status = useCallback((index: number) => entries.status(rowOf(index)), [entries, rowOf]);
   const groups = useMemo(
-    () =>
-      spendGroups(ordered, conflicts, shown).map((group) => (compact ? { ...group, lane: 0 } : group)),
-    [ordered, conflicts, shown, compact]
+    () => spendGroups(entries, conflicts, shown, oldest).map((group) => ({ ...group, lane: 0 })),
+    [entries, conflicts, shown, oldest]
   );
   const lanes = groups.reduce((most, group) => Math.max(most, group.lane + 1), 0);
   const stub = groups.some((group) => group.contested && group.outside.length > 0) ? STUB_WIDTH : 0;
   const gutter = Math.max(SORT_WIDTH, LANE_WIDTH * lanes + LANE_WIDTH + stub);
   const indent = { paddingLeft: gutter + 16 };
+  useEffect(() => {
+    onGutter(gutter);
+  }, [gutter, onGutter]);
   const listRef = useRef<HTMLUListElement>(null);
   const rowRefs = useRef<(HTMLLIElement | null)[]>([]);
   const [layout, setLayout] = useState<{ centers: number[]; height: number }>({ centers: [], height: 0 });
@@ -791,26 +908,11 @@ function TransactionList({
     };
   }, [ordered, shown, gutter]);
   const navigate = useNavigate();
-  const revealed = useRef<number | null>(null);
-  const reveal = (row: number) => {
-    if (row < shown) {
-      rowRefs.current[row]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      return;
-    }
-    revealed.current = row;
-    setShown(Math.ceil((row + 1) / TX_PAGE) * TX_PAGE);
-  };
-  useEffect(() => {
-    const row = revealed.current;
-    if (row === null || row >= shown) return;
-    revealed.current = null;
-    rowRefs.current[row]?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  }, [shown, layout]);
   const remaining = entries.length - shown;
   return (
     <>
       <div className={TABLE_FRAME}>
-        <div ref={frameRef} className="@container min-w-[16rem]">
+        <div className="@container min-w-[16rem]">
         <div className={`${TABLE_HEADER} ${LEDGER_COLUMNS} ${LEDGER_PADDING} relative py-3`} style={indent}>
           <button
             type="button"
@@ -833,12 +935,22 @@ function TransactionList({
           <span />
         </div>
         <ul ref={listRef} className={`divide-accent/10 ${LEDGER_PADDING} relative divide-y`} style={indent}>
-          {lanes > 0 && <SpendLines groups={groups} rows={ordered} layout={layout} gutter={gutter} shown={shown} onRow={reveal} onPath={navigate} />}
-          {ordered.slice(0, shown).map((entry, index) => (
+          {lanes > 0 && (
+            <SpendLines
+              groups={groups}
+              status={status}
+              layout={layout}
+              gutter={gutter}
+              shown={shown}
+              rowAt={(target) => rowRefs.current.findIndex((row) => row?.contains(target))}
+              onPath={navigate}
+            />
+          )}
+          {ordered.map((entry, index) => (
             <TransactionRow
               key={entry.tx.hash}
               entry={entry}
-              total={totals.get(entry) ?? null}
+              total={Number.isNaN(totals[rowOf(index)]) ? null : totals[rowOf(index)]}
               inSatoshis={inSatoshis}
               rowRef={(row) => {
                 rowRefs.current[index] = row;
@@ -868,9 +980,8 @@ function TransactionList({
 function exportAccount(account: WalletAccount) {
   const { descriptor, height, branches, txs, conflicts } = account;
   const parts = [`${JSON.stringify({ descriptor, height, branches }).slice(0, -1)},"txs":[`];
-  txs.forEach((tx, index) => {
-    parts.push(index === 0 ? JSON.stringify(tx) : `,${JSON.stringify(tx)}`);
-  });
+  for (let index = 0; index < txs.length; index++)
+    parts.push(index === 0 ? JSON.stringify(txs.tx(index)) : `,${JSON.stringify(txs.tx(index))}`);
   parts.push(`],"conflicts":${JSON.stringify(conflicts)}}
 `);
   const url = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
@@ -897,24 +1008,25 @@ const HIT_WIDTH = 8;
 const LINE = 'text-gray-600';
 
 // Lines in the gutter from each spend to the coin it spends, a coin below the
-// shown rows reached at the bottom edge. Conflicting spends of a coin meet at
-// a diamond, hollow if the coin is not listed, with a dashed stub if a
+// shown rows reached at the bottom edge. A selected group hides the others
+// until a click outside its rows. Conflicting spends of a coin meet at
+// a diamond, hollow if the coin is not the account's, with a dashed stub if a
 // conflicting tx is not listed.
 function SpendLines({
   groups,
-  rows,
+  status,
   layout,
   gutter,
   shown,
-  onRow,
+  rowAt,
   onPath,
 }: {
   groups: readonly SpendGroup[];
-  rows: readonly WalletEntry[];
+  status: (row: number) => TxStatus;
   layout: { centers: number[]; height: number };
   gutter: number;
   shown: number;
-  onRow: (row: number) => void;
+  rowAt: (target: Node) => number;
   onPath: (path: string) => void;
 }) {
   const [hovered, setHovered] = useState<string | null>(null);
@@ -922,30 +1034,29 @@ function SpendLines({
   const focused = selected ?? hovered;
   useEffect(() => {
     if (selected === null) return;
-    const clear = () => {
+    const group = groups.find((item) => groupKey(item) === selected);
+    const rows = new Set(group ? [...group.spends, ...(group.coin === null ? [] : [group.coin])] : []);
+    const clear = (event: MouseEvent) => {
+      if (event.target instanceof Node && rows.has(rowAt(event.target))) return;
       setSelected(null);
     };
     document.addEventListener('click', clear);
     return () => {
       document.removeEventListener('click', clear);
     };
-  }, [selected]);
+  }, [selected, groups, rowAt]);
   const end = gutter + 12;
   const y = (index: number) => (index < shown ? layout.centers[index] ?? 0 : layout.height);
   const at = (value: number) => String(value);
-  const pointPath = (point: string) => {
-    const split = point.lastIndexOf(':');
-    return transactionOutputPath(point.slice(0, split), Number(point.slice(split + 1)));
-  };
   return (
     <svg aria-hidden="true" className="pointer-events-none absolute top-0 left-0" width={end} height={layout.height}>
       {groups.map((group) => {
-        const key = `${String(group.lane)}:${String(group.coin)}:${group.spends.join()}`;
+        const key = groupKey(group);
         const hidden = focused !== null && focused !== key;
         const x = gutter - LANE_WIDTH * (group.lane + 1);
         const visible = group.spends.filter((spend) => spend < shown);
         const joined = group.coin !== null && group.coin < shown;
-        const anchor = visible.find((spend) => rows[spend].status === 'expected') ?? Math.min(...visible);
+        const anchor = visible.find((spend) => status(spend) === 'expected') ?? Math.min(...visible);
         const meet = group.coin === null ? y(anchor) : y(group.coin);
         const branch = (spend: number) => {
           const from = y(spend);
@@ -961,14 +1072,6 @@ function SpendLines({
               : `V ${at(target)}`,
           ].join(' ');
         };
-        const jump = (spend: number, clicked: number) => {
-          if (group.coin === null) {
-            if (group.point !== null) onPath(pointPath(group.point));
-            return;
-          }
-          const far = Math.abs(y(spend) - clicked) >= Math.abs(y(group.coin) - clicked) ? spend : group.coin;
-          onRow(far);
-        };
         const hover = {
           onMouseEnter: () => {
             setHovered(key);
@@ -976,76 +1079,164 @@ function SpendLines({
           onMouseLeave: () => {
             setHovered(null);
           },
-          style: { pointerEvents: hidden ? ('none' as const) : ('stroke' as const), cursor: 'pointer' },
+          style: { pointerEvents: 'stroke' as const, cursor: 'pointer' },
         };
         const diamond = `M ${at(x)} ${at(meet - FORK)} L ${at(x + FORK)} ${at(meet)} L ${at(x)} ${at(meet + FORK)} L ${at(x - FORK)} ${at(meet)} Z`;
         const stub = `M ${at(x - FORK)} ${at(meet)} H 2`;
         const drawn = group.spends
           .filter((spend) => spend < shown || joined)
-          .sort((a, b) => Number(rows[b].status === 'conflicting') - Number(rows[a].status === 'conflicting'));
-        return (
-          <g key={key} style={{ opacity: hidden ? 0 : 1, transition: 'opacity 120ms' }}>
-            {drawn.map((spend) => (
-              <path
-                key={spend}
-                d={branch(spend)}
-                className={LINE}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={1.5}
-                opacity={0.8}
-              />
-            ))}
-            {joined && !group.contested && <circle cx={end} cy={meet} r={2.5} className={LINE} fill="currentColor" />}
-            {group.contested && (group.coin === null ? visible.length > 0 : joined) && (
-              <g className={CAUTION}>
-                {group.outside.length > 0 && (
-                  <>
-                    <path d={stub} fill="none" stroke="currentColor" strokeWidth={1.5} strokeDasharray="3 3" className={LINE} />
-                    <path d={`M 6 ${at(meet - 3)} L 2 ${at(meet)} L 6 ${at(meet + 3)}`} fill="none" stroke="currentColor" strokeWidth={1.5} className={LINE} />
-                    <path
-                      d={stub}
-                      fill="none"
-                      stroke="transparent"
-                      strokeWidth={HIT_WIDTH}
-                      {...hover}
-                      onClick={(event) => {
-                        event.nativeEvent.stopPropagation();
-                        setSelected(key);
-                        onPath(transactionPath(group.outside[0]));
-                      }}
-                    />
-                  </>
-                )}
-                <path d={diamond} fill={group.coin === null ? 'none' : 'currentColor'} stroke="currentColor" strokeWidth={1.5} />
-              </g>
-            )}
-            {drawn.map((spend) => (
-              <path
-                key={`hit:${String(spend)}`}
-                d={branch(spend)}
-                fill="none"
-                stroke="transparent"
-                strokeWidth={HIT_WIDTH}
-                {...hover}
-                onClick={(event) => {
-                  event.nativeEvent.stopPropagation();
-                  setSelected(key);
-                  const top = event.currentTarget.ownerSVGElement?.getBoundingClientRect().top ?? 0;
-                  jump(spend, event.clientY - top);
-                }}
-              />
-            ))}
-          </g>
-        );
-      })}
+          .sort((a, b) => Number(status(b) === 'conflicting') - Number(status(a) === 'conflicting'));
+        const fade = { opacity: hidden ? 0 : 1, transition: 'opacity 120ms' };
+        return {
+          key,
+          lines: (
+            <g key={key} style={fade}>
+              {drawn.map((spend) => (
+                <path key={spend} d={branch(spend)} className={LINE} fill="none" stroke="currentColor" strokeWidth={1.5} />
+              ))}
+            </g>
+          ),
+          marks: (
+            <g key={key} style={fade}>
+              {joined && !group.contested && <circle cx={end} cy={meet} r={2.5} className={LINE} fill="currentColor" />}
+              {group.contested && (group.coin === null ? visible.length > 0 : joined) && (
+                <g className={CAUTION}>
+                  {group.outside.length > 0 && (
+                    <>
+                      <path d={stub} fill="none" stroke="currentColor" strokeWidth={1.5} strokeDasharray="3 3" className={LINE} />
+                      <path d={`M 6 ${at(meet - 3)} L 2 ${at(meet)} L 6 ${at(meet + 3)}`} fill="none" stroke="currentColor" strokeWidth={1.5} className={LINE} />
+                      <path
+                        d={stub}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={HIT_WIDTH}
+                        {...hover}
+                        onClick={(event) => {
+                          event.nativeEvent.stopPropagation();
+                          setSelected(key);
+                          onPath(transactionPath(group.outside[0]));
+                        }}
+                      />
+                    </>
+                  )}
+                  <path d={diamond} fill={group.coin === null ? 'var(--theme-background)' : 'currentColor'} stroke="currentColor" strokeWidth={1.5} />
+                </g>
+              )}
+              {drawn.map((spend) => (
+                <path
+                  key={`hit:${String(spend)}`}
+                  d={branch(spend)}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={HIT_WIDTH}
+                  {...hover}
+                  onClick={(event) => {
+                    event.nativeEvent.stopPropagation();
+                    setSelected(key);
+                  }}
+                />
+              ))}
+            </g>
+          ),
+        };
+      })
+        .sort((a, b) => Number(a.key === focused) - Number(b.key === focused))
+        .reduce<[ReactNode[], ReactNode[]]>(
+          ([lines, marks], part) => [[...lines, part.lines], [...marks, part.marks]],
+          [[], []]
+        )}
     </svg>
   );
 }
 
-// A balance in brackets if tainted by unconfirmed or immature value.
-function braced(amount: string, tainted: boolean): string {
-  return tainted ? `[${amount}]` : amount;
+// A key to the row labels and the gutter marks of the transaction list.
+function LedgerLegend() {
+  const mark = (children: ReactNode) => (
+    <svg aria-hidden="true" width={44} height={16} className="shrink-0">
+      {children}
+    </svg>
+  );
+  const diamond = 'M 20 3 L 25 8 L 20 13 L 15 8 Z';
+  const line = <path d="M 20 8 H 42" className={LINE} stroke="currentColor" strokeWidth={1.5} fill="none" />;
+  const items: [ReactNode, ReactNode][] = [
+    [
+      mark(line),
+      'A spend, joined to the coin it spends.',
+    ],
+    [
+      mark(
+        <>
+          {line}
+          <circle cx={40} cy={8} r={2.5} className={LINE} fill="currentColor" />
+        </>
+      ),
+      'A spent coin, joined to its spender.',
+    ],
+    [
+      mark(
+        <>
+          {line}
+          <path d={diamond} className={CAUTION} fill="currentColor" stroke="currentColor" strokeWidth={1.5} />
+        </>
+      ),
+      'An account coin with conflicting spends.',
+    ],
+    [
+      mark(
+        <>
+          {line}
+          <path d={diamond} className={CAUTION} fill="var(--theme-background)" stroke="currentColor" strokeWidth={1.5} />
+        </>
+      ),
+      'An external coin with conflicting spends, at its expected spend.',
+    ],
+    [
+      mark(
+        <>
+          {line}
+          <path d="M 15 8 H 2" className={LINE} stroke="currentColor" strokeWidth={1.5} strokeDasharray="3 3" fill="none" />
+          <path d="M 6 5 L 2 8 L 6 11" className={LINE} stroke="currentColor" strokeWidth={1.5} fill="none" />
+          <path d={diamond} className={CAUTION} fill="currentColor" stroke="currentColor" strokeWidth={1.5} />
+        </>
+      ),
+      'A conflicting spend outside this account, click to open it.',
+    ],
+  ];
+  return (
+    <div className="border-accent/20 text-textMuted mb-3 grid gap-x-8 gap-y-2 rounded-md border px-4 py-3 text-sm @lg:grid-cols-2">
+      <div className="space-y-2">
+        <p>
+          <span className={NORMAL}>Mined</span>, <span className={RECEIVED}>Received</span>,{' '}
+          <span className={SPENT}>Sent</span> and <span className="text-textPrimary">Moved</span> (or{' '}
+          <span className={CAUTION}>unconfirmed</span>)
+        </p>
+        <p>A blank balance marks a conflicting tx not expected to confirm.</p>
+        <p>Click a line to hide all others, and click elsewhere to restore them.</p>
+      </div>
+      <ul className="space-y-1.5">
+        {items.map(([icon, text], index) => (
+          <li key={index} className="flex items-center gap-2">
+            {icon}
+            <span>{text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const groupKey = (group: SpendGroup) => `${String(group.coin)}:${group.spends.join()}`;
+
+// A balance in muted brackets if tainted by unconfirmed or immature value.
+function braced(amount: string, tainted: boolean): ReactNode {
+  if (!tainted) return amount;
+  return (
+    <>
+      <span className="text-textMuted">[</span>
+      {amount}
+      <span className="text-textMuted">]</span>
+    </>
+  );
 }
 
 const LEDGER_COLUMNS =
@@ -1054,7 +1245,6 @@ const NARROW = 'hidden @md:block';
 const MEDIUM = 'hidden @3xl:block';
 const WIDE = 'hidden @4xl:block';
 const LEDGER_PADDING = 'pr-3 @md:pr-4';
-const COMPACT_WIDTH = 576;
 
 const STATUS_TEXT: Record<TxStatus, string> = {
   confirmed: 'Confirmed',
@@ -1092,7 +1282,7 @@ function TransactionRow({
   const sizes = useTransactionSizes(tx.hash, tx.height === null || open);
   const fee = sizes.data?.fee;
   const rate = tx.height === null && fee !== undefined && sizes.data ? `${formatTemplateRate(fee / sizes.data.virtual)} sat/vB` : '';
-  const tone = tx.height === null ? CAUTION : tx.coinbase ? NORMAL : amount > 0 ? RECEIVED : amount < 0 ? SPENT : 'text-textMuted';
+  const tone = tx.height === null ? CAUTION : tx.coinbase ? NORMAL : amount > 0 ? RECEIVED : amount < 0 ? SPENT : 'text-textPrimary';
   const depth = tx.height === null ? 0 : confirmations;
   const path = entryPath(entry);
 

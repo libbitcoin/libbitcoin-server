@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Spinner } from '@/components/spinner';
 import {
   defaultChartDefinitions,
   duplicateChart,
@@ -6,6 +7,7 @@ import {
   saveChartDefinitions,
   createCustomChart,
   isTimeSeriesChart,
+  metricsOnly,
   type ChartDefinition,
   type DashboardChartDefinition,
 } from '@/lib/chart-config';
@@ -19,7 +21,7 @@ import {
   zeroBasedUnit,
 } from '@/lib/chart-data';
 import { axisRate } from '@/lib/mining/axis';
-import { adminMetricBase, METRICS_DISABLED, type AdminHost } from '@/lib/admin-metrics';
+import { adminMetricBase, type AdminHost } from '@/lib/admin-metrics';
 import { formatCapacity, formatInteger, formatScaled } from '@/lib/format';
 import type { MetricsSnapshot } from '@/lib/live-metrics';
 import { getSignalDefinition, type SignalUnit } from '@/lib/signal-catalog';
@@ -122,11 +124,17 @@ function suffixForUnit(unit: SignalUnit): string {
     : unitSuffix(unit);
 }
 
+// The columns of the chart grid, two from the xl breakpoint.
+const gridColumns = () => (globalThis.matchMedia('(min-width: 80rem)').matches ? 2 : 1);
+
 export function TelemetryDashboard({ metrics, metricsDisabled, host }: TelemetryDashboardProps) {
   const now = useCurrentTime();
   const [charts, setCharts] = useState(loadChartDefinitions);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [resetArmed, setResetArmed] = useState(false);
+  const shownOf = (list: readonly DashboardChartDefinition[]) =>
+    metricsDisabled ? list.filter((chart) => !metricsOnly(chart)) : list;
+  const shown = shownOf(charts);
 
   useEffect(() => {
     saveChartDefinitions(charts);
@@ -147,15 +155,14 @@ export function TelemetryDashboard({ metrics, metricsDisabled, host }: Telemetry
     setEditor(null);
   }
 
-  function moveChart(index: number, offset: -1 | 1) {
+  function moveChart(chart: DashboardChartDefinition, offset: -1 | 1) {
     setCharts((current) => {
-      const target = index + offset;
-      if (target < 0 || target >= current.length) return current;
+      const visible = shownOf(current);
+      const adjacent = visible[visible.indexOf(chart) + offset] as DashboardChartDefinition | undefined;
+      if (adjacent === undefined) return current;
       const next = [...current];
-      const selected = next[index];
-      const adjacent = next[target];
-      next[index] = adjacent;
-      next[target] = selected;
+      next[current.indexOf(chart)] = adjacent;
+      next[current.indexOf(adjacent)] = chart;
       return next;
     });
   }
@@ -175,7 +182,7 @@ export function TelemetryDashboard({ metrics, metricsDisabled, host }: Telemetry
         <div>
           <h2 className="text-accent text-lg font-semibold">Charts</h2>
           <p className="text-textMuted mt-1 text-sm">
-            Session data only · {String(charts.length)} {charts.length === 1 ? 'chart' : 'charts'}
+            Session data only · {String(shown.length)} {shown.length === 1 ? 'chart' : 'charts'}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -214,7 +221,7 @@ export function TelemetryDashboard({ metrics, metricsDisabled, host }: Telemetry
         </div>
       </div>
 
-      {charts.length === 0 ? (
+      {shown.length === 0 ? (
         <div className="border-accent/30 bg-surface/80 rounded-2xl border border-dashed px-6 py-16 text-center">
           <p className="text-textPrimary font-medium">No charts in this dashboard.</p>
           <p className="text-textMuted mt-2 text-sm">
@@ -223,16 +230,15 @@ export function TelemetryDashboard({ metrics, metricsDisabled, host }: Telemetry
         </div>
       ) : (
         <div className="grid gap-6 xl:grid-cols-2">
-          {charts.map((chart, index) => (
+          {shown.map((chart, index) => (
             <TelemetryChartCard
               key={chart.id}
               chart={chart}
               metrics={metrics}
-              metricsDisabled={metricsDisabled}
               host={host}
               now={now}
               canMoveEarlier={index > 0}
-              canMoveLater={index < charts.length - 1}
+              canMoveLater={index < shown.length - 1}
               onToggleScale={() => {
                 setCharts((current) =>
                   current.map((item) =>
@@ -246,16 +252,21 @@ export function TelemetryDashboard({ metrics, metricsDisabled, host }: Telemetry
                 setCharts((current) => current.filter((item) => item.id !== chart.id));
               }}
               onDuplicate={() => {
-                setCharts((current) => [duplicateChart(chart), ...current]);
+                setCharts((current) => {
+                  const visible = shownOf(current);
+                  const below = visible[visible.indexOf(chart) + gridColumns()] as DashboardChartDefinition | undefined;
+                  const at = below === undefined ? current.length : current.indexOf(below);
+                  return [...current.slice(0, at), duplicateChart(chart), ...current.slice(at)];
+                });
               }}
               onEdit={() => {
                 setEditor({ mode: 'edit', chart });
               }}
               onMoveEarlier={() => {
-                moveChart(index, -1);
+                moveChart(chart, -1);
               }}
               onMoveLater={() => {
-                moveChart(index, 1);
+                moveChart(chart, 1);
               }}
             />
           ))}
@@ -269,6 +280,7 @@ export function TelemetryDashboard({ metrics, metricsDisabled, host }: Telemetry
           mode={editor.mode}
           miningRigs={metrics.miningRigs}
           charts={charts}
+          metricsDisabled={metricsDisabled}
           onCancel={() => {
             setEditor(null);
           }}
@@ -283,7 +295,6 @@ export function TelemetryDashboard({ metrics, metricsDisabled, host }: Telemetry
 function TelemetryChartCard({
   chart,
   metrics,
-  metricsDisabled,
   host,
   now,
   canMoveEarlier,
@@ -297,7 +308,6 @@ function TelemetryChartCard({
 }: {
   chart: DashboardChartDefinition;
   metrics: MetricsSnapshot;
-  metricsDisabled: boolean;
   host: AdminHost | null;
   now: number;
   canMoveEarlier: boolean;
@@ -354,10 +364,7 @@ function TelemetryChartCard({
     () => (total === undefined ? undefined : (value: number) => `${valueFormatter(value)}% of ${total}`),
     [total, valueFormatter]
   );
-  const polled = isTimeSeriesChart(chart) && chart.series.every((item) => item.signalId.startsWith('metrics:'));
-  const emptyMessage = metricsDisabled && polled
-    ? METRICS_DISABLED
-    : `Waiting for ${series.length === 1 ? series[0]?.label?.toLowerCase() : 'the selected signals'}…`;
+  const emptyMessage = <Spinner label={`Waiting for ${series.length === 1 ? series[0]?.label?.toLowerCase() : 'the selected signals'}…`} />;
 
   return (
     <article className="border-accent/30 bg-surface/80 min-w-0 overflow-hidden rounded-2xl border">

@@ -11,7 +11,7 @@ import {
 } from './admin-contract';
 import { POOL_STALE_AFTER_MS, type NativeFees, type NativeFeesSnapshot } from './native-contract';
 import { AdminMetricsTracker, ADMIN_METRICS_STALE_MS, type AdminHost } from './admin-metrics';
-import type { MetricFamily } from './prometheus';
+import type { MetricFamily } from './metric-families';
 import { SyncFillTracker, type SyncFill } from './sync-fill';
 import {
   MiningMetricsTracker,

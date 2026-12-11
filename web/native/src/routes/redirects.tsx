@@ -1,11 +1,11 @@
+import { ErrorPanel } from '@/components/error-notice';
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Spinner } from '@/components/spinner';
 import { useBlockchainClient, type BlockReference } from '@/lib/api/client';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import {
   blockByHashPath,
-  blocksPath,
   transactionInputPath,
   transactionOutputPath,
   transactionPath,
@@ -13,15 +13,7 @@ import {
 
 function Unresolved({ title, error }: { title: string; error: unknown }) {
   return (
-    <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-      <p className="text-accent font-semibold">{title}</p>
-      <p className="text-textMuted mt-1 break-words">
-        {error instanceof Error ? error.message : 'Unknown error'}
-      </p>
-      <Link to={blocksPath()} className="text-accent hover:text-accentSecondary mt-3 inline-block">
-        Browse blocks
-      </Link>
-    </div>
+    <ErrorPanel title={title} error={error} />
   );
 }
 
@@ -52,7 +44,11 @@ export function CandidateBlockRedirect() {
   }, [client, height, navigate, suffix]);
 
   if (error) return <Unresolved title="Could not load candidate block" error={error} />;
-  return <div className="text-textMuted py-10 text-sm">Loading candidate block...</div>;
+  return (
+    <div className="py-10">
+      <Spinner label="Loading candidate block…" />
+    </div>
+  );
 }
 
 function transactionTarget(pathname: string, txid: string, index?: string): string {

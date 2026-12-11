@@ -1,5 +1,6 @@
 import uPlot from 'uplot';
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Spinner } from '@/components/spinner';
 import 'uplot/dist/uPlot.min.css';
 import type { ChartType } from '@/lib/signal-catalog';
 import type { ChartScale } from '@/lib/chart-config';
@@ -18,7 +19,7 @@ interface TimeSeriesChartProps {
   data: uPlot.AlignedData;
   series: readonly ChartSeries[];
   height?: number;
-  emptyMessage?: string;
+  emptyMessage?: ReactNode;
   valueSuffix?: string;
   zeroBased?: boolean;
   valueFormatter?: (value: number) => string;
@@ -35,7 +36,7 @@ export function TimeSeriesChart({
   data,
   series,
   height = 280,
-  emptyMessage = 'Waiting for live data…',
+  emptyMessage = <Spinner label="Waiting for live data…" />,
   valueSuffix = '',
   zeroBased = true,
   valueFormatter = formatAxisValue,

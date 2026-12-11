@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Spinner } from '@/components/spinner';
+import { ErrorPanel } from '@/components/error-notice';
 import { Link } from 'react-router-dom';
 import { FitHash } from '@/components/fit-hash';
 import { HashrateChart } from '@/components/hashrate-chart';
@@ -361,10 +363,9 @@ function MinerDetail({
       <JobPanel state={state} settings={settings} address={address} tag={tag} now={now} />
 
       {state.status === 'failed' && state.message && (
-        <Notice title="Mining stopped" error>
-          {state.message}
+        <ErrorPanel title="Mining stopped" error={state.message}>
           {state.signin && <SignIn address={state.signin} settings={settings} />}
-        </Notice>
+        </ErrorPanel>
       )}
       {state.status === 'connecting' && state.message && (
         <Notice title="Connection lost">{state.message}</Notice>
@@ -566,7 +567,7 @@ function ShareRow({ share, now }: { share: Share; now: number }) {
 }
 
 function Outcome({ share }: { share: Share }) {
-  if (share.outcome === 'pending') return <span className="text-textMuted">Pending…</span>;
+  if (share.outcome === 'pending') return <Spinner label="Pending…" className="text-textMuted" />;
   if (share.outcome === 'unanswered') return <span className="text-amber-300">Timeout</span>;
   if (share.outcome === 'rejected') {
     const text = `Rejected${share.reason ? `: ${share.reason}` : ''}`;
@@ -580,11 +581,10 @@ function Outcome({ share }: { share: Share }) {
   return <span className="text-sky-300">Accepted</span>;
 }
 
-function Notice({ title, error = false, children }: { title: string; error?: boolean; children: ReactNode }) {
-  const tone = error ? 'border-red-500/60 bg-red-500/10' : 'border-accentSecondary/40 bg-accentSecondary/10';
+function Notice({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className={`${tone} text-textPrimary rounded-xl border px-4 py-3 text-sm`}>
-      <p className={`${error ? 'text-red-500' : 'text-accent'} font-semibold`}>{title}</p>
+    <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
+      <p className="text-accent font-semibold">{title}</p>
       <p className="text-textMuted mt-1 break-words">{children}</p>
     </div>
   );

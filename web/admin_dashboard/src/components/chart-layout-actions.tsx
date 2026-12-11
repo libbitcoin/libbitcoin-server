@@ -1,3 +1,5 @@
+import { ErrorLine } from './error-notice';
+import { Spinner } from '@/components/spinner';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -54,9 +56,7 @@ export function ChartLayoutActions({ charts, onImport }: ChartLayoutActionsProps
         Import layout
       </button>
       {exportError && (
-        <p role="alert" className="text-accentSecondary text-sm">
-          {exportError}
-        </p>
+        <ErrorLine>{exportError}</ErrorLine>
       )}
       {importing && (
         <ImportLayout
@@ -158,14 +158,10 @@ function ImportLayout({
         />
       </label>
       {reading && (
-        <p role="status" className="text-textMuted text-sm">
-          Reading layout…
-        </p>
+        <Spinner label="Reading layout…" />
       )}
       {error && (
-        <p role="alert" className="text-accentSecondary text-sm">
-          {error}
-        </p>
+        <ErrorLine>{error}</ErrorLine>
       )}
       {draft !== null && (
         <div role="status" className="space-y-2 text-sm">

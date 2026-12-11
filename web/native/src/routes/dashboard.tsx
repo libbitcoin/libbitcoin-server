@@ -1,3 +1,5 @@
+import { inferAddressType } from '@/lib/utils/address';
+import { ErrorPanel } from '@/components/error-notice';
 import { type ReactNode, useState } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { SocketStatus } from '@/components/live-status';
@@ -100,12 +102,7 @@ export function DashboardPage() {
   return (
     <div className="space-y-8">
       {blocksError ? (
-        <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Could not load dashboard</p>
-          <p className="text-textMuted mt-1 break-words">
-            {blocksErrorValue instanceof Error ? blocksErrorValue.message : 'Unknown error'}
-          </p>
-        </div>
+        <ErrorPanel title="Could not load dashboard" error={blocksErrorValue} />
       ) : null}
 
       <header className="flex flex-wrap items-start justify-between gap-4">
@@ -381,8 +378,8 @@ export function DashboardPage() {
             <tbody>
               {blocksLoading && (
                 <tr>
-                  <td colSpan={6} className="text-textMuted px-4 py-6 text-center">
-                    Loading latest blocks…
+                  <td colSpan={6} className="px-4 py-6 text-center">
+                    <Spinner label="Loading latest blocks…" />
                   </td>
                 </tr>
               )}
@@ -587,13 +584,19 @@ function Donate({
       </button>
       <div className={`min-w-0 space-y-2 ${message ? 'max-w-[50%] shrink-0' : 'flex-1'}`}>
         <p className="text-accentSecondary text-xs tracking-wide uppercase">Donate</p>
-        <Link
-          to={addressPath(address)}
-          title={address}
-          className="text-accent hover:text-accentSecondary block truncate text-2xl font-semibold"
-        >
-          {name ?? address}
-        </Link>
+        {inferAddressType(address) ? (
+          <Link
+            to={addressPath(address)}
+            title={address}
+            className="text-accent hover:text-accentSecondary block truncate text-2xl font-semibold"
+          >
+            {name ?? address}
+          </Link>
+        ) : (
+          <p title={address} className="text-accent block truncate text-2xl font-semibold">
+            {name ?? address}
+          </p>
+        )}
         <div className="flex min-w-0 items-center gap-1.5">
           <span className="text-textMuted truncate font-mono text-sm" title={address}>
             {address}

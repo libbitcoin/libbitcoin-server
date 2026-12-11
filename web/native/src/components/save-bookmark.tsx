@@ -1,3 +1,4 @@
+import { ErrorLine } from '@/components/error-notice';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
@@ -245,9 +246,7 @@ function BookmarkSaveFields({
         />
       </label>
       {error && (
-        <p role="alert" className="text-accentSecondary text-sm">
-          {error}
-        </p>
+        <ErrorLine>{error}</ErrorLine>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button type="submit" className={bookmarkButtonClass}>

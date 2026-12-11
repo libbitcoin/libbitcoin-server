@@ -3,6 +3,7 @@ import { AddressQueriesDisabledError } from '@/lib/api/errors';
 import {
   AddressActivityItem,
   AddressSummary,
+  AddressOutputs,
   AddressUtxo,
   AdvertisedService,
   BlockchainClientConfiguration,
@@ -43,6 +44,7 @@ import {
 } from './libbitcoin-mapper';
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
 import { isAddressPath } from '@/lib/utils/routes';
+import { replyStatus, requestPool, type PoolLease, type PoolListener, type SocketReply } from '@/lib/api/request-pool';
 
 interface LibbitcoinClientOptions {
   baseUrl: string;
@@ -157,6 +159,40 @@ const topCache = new Map<
 >();
 
 const inFlightRequests = new Map<string, Promise<unknown>>();
+const pools = new Map<string, ReturnType<typeof requestPool>>();
+
+// The request sockets of a service, undefined without a websocket.
+function servicePool(baseUrl: string): ReturnType<typeof requestPool> | undefined {
+  const url = resolveWebSocketUrl(baseUrl);
+  if (!url || !globalThis.WebSocket) return undefined;
+  let pool = pools.get(url);
+  if (!pool) {
+    pool = requestPool(url);
+    pools.set(url, pool);
+  }
+  return pool;
+}
+
+// The reply to a target of a service, over its request sockets.
+async function poolRequest(baseUrl: string, target: string, signal: AbortSignal): Promise<SocketReply> {
+  const pool = servicePool(baseUrl);
+  if (!pool) throw new TypeError(`No websocket for ${baseUrl}.`);
+  const aborted = new Promise<never>((_resolve, reject) => {
+    signal.addEventListener('abort', () => {
+      reject(signal.reason);
+    }, { once: true });
+  });
+  aborted.catch(() => undefined);
+  signal.throwIfAborted();
+  const reply = await Promise.race([pool(target), aborted]);
+  if (typeof reply === 'string') {
+    const status = replyStatus(reply);
+    if (status !== undefined) {
+      throw new LibbitcoinApiError(`Request failed ${String(status)}: ${reply || 'Not Found'}`, status);
+    }
+  }
+  return reply;
+}
 
 class LibbitcoinApiError extends Error {
   constructor(
@@ -378,20 +414,12 @@ export async function fetchJson<T>(
         }, HTTP_REQUEST_TIMEOUT_MS);
       });
   const request = (async () => {
-    const response = await fetch(url, {
-      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
-      headers: {
-        Accept: 'application/json',
-      },
-    });
-    if (!response.ok) {
-      const text = await response.text().catch(() => '');
-      throw new LibbitcoinApiError(
-        `Request failed ${String(response.status)}: ${text || response.statusText}`,
-        response.status
-      );
-    }
-    const text = await response.text();
+    const reply = await poolRequest(
+      baseUrl,
+      url.slice(baseUrl.length),
+      signal ? AbortSignal.any([controller.signal, signal]) : controller.signal
+    );
+    const text = typeof reply === 'string' ? reply : new TextDecoder().decode(reply);
     // Script hex can also be a JSON number (e.g. "51"). Preserve text endpoint bytes.
     if (/[?&]format=text(?:&|$)/u.test(normalized)) return text as T;
     try {
@@ -439,18 +467,13 @@ async function fetchBytes(baseUrl: string, path: string, signal?: AbortSignal): 
 
   try {
     const request = (async () => {
-      const response = await fetch(`${baseUrl}${path}`, {
-        signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
-        headers: { Accept: 'application/octet-stream' },
-      });
-      if (!response.ok) {
-        const text = await response.text().catch(() => '');
-        throw new LibbitcoinApiError(
-          `Request failed ${String(response.status)}: ${text || response.statusText}`,
-          response.status
-        );
-      }
-      return new Uint8Array(await response.arrayBuffer());
+      const reply = await poolRequest(
+        baseUrl,
+        path,
+        signal ? AbortSignal.any([controller.signal, signal]) : controller.signal
+      );
+      if (typeof reply === 'string') throw new TypeError(`Invalid response from ${path}`);
+      return new Uint8Array(reply);
     })();
     // Bound body consumption too, even if the transport ignores cancellation.
     return await (deadline ? Promise.race([request, deadline]) : request);
@@ -809,54 +832,69 @@ type AddressOutpoint = { point: TxPoint; value: number };
 
 const OUTPOINT_SIZE = 44;
 
-// Outpoints as data: each a tx hash, a 32 bit index and a 64 bit value.
-function toAddressOutpoints(bytes: Uint8Array): AddressOutpoint[] {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const outpoints: AddressOutpoint[] = [];
-  for (let start = 0; start + OUTPOINT_SIZE <= bytes.length; start += OUTPOINT_SIZE) {
+// Outpoints as data: each a tx hash, a 32 bit index and a 64 bit value, kept
+// as received and decoded only as read.
+class AddressOutpoints implements AddressOutputs {
+  readonly length: number;
+  readonly total: number;
+  private readonly view: DataView;
+
+  constructor(private readonly bytes: Uint8Array) {
+    this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    this.length = Math.floor(bytes.length / OUTPOINT_SIZE);
+    let total = 0;
+    for (let index = 0; index < this.length; index++) total += this.value(index);
+    this.total = total;
+  }
+
+  private value(index: number): number {
+    const start = index * OUTPOINT_SIZE + HASH_SIZE + 4;
+    return this.view.getUint32(start + 4, true) * 2 ** 32 + this.view.getUint32(start, true);
+  }
+
+  at(index: number): AddressOutpoint {
+    const start = index * OUTPOINT_SIZE;
     let hash = '';
-    for (let index = start + HASH_SIZE - 1; index >= start; index--) hash += HEX[bytes[index]];
-    const index = view.getUint32(start + HASH_SIZE, true);
-    const low = view.getUint32(start + HASH_SIZE + 4, true);
-    const high = view.getUint32(start + HASH_SIZE + 8, true);
-    outpoints.push({ point: { hash, index }, value: high * 2 ** 32 + low });
+    for (let at = start + HASH_SIZE - 1; at >= start; at--) hash += HEX[this.bytes[at]];
+    return { point: { hash, index: this.view.getUint32(start + HASH_SIZE, true) }, value: this.value(index) };
   }
-  return outpoints;
-}
 
-function parseAddressOutpoints(value: unknown, endpoint: string): AddressOutpoint[] {
-  if (
-    !Array.isArray(value) ||
-    !value.every(
-      (entry): entry is AddressOutpoint =>
-        isRecord(entry) &&
-        isTxPoint(entry.point) &&
-        typeof entry.value === 'number' &&
-        Number.isFinite(entry.value) &&
-        entry.value >= 0
-    )
-  ) {
-    throw new TypeError(`Invalid response from ${endpoint}`);
+  outpoints(start: number, end = this.length): AddressOutpoint[] {
+    const last = Math.min(end, this.length);
+    const result: AddressOutpoint[] = [];
+    for (let index = Math.max(0, start); index < last; index++) result.push(this.at(index));
+    return result;
   }
-  return value;
+
+  slice(start: number, end?: number): AddressUtxo[] {
+    return this.outpoints(start, end).map((output) => ({
+      txid: output.point.hash,
+      outputIndex: output.point.index,
+      valueSats: output.value,
+      status: 'confirmed',
+    }));
+  }
 }
 
-// Confirmed unspent outputs, empty when there are none (404). Other failures
-// propagate so an outage is never shown as a zero balance.
-async function fetchConfirmedUtxos(baseUrl: string, hash: string, turbo: boolean): Promise<AddressOutpoint[]> {
-  const endpoint = `/v1/address/${hash}/confirmed?format=json`;
-  const confirmed = await fetchJsonOrNullOnNotFound<unknown>(baseUrl, endpoint, turbo);
-  return confirmed === null ? [] : parseAddressOutpoints(confirmed, endpoint);
-}
-
-// Every received output (spent and unspent), empty for an unused address (404).
-async function fetchAddressOutputs(baseUrl: string, hash: string, turbo: boolean): Promise<AddressOutpoint[]> {
+// The outpoints of an address resource, empty where there are none (404).
+// Other failures propagate so an outage is never shown as a zero balance.
+async function fetchAddressOutpoints(baseUrl: string, path: string, turbo: boolean): Promise<AddressOutpoints> {
   try {
-    return toAddressOutpoints(await fetchBytes(baseUrl, `/v1/address/${hash}?format=data${turbo ? '' : '&turbo=false'}`));
+    return new AddressOutpoints(await fetchBytes(baseUrl, `${path}?format=data${turbo ? '' : '&turbo=false'}`));
   } catch (error) {
-    if (error instanceof LibbitcoinApiError && error.status === 404) return [];
+    if (error instanceof LibbitcoinApiError && error.status === 404) return new AddressOutpoints(new Uint8Array());
     throw error;
   }
+}
+
+// Confirmed unspent outputs.
+function fetchConfirmedUtxos(baseUrl: string, hash: string, turbo: boolean): Promise<AddressOutpoints> {
+  return fetchAddressOutpoints(baseUrl, `/v1/address/${hash}/confirmed`, turbo);
+}
+
+// Every received output (spent and unspent).
+function fetchAddressOutputs(baseUrl: string, hash: string, turbo: boolean): Promise<AddressOutpoints> {
+  return fetchAddressOutpoints(baseUrl, `/v1/address/${hash}`, turbo);
 }
 
 // The ledger is paged by received output, so spender lookups are bounded by
@@ -974,13 +1012,13 @@ async function buildAddressLedgerPage(
   return items;
 }
 
-function resolveAddressBalance(balanceRaw: unknown, utxos: AddressOutpoint[]) {
+function resolveAddressBalance(balanceRaw: unknown, utxos: AddressOutpoints) {
   if (typeof balanceRaw === 'number' && Number.isFinite(balanceRaw)) return balanceRaw;
   if (typeof balanceRaw === 'string' && balanceRaw.trim()) {
     const parsed = Number(balanceRaw);
     if (Number.isFinite(parsed)) return parsed;
   }
-  return utxos.reduce((total, utxo) => total + utxo.value, 0);
+  return utxos.total;
 }
 
 export function createLibbitcoinClient({
@@ -1048,8 +1086,8 @@ export function createLibbitcoinClient({
     return config.wallet;
   }
 
-  const addressOutputsCache = new Map<string, { outputs: AddressOutpoint[]; expiresAt: number }>();
-  const confirmedUtxosCache = new Map<string, { request: Promise<AddressOutpoint[]>; expiresAt: number }>();
+  const addressOutputsCache = new Map<string, { outputs: AddressOutpoints; expiresAt: number }>();
+  const confirmedUtxosCache = new Map<string, { request: Promise<AddressOutpoints>; expiresAt: number }>();
 
   // The received outputs, kept briefly so paging does not refetch them.
   async function getAddressOutputsCached(hash: string, turbo: boolean) {
@@ -1965,26 +2003,14 @@ export function createLibbitcoinClient({
       };
     },
 
-    async getAddressUtxos(address: string, turbo: boolean): Promise<AddressUtxo[]> {
+    async getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs> {
       const scriptInfo = await resolveAddressHash(address);
-      const utxos = await getConfirmedUtxosCached(scriptInfo.hash, turbo);
-      return utxos.map((utxo) => ({
-        txid: utxo.point.hash,
-        outputIndex: utxo.point.index,
-        valueSats: utxo.value,
-        status: 'confirmed',
-      }));
+      return getConfirmedUtxosCached(scriptInfo.hash, turbo);
     },
 
-    async getAddressOutputs(address: string, turbo: boolean): Promise<AddressUtxo[]> {
+    async getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs> {
       const scriptInfo = await resolveAddressHash(address);
-      const outputs = await getAddressOutputsCached(scriptInfo.hash, turbo);
-      return outputs.map((output) => ({
-        txid: output.point.hash,
-        outputIndex: output.point.index,
-        valueSats: output.value,
-        status: 'confirmed',
-      }));
+      return getAddressOutputsCached(scriptInfo.hash, turbo);
     },
 
     async getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]> {
@@ -1993,7 +2019,7 @@ export function createLibbitcoinClient({
       const offset = parseOffsetCursor(cursor);
       const nextOffset = offset + ADDRESS_PAGE_SIZE;
       const nextCursor = nextOffset < outputs.length ? String(nextOffset) : null;
-      return buildAddressLedgerPage(baseUrl, outputs.slice(offset, nextOffset), nextCursor);
+      return buildAddressLedgerPage(baseUrl, outputs.outpoints(offset, nextOffset), nextCursor);
     },
 
     forgetAddress(hash: string) {
@@ -2041,6 +2067,10 @@ export function createLibbitcoinClient({
         channels.delete(channel);
         stopEventStreamIfIdle();
       };
+    },
+
+    leaseSocket(listener: PoolListener): PoolLease | undefined {
+      return servicePool(baseUrl)?.lease(listener);
     },
 
     subscribeToEventStatus(handler: BlockchainEventStatusHandler): () => void {

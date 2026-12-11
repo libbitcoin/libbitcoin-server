@@ -1,3 +1,4 @@
+import { ErrorLine, errorText } from '@/components/error-notice';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SocketStatus } from '@/components/live-status';
 import { Link } from 'react-router-dom';
@@ -55,7 +56,7 @@ const filters: Array<{ id: 'all' | 'unconfirmed'; label: string }> = [
 export function BlocksPage() {
   usePageTitle('Blocks');
   const client = useBlockchainClient();
-  const { data: latest, isLoading, isError } = useLatestBlocks(PAGE_SIZE);
+  const { data: latest, isLoading, isError, error } = useLatestBlocks(PAGE_SIZE);
   const { data: branches } = useBranches();
   const [older, setOlder] = useState<BlockSummary[]>([]);
   const [loading, setLoading] = useState(false);
@@ -143,7 +144,7 @@ export function BlocksPage() {
 
       {!unconfirmed && <BlockLine />}
 
-      {isError && <p className="text-accentSecondary text-sm">Could not load blocks.</p>}
+      {isError && <ErrorLine>Could not load blocks. {errorText(error)}</ErrorLine>}
       {isLoading && <Spinner label="Loading blocks…" />}
       {unconfirmed && branches !== undefined && rows.length === 0 && (
         <p className="text-textMuted text-sm">No unconfirmed blocks.</p>

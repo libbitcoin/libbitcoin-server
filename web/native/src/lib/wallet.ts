@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import type { BlockchainClient, SocketSend } from '@/lib/api/client';
+import type { BlockchainClient } from '@/lib/api/client';
+import type { PoolLease } from '@/lib/api/request-pool';
+import { AccountTxs, AccountTxsBuilder, HASH_SIZE, hashText, type WalletTx } from '@/lib/account-txs';
+
+export { AccountTxs, type WalletTx } from '@/lib/account-txs';
 
 const outputSchema = z.object({ index: z.number(), value: z.number() });
 const inputSchema = z.object({ hash: z.string(), index: z.number(), value: z.number() });
@@ -45,11 +49,21 @@ const updateSchema = z.object({
   data: accountSchema.extend({ removed: z.array(removalSchema) }),
 });
 
-export type WalletTx = z.infer<typeof txSchema>;
 export type WalletBranch = z.infer<typeof branchSchema>;
-export type WalletAccount = z.infer<typeof accountSchema>;
 export type WalletRemoval = z.infer<typeof removalSchema>;
 export type WalletConflict = z.infer<typeof conflictSchema>;
+
+/** An account update: its height, branches and conflicts, and its changed txs. */
+export type WalletUpdate = z.infer<typeof accountSchema>;
+
+/** An account: its height, branches and conflicts, and its txs as columns. */
+export interface WalletAccount {
+  descriptor: string;
+  height: number;
+  branches: WalletBranch[];
+  txs: AccountTxs;
+  conflicts: WalletConflict[];
+}
 
 /** An outcome of the pending txs: the ceiling (receipts confirm, sends do
  * not), the pool's outcomes of most and least value to the receipts, the
@@ -88,7 +102,7 @@ export interface WalletBalance {
 
 export type WalletFrame =
   | { kind: 'account'; account: WalletAccount }
-  | { kind: 'update'; account: WalletAccount; removed: WalletRemoval[] }
+  | { kind: 'update'; account: WalletUpdate; removed: WalletRemoval[] }
   | { kind: 'notice' }
   | { kind: 'none' }
   | { kind: 'error'; text: string }
@@ -284,20 +298,17 @@ export function parseFrame(text: string): WalletFrame {
     }
 
     const account = accountSchema.safeParse(value);
-    if (account.success) return { kind: 'account', account: account.data };
+    if (account.success) return { kind: 'account', account: { ...account.data, txs: AccountTxs.from(account.data.txs) } };
   } catch {
     // Error responses are text.
   }
   return { kind: 'error', text: text.trim() || 'Unexpected response.' };
 }
 
-const HEX = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, '0'));
-const HEX_CODES = HEX.flatMap((pair) => [pair.charCodeAt(0), pair.charCodeAt(1)]);
-const HASH_SIZE = 32;
 const UNCONFIRMED = 0xffff_ffff;
 
 // The account of the node's binary account resource, each input spending a
-// tx of the account sharing that tx's hash.
+// tx of the account sharing that tx's hash, its txs read into columns.
 export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
@@ -324,16 +335,7 @@ export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
     const start = take(size);
     return text.decode(bytes.subarray(start, start + size));
   };
-  const codes = new Array<number>(2 * HASH_SIZE);
-  const hash = () => {
-    const start = take(HASH_SIZE);
-    for (let index = 0; index < HASH_SIZE; index++) {
-      const byte = bytes[start + HASH_SIZE - 1 - index];
-      codes[2 * index] = HEX_CODES[2 * byte];
-      codes[2 * index + 1] = HEX_CODES[2 * byte + 1];
-    }
-    return String.fromCharCode.apply(null, codes);
-  };
+  const hash = () => hashText(bytes, take(HASH_SIZE));
   const hashes = () => Array.from({ length: variable() }, hash);
 
   const descriptor = string();
@@ -352,46 +354,30 @@ export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
   };
 
   const count = variable();
-  const txs: WalletTx[] = [];
-  const linked: { hash: string }[] = [];
+  const builder = new AccountTxsBuilder();
   const links: number[] = [];
   for (let index = 0; index < count; index++) {
-    const txHash = hash();
+    const start = take(HASH_SIZE);
     const txHeight = word();
     const position = variable();
     const time = word();
     const coinbase = byte() !== 0;
-    const outputs: WalletTx['outputs'] = [];
+    builder.begin(bytes, start, txHeight === UNCONFIRMED ? null : txHeight, position, time, coinbase);
     for (let remaining = variable(); remaining > 0; remaining--) {
-      outputs.push({ index: variable(), value: variable() });
+      builder.output(variable(), variable());
       key();
     }
-    const inputs: WalletTx['inputs'] = [];
     for (let remaining = variable(); remaining > 0; remaining--) {
       const tx = variable();
       if (tx > count) throw new RangeError('The account data names an unknown tx.');
-      const input = { hash: tx === 0 ? hash() : '', index: variable(), value: variable() };
-      if (tx !== 0) {
-        linked.push(input);
-        links.push(tx - 1);
-      }
+      const coin = tx === 0 ? take(HASH_SIZE) : -1;
+      const point = variable();
+      const input = builder.input(tx === 0 ? bytes : null, coin, point, variable());
+      if (tx !== 0) links.push(input, tx - 1);
       key();
-      inputs.push(input);
     }
-    txs.push({
-      hash: txHash,
-      height: txHeight === UNCONFIRMED ? null : txHeight,
-      position,
-      time,
-      coinbase,
-      outputs,
-      inputs,
-    });
   }
-
-  linked.forEach((input, index) => {
-    input.hash = txs[links[index]].hash;
-  });
+  for (let index = 0; index < links.length; index += 2) builder.link(links[index], links[index + 1]);
 
   const conflicts = Array.from({ length: variable() }, () => {
     const complete = byte() !== 0;
@@ -407,7 +393,7 @@ export function decodeAccount(buffer: ArrayBuffer): WalletAccount {
   });
 
   if (at !== bytes.length) throw new RangeError('The account data has trailing bytes.');
-  return { descriptor, height, branches, txs, conflicts };
+  return { descriptor, height, branches, txs: builder.build(), conflicts };
 }
 
 // Satoshis as coins, to the satoshi.
@@ -434,30 +420,21 @@ export function coinUnit(coin: string, network: string | undefined): string {
   return network === 'mainnet' ? unit : `t${unit}`;
 }
 
-// An account as updated: its height and branches replaced, each changed tx
-// in place of any it has by that hash and each removed tx dropped.
+// An account as updated: its height, branches and conflicts replaced, each
+// changed tx in place of any it has by that hash and each removed tx dropped.
 export function mergeAccount(
   account: WalletAccount,
-  update: WalletAccount,
+  update: WalletUpdate,
   removed: readonly WalletRemoval[]
 ): WalletAccount {
-  const changed = new Map(update.txs.map((tx) => [tx.hash, tx]));
-  const dropped = new Set(removed.map((removal) => removal.hash));
-  const txs: WalletTx[] = [];
-  for (const tx of account.txs) {
-    const replaced = changed.get(tx.hash);
-    if (replaced === undefined && dropped.has(tx.hash)) continue;
-    txs.push(replaced ?? tx);
-    changed.delete(tx.hash);
-  }
-  txs.push(...changed.values());
-  return { ...update, txs };
+  const { txs, ...fields } = update;
+  return { ...fields, txs: account.txs.merge(txs, new Set(removed.map((removal) => removal.hash))) };
 }
 
 /** The accounts with an update merged into the account it is of, if opened. */
 export function mergeAccounts(
   accounts: Readonly<Record<string, WalletAccount>>,
-  update: WalletAccount,
+  update: WalletUpdate,
   removed: readonly WalletRemoval[]
 ): Record<string, WalletAccount> {
   const account = accounts[update.descriptor];
@@ -466,13 +443,13 @@ export function mergeAccounts(
 
 const pointOf = (input: { hash: string; index: number }) => `${input.hash}:${String(input.index)}`;
 
-// The txs of all accounts, each tx once with the outputs and inputs of every
-// account it touches.
-export function walletTxs(accounts: readonly WalletAccount[]): WalletTx[] {
+// The txs of lists, each tx once with the outputs and inputs of every list
+// it is in.
+export function walletTxs(lists: readonly (readonly WalletTx[])[]): WalletTx[] {
   const txs = new Map<string, WalletTx>();
   const merged = new Set<string>();
-  for (const account of accounts) {
-    for (const tx of account.txs) {
+  for (const list of lists) {
+    for (const tx of list) {
       let known = txs.get(tx.hash);
       if (!known) {
         txs.set(tx.hash, tx);
@@ -653,12 +630,12 @@ const optimistic = (conflict: WalletConflict) => (conflict.exact ? conflict.opti
 const pessimistic = (conflict: WalletConflict) => (conflict.exact ? conflict.pessimistic : null);
 const expected = (conflict: WalletConflict) => conflict.expected;
 
-// The outcomes of the pending txs of the entries, most value first, each
-// listing its txs in the order of the entries, outcomes alike once.
-export function walletOutcomes(entries: readonly WalletEntry[], conflicts: readonly WalletConflict[] = []): WalletOutcome[] {
-  const nodes = pendingNodes(entries, conflicts);
+// The outcomes of the pending txs of the ledger, most value first, each
+// listing its txs in the order of the ledger, outcomes alike once.
+export function walletOutcomes(ledger: WalletLedger, conflicts: readonly WalletConflict[] = []): WalletOutcome[] {
+  const pending = ledger.pending;
+  const nodes = pendingNodes(pending, conflicts);
   const { best, worst } = pendingBounds(nodes);
-  const pending = entries.filter((entry) => entry.tx.height === null);
   const outcomes = new Map<string, WalletOutcome>();
   const add = (txs: ReadonlySet<string> | null, kind: OutcomeKind) => {
     if (txs === null) return;
@@ -699,78 +676,187 @@ export interface WalletUnspent {
   spending: boolean;
 }
 
+/** The unspent outputs of an account, most recent receipt first, each read
+ * as needed. */
+export interface WalletUnspents {
+  length: number;
+  total: number;
+  at: (index: number) => WalletUnspent;
+}
+
 /** The outputs of the txs of an account that no confirmed tx spends, each
  * marked if a pending tx spends it, most recent receipt first. */
-export function walletUnspent(account: WalletAccount): WalletUnspent[] {
-  const spent = new Map<string, number | number[]>();
-  const spending = new Map<string, number | number[]>();
-  for (const tx of account.txs)
-    for (const input of tx.inputs) {
-      const points = tx.height === null ? spending : spent;
-      const indexes = points.get(input.hash);
-      if (indexes === undefined) points.set(input.hash, input.index);
-      else if (typeof indexes === 'number') points.set(input.hash, [indexes, input.index]);
-      else indexes.push(input.index);
+export function walletUnspent(account: WalletAccount): WalletUnspents {
+  const { txs } = account;
+  const outputs = txs.outStarts[txs.length];
+  const spent = new Uint8Array(outputs);
+  const funding = txs.funding();
+  for (let tx = 0; tx < txs.length; tx++) {
+    if (txs.repeats(tx)) continue;
+    for (let input = txs.inStarts[tx]; input < txs.inStarts[tx + 1]; input++) {
+      const coin = funding[input];
+      const output = coin < 0 ? -1 : txs.output(coin, txs.inIndexes[input]);
+      if (output >= 0) spent[output] |= txs.height(tx) === null ? 2 : 1;
+    }
+  }
+
+  const owners = new Int32Array(outputs);
+  let count = 0;
+  let total = 0;
+  for (let tx = 0; tx < txs.length; tx++)
+    for (let output = txs.outStarts[tx]; output < txs.outStarts[tx + 1]; output++) {
+      owners[output] = tx;
+      if (txs.repeats(tx)) spent[output] |= 1;
+      else if ((spent[output] & 1) === 0) {
+        count++;
+        total += txs.outValues[output];
+      }
     }
 
-  const has = (points: Map<string, number | number[]>, hash: string, index: number) => {
-    const indexes = points.get(hash);
-    return typeof indexes === 'number' ? indexes === index : (indexes?.includes(index) ?? false);
+  const order = new Int32Array(count);
+  for (let output = 0, at = 0; output < outputs; output++) if ((spent[output] & 1) === 0) order[at++] = output;
+  const height = (tx: number) => txs.height(tx) ?? Infinity;
+  const hashOrder = (left: number, right: number) => {
+    for (let index = HASH_SIZE - 1; index >= 0; index--) {
+      const difference = txs.hashes[left * HASH_SIZE + index] - txs.hashes[right * HASH_SIZE + index];
+      if (difference !== 0) return difference;
+    }
+    return 0;
   };
-  const unspent: WalletUnspent[] = [];
-  for (const tx of account.txs)
-    for (const output of tx.outputs)
-      if (!has(spent, tx.hash, output.index))
-        unspent.push({
-          hash: tx.hash,
-          index: output.index,
-          value: output.value,
-          height: tx.height,
-          spending: has(spending, tx.hash, output.index),
-        });
-
-  return unspent.sort((a, b) => (b.height ?? Infinity) - (a.height ?? Infinity) || a.hash.localeCompare(b.hash) || a.index - b.index);
-}
-
-// Each tx with its net amount to the wallet and its status. Pending txs of a
-// conflict are expected if they confirm in the outcome the template chooses,
-// and pending txs that do not are conflicting.
-export function walletEntries(txs: readonly WalletTx[], height: number, conflicts: readonly WalletConflict[] = []): WalletEntry[] {
-  const conflicted = new Set(conflicts.flatMap((conflict) => conflict.txs.map((tx) => tx.hash)));
-  const entries: WalletEntry[] = txs.map((tx) => {
-    const received = tx.outputs.reduce((sum, output) => sum + output.value, 0);
-    const sent = tx.inputs.reduce((sum, input) => sum + input.value, 0);
-    const confirmations = tx.height === null ? 0 : height - tx.height + 1;
-    const status: TxStatus =
-      tx.height === null
-        ? 'pending'
-        : tx.coinbase && confirmations < COINBASE_MATURITY
-          ? 'immature'
-          : 'confirmed';
-    return { tx, amount: received - sent, confirmations, status };
+  order.sort((left, right) => {
+    const a = owners[left];
+    const b = owners[right];
+    return height(b) - height(a) || hashOrder(a, b) || txs.outIndexes[left] - txs.outIndexes[right];
   });
 
-  const confirms = confirming(pendingNodes(entries, conflicts), conflicts, expected) ?? new Set<string>();
-  for (const entry of entries)
-    if (entry.status === 'pending')
-      entry.status = !confirms.has(entry.tx.hash) ? 'conflicting' : conflicted.has(entry.tx.hash) ? 'expected' : 'pending';
-
-  return chronological(entries).reverse();
+  return {
+    length: count,
+    total,
+    at: (index) => {
+      const output = order[index];
+      const tx = owners[output];
+      return {
+        hash: txs.hash(tx),
+        index: txs.outIndexes[output],
+        value: txs.outValues[output],
+        height: txs.height(tx),
+        spending: (spent[output] & 2) !== 0,
+      };
+    },
+  };
 }
 
-// Confirmed by height and position, then pending by arrival, each after its
-// funders.
+const STATUSES: readonly TxStatus[] = ['confirmed', 'immature', 'pending', 'expected', 'conflicting'];
+
+/** The txs of an account as a ledger, most recent first: each row a tx with
+ * its net amount to the account and its status, the pending rows also as
+ * entries. */
+export class WalletLedger {
+  readonly length: number;
+
+  constructor(
+    readonly txs: AccountTxs,
+    readonly height: number,
+    private readonly order: Int32Array,
+    private readonly rows: Int32Array,
+    private readonly statuses: Uint8Array,
+    readonly pending: readonly WalletEntry[]
+  ) {
+    this.length = order.length;
+  }
+
+  /** The tx of a row. */
+  txAt(row: number): number {
+    return this.order[row];
+  }
+
+  /** The row of a tx. */
+  rowOf(tx: number): number {
+    return this.rows[tx];
+  }
+
+  status(row: number): TxStatus {
+    return STATUSES[this.statuses[this.order[row]]];
+  }
+
+  amount(row: number): number {
+    return this.txs.amounts[this.order[row]];
+  }
+
+  entry(row: number): WalletEntry {
+    const tx = this.order[row];
+    const height = this.txs.height(tx);
+    return {
+      tx: this.txs.tx(tx),
+      amount: this.txs.amounts[tx],
+      confirmations: height === null ? 0 : this.height - height + 1,
+      status: STATUSES[this.statuses[tx]],
+    };
+  }
+
+  /** Every row as an entry. */
+  entries(): WalletEntry[] {
+    return Array.from({ length: this.length }, (_, row) => this.entry(row));
+  }
+}
+
+// The txs as a ledger, each with its net amount to the wallet and its status.
+// Pending txs of a conflict are expected if they confirm in the outcome the
+// template chooses, and pending txs that do not are conflicting.
+export function walletEntries(
+  txs: AccountTxs | readonly WalletTx[],
+  height: number,
+  conflicts: readonly WalletConflict[] = []
+): WalletLedger {
+  const store = txs instanceof AccountTxs ? txs : AccountTxs.from(txs);
+  const statuses = new Uint8Array(store.length);
+  const order = new Int32Array(store.length);
+  let confirmed = 0;
+  const pending: WalletEntry[] = [];
+  const pendingTx = new Map<string, number>();
+  for (let tx = 0; tx < store.length; tx++) {
+    if (store.repeats(tx)) continue;
+    const at = store.height(tx);
+    if (at === null) {
+      const entry: WalletEntry = { tx: store.tx(tx), amount: store.amounts[tx], confirmations: 0, status: 'pending' };
+      pending.push(entry);
+      pendingTx.set(entry.tx.hash, tx);
+      continue;
+    }
+    order[confirmed++] = tx;
+    statuses[tx] = store.coinbases[tx] !== 0 && height - at + 1 < COINBASE_MATURITY ? 1 : 0;
+  }
+  order
+    .subarray(0, confirmed)
+    .sort((a, b) => store.heights[a] - store.heights[b] || store.positions[a] - store.positions[b]);
+
+  const conflicted = new Set(conflicts.flatMap((conflict) => conflict.txs.map((tx) => tx.hash)));
+  const confirms = confirming(pendingNodes(pending, conflicts), conflicts, expected) ?? new Set<string>();
+  for (const entry of pending)
+    entry.status = !confirms.has(entry.tx.hash) ? 'conflicting' : conflicted.has(entry.tx.hash) ? 'expected' : 'pending';
+
+  const arrived = chronological(pending);
+  arrived.forEach((entry, index) => {
+    const tx = pendingTx.get(entry.tx.hash) ?? 0;
+    order[confirmed + index] = tx;
+    statuses[tx] = STATUSES.indexOf(entry.status);
+  });
+
+  const listed = order.subarray(0, confirmed + arrived.length).reverse();
+  const rows = new Int32Array(store.length);
+  listed.forEach((tx, row) => {
+    rows[tx] = row;
+  });
+  return new WalletLedger(store, height, listed, rows, statuses, arrived.reverse());
+}
+
+// Pending by arrival, each after its funders.
 function chronological(entries: readonly WalletEntry[]): WalletEntry[] {
-  const confirmed = entries
-    .filter((entry) => entry.tx.height !== null)
-    .sort((a, b) => (a.tx.height ?? 0) - (b.tx.height ?? 0) || a.tx.position - b.tx.position);
-  const pending = entries
-    .filter((entry) => entry.tx.height === null)
-    .sort((a, b) => a.tx.time - b.tx.time || a.tx.hash.localeCompare(b.tx.hash));
+  const pending = [...entries].sort((a, b) => a.tx.time - b.tx.time || a.tx.hash.localeCompare(b.tx.hash));
   const unlisted = new Set(pending.map((entry) => entry.tx.hash));
-  const ordered = confirmed;
+  const ordered: WalletEntry[] = [];
   while (pending.length > 0) {
-    const index = pending.findIndex((entry) => !entry.tx.inputs.some((input) => unlisted.has(input.hash)));
+    const index = Math.max(pending.findIndex((entry) => !entry.tx.inputs.some((input) => unlisted.has(input.hash))), 0);
     const [next] = pending.splice(index, 1);
     unlisted.delete(next.tx.hash);
     ordered.push(next);
@@ -787,11 +873,60 @@ export function isTainted(balance: WalletBalance): boolean {
 // their latest tx.
 export function walletSummary(accounts: readonly WalletAccount[]): { balance: number; tainted: boolean; latest: number | null } {
   const height = accounts.reduce((top, account) => Math.max(top, account.height), 0);
+  let held = 0;
+  let immature = 0;
+  let latest = 0;
+  const pending: WalletTx[][] = [];
+  accounts.forEach((account, index) => {
+    const { txs } = account;
+    const earlier = accounts.slice(0, index).map((other) => other.txs);
+    const unconfirmed: WalletTx[] = [];
+    for (let tx = 0; tx < txs.length; tx++) {
+      if (txs.repeats(tx)) continue;
+      latest = Math.max(latest, txs.times[tx]);
+      const at = txs.height(tx);
+      if (at === null) {
+        unconfirmed.push(txs.tx(tx));
+        continue;
+      }
+
+      let amount = txs.amounts[tx];
+      const copies = earlier.flatMap((other) => {
+        const copy = other.findAt(txs.hashes, tx * HASH_SIZE);
+        return copy < 0 ? [] : [{ other, copy }];
+      });
+      if (copies.length > 0) {
+        amount = 0;
+        for (let output = txs.outStarts[tx]; output < txs.outStarts[tx + 1]; output++)
+          if (copies.every(({ other, copy }) => other.output(copy, txs.outIndexes[output]) < 0)) amount += txs.outValues[output];
+        for (let input = txs.inStarts[tx]; input < txs.inStarts[tx + 1]; input++)
+          if (copies.every(({ other, copy }) => !spends(other, copy, txs, input))) amount -= txs.inValues[input];
+      }
+      held += amount;
+      if (txs.coinbases[tx] !== 0 && height - at + 1 < COINBASE_MATURITY) immature += amount;
+    }
+    pending.push(unconfirmed);
+  });
+
   const conflicts = walletConflicts(accounts);
-  const entries = walletEntries(walletTxs(accounts), height, conflicts);
-  const balance = walletBalance(entries, conflicts);
-  const latest = entries.reduce((time, entry) => Math.max(time, entry.tx.time), 0);
-  return { balance: balance.confirmed + balance.immature, tainted: isTainted(balance), latest: latest > 0 ? latest : null };
+  const balance = walletBalance(walletEntries(walletTxs(pending), height, conflicts), conflicts);
+  return {
+    balance: held,
+    tainted: isTainted({ ...balance, immature }),
+    latest: latest > 0 ? latest : null,
+  };
+}
+
+// Whether a tx of an account spends the coin of an input of another.
+function spends(account: AccountTxs, tx: number, other: AccountTxs, input: number): boolean {
+  for (let at = account.inStarts[tx]; at < account.inStarts[tx + 1]; at++) {
+    if (account.inIndexes[at] !== other.inIndexes[input]) continue;
+    let same = true;
+    for (let index = 0; index < HASH_SIZE && same; index++)
+      same = account.inHashes[at * HASH_SIZE + index] === other.inHashes[input * HASH_SIZE + index];
+    if (same) return true;
+  }
+  return false;
 }
 
 /** The spends of a coin, by row: the coin's row if listed, else its point if
@@ -806,54 +941,75 @@ export interface SpendGroup {
   outside: string[];
 }
 
-// The spends of each listed coin, by row, and of each unlisted coin that
-// conflicting txs spend, each starting above the limit row. The spends of a
-// coin share a lane, the lowest free over their span.
+// The spends of each coin of the account, by row, and of each other coin that
+// conflicting txs spend, each starting above the limit row, the rows of the
+// ledger reversed if oldest first. The spends of a coin share a lane, the
+// lowest free over their span.
 export function spendGroups(
-  rows: readonly WalletEntry[],
+  ledger: WalletLedger,
   conflicts: readonly WalletConflict[] = [],
-  limit = Infinity
+  limit = Infinity,
+  oldest = false
 ): SpendGroup[] {
-  const indexes = new Map<string, number>();
-  rows.forEach((entry, index) => indexes.set(entry.tx.hash, index));
+  const { txs } = ledger;
+  const last = ledger.length - 1;
+  const rowOf = (tx: number) => (oldest ? last - ledger.rowOf(tx) : ledger.rowOf(tx));
+  const hashOf = (row: number) => txs.hash(ledger.txAt(oldest ? last - row : row));
+  const listedRow = (hash: string) => {
+    const tx = txs.find(hash);
+    return tx < 0 ? undefined : rowOf(tx);
+  };
+  const owned = (point: string) => {
+    const split = point.lastIndexOf(':');
+    const tx = txs.find(point.slice(0, split));
+    return tx >= 0 && txs.output(tx, Number(point.slice(split + 1))) >= 0;
+  };
+
   const rivals = new Map<string, Set<string>>();
   for (const conflict of conflicts)
     for (const tx of conflict.txs)
       for (const input of tx.inputs) rivals.set(pointOf(input), (rivals.get(pointOf(input)) ?? new Set()).add(tx.hash));
-  const contested = [...rivals].filter(([, txs]) => txs.size > 1);
+  const contested = [...rivals].filter(([, members]) => members.size > 1);
 
-  const coins: number[] = [];
-  const spenders: number[] = [];
-  const first = new Int32Array(rows.length).fill(-1);
-  rows.forEach((entry, spend) => {
-    for (const input of entry.tx.inputs) {
-      const coin = indexes.get(input.hash);
-      if (coin === undefined) continue;
-      coins.push(coin);
-      spenders.push(spend);
-      if (first[coin] < 0) first[coin] = spend;
+  const funding = txs.funding();
+  const ours = (input: number) => funding[input] >= 0 && txs.output(funding[input], txs.inIndexes[input]) >= 0;
+  const first = new Int32Array(ledger.length).fill(-1);
+  for (let tx = 0; tx < txs.length; tx++) {
+    if (txs.repeats(tx)) continue;
+    const spend = rowOf(tx);
+    for (let input = txs.inStarts[tx]; input < txs.inStarts[tx + 1]; input++) {
+      if (!ours(input)) continue;
+      const coin = rowOf(funding[input]);
+      if (first[coin] < 0 || spend < first[coin]) first[coin] = spend;
     }
-  });
+  }
 
   const spends = new Map<number, Set<number>>();
-  coins.forEach((coin, at) => {
-    if (Math.min(coin, first[coin]) < limit)
-      spends.set(coin, (spends.get(coin) ?? new Set()).add(spenders[at]));
-  });
+  for (let tx = 0; tx < txs.length; tx++) {
+    if (txs.repeats(tx)) continue;
+    const spend = rowOf(tx);
+    for (let input = txs.inStarts[tx]; input < txs.inStarts[tx + 1]; input++) {
+      if (!ours(input)) continue;
+      const coin = rowOf(funding[input]);
+      if (Math.min(coin, first[coin]) < limit) spends.set(coin, (spends.get(coin) ?? new Set()).add(spend));
+    }
+  }
 
-  const unlisted = (txs: Set<string>) => [...txs].filter((hash) => !indexes.has(hash));
-  const listed = [...spends].map(([coin, set]) => {
-    const points = contested.filter(([point]) => point.startsWith(`${rows[coin].tx.hash}:`));
-    const outside = [...new Set(points.flatMap(([, txs]) => unlisted(txs)))];
-    return { coin, point: null, spends: [...set], contested: points.length > 0, outside };
-  });
-  const others = contested.flatMap(([point, txs]) => {
-    if (indexes.has(point.slice(0, point.lastIndexOf(':')))) return [];
-    const found = [...txs].flatMap((hash) => {
-      const row = indexes.get(hash);
+  const unlisted = (members: Set<string>) => [...members].filter((hash) => listedRow(hash) === undefined);
+  const listed = [...spends]
+    .sort(([a], [b]) => Math.min(a, first[a]) - Math.min(b, first[b]) || a - b)
+    .map(([coin, set]) => {
+      const points = contested.filter(([point]) => point.startsWith(`${hashOf(coin)}:`) && owned(point));
+      const outside = [...new Set(points.flatMap(([, members]) => unlisted(members)))];
+      return { coin, point: null, spends: [...set].sort((a, b) => a - b), contested: points.length > 0, outside };
+    });
+  const others = contested.flatMap(([point, members]) => {
+    if (owned(point)) return [];
+    const found = [...members].flatMap((hash) => {
+      const row = listedRow(hash);
       return row === undefined ? [] : [row];
     });
-    return found.length === 0 ? [] : [{ coin: null, point, spends: found, contested: true, outside: unlisted(txs) }];
+    return found.length === 0 ? [] : [{ coin: null, point, spends: found, contested: true, outside: unlisted(members) }];
   });
 
   const span = (group: { coin: number | null; spends: number[] }) => [...group.spends, ...(group.coin === null ? [] : [group.coin])];
@@ -870,37 +1026,44 @@ export function spendGroups(
     });
 }
 
-// The balance after each entry, from the last entry up, conflicting
-// entries without one as at most one of each conflicting set can confirm.
-export function runningTotals(entries: readonly WalletEntry[]): (number | null)[] {
-  const totals: (number | null)[] = new Array<number | null>(entries.length).fill(null);
+// The balance after each row, from the last row up, conflicting rows without
+// one (NaN) as at most one of each conflicting set can confirm.
+export function runningTotals(ledger: WalletLedger): Float64Array {
+  const totals = new Float64Array(ledger.length).fill(Number.NaN);
   let total = 0;
-  for (let index = entries.length - 1; index >= 0; index--) {
-    const entry = entries[index];
-    if (entry.status === 'conflicting') continue;
-    total += entry.amount;
-    totals[index] = total;
+  for (let row = ledger.length - 1; row >= 0; row--) {
+    if (ledger.status(row) === 'conflicting') continue;
+    total += ledger.amount(row);
+    totals[row] = total;
   }
   return totals;
 }
 
 // Confirmed and immature from the chain; what the pending txs add in each
 // outcome, max and min null if the pool does not weigh every outcome.
-export function walletBalance(entries: readonly WalletEntry[], conflicts: readonly WalletConflict[] = []): WalletBalance {
-  const sum = (status: TxStatus) =>
-    entries.filter((entry) => entry.status === status).reduce((total, entry) => total + entry.amount, 0);
+export function walletBalance(ledger: WalletLedger, conflicts: readonly WalletConflict[] = []): WalletBalance {
+  let confirmed = 0;
+  let immature = 0;
+  for (let row = 0; row < ledger.length; row++) {
+    const status = ledger.status(row);
+    if (status === 'confirmed') confirmed += ledger.amount(row);
+    else if (status === 'immature') immature += ledger.amount(row);
+  }
 
-  const nodes = pendingNodes(entries, conflicts);
+  const pending = ledger.pending;
+  const sum = (...statuses: TxStatus[]) =>
+    pending.filter((entry) => statuses.includes(entry.status)).reduce((total, entry) => total + entry.amount, 0);
+  const nodes = pendingNodes(pending, conflicts);
   const { best, worst } = pendingBounds(nodes);
   const value = (txs: ReadonlySet<string> | null) =>
-    txs === null ? null : entries.filter((entry) => txs.has(entry.tx.hash)).reduce((total, entry) => total + entry.amount, 0);
+    txs === null ? null : pending.filter((entry) => txs.has(entry.tx.hash)).reduce((total, entry) => total + entry.amount, 0);
 
   return {
-    confirmed: sum('confirmed'),
-    immature: sum('immature'),
+    confirmed,
+    immature,
     ceiling: best.value,
     optimistic: value(confirming(nodes, conflicts, optimistic)),
-    expected: sum('pending') + sum('expected'),
+    expected: sum('pending', 'expected'),
     pessimistic: value(confirming(nodes, conflicts, pessimistic)),
     floor: worst.value,
   };
@@ -915,7 +1078,7 @@ const NOTICE_LINES = 3;
 
 // A browser notice of an account update, null if it changes nothing.
 export function updateNotice(
-  update: WalletAccount,
+  update: WalletUpdate,
   removed: readonly WalletRemoval[],
   unit: string
 ): WalletNotice | null {
@@ -972,19 +1135,6 @@ export function refusal(descriptor: string, text: string): WalletFrame {
   }
 }
 
-// The targets that take a channel from the accounts it has subscribed to
-// those wanted: each added account subscribed, each dropped one stopped.
-export function feedTargets(
-  subscribed: readonly string[],
-  wanted: readonly string[],
-  turbo = true
-): { target: string; added?: string }[] {
-  return [
-    ...wanted.filter((account) => !subscribed.includes(account)).map((added) => ({ target: walletTarget(added, turbo), added })),
-    ...subscribed.filter((account) => !wanted.includes(account)).map((dropped) => ({ target: walletStopTarget(dropped) })),
-  ];
-}
-
 /** The accounts a feed keeps: those held, then the most recently released
  * within the retention time, at most a count of them. */
 export function feedAccounts(
@@ -1010,24 +1160,26 @@ export function splitAccounts(text: string): string[] {
     .map((item) => (item.includes('(') ? item : `addr(${item})`));
 }
 
-// Accounts on a channel of the client's socket, each subscribed once on each
-// connection and stopped when dropped, each frame to the listener. An account
-// the server refuses is not subscribed again until it is dropped and set, and
-// one that fails to load is not subscribed again until retried. An account
-// fails to load if its reply is unreadable or refused, if it takes too long,
-// if it is canceled, or if the connection closes too often while it loads.
+// Accounts each subscribed on a held request socket and stopped when dropped,
+// each frame to the listener. An account dropped while loading closes its
+// socket, abandoning its scan, and any other account on that socket is
+// subscribed again. An account the server refuses is not subscribed again
+// until it is dropped and set, and one that fails to load is not subscribed
+// again until retried. An account fails to load if its reply is unreadable or
+// refused, if it takes too long, if it is canceled, or if its socket closes
+// too often while it loads.
 export function openAccountFeed(
-  client: Pick<BlockchainClient, 'openChannel'>,
+  client: Pick<BlockchainClient, 'leaseSocket'>,
   listener: (frame: WalletFrame) => void,
   status: (phase: WalletPhase) => void,
   turbo: () => boolean = () => true
 ): AccountFeed {
-  let send: SocketSend | undefined;
   let stopped = false;
   let wanted: readonly string[] = [];
-  let subscribed: readonly string[] = [];
   let refused: readonly string[] = [];
   let failed: readonly string[] = [];
+  const leases = new Map<string, PoolLease>();
+  const named = new Map<string, string>();
   const loading = new Map<string, ReturnType<typeof setTimeout>>();
   const losses = new Map<string, number>();
 
@@ -1039,13 +1191,21 @@ export function openAccountFeed(
     return true;
   };
 
-  const fail = (descriptor: string, text: string) => {
-    settle(descriptor);
-    failed = [...failed, descriptor];
-    if (subscribed.includes(descriptor)) {
-      subscribed = subscribed.filter((account) => account !== descriptor);
-      send?.(walletStopTarget(descriptor), () => undefined);
+  const drop = (descriptor: string) => {
+    const lease = leases.get(descriptor);
+    leases.delete(descriptor);
+    named.delete(descriptor);
+    if (settle(descriptor)) {
+      lease?.close();
+      return;
     }
+    lease?.send(walletStopTarget(descriptor), () => undefined);
+    lease?.release();
+  };
+
+  const fail = (descriptor: string, text: string) => {
+    drop(descriptor);
+    failed = [...failed, descriptor];
     listener({ kind: 'failed', descriptor, text });
   };
 
@@ -1054,85 +1214,89 @@ export function openAccountFeed(
       fail(descriptor, frame.text);
       return;
     }
-    subscribed = subscribed.filter((account) => account !== descriptor);
+    leases.get(descriptor)?.release();
+    leases.delete(descriptor);
     refused = [...refused, descriptor];
     listener(frame);
   };
 
-  const opened = (account: WalletAccount) => {
-    losses.delete(account.descriptor);
+  const opened = (added: string, account: WalletAccount) => {
+    losses.delete(added);
+    named.set(added, account.descriptor);
+    status('connected');
     listener({ kind: 'account', account });
   };
 
   const reply = (added: string) => (text: string) => {
     if (stopped || !settle(added)) return;
     const frame = parseFrame(text);
-    if (frame.kind === 'account') opened(frame.account);
+    if (frame.kind === 'account') opened(added, frame.account);
     else refuse(added, refusal(added, frame.kind === 'error' ? frame.text : ''));
   };
 
   const data = (added: string) => (bytes: ArrayBuffer) => {
     if (stopped || !settle(added)) return;
     try {
-      opened(decodeAccount(bytes));
+      opened(added, decodeAccount(bytes));
     } catch (error) {
       fail(added, `The node's reply for the account could not be read (${error instanceof Error ? error.message : String(error)}).`);
     }
   };
 
-  const sync = () => {
-    if (send === undefined) return;
-    const allowed = wanted.filter((account) => !refused.includes(account) && !failed.includes(account));
-    for (const { target, added } of feedTargets(subscribed, allowed, turbo())) {
-      if (added === undefined) {
-        send(target, () => undefined);
-        continue;
-      }
-      settle(added);
-      loading.set(
-        added,
-        setTimeout(() => {
-          fail(added, `The node did not return the account within ${String(SNAPSHOT_TIMEOUT_MS / 60_000)} minutes.`);
-        }, SNAPSHOT_TIMEOUT_MS)
-      );
-      listener({ kind: 'loading', descriptor: added });
-      send(target, reply(added), data(added));
-    }
-    for (const dropped of subscribed.filter((account) => !allowed.includes(account))) settle(dropped);
-    subscribed = allowed;
+  const notify = (added: string) => (text: string) => {
+    if (stopped) return;
+    const frame = parseFrame(text);
+    if (frame.kind === 'update' && frame.account.descriptor === named.get(added)) listener(frame);
   };
 
-  if (!client.openChannel) {
+  const lost = (added: string) => () => {
+    if (stopped || !leases.has(added)) return;
+    leases.delete(added);
+    named.delete(added);
+    if (settle(added)) {
+      const count = (losses.get(added) ?? 0) + 1;
+      losses.set(added, count);
+      if (count >= SNAPSHOT_ATTEMPTS) {
+        failed = [...failed, added];
+        listener({ kind: 'failed', descriptor: added, text: 'The connection to the node closed while loading the account, more than once.' });
+        return;
+      }
+    }
+    status('reconnecting');
+    sync();
+  };
+
+  const subscribe = (added: string) => {
+    const lease = client.leaseSocket?.({ notify: notify(added), close: lost(added) });
+    if (!lease) {
+      failed = [...failed, added];
+      listener({ kind: 'failed', descriptor: added, text: 'There is no connection to the node.' });
+      return;
+    }
+    leases.set(added, lease);
+    loading.set(
+      added,
+      setTimeout(() => {
+        fail(added, `The node did not return the account within ${String(SNAPSHOT_TIMEOUT_MS / 60_000)} minutes.`);
+      }, SNAPSHOT_TIMEOUT_MS)
+    );
+    listener({ kind: 'loading', descriptor: added });
+    lease.send(walletTarget(added, turbo()), reply(added), data(added));
+  };
+
+  function sync() {
+    if (stopped) return;
+    const allowed = wanted.filter((account) => !refused.includes(account) && !failed.includes(account));
+    for (const dropped of [...leases.keys()].filter((account) => !allowed.includes(account))) drop(dropped);
+    for (const added of allowed.filter((account) => !leases.has(account))) subscribe(added);
+  }
+
+  if (!client.leaseSocket) {
     status('unavailable');
     return { set: () => undefined, retry: () => undefined, cancel: () => undefined, close: () => undefined };
   }
 
-  status('connecting');
-  const leave = client.openChannel({
-    open: (sender) => {
-      send = sender;
-      subscribed = [];
-      status('connected');
-      sync();
-    },
-    notify: (text) => {
-      const frame = parseFrame(text);
-      if (!stopped && (frame.kind === 'update' || frame.kind === 'notice')) listener(frame);
-    },
-    close: () => {
-      send = undefined;
-      subscribed = [];
-      for (const descriptor of [...loading.keys()]) {
-        settle(descriptor);
-        const lost = (losses.get(descriptor) ?? 0) + 1;
-        losses.set(descriptor, lost);
-        if (!stopped && lost >= SNAPSHOT_ATTEMPTS)
-          fail(descriptor, 'The connection to the node closed while loading the account, more than once.');
-      }
-      if (!stopped) status('reconnecting');
-    },
-  });
-
+  status('connected');
   return {
     set: (accounts) => {
       wanted = accounts;
@@ -1151,9 +1315,7 @@ export function openAccountFeed(
     close: () => {
       wanted = [];
       sync();
-      for (const descriptor of [...loading.keys()]) settle(descriptor);
       stopped = true;
-      leave();
     },
   };
 }

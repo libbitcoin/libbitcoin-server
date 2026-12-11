@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { CopyButton } from '@/components/copy-button';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
-import { Spinner, SpinnerIcon } from '@/components/spinner';
+import { Spinner } from '@/components/spinner';
 import { TransactionGraph } from '@/components/transaction-graph';
 import { TransactionInspector } from '@/components/graph-inspector';
 import { GraphConflicts, GraphPackagePanel } from '@/components/graph-panels';
@@ -598,9 +598,8 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
             setDetailsOpen(!detailsOpen);
           }}
         >
-          {busy && <SpinnerIcon className="mr-2 h-3.5 w-3.5" />}
           {busy
-            ? 'Updating…'
+            ? <Spinner label="Updating…" className="" />
             : complete
               ? 'Connections checked'
               : state.view.autoDiscover

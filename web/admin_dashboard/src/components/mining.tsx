@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Spinner } from '@/components/spinner';
 import { FitHash } from '@/components/fit-hash';
 import { FleetChart, PinIcon, bandColor } from '@/components/fleet-chart';
 import { HashrateChart } from '@/components/hashrate-chart';
@@ -84,7 +85,7 @@ export function Mining({ metrics, explorer }: {
 
       {rigs.length === 0 ? (
         <p className="border-accent/30 bg-surface/80 text-textMuted rounded-2xl border p-5 text-sm">
-          {mining ? 'No miners connected.' : 'Waiting for the mining feed…'}
+          {mining ? 'No miners connected.' : <Spinner label="Waiting for the mining feed…" />}
         </p>
       ) : (
         <>
@@ -617,7 +618,7 @@ function Blocks({
         {copy && (
           <p className="mt-3">
             {copy.status === 'copying' ? (
-              'Copying block hash…'
+              <Spinner label="Copying block hash…" className="" />
             ) : copy.status === 'copied' ? (
               'Full block hash copied.'
             ) : (

@@ -34,7 +34,7 @@ struct admin_methods
         method<"event_subscribe", uint8_t, optional<0_u64>>{ "version", "filter" },
         method<"mining", uint8_t>{ "version" },
         method<"mining_subscribe", uint8_t, optional<false>>{ "version", "stop" },
-        method<"metrics", uint8_t>{ "version" }
+        method<"metrics", uint8_t, uint8_t>{ "version", "media" }
     };
 
     template <typename... Args>
@@ -71,8 +71,9 @@ struct admin_methods
 /// /v1/mining
 /// /v1/mining/subscribe?stop=[bool] {stream}
 
-/// Node metrics, in the Prometheus text exposition format (0.0.4), if
-/// [metrics] is enabled. Text only (?format=text or accept text/plain), http only.
+/// Node metrics, if [metrics] is enabled, in the Prometheus text exposition
+/// format (0.0.4) (?format=text or accept text/plain), or as json metric
+/// families of samples (?format=json or accept application/json).
 
 /// /v1/metrics
 

@@ -1,3 +1,5 @@
+import { ErrorLine } from './error-notice';
+import { Spinner } from '@/components/spinner';
 import { useState } from 'react';
 import { ThemeSelect } from './theme-select';
 import {
@@ -101,16 +103,14 @@ export function Settings({
               onClick={() => void toggleBrowserNotifications()}
               className={`${HEADER_ACTION} disabled:cursor-not-allowed`}
             >
-              {notificationButtonLabel(
-                notificationPermission,
-                notificationsEnabled,
-                requestingNotifications
+              {requestingNotifications ? (
+                <Spinner label="Requesting permission…" className="" />
+              ) : (
+                notificationButtonLabel(notificationPermission, notificationsEnabled)
               )}
             </button>
             {notificationError && (
-              <p className="text-sm text-red-300" role="alert">
-                {notificationError}
-              </p>
+              <ErrorLine>{notificationError}</ErrorLine>
             )}
           </div>
 
@@ -131,10 +131,8 @@ export function Settings({
 
 function notificationButtonLabel(
   permission: BrowserNotificationPermission,
-  enabled: boolean,
-  requesting: boolean
+  enabled: boolean
 ): string {
-  if (requesting) return 'Requesting permission…';
   if (!globalThis.isSecureContext) return 'Requires https';
   if (permission === 'unsupported') return 'Notifications unavailable';
   if (permission === 'denied') return 'Blocked by browser';

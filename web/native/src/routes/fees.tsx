@@ -1,3 +1,5 @@
+import { ErrorPanel, errorText } from '@/components/error-notice';
+import { Spinner } from '@/components/spinner';
 import { useMemo, useState } from 'react';
 import { FeeChart } from '@/components/fee-chart';
 import { PoolStrand } from '@/components/pool-strand';
@@ -58,7 +60,7 @@ function unavailable(error: unknown): string {
   const status = errorStatus(error);
   if (status === 501) return 'Relay is disabled, so the node keeps no pool.';
   if (status === 503) return 'The pool is not open yet.';
-  return error instanceof Error ? error.message : 'Unknown error';
+  return errorText(error);
 }
 
 export function FeesPage() {
@@ -86,12 +88,13 @@ export function FeesPage() {
       </header>
 
       {isError && (
-        <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Fees unavailable</p>
-          <p className="text-textMuted mt-1 break-words">{unavailable(error)}</p>
+        <ErrorPanel title="Could not load fees" error={unavailable(error)} />
+      )}
+      {isLoading && (
+        <div className="py-10">
+          <Spinner label="Loading fees…" />
         </div>
       )}
-      {isLoading && <div className="text-textMuted py-10 text-sm">Loading fees...</div>}
 
       {fees && (
         <>

@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Spinner } from '@/components/spinner';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 import type { ChartScale } from '@/lib/chart-config';
@@ -27,9 +28,9 @@ export function PoolFeeHistogram({ snapshot, now, color, scale }: PoolFeeHistogr
   const stale = snapshot !== null && now - snapshot.receivedAt >= POOL_STALE_AFTER_MS;
   const message =
     snapshot === null
-      ? 'Waiting for transaction-pool fee data…'
+      ? <Spinner label="Waiting for transaction-pool fee data…" />
       : stale
-        ? 'Fee distribution is stale. Waiting for a fresh pool snapshot…'
+        ? <Spinner label="Fee distribution is stale. Waiting for a fresh pool snapshot…" />
         : snapshot.data.count === 0
           ? 'The transaction pool is empty.'
           : bins.length === 0
@@ -40,7 +41,6 @@ export function PoolFeeHistogram({ snapshot, now, color, scale }: PoolFeeHistogr
     <div className="space-y-3">
       {message ? (
         <p
-          role="status"
           className="text-textMuted flex min-h-72 items-center justify-center px-4 text-center text-sm"
         >
           {message}

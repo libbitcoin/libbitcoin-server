@@ -1,3 +1,4 @@
+import { ErrorPanel, errorText } from '@/components/error-notice';
 import { useMemo } from 'react';
 import { SocketStatus } from '@/components/live-status';
 import { PoolStrand } from '@/components/pool-strand';
@@ -15,7 +16,7 @@ function unavailable(error: unknown): string {
   const status = errorStatus(error);
   if (status === 501) return 'Relay is disabled, so the node keeps no pool.';
   if (status === 503) return 'The pool is not open yet.';
-  return error instanceof Error ? error.message : 'Unknown error';
+  return errorText(error);
 }
 
 // The unconfirmed transactions of the pool, all of them, in pool order.
@@ -63,10 +64,7 @@ export function TransactionsPage() {
       </header>
 
       {isError && (
-        <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Transactions unavailable</p>
-          <p className="text-textMuted mt-1 break-words">{unavailable(error)}</p>
-        </div>
+        <ErrorPanel title="Could not load transactions" error={unavailable(error)} />
       )}
 
       {isLoading && <Spinner label="Loading the pool…" />}

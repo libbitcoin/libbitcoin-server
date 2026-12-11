@@ -1,3 +1,4 @@
+import { ErrorPanel } from '@/components/error-notice';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -185,12 +186,7 @@ export function BlockPage() {
   return (
     <div className="space-y-8">
       {blockIsError ? (
-        <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Could not load block</p>
-          <p className="text-textMuted mt-1 break-words">
-            {blockError instanceof Error ? blockError.message : 'Unknown error'}
-          </p>
-        </div>
+        <ErrorPanel title="Could not load block" error={blockError} />
       ) : null}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">

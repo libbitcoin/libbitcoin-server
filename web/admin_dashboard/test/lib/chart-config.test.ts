@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CHART_COLORS, CHART_TEMPLATES, LAYOUT_VERSION, TEMPLATE_CATEGORIES, chartSignals, createChartFromTemplate, defaultChartDefinitions, parseChartDefinitions } from '@/lib/chart-config';
+import { CHART_COLORS, CHART_TEMPLATES, LAYOUT_VERSION, TEMPLATE_CATEGORIES, chartSignals, createChartFromTemplate, defaultChartDefinitions, metricsOnly, parseChartDefinitions } from '@/lib/chart-config';
 import { chartSeriesLimits, limitedChart } from '@/lib/chart-data';
 
 function version1Chart(id: string, signalIds: readonly string[], measure = 'occurrence-rate') {
@@ -89,4 +89,11 @@ test('chart_config__default_charts__distinct_ids', () => {
 
 test('chart_config__default_charts__layout_valid', () => {
   expect(parseChartDefinitions({ version: LAYOUT_VERSION, charts: defaultChartDefinitions() })).not.toBeNull();
+});
+
+test('chart_config__metrics_only__metric_and_event_templates__distinguished', () => {
+  const charts = defaultChartDefinitions();
+  expect(metricsOnly(charts.find((chart) => chart.title === 'Peer connections') ?? charts[0])).toBe(true);
+  expect(metricsOnly(charts.find((chart) => chart.title === 'Sync pipeline') ?? charts[0])).toBe(false);
+  expect(metricsOnly(charts.find((chart) => chart.title === 'Pool fee distribution') ?? charts[0])).toBe(false);
 });

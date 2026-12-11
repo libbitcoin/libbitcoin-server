@@ -1,3 +1,5 @@
+import { ErrorPanel } from '@/components/error-notice';
+import { Spinner } from '@/components/spinner';
 import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
@@ -17,14 +19,13 @@ export function ConfigurationPage() {
       </header>
 
       {isError && (
-        <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Configuration unavailable</p>
-          <p className="text-textMuted mt-1 break-words">
-            {error instanceof Error ? error.message : 'Unknown error'}
-          </p>
+        <ErrorPanel title="Could not load configuration" error={error} />
+      )}
+      {isLoading && (
+        <div className="py-10">
+          <Spinner label="Loading configuration…" />
         </div>
       )}
-      {isLoading && <div className="text-textMuted py-10 text-sm">Loading configuration...</div>}
 
       {configuration && (
         <pre className="border-accent/30 bg-surface/80 text-textPrimary overflow-x-auto rounded-2xl border p-5 text-sm">

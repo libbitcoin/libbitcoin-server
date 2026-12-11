@@ -6,6 +6,7 @@ import {
   type GraphPoint,
   type GraphTransaction,
 } from '../api/transaction-graph';
+import { failureReason } from '../api/errors';
 import { graphRequestQueue, GRAPH_BATCH_SIZE } from '../utils/transaction-graph';
 import type { GraphWorkspace } from '../graph-workspace';
 
@@ -45,6 +46,7 @@ export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
     txid,
     data: queries[index].data,
     error: queries[index].isError,
+    failure: queries[index].isError ? failureReason(queries[index].error) : undefined,
   }));
   const data = new Map(
     nodes.flatMap((node) => (node.data ? [[node.txid, node.data] as const] : []))

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { unwrapNotification } from './admin-contract';
+import { socketQuery } from './socket-query';
 
 const nativeConfigurationSchema = z.object({
   store: z.object({
@@ -163,13 +164,10 @@ export function parseNativeFrame(text: string): NativeFrame | null {
   }
 }
 
-function endpointUrl(baseUrl: string, path: string): string {
-  return new URL(path, `${baseUrl.replace(/\/+$/u, '')}/`).toString();
-}
 
 const NATIVE_REQUEST_TIMEOUT_MS = 30_000;
 
-async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
+async function fetchJson(baseUrl: string, target: string, signal?: AbortSignal): Promise<unknown> {
   signal?.throwIfAborted();
   const controller = new AbortController();
   let timeout: ReturnType<typeof setTimeout> | undefined;
@@ -191,12 +189,7 @@ async function fetchJson(url: string, signal?: AbortSignal): Promise<unknown> {
 
   try {
     const request = (async () => {
-      const response = await fetch(url, {
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
-      return (await response.json()) as unknown;
+      return JSON.parse(await socketQuery(baseUrl, target, controller.signal)) as unknown;
     })();
     // Bound headers and body even if the transport is slow to react to abort.
     return await Promise.race([request, interrupted]);
@@ -211,8 +204,8 @@ export async function fetchNativeSnapshot(
   signal?: AbortSignal
 ): Promise<NativeSnapshot> {
   const [configurationValue, topValue] = await Promise.all([
-    fetchJson(endpointUrl(baseUrl, '/v1/configuration?format=json'), signal),
-    fetchJson(endpointUrl(baseUrl, '/v1/top?format=json'), signal),
+    fetchJson(baseUrl, '/v1/configuration?format=json', signal),
+    fetchJson(baseUrl, '/v1/top?format=json', signal),
   ]);
 
   const configuration = nativeConfigurationSchema.parse(configurationValue);
@@ -222,7 +215,7 @@ export async function fetchNativeSnapshot(
   if (tops.candidate.height > tops.confirmed.height) {
     try {
       const path = nativeBranchPath(tops.confirmed.height);
-      const header = nativeHeaderSchema.parse(await fetchJson(endpointUrl(baseUrl, path), signal));
+      const header = nativeHeaderSchema.parse(await fetchJson(baseUrl, path, signal));
       if (header.height === tops.confirmed.height) branch = header;
     } catch {
       // An unresolved branch must not hide otherwise valid tops.
@@ -242,7 +235,7 @@ export async function fetchNativeFees(
   signal?: AbortSignal
 ): Promise<NativeFeesSnapshot> {
   const data = nativeFeesSchema.parse(
-    await fetchJson(endpointUrl(baseUrl, NATIVE_FEES_PATH), signal)
+    await fetchJson(baseUrl, NATIVE_FEES_PATH, signal)
   );
   return { data, receivedAt: Date.now() };
 }

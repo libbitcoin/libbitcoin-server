@@ -75,6 +75,10 @@ export function AccountFeedProvider({ children }: { children: ReactNode }) {
   const rejecting = useRef(new Set<(descriptor: string) => void>());
   const held = useRef(new Map<string, number>());
   const released = useRef(new Map<string, number>());
+  const loaded = useRef<Readonly<Record<string, WalletAccount>>>({});
+  useEffect(() => {
+    loaded.current = opened;
+  }, [opened]);
   useEffect(() => {
     unit.current = configuration ? coinUnit(configuration.coin, configuration.network) : '';
     parallel.current = turbo && configuration?.turbo !== false;
@@ -101,7 +105,7 @@ export function AccountFeedProvider({ children }: { children: ReactNode }) {
           if (count > 0) held.current.set(account, count);
           else {
             held.current.delete(account);
-            released.current.set(account, now);
+            if (account in loaded.current) released.current.set(account, now);
           }
         }
         rejecting.current.delete(rejected);

@@ -612,6 +612,17 @@ BC_AUTO_TEST_CASE(admin__mining__format_text__not_acceptable)
 
 BC_AUTO_TEST_SUITE_END()
 
+// The family of the name in json metrics, null if none.
+static system::json::value family_of(const system::json::value& metrics,
+    std::string_view name)
+{
+    for (const auto& family: metrics.as_array())
+        if (family.at("name").as_string() == name)
+            return family;
+
+    return {};
+}
+
 BC_FIXTURE_TEST_SUITE(admin_metrics_tests, admin_metrics_setup_fixture)
 
 BC_AUTO_TEST_CASE(admin__metrics__format_text__exposition)
@@ -660,9 +671,39 @@ BC_AUTO_TEST_CASE(admin__metrics__prometheus_accept__ok)
     BC_REQUIRE(get_status("/v1/metrics", field::accept, accept) == status::ok);
 }
 
-BC_AUTO_TEST_CASE(admin__metrics__format_json__not_acceptable)
+BC_AUTO_TEST_CASE(admin__metrics__format_json__families)
 {
-    BC_REQUIRE(get_status("/v1/metrics?format=json") == status::not_acceptable);
+    const auto metrics = get_json("/v1/metrics?format=json");
+    const auto height = family_of(metrics, "bs_confirmed_height");
+    const auto peers = family_of(metrics, "bs_peers");
+    const auto& sample = peers.at("samples").as_array().front();
+    BC_REQUIRE_EQUAL(height.at("type").as_string(), "gauge");
+    BC_REQUIRE_EQUAL(height.at("samples").as_array().front().at("value").as_int64(), 9);
+    BC_REQUIRE_EQUAL(sample.at("name").as_string(), "bs_peers");
+    BC_REQUIRE_EQUAL(sample.at("labels").at("direction").as_string(), "inbound");
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__format_json__suffixed_sample_names)
+{
+    const auto metrics = get_json("/v1/metrics?format=json");
+    const auto family = family_of(metrics, "bs_tx_dropped");
+    const auto& samples = family.at("samples").as_array();
+    BC_REQUIRE_EQUAL(family.at("type").as_string(), "summary");
+    BC_REQUIRE_EQUAL(samples.front().at("name").as_string(), "bs_tx_dropped_sum");
+    BC_REQUIRE_EQUAL(samples.back().at("name").as_string(), "bs_tx_dropped_count");
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__websocket_json__families)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto metrics = ws_get_json("/v1/metrics?format=json");
+    BC_REQUIRE_EQUAL(family_of(metrics, "bs_confirmed_height").at("samples").as_array().front().at("value").as_int64(), 9);
+}
+
+BC_AUTO_TEST_CASE(admin__metrics__websocket_text__exposition)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/metrics?format=text").find("bs_confirmed_height 9\n") != std::string::npos);
 }
 
 BC_AUTO_TEST_CASE(admin__metrics__extra_segment__bad_target)
