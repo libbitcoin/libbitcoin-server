@@ -98,7 +98,7 @@ on:
         description: "Whether to retain and upload debug symbols."
         required: false
         type: boolean
-        default: true
+        default: false
 
       ref-database:
         description: "libbitcoin-database branch, tag, or commit."
@@ -180,7 +180,7 @@ on:
       include-symbols:
         type: boolean
         required: false
-        default: true
+        default: false
       ref-database:
         type: string
         required: true
