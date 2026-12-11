@@ -21,6 +21,7 @@
 
 #include "../../test.hpp"
 #include "../../mocks/blocks.hpp"
+#include <future>
 
 /// Lifecycle common to universal json-rpc service fixtures: store, node and
 /// running server. Service supplies its own settings through configurator,
@@ -37,12 +38,32 @@ struct rpc_setup_fixture
     /// query_.set/push_confirmed) without live p2p sync.
     void notify(node::event_value value);
 
-    /// The active rigs of the mining pool, once it has handled prior calls
-    /// and the rigs have the count of shares (accepted, rejected or blocks).
-    std::vector<server::mining_view::rig> mining_rigs(size_t shares=zero);
+    /// The active rigs of the mining pool, once it has handled prior calls.
+    std::vector<server::mining_view::rig> mining_rigs();
 
     /// The totals of the mining pool, once it has handled prior calls.
     node::mining_pool::tally pool_tally();
+
+    /// Regtest block one, its coinbase paying anyone.
+    static system::chain::block regtest_block();
+
+    /// Listen for the next occurrence of the event.
+    void listen(node::events event);
+
+    /// The value of the event since listening (default if stopped first).
+    network::logger::event_value heard(node::events event);
+
+    /// The worker and reason of a share rejected by the mining pool.
+    using rejected = std::pair<std::string, std::string>;
+
+    /// The worker and reason of the share rejected since listening.
+    rejected rejection();
+
+    /// The height of the block confirmed since listening.
+    size_t confirmed();
+
+    /// True if a block was found since listening.
+    bool block_found();
 
     /// Submit the tx to the pool, as from a peer.
     code submit(const system::chain::transaction& tx);
@@ -107,6 +128,8 @@ private:
 
     network::logger log_;
     test::bound_server server_;
+    std::unordered_map<uint8_t, std::shared_ptr<std::promise<
+        network::logger::event_value>>> heard_{};
 };
 
 #endif

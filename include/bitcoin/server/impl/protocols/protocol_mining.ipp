@@ -58,7 +58,7 @@ void CLASS::stopping(const code& ec) NOEXCEPT
 
 TEMPLATE
 share_outcome CLASS::check_share(rig& rig,
-    const std::string& worker, const job& job, double difficulty,
+    const std::string& worker, const job& job, double difficulty, bool known,
     uint32_t version, uint32_t timestamp, uint32_t nonce,
     const system::data_chunk& rolled, system::chain::header& out,
     code& ec) NOEXCEPT
@@ -75,14 +75,14 @@ share_outcome CLASS::check_share(rig& rig,
         return share_outcome::invalid;
     }
 
-    return check_coinbase(rig, worker, job, difficulty, version, timestamp,
-        nonce, coinbase_unwitnessed(mining_->job_prefix(job),
+    return check_coinbase(rig, worker, job, difficulty, known, version,
+        timestamp, nonce, coinbase_unwitnessed(mining_->job_prefix(job),
             splice(rig.extranonce(), rolled), job.suffix), out, ec);
 }
 
 TEMPLATE
 share_outcome CLASS::check_coinbase(rig& rig,
-    const std::string& worker, const job& job, double difficulty,
+    const std::string& worker, const job& job, double difficulty, bool known,
     uint32_t version, uint32_t timestamp, uint32_t nonce,
     const system::data_chunk& coinbase, system::chain::header& out,
     code& ec) NOEXCEPT
@@ -91,7 +91,11 @@ share_outcome CLASS::check_coinbase(rig& rig,
     const auto outcome = to_outcome(rig, job, difficulty, version,
         timestamp, nonce, coinbase, out, ec);
 
-    credit_share(rig, worker, job, difficulty, outcome, out, coinbase);
+    if (outcome == share_outcome::accepted)
+        credit_share(rig, worker, job, difficulty, out, coinbase);
+    else
+        mining_->reject_share(rig, worker, to_rejection(outcome, ec, known));
+
     return outcome;
 }
 
@@ -167,13 +171,26 @@ void CLASS::reject_share(rig& rig, const std::string& worker,
 }
 
 TEMPLATE
-typename CLASS::rejection CLASS::to_rejection(share_outcome outcome) NOEXCEPT
+bool CLASS::is_untimely(const code& ec) NOEXCEPT
+{
+    using namespace system::error;
+    return ec == futuristic_timestamp || ec == anachronistic_timestamp ||
+        ec == early_timestamp || ec == negative_timespan;
+}
+
+// A low difficulty share of an unknown target is stale.
+TEMPLATE
+typename CLASS::rejection CLASS::to_rejection(share_outcome outcome,
+    const code& ec, bool known) NOEXCEPT
 {
     switch (outcome)
     {
-        case share_outcome::duplicate: return rejection::duplicate;
-        case share_outcome::low_difficulty: return rejection::difficulty;
-        default: return rejection::invalid;
+        case share_outcome::duplicate:
+            return rejection::duplicate;
+        case share_outcome::low_difficulty:
+            return known ? rejection::difficulty : rejection::stale;
+        default:
+            return is_untimely(ec) ? rejection::time : rejection::invalid;
     }
 }
 
@@ -192,18 +209,11 @@ typename CLASS::work CLASS::to_work(const rig& rig, uint32_t target,
 // The target of a share is the easier of its job and its block.
 TEMPLATE
 void CLASS::credit_share(rig& rig, const std::string& worker,
-    const job& job, double difficulty, share_outcome outcome,
-    const system::chain::header& header,
+    const job& job, double difficulty, const system::chain::header& header,
     const system::data_chunk& coinbase) NOEXCEPT
 {
     BC_ASSERT(this->stranded());
     using namespace system;
-
-    if (outcome != share_outcome::accepted)
-    {
-        mining_->reject_share(rig, worker, to_rejection(outcome));
-        return;
-    }
 
     const auto bits = work_required(job.held->context, job.timestamp,
         this->system_settings());

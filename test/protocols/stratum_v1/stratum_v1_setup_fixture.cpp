@@ -22,9 +22,7 @@
 
 using namespace system;
 
-// Bounds on waiting for a confirmation and on notifications skipped.
-constexpr size_t confirmation_polls = 400;
-constexpr auto confirmation_poll = std::chrono::milliseconds(50);
+// Bound on notifications skipped.
 constexpr size_t maximum_skipped = 16;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
@@ -269,19 +267,6 @@ system::json::value stratum_v1_setup_fixture::receive_clean()
     }
 
     return {};
-}
-
-bool stratum_v1_setup_fixture::confirmed(size_t height)
-{
-    for (size_t poll{}; poll < confirmation_polls; ++poll)
-    {
-        if (query_.get_top_confirmed() >= height)
-            return true;
-
-        std::this_thread::sleep_for(confirmation_poll);
-    }
-
-    return false;
 }
 
 std::string stratum_v1_setup_fixture::worker() const

@@ -56,7 +56,6 @@ BC_AUTO_TEST_CASE(rig__construct__difficulty__expected)
     BC_REQUIRE_EQUAL(channel.difficulty(), 2.5);
     BC_REQUIRE_EQUAL(channel.notified(), 0.0);
     BC_REQUIRE_EQUAL(channel.floor(), 0.0);
-    BC_REQUIRE_EQUAL(channel.accepted(), 0u);
     BC_REQUIRE_EQUAL(channel.shares(), 0u);
     BC_REQUIRE(!channel.current());
     BC_REQUIRE(channel.payout().ops().empty());
@@ -100,7 +99,6 @@ BC_AUTO_TEST_CASE(rig__accept__distinct__counted)
     const auto second = channel.accept(hash_of(2));
     BC_REQUIRE(first);
     BC_REQUIRE(second);
-    BC_REQUIRE_EQUAL(channel.accepted(), 2u);
     BC_REQUIRE_EQUAL(channel.shares(), 2u);
 }
 
@@ -111,7 +109,6 @@ BC_AUTO_TEST_CASE(rig__accept__repeated__false_not_counted)
     const auto second = channel.accept(hash_of(1));
     BC_REQUIRE(first);
     BC_REQUIRE(!second);
-    BC_REQUIRE_EQUAL(channel.accepted(), 1u);
     BC_REQUIRE_EQUAL(channel.shares(), 1u);
 }
 
@@ -135,17 +132,16 @@ BC_AUTO_TEST_CASE(rig__accept__repeated_after_clean__true)
     const auto second = channel.accept(hash_of(1));
     BC_REQUIRE(first);
     BC_REQUIRE(second);
-    BC_REQUIRE_EQUAL(channel.accepted(), 2u);
+    BC_REQUIRE_EQUAL(channel.shares(), 2u);
 }
 
-BC_AUTO_TEST_CASE(rig__reset_window__shares_cleared_accepted_retained)
+BC_AUTO_TEST_CASE(rig__reset_window__shares_cleared)
 {
     server::rig channel{ 1.0 };
     const auto accepted = channel.accept(hash_of(1));
     channel.reset_window();
     BC_REQUIRE(accepted);
     BC_REQUIRE_EQUAL(channel.shares(), 0u);
-    BC_REQUIRE_EQUAL(channel.accepted(), 1u);
 }
 
 BC_AUTO_TEST_CASE(rig__set_difficulty__set__expected)

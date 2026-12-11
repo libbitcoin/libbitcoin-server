@@ -158,9 +158,6 @@ public:
     /// Accept a share by its header hash, false if accepted before.
     bool accept(const system::hash_digest& hash) NOEXCEPT;
 
-    /// Shares accepted by the rig.
-    uint64_t accepted() const NOEXCEPT;
-
     /// Shares accepted within the retarget window.
     size_t shares() const NOEXCEPT;
 
@@ -182,7 +179,6 @@ private:
     double difficulty_;
     double floor_{};
     double notified_{};
-    uint64_t accepted_{};
     size_t shares_{};
     uint32_t next_{};
     uint32_t superseded_{};

@@ -140,9 +140,6 @@ struct stratum_sl_setup_fixture
     // Submit a tx to the pool.
     using rpc_setup_fixture::submit;
 
-    // Wait (bounded) for the confirmed top to reach height.
-    bool confirmed(size_t height);
-
 private:
     rpc_client client_{ io_ };
 };

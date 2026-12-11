@@ -23,9 +23,7 @@
 using namespace system;
 using namespace network::messages::sv2;
 
-// Bounds on waiting for a confirmation and on messages skipped.
-constexpr size_t confirmation_polls = 400;
-constexpr auto confirmation_poll = std::chrono::milliseconds(50);
+// Bound on messages skipped.
 constexpr size_t maximum_skipped = 16;
 
 const hash_digest stratum_v2_setup_fixture::maximum_target = []() NOEXCEPT
@@ -289,17 +287,4 @@ stratum_v2_setup_fixture::receive_previous()
     }
 
     return {};
-}
-
-bool stratum_v2_setup_fixture::confirmed(size_t height)
-{
-    for (size_t poll{}; poll < confirmation_polls; ++poll)
-    {
-        if (query_.get_top_confirmed() >= height)
-            return true;
-
-        std::this_thread::sleep_for(confirmation_poll);
-    }
-
-    return false;
 }

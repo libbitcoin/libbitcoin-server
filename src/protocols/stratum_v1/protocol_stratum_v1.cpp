@@ -96,7 +96,8 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     const auto job = rig.find(id);
     if (!job)
     {
-        reject_share(rig, worker_name, rejection::stale);
+        reject_share(rig, worker_name, rig.issued(id) ? rejection::stale :
+            rejection::invalid);
         send_code(job_not_found);
         return;
     }
@@ -131,8 +132,8 @@ void protocol_stratum_v1::handle_mining_submit(const code& ec,
     // A miner that invalidates the header is dropped.
     code failed{};
     chain::header header{};
-    switch (check_share(rig, worker_name, *job, job->difficulty, version,
-        timestamp, solution, roll, header, failed))
+    switch (check_share(rig, worker_name, *job, job->difficulty, true,
+        version, timestamp, solution, roll, header, failed))
     {
         case share_outcome::invalid:
         {

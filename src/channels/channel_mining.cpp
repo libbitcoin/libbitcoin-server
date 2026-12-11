@@ -283,7 +283,7 @@ void channel_mining::remove_rig(uint32_t id) NOEXCEPT
 
     if (const auto& rig = it->second->id())
     {
-        session_->deregister_rigs({ *rig }, network::error::channel_dropped);
+        session_->deregister_rigs({ *rig }, network::error::peer_disconnect);
         std::erase(registered_, *rig);
     }
 

@@ -28,8 +28,8 @@
 namespace libbitcoin {
 namespace server {
 
-/// Stratum v1 solo mining (attached at completion of the handshake), a job per
-/// held template paying the rig's worker, shares checked against the
+/// Stratum v1 mining (attached at completion of the handshake), a job per
+/// held template paying the rig's payout, shares checked against the
 /// rig difficulty and blocks submitted.
 class BCS_API protocol_stratum_v1
   : public protocol_mining<protocol_rpc<interface::stratum_v1>>,

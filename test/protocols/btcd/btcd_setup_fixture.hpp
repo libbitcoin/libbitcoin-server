@@ -38,7 +38,8 @@ struct btcd_setup_fixture
     DELETE_COPY_MOVE(btcd_setup_fixture);
 
     explicit btcd_setup_fixture(const initializer& setup,
-        bool address_index=true, const configurator& configure={});
+        bool address_index=true, const configurator& configure={},
+        bool start=false);
     ~btcd_setup_fixture();
 
     // JSON-RPC 1.0 over websocket. params is raw json array. Returns parsed
@@ -109,6 +110,26 @@ struct btcd_ten_block_setup_fixture
         {
             return test::setup_ten_block_store(query);
         })
+    {
+    }
+};
+
+// Started over a regtest genesis store.
+struct btcd_regtest_setup_fixture
+  : btcd_setup_fixture
+{
+    inline btcd_regtest_setup_fixture()
+      : btcd_setup_fixture([](test::query_t& query)
+        {
+            using namespace system::chain;
+            const system::settings regtest{ selection::regtest };
+            return query.initialize(regtest.genesis_block);
+        }, true, [](configuration& config)
+        {
+            using namespace system::chain;
+            config.bitcoin = system::settings{ selection::regtest };
+            config.node.currency_window_minutes = 0;
+        }, true)
     {
     }
 };

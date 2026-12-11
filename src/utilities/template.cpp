@@ -18,8 +18,6 @@
  */
 #include <bitcoin/server/utilities/template.hpp>
 
-#include <algorithm>
-#include <optional>
 #include <bitcoin/server/define.hpp>
 
 namespace libbitcoin {

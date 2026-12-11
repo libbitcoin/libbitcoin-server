@@ -139,34 +139,12 @@ void rpc_setup_fixture::notify(node::event_value value)
     server_.notify(system::error::success, value);
 }
 
-// The shares of the rigs, accepted, rejected and blocks.
-static size_t shares_of(
-    const std::vector<server::mining_view::rig>& rigs) NOEXCEPT
+// A share is written before its response, so is read once the pool answers.
+std::vector<server::mining_view::rig> rpc_setup_fixture::mining_rigs()
 {
-    uint64_t out{};
-    for (const auto& rig: rigs)
-        out += rig.accepted + rig.rejected + rig.blocks;
-
-    return system::possible_narrow_cast<size_t>(out);
-}
-
-// A share credited from a channel after its response is awaited briefly.
-std::vector<server::mining_view::rig> rpc_setup_fixture::mining_rigs(
-    size_t shares)
-{
-    using namespace std::chrono;
     using view = server::mining_view;
-    const auto expires = steady_clock::now() + seconds(5);
-
     pool_tally();
-    auto rigs = view::read(query_, {}, view::now()).rigs;
-    while (shares_of(rigs) < shares && steady_clock::now() < expires)
-    {
-        std::this_thread::sleep_for(milliseconds(10));
-        rigs = view::read(query_, {}, view::now()).rigs;
-    }
-
-    return rigs;
+    return view::read(query_, {}, view::now()).rigs;
 }
 
 // The pool answers in turn, so its totals follow the calls made before.
@@ -180,6 +158,114 @@ node::mining_pool::tally rpc_setup_fixture::pool_tally()
     });
 
     return settled.get_future().get();
+}
+
+system::chain::block rpc_setup_fixture::regtest_block()
+{
+    using namespace system;
+    using namespace system::chain;
+    const system::settings regtest{ selection::regtest };
+    const auto& genesis = regtest.genesis_block.header();
+    const transaction coinbase
+    {
+        0x01,
+        inputs
+        {
+            input
+            {
+                point{},
+                script
+                {
+                    {
+                        operation{ opcode::push_positive_1 },
+                        operation{ opcode::push_size_0 }
+                    }
+                },
+                witness{},
+                sub1(max_uint32)
+            }
+        },
+        outputs
+        {
+            output
+            {
+                regtest.initial_subsidy(),
+                script{ { operation{ opcode::push_positive_1 } } }
+            }
+        },
+        0x00
+    };
+
+    const auto root = coinbase.hash(false);
+    const auto target = chain::compact::expand(genesis.bits());
+    for (uint32_t nonce{}; nonce < max_uint32; ++nonce)
+    {
+        const header header{ 0x20000000, genesis.hash(), root,
+            add1(genesis.timestamp()), genesis.bits(), nonce };
+
+        if (to_uintx(header.hash()) <= target)
+            return { header, { coinbase } };
+    }
+
+    return {};
+}
+
+// The subscription precedes the logger's notification of a later event.
+void rpc_setup_fixture::listen(node::events event)
+{
+    using namespace network;
+    using event_t = logger::event_value;
+    const auto mask = system::bit_right<uint64_t>(event);
+    const auto interest = std::make_shared<logger::interest>(log_, mask,
+        logger::topic::events);
+
+    const auto out = std::make_shared<std::promise<event_t>>();
+    heard_[event] = out;
+
+    // The handler holds the interest, released with the subscription.
+    log_.subscribe_events(interest, [keep = interest, out](const code& ec,
+        uint8_t, const event_t& value, const logger::time&) NOEXCEPT
+    {
+        out->set_value(ec ? event_t{} : value);
+        return false;
+    });
+}
+
+network::logger::event_value rpc_setup_fixture::heard(node::events event)
+{
+    return heard_.at(event)->get_future().get();
+}
+
+rpc_setup_fixture::rejected rpc_setup_fixture::rejection()
+{
+    using namespace network;
+    const auto value = heard(node::events::share_rejected);
+    const auto event = std::get_if<logger::object>(&value);
+    if (is_null(event))
+        return {};
+
+    const auto& object = std::get<rpc::object_t>((*event)->value());
+    const auto text = [&](const std::string& name) NOEXCEPT
+    {
+        return std::get<rpc::string_t>(object.find(name)->second.value());
+    };
+
+    return { text("worker"), text("reason") };
+}
+
+size_t rpc_setup_fixture::confirmed()
+{
+    const auto value = heard(node::events::block_organized);
+    const auto height = std::get_if<uint64_t>(&value);
+    return is_null(height) ? zero : system::possible_narrow_cast<size_t>(
+        *height);
+}
+
+bool rpc_setup_fixture::block_found()
+{
+    using namespace network;
+    const auto value = heard(node::events::block_found);
+    return std::holds_alternative<logger::object>(value);
 }
 
 code rpc_setup_fixture::submit(const system::chain::transaction& tx)

@@ -128,7 +128,7 @@ void channel_bitcoind::do_credited(const code& ec,
         if (!rig_)
             rejected_ = ceilinged_add(rejected_, 1_u32);
         else
-            session()->reject_share(*rig_, {},
+            session()->reject_share(*rig_, username_,
                 node::mining_pool::rejection::invalid);
     }
 

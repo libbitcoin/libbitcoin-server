@@ -73,19 +73,20 @@ protected:
     {
     }
 
-    /// Check the worker's share of the job at the difficulty, with the
-    /// extranonce rolled by the miner, setting its header (requires strand).
+    /// Check the worker's share of the job at the difficulty, of a known
+    /// target or not, with the extranonce rolled by the miner, setting its
+    /// header (requires strand).
     share_outcome check_share(rig& rig, const std::string& worker,
-        const job& job, double difficulty, uint32_t version,
+        const job& job, double difficulty, bool known, uint32_t version,
         uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& rolled, system::chain::header& out,
         code& ec) NOEXCEPT;
 
-    /// Check the worker's share of the job at the difficulty, with the
-    /// coinbase (without witness) of the miner, setting its header (requires
-    /// strand).
+    /// Check the worker's share of the job at the difficulty, of a known
+    /// target or not, with the coinbase (without witness) of the miner,
+    /// setting its header (requires strand).
     share_outcome check_coinbase(rig& rig, const std::string& worker,
-        const job& job, double difficulty, uint32_t version,
+        const job& job, double difficulty, bool known, uint32_t version,
         uint32_t timestamp, uint32_t nonce,
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
@@ -100,7 +101,9 @@ protected:
 
 private:
     using work = channel_mining::work;
-    static rejection to_rejection(share_outcome outcome) NOEXCEPT;
+    static bool is_untimely(const code& ec) NOEXCEPT;
+    static rejection to_rejection(share_outcome outcome, const code& ec,
+        bool known) NOEXCEPT;
 
     work to_work(const rig& rig, uint32_t target,
         const database::header_link& header) const NOEXCEPT;
@@ -109,7 +112,7 @@ private:
         const system::data_chunk& coinbase, system::chain::header& out,
         code& ec) NOEXCEPT;
     void credit_share(rig& rig, const std::string& worker,
-        const job& job, double difficulty, share_outcome outcome,
+        const job& job, double difficulty,
         const system::chain::header& header,
         const system::data_chunk& coinbase) NOEXCEPT;
 

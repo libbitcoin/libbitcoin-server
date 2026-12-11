@@ -96,9 +96,6 @@ struct stratum_v1_setup_fixture
     // Receive until a clean job, returning it (null after a bound).
     system::json::value receive_clean();
 
-    // Wait (bounded) for the confirmed top to reach height.
-    bool confirmed(size_t height);
-
     // The worker authorized by subscribe and start_job.
     std::string worker() const;
 

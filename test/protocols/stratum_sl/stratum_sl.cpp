@@ -86,7 +86,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_t
     const auto job = receive_message<mining_job>();
     send_message(to_share({ response, target, job }, 0));
     const auto accepted = receive_message<share_response>();
-    const auto rigs = mining_rigs(1);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(!upgraded);
     BC_REQUIRE(accepted);
     BC_REQUIRE(response);
@@ -110,7 +110,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__agent_split_character__whole_characte
     const auto job = receive_message<mining_job>();
     send_message(to_share({ response, target, job }, 0));
     const auto accepted = receive_message<share_response>();
-    const auto rigs = mining_rigs(1);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(!upgraded);
     BC_REQUIRE(accepted);
     BC_REQUIRE(response);
@@ -201,7 +201,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__valid__credited_to_worker, stratum_sl_te
     const auto session = start();
     send_message(to_share(session, 0, 7));
     const auto response = receive_message<share_response>();
-    const auto rigs = mining_rigs(1);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(response);
     BC_REQUIRE_EQUAL(rigs.size(), 1u);
     BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
@@ -217,7 +217,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_job_then_valid__rejection_counte
     const auto rejected = receive_message<share_response>();
     send_message(to_share(session, 1));
     const auto accepted = receive_message<share_response>();
-    const auto rigs = mining_rigs(2);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(rejected);
     BC_REQUIRE(accepted);
     BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
@@ -444,14 +444,15 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__unknown_target_mined_block__found_confir
     share.target_id = 9;
     const auto mined = mine(session, share);
     share.nonce = mined.first;
+    listen(node::events::block_organized);
     send_message(share);
     const auto response = receive_message<share_response>();
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto hash = query_.get_top_confirmed_hash();
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == share_status::accepted);
     BC_REQUIRE(response->block_found);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE_EQUAL(hash, mined.second);
 }
 
@@ -459,15 +460,16 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_tip__stale_prevhash, stratum_
 {
     const auto session = start();
     const auto mined = mine(session);
+    listen(node::events::block_organized);
     send_message(to_share(session, mined.first, 9));
     const auto found = receive_message<share_response>();
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto job = receive_message<mining_job>();
     send_message(to_share(session, add1(mined.first)));
     const auto stale = receive_message<share_response>();
     BC_REQUIRE(found);
     BC_REQUIRE(found->block_found);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE(job);
     BC_REQUIRE(job->prev_hash != session.job->prev_hash);
     BC_REQUIRE(stale);
@@ -479,14 +481,15 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl
 {
     const auto session = start();
     const auto mined = mine(session);
+    listen(node::events::block_organized);
     send_message(to_share(session, mined.first, 9));
     const auto response = receive_message<share_response>();
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto hash = query_.get_top_confirmed_hash();
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == share_status::accepted);
     BC_REQUIRE(response->block_found);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE_EQUAL(hash, mined.second);
 }
 
@@ -773,14 +776,15 @@ BC_FIXTURE_TEST_CASE(stratum_sl__open__mined_block__miner_paid_confirmed, stratu
     share.miner_vouts = to_payout(session.job->unallocated_sats, 0x09);
     const auto mined = mine(session, share);
     share.nonce = mined.first;
+    listen(node::events::block_organized);
     send_message(share);
     const auto response = receive_message<share_response>();
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto hash = query_.get_top_confirmed_hash();
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == share_status::accepted);
     BC_REQUIRE(response->block_found);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE_EQUAL(hash, mined.second);
 }
 
@@ -798,14 +802,15 @@ BC_FIXTURE_TEST_CASE(stratum_sl__open__coinbase_tag__template_graffiti_confirmed
     share.miner_vouts = to_payout(job.unallocated_sats, 0x09);
     const auto mined = mine(session, share);
     share.nonce = mined.first;
+    listen(node::events::block_organized);
     send_message(share);
     const auto response = receive_message<share_response>();
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto hash = query_.get_top_confirmed_hash();
     BC_REQUIRE(response);
     BC_REQUIRE(response->status == share_status::accepted);
     BC_REQUIRE(response->block_found);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE_EQUAL(hash, mined.second);
 }
 

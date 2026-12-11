@@ -29,7 +29,7 @@ namespace ws = network::ws;
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 btcd_setup_fixture::btcd_setup_fixture(const initializer& setup,
-    bool address_index, const configurator& configure)
+    bool address_index, const configurator& configure, bool start)
   : rpc_setup_fixture(setup,
         [configure](configuration& config) NOEXCEPT
         {
@@ -42,7 +42,7 @@ btcd_setup_fixture::btcd_setup_fixture(const initializer& setup,
 
             if (configure)
                 configure(config);
-        }, address_index)
+        }, address_index, start)
 {
     const auto endpoint = binding();
     client_.connect(endpoint);
