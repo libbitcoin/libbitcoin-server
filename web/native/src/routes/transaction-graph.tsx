@@ -83,6 +83,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
   const [search, setSearch] = useState('');
   const [edge, setEdge] = useState<GraphEdge>();
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   useEffect(() => {
     const element = container.current;
     if (!element) return;
@@ -218,6 +219,10 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
     }));
     setEdge(undefined);
     setSearch('');
+    if (mobileToolsOpen) {
+      if (container.current) container.current.scrollTop = 0;
+      setMobileToolsOpen(false);
+    }
   };
   const add = (ids: string[]) => {
     change((current) => ({
@@ -330,6 +335,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
     <div
       ref={container}
       className="graph-workspace"
+      data-mobile-tools={mobileToolsOpen}
       onKeyDown={(event) => {
         if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable]'))
           return;
@@ -352,6 +358,13 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       }}
     >
       <header className="graph-workspace-header">
+        <Link
+          className="graph-tool graph-mobile-only graph-mobile-back"
+          to={transactionPath(root)}
+          aria-label="Back to transaction"
+        >
+          ←
+        </Link>
         <div>
           <p className="graph-eyebrow">Transaction connections</p>
           <h1>Transaction graph</h1>
@@ -359,7 +372,24 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
             {formatHash(root, 10)}
           </Link>
         </div>
-        <div className="graph-header-actions">
+        <button
+          type="button"
+          className="graph-tool graph-mobile-only"
+          aria-label="Graph tools"
+          aria-expanded={mobileToolsOpen}
+          aria-controls="graph-actions graph-toolbar graph-status graph-canvas-tools"
+          onClick={() => {
+            if (mobileToolsOpen) {
+              if (container.current) container.current.scrollTop = 0;
+              const menu = container.current?.querySelector<HTMLDetailsElement>('details[open]');
+              if (menu) menu.open = false;
+            }
+            setMobileToolsOpen(!mobileToolsOpen);
+          }}
+        >
+          {mobileToolsOpen ? 'Done' : 'Tools'}
+        </button>
+        <div className="graph-header-actions" id="graph-actions">
           <Link className="graph-tool" to={transactionPath(root)}>
             Transaction details
           </Link>
@@ -459,7 +489,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           )}
         </div>
       </header>
-      <div className="graph-workspace-toolbar">
+      <div className="graph-workspace-toolbar" id="graph-toolbar">
         <div className="graph-tool-group" role="group" aria-label="Graph view">
           <button
             type="button"
@@ -509,7 +539,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
             </div>
           )}
         </div>
-        <div className="graph-tool-group">
+        <div className="graph-tool-group graph-history">
           <button
             type="button"
             className="graph-tool"
@@ -539,11 +569,15 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           </button>
           <button
             type="button"
-            className="graph-tool"
+            className="graph-tool graph-inspector-toggle"
             ref={inspectorToggle}
             aria-controls="graph-inspector"
             aria-expanded={state.view.inspector}
             onClick={() => {
+              if (!state.view.inspector) {
+                if (container.current) container.current.scrollTop = 0;
+                setMobileToolsOpen(false);
+              }
               view({ inspector: !state.view.inspector });
             }}
           >
@@ -551,7 +585,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           </button>
         </div>
       </div>
-      <div className="graph-workspace-status">
+      <div className="graph-workspace-status" id="graph-status">
         <span>
           {visible.ids.length} shown · {known.length} known · {state.ids.length} loaded
         </span>

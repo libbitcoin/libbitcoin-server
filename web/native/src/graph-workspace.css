@@ -1,3 +1,7 @@
+.graph-mobile-only,
+.graph-legend .graph-mobile-only {
+  display: none;
+}
 .graph-node,
 .graph-edge {
   cursor: pointer;
@@ -607,33 +611,121 @@
   color: var(--graph-muted);
   font-size: 11px;
 }
-@media (max-width: 899px) {
+@media (max-width: 899px), (pointer: coarse) and (max-height: 500px) {
+  body:has(.graph-workspace) .app-header {
+    display: none;
+  }
+  body:has(.graph-workspace) {
+    overflow: hidden;
+  }
   .graph-workspace {
-    gap: 9px;
+    position: fixed;
+    z-index: 40;
+    inset: 0;
+    height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    gap: 6px;
+    overflow: hidden;
+    overscroll-behavior: contain;
+  }
+  .graph-mobile-only,
+  .graph-legend .graph-mobile-only {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .graph-mobile-back {
+    width: 44px;
+    font-size: 20px;
   }
   .graph-workspace-header h1 {
-    font-size: 1.25rem;
+    font-size: 1.125rem;
   }
   .graph-workspace-header {
-    align-items: start;
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    align-items: center;
     gap: 8px;
   }
+  .graph-eyebrow {
+    display: none;
+  }
   .graph-header-actions {
+    grid-column: 1 / -1;
     gap: 5px;
+  }
+  .graph-menu {
+    position: static;
+  }
+  .graph-menu > div {
+    left: 0;
+    right: 0;
+    min-width: 0;
   }
   .graph-header-actions > a,
   .graph-fullscreen {
     display: none;
   }
   .graph-workspace-toolbar {
-    gap: 7px;
+    gap: 6px;
+    padding-block: 6px;
+    flex-shrink: 0;
+  }
+  .graph-history {
+    margin-left: auto;
+  }
+  .graph-workspace[data-mobile-tools='false'] .graph-header-actions,
+  .graph-workspace[data-mobile-tools='false'] .graph-search,
+  .graph-workspace[data-mobile-tools='false'] .graph-history > :not(.graph-inspector-toggle),
+  .graph-workspace[data-mobile-tools='false'] .graph-workspace-status > label,
+  .graph-workspace[data-mobile-tools='false'] .graph-workspace-status > .graph-tool,
+  .graph-workspace[data-mobile-tools='false'] .graph-canvas-tools > label,
+  .graph-workspace[data-mobile-tools='false'] .graph-center-tool,
+  .graph-workspace[data-mobile-tools='false'] > .graph-semantics {
+    display: none;
+  }
+  .graph-workspace[data-mobile-tools='true'] {
+    overflow-y: auto;
+  }
+  .graph-workspace[data-mobile-tools='true'] > * {
+    flex-shrink: 0;
+  }
+  .graph-workspace[data-mobile-tools='true'] .graph-workspace-header {
+    position: sticky;
+    top: 0;
+    z-index: 35;
+    background: var(--theme-background);
+  }
+  .graph-workspace[data-mobile-tools='true'] .graph-workspace-body {
+    min-height: 340px;
+  }
+  .graph-workspace[data-mobile-tools='true'] .graph-inspector {
+    display: none;
   }
   .graph-search {
+    flex-basis: 100%;
     max-width: none;
+    min-width: 0;
+  }
+  .graph-search-results button,
+  .graph-search-results > span {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .graph-workspace-status {
-    gap: 8px;
+    gap: 6px;
     font-size: 10px;
+    flex-shrink: 0;
+    justify-content: space-between;
+  }
+  .graph-discovery-detail {
+    flex-shrink: 0;
+    max-height: 30dvh;
+    overflow: auto;
+  }
+  .graph-notice {
+    flex-shrink: 0;
   }
   .graph-workspace-status > label:not(.graph-live) {
     flex-basis: 100%;
@@ -648,22 +740,76 @@
   .graph-workspace-body.graph-inspector-open {
     grid-template-columns: minmax(0, 1fr);
   }
+  .graph-workspace-body,
+  .graph-stage,
+  .graph-canvas-wrap {
+    min-height: 0;
+  }
   .graph-canvas-tools {
-    padding: 8px;
-    gap: 8px;
+    padding: 6px;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .graph-canvas-tools > .graph-tool-group {
+    flex: 1;
+    justify-content: flex-end;
+    gap: 6px;
   }
   .graph-canvas-tools .graph-tool {
-    padding: 7px 8px;
+    padding: 6px 8px;
+    min-width: 44px;
+  }
+  .graph-legend {
+    flex-shrink: 0;
+    gap: 8px;
+    padding: 6px;
+  }
+  .graph-mobile-gesture-hint {
+    flex-basis: 100%;
+    margin: 0;
   }
   .graph-inspector {
     position: fixed;
     z-index: 45;
-    inset: auto 8px 8px;
-    max-height: 54dvh;
+    inset: auto max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    max-height: min(75dvh, calc(100dvh - 16px - env(safe-area-inset-top)));
     box-shadow: 0 -10px 45px #0005;
   }
+  .graph-panel-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    flex-shrink: 0;
+  }
+  .graph-panel-tabs button {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .graph-inspector-content {
-    max-height: calc(54dvh - 110px);
+    max-height: none;
+    overscroll-behavior: contain;
+    padding: 12px;
+  }
+  .graph-inspector-heading {
+    flex-shrink: 0;
+    padding: 8px 12px;
+  }
+  .graph-tool,
+  .graph-panel-tabs button,
+  .graph-menu summary,
+  .graph-menu button,
+  .graph-header-actions > button,
+  .graph-inspector button,
+  .graph-search-results button {
+    min-height: 44px;
+  }
+  .graph-header-actions > button,
+  .graph-inspector-heading > button {
+    min-width: 44px;
+  }
+  .graph-workspace-status > .graph-status-button {
+    min-height: 32px;
   }
   .graph-gesture-hint {
     display: none !important;
@@ -675,6 +821,25 @@
   .graph-search input,
   .graph-form-row select {
     font-size: 16px;
+  }
+}
+@media (min-width: 560px) and (max-width: 899px) and (max-height: 500px),
+  (min-width: 560px) and (pointer: coarse) and (max-height: 500px) {
+  .graph-workspace[data-mobile-tools='false'] .graph-workspace-header {
+    margin-right: 266px;
+    min-height: 44px;
+  }
+  .graph-workspace[data-mobile-tools='false'] .graph-workspace-toolbar {
+    position: absolute;
+    top: max(8px, env(safe-area-inset-top));
+    right: max(8px, env(safe-area-inset-right));
+    width: 260px;
+    padding: 0;
+    border: 0;
+  }
+  .graph-legend .graph-mobile-gesture-hint {
+    flex-basis: auto;
+    margin-left: auto;
   }
 }
 @media (prefers-reduced-motion: reduce) {
