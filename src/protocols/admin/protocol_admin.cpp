@@ -376,28 +376,28 @@ bool protocol_admin::handle_log(const code& ec, uint8_t level, time_t zulu,
 }
 
 bool protocol_admin::handle_event(const code& ec, uint8_t event_,
-    uint64_t value, const logger::time& point) NOEXCEPT
+    const logger::event_value& value, const logger::time& point) NOEXCEPT
 {
     if (stopped(ec))
         return false;
 
     if (websocket())
     {
-        POST(do_event, event_, to_zulu(point), value);
+        POST(do_event, event_, to_zulu(point), logger::to_integer(value));
     }
 
     return true;
 }
 
 bool protocol_admin::handle_mining(const code& ec, uint8_t event_,
-    uint64_t value, const logger::time&) NOEXCEPT
+    const logger::event_value& value, const logger::time&) NOEXCEPT
 {
     if (stopped(ec))
         return false;
 
     if (websocket())
     {
-        POST(do_mining, event_, value);
+        POST(do_mining, event_, logger::to_integer(value));
     }
 
     return true;

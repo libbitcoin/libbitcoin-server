@@ -77,9 +77,11 @@ protected:
 
     bool handle_log(const code& ec, uint8_t level, time_t zulu,
         const std::string& message) NOEXCEPT;
-    bool handle_event(const code& ec, uint8_t event_, uint64_t value,
+    bool handle_event(const code& ec, uint8_t event_,
+        const network::logger::event_value& value,
         const network::logger::time& point) NOEXCEPT;
-    bool handle_mining(const code& ec, uint8_t event_, uint64_t value,
+    bool handle_mining(const code& ec, uint8_t event_,
+        const network::logger::event_value& value,
         const network::logger::time& point) NOEXCEPT;
 
     /// Interface handlers.
