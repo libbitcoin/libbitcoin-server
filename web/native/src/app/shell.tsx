@@ -45,7 +45,7 @@ export function AppShell() {
 
   return (
     <div className="bg-background text-textPrimary min-h-screen">
-      <header className="border-accent/30 bg-surface/90 border-b backdrop-blur">
+      <header className="app-header border-accent/30 bg-surface/90 border-b backdrop-blur">
         <div className="mx-auto max-w-7xl px-4 py-4">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-4">
             <div className="order-1 flex flex-col">

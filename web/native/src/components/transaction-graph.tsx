@@ -296,7 +296,7 @@ export function TransactionGraph({
   const miniHeight = bounds.bottom - bounds.top;
   return (
     <div className="graph-stage">
-      <div className="graph-canvas-tools">
+      <div className="graph-canvas-tools" id="graph-canvas-tools">
         <label>
           <input
             type="checkbox"
@@ -342,7 +342,7 @@ export function TransactionGraph({
           </button>
           <button
             type="button"
-            className="graph-tool"
+            className="graph-tool graph-center-tool"
             onClick={() => {
               center(selected, Math.max(0.8, camera.zoom));
             }}
@@ -407,7 +407,10 @@ export function TransactionGraph({
             pointers.current.delete(event.pointerId);
           }}
           onLostPointerCapture={(event) => {
-            pointers.current.delete(event.pointerId);
+            // Touch capture transfers from the tapped SVG child to the canvas.
+            // Its bubbling lost-capture event must not end the active gesture.
+            if (!event.currentTarget.hasPointerCapture(event.pointerId))
+              pointers.current.delete(event.pointerId);
           }}
           onClickCapture={(event) => {
             if (dragged.current) {
@@ -772,6 +775,9 @@ export function TransactionGraph({
           Unconfirmable
         </span>
         <span className="graph-gesture-hint">Drag to pan · scroll or pinch to zoom</span>
+        <span className="graph-mobile-only graph-mobile-gesture-hint">
+          Drag to pan · pinch to zoom
+        </span>
       </div>
     </div>
   );

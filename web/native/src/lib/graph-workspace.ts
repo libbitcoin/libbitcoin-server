@@ -36,7 +36,11 @@ export interface GraphWorkspace {
 export const defaultGraphView = (root: string): GraphView =>
   graphViewSchema.parse({
     selected: root,
-    inspector: !(globalThis.innerWidth < 900),
+    inspector: !(
+      globalThis.innerWidth < 900 ||
+      (typeof globalThis.matchMedia === 'function' &&
+        globalThis.matchMedia('(pointer: coarse) and (max-height: 500px)').matches)
+    ),
   });
 
 export function normalizeWorkspace(root: string, value: GraphWorkspace): GraphWorkspace {
