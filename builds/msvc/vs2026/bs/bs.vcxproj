@@ -135,6 +135,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\app\providers.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\chart-editor.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\chart-layout-actions.tsx" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\error-notice.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\event-view.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\fit-hash.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\fleet-chart.tsx" />
@@ -147,6 +148,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\overview.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\pool-fee-histogram.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\settings.tsx" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\spinner.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\sync-status-notifier.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\telemetry-dashboard.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\theme-select.tsx" />
@@ -163,12 +165,14 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\clipboard.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\dashboard-view.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\endpoints.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\error-text.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\event-window.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\fee-histogram.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\format.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\live-metrics.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\log-settings.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\log-window.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\metric-families.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining-metrics.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\axis.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining\fleet.ts" />
@@ -177,9 +181,10 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\native-client.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\native-contract.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\pool-rates.ts" />
-    <None Include="..\..\..\..\web\admin_dashboard\src\lib\prometheus.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\reconnecting-websocket.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\request-pool.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\signal-catalog.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\socket-query.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\stream-window.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\styles.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\sync-fill.ts" />
@@ -206,11 +211,11 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\format.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\live-metrics.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\log-window.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\metric-families.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\fleet.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\format.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\state.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts" />
-    <None Include="..\..\..\..\web\admin_dashboard\test\lib\prometheus.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet-opener.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.json" />
@@ -233,6 +238,7 @@
     <None Include="..\..\..\..\web\native\src\components\branch-notice.tsx" />
     <None Include="..\..\..\..\web\native\src\components\command-palette.tsx" />
     <None Include="..\..\..\..\web\native\src\components\copy-button.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\error-notice.tsx" />
     <None Include="..\..\..\..\web\native\src\components\fee-chart.tsx" />
     <None Include="..\..\..\..\web\native\src\components\fit-hash.tsx" />
     <None Include="..\..\..\..\web\native\src\components\graph-inspector.tsx" />
@@ -247,6 +253,7 @@
     <None Include="..\..\..\..\web\native\src\components\pool-strand.tsx" />
     <None Include="..\..\..\..\web\native\src\components\qr-code.tsx" />
     <None Include="..\..\..\..\web\native\src\components\relative-time.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\rollup-card.tsx" />
     <None Include="..\..\..\..\web\native\src\components\save-bookmark.tsx" />
     <None Include="..\..\..\..\web\native\src\components\search-bar.tsx" />
     <None Include="..\..\..\..\web\native\src\components\sort-header.tsx" />
@@ -261,10 +268,13 @@
     <None Include="..\..\..\..\web\native\src\components\view-frame.tsx" />
     <None Include="..\..\..\..\web\native\src\graph-workspace.css" />
     <None Include="..\..\..\..\web\native\src\index.css" />
+    <None Include="..\..\..\..\web\native\src\lib\account-txs.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\address-feed.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\client.tsx" />
     <None Include="..\..\..\..\web\native\src\lib\api\errors.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin-mapper.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\api\request-pool.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts" />
     <None Include="..\..\..\..\web\native\src\lib\graph-export.ts" />
     <None Include="..\..\..\..\web\native\src\lib\graph-package.ts" />
@@ -341,6 +351,7 @@
     <None Include="..\..\..\..\web\native\src\vendor\mining-pools\pools.json" />
     <None Include="..\..\..\..\web\native\src\vite-env.d.ts" />
     <None Include="..\..\..\..\web\native\tailwind.config.js" />
+    <None Include="..\..\..\..\web\native\test\lib\address-feed.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\miner.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\mining.test.ts" />
@@ -350,6 +361,7 @@
     <None Include="..\..\..\..\web\native\test\lib\mining\sv2.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\template.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\output-feed.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\request-pool.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\block-line.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\coinbase.test.ts" />
