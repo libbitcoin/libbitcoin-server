@@ -738,6 +738,17 @@ def test_notify_time_and_version(job: list):
 
 # ─── mining.suggest_difficulty / mining.suggest_target ───────────────────────
 
+def raised(initial: float, job: list, factor: int) -> float:
+    """
+    The initial difficulty raised by the factor. Skips where that exceeds the
+    block difficulty (regtest), as a job is issued at the lesser of the two.
+    """
+    difficulty = initial * factor
+    if share_target(difficulty) < expand(int(job[6], 16)):
+        pytest.skip("raised difficulty exceeds the block difficulty")
+    return difficulty
+
+
 def test_suggest_difficulty_refreshes_job(client: StratumClient,
                                           stratum_v1_config: dict):
     """
@@ -747,10 +758,11 @@ def test_suggest_difficulty_refreshes_job(client: StratumClient,
     subscribed(client, stratum_v1_config)
     initial = client.notification("mining.set_difficulty")["params"][0]
     first = client.notification("mining.notify")["params"]
-    response = client.call("mining.suggest_difficulty", [initial * 4])
+    difficulty = raised(initial, first, 4)
+    response = client.call("mining.suggest_difficulty", [difficulty])
     assert response["result"] is True
     assert client.notification("mining.set_difficulty")["params"][0] == \
-        pytest.approx(initial * 4)
+        pytest.approx(difficulty)
     refreshed = client.notification("mining.notify")["params"]
     assert refreshed[0] != first[0]
     assert refreshed[1:7] == first[1:7]
@@ -762,13 +774,14 @@ def test_suggest_difficulty_floored_at_minimum(client: StratumClient,
                                                stratum_v1_config: dict):
     subscribed(client, stratum_v1_config)
     initial = client.notification("mining.set_difficulty")["params"][0]
-    client.notification("mining.notify")
-    client.call("mining.suggest_difficulty", [initial * 4])
+    job = client.notification("mining.notify")["params"]
+    difficulty = raised(initial, job, 4)
+    client.call("mining.suggest_difficulty", [difficulty])
     client.notification("mining.set_difficulty")
     response = client.call("mining.suggest_difficulty", [0])
     assert response["result"] is True
     floored = client.notification("mining.set_difficulty")["params"][0]
-    assert 0 < floored <= initial * 4
+    assert 0 < floored <= difficulty
 
 
 def test_suggest_difficulty_before_subscribe(client: StratumClient):
@@ -779,12 +792,13 @@ def test_suggest_difficulty_before_subscribe(client: StratumClient):
 def test_suggest_target(client: StratumClient, stratum_v1_config: dict):
     subscribed(client, stratum_v1_config)
     initial = client.notification("mining.set_difficulty")["params"][0]
-    client.notification("mining.notify")
-    target = share_target(initial * 8)
+    job = client.notification("mining.notify")["params"]
+    raise_to = raised(initial, job, 8)
+    target = share_target(raise_to)
     response = client.call("mining.suggest_target", [f"{target:064x}"])
     assert response["result"] is True
     difficulty = client.notification("mining.set_difficulty")["params"][0]
-    assert difficulty == pytest.approx(initial * 8, rel=1e-3)
+    assert difficulty == pytest.approx(raise_to, rel=1e-3)
 
 
 def test_suggest_target_malformed(client: StratumClient):
