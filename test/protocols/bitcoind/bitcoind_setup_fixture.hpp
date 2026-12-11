@@ -557,7 +557,7 @@ struct bitcoind_longpoll_setup_fixture
         }, [](configuration& config)
         {
             config.node.currency_window_minutes = 0;
-            config.node.pool.template_interval_seconds = 1;
+            config.node.mine.template_interval_seconds = 1;
         }, true)
     {
     }

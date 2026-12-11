@@ -24,6 +24,8 @@
 #include <bitcoin/server/settings.hpp>
 #include <bitcoin/server/version.hpp>
 #include <bitcoin/server/channels/channel.hpp>
+#include <bitcoin/server/channels/channel_accounting.hpp>
+#include <bitcoin/server/channels/channel_admin.hpp>
 #include <bitcoin/server/channels/channel_bitcoind.hpp>
 #include <bitcoin/server/channels/channel_btcd.hpp>
 #include <bitcoin/server/channels/channel_electrum.hpp>
@@ -75,6 +77,7 @@
 #include <bitcoin/server/parsers/native_target.hpp>
 #include <bitcoin/server/parsers/parsers.hpp>
 #include <bitcoin/server/protocols/protocol.hpp>
+#include <bitcoin/server/protocols/protocol_accounting.hpp>
 #include <bitcoin/server/protocols/protocol_admin.hpp>
 #include <bitcoin/server/protocols/protocol_bitcoind.hpp>
 #include <bitcoin/server/protocols/protocol_bitcoind_blockchain.hpp>

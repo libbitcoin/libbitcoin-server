@@ -59,6 +59,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/parser.cpp \
     ${srcdir}/../../src/server_node.cpp \
     ${srcdir}/../../src/settings.cpp \
+    ${srcdir}/../../src/channels/channel_accounting.cpp \
     ${srcdir}/../../src/channels/channel_bitcoind.cpp \
     ${srcdir}/../../src/channels/channel_mining.cpp \
     ${srcdir}/../../src/error/bitcoind_error_t.cpp \
@@ -80,6 +81,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/protocol.cpp \
     ${srcdir}/../../src/protocols/protocol_html.cpp \
     ${srcdir}/../../src/protocols/protocol_http.cpp \
+    ${srcdir}/../../src/protocols/accounting/protocol_accounting.cpp \
     ${srcdir}/../../src/protocols/admin/protocol_admin.cpp \
     ${srcdir}/../../src/protocols/bitcoind/protocol_bitcoind.cpp \
     ${srcdir}/../../src/protocols/bitcoind/protocol_bitcoind_blockchain.cpp \
@@ -200,6 +202,8 @@ include_bitcoin_server_channelsdir = \
 
 include_bitcoin_server_channels_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/channels/channel.hpp \
+    ${srcdir}/../../include/bitcoin/server/channels/channel_accounting.hpp \
+    ${srcdir}/../../include/bitcoin/server/channels/channel_admin.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_bitcoind.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_btcd.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_electrum.hpp \
@@ -278,6 +282,7 @@ include_bitcoin_server_protocolsdir = \
 
 include_bitcoin_server_protocols_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol.hpp \
+    ${srcdir}/../../include/bitcoin/server/protocols/protocol_accounting.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_admin.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_bitcoind.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_bitcoind_blockchain.hpp \

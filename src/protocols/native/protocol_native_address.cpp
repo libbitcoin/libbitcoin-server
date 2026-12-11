@@ -64,12 +64,12 @@ void protocol_native::handle_get_address(const code& ec, interface::address,
     }
 
     PARALLEL(do_get_address, media, turbo && turbo_, hash, hash_cptr{},
-        gate());
+        zero, gate());
 }
 
 // private
 void protocol_native::do_get_address(uint8_t media, bool turbo,
-    const hash_cptr& hash, const hash_cptr& subscribed,
+    const hash_cptr& hash, const hash_cptr& subscribed, uint64_t id,
     const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
@@ -80,12 +80,12 @@ void protocol_native::do_get_address(uint8_t media, bool turbo,
         *pending, *hash, options().maximum_history, turbo))
     {
         POST(complete_get_address, ec, media, database::outpoints{}, false,
-            subscribed, gate);
+            subscribed, id, gate);
         return;
     }
 
     get_states(to_shared(database::pending_output::to_txs(*pending)), true,
-        BIND(finish_get_address, _1, _2, media, set, pending, subscribed,
+        BIND(finish_get_address, _1, _2, media, set, pending, subscribed, id,
             gate));
 }
 
@@ -94,7 +94,8 @@ void protocol_native::finish_get_address(const code& ec,
     const node::pool_states_cptr& states, uint8_t media,
     const std::shared_ptr<database::outpoints>& set,
     const std::shared_ptr<database::pending_outputs>& pending,
-    const hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT
+    const hash_cptr& subscribed, uint64_t id,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
@@ -104,13 +105,13 @@ void protocol_native::finish_get_address(const code& ec,
         result = database::error::integrity;
 
     POST(complete_get_address, result, media, std::move(*set), unconfirmed,
-        subscribed, gate);
+        subscribed, id, gate);
 }
 
 // This is shared by the three get_address... methods.
 void protocol_native::complete_get_address(const code& ec, uint8_t media,
     const database::outpoints& set, bool unconfirmed,
-    const hash_cptr& subscribed,
+    const hash_cptr& subscribed, uint64_t id,
     const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -119,7 +120,7 @@ void protocol_native::complete_get_address(const code& ec, uint8_t media,
         return;
 
     if (subscribed)
-        subscribed_address(ec, *subscribed, set, unconfirmed);
+        subscribed_address(ec, *subscribed, id, set, unconfirmed);
 
     if (ec == database::error::depth_limited)
     {
@@ -189,7 +190,7 @@ void protocol_native::do_get_address_confirmed(uint8_t media, bool turbo,
     auto ec = query.get_confirmed_unspent_outpoints(stopping_, set, *hash,
         options().maximum_history, turbo);
     POST(complete_get_address, ec, media, std::move(set), false, hash_cptr{},
-        gate);
+        zero, gate);
 }
 
 // handle_get_address_unconfirmed
@@ -225,13 +226,13 @@ void protocol_native::do_get_address_unconfirmed(uint8_t media, bool turbo,
         *set, *pending, *hash, options().maximum_history, turbo))
     {
         POST(complete_get_address, ec, media, database::outpoints{}, false,
-            hash_cptr{}, gate);
+            hash_cptr{}, zero, gate);
         return;
     }
 
     get_states(to_shared(database::pending_output::to_txs(*pending)), true,
         BIND(finish_get_address, _1, _2, media, set, pending, hash_cptr{},
-            gate));
+            zero, gate));
 }
 
 // handle_get_address_balance
@@ -341,23 +342,26 @@ void protocol_native::handle_get_address_subscribe(const code& ec,
         hold_address(*hash);
 
     auto& state = subscription->second;
+    state.id = ++subscription_id_;
     state.turbo = turbo && turbo_;
     state.scanning = true;
     state.queued = false;
 
     address_subscribe_.store(static_cast<media_type>(media), relaxed);
-    PARALLEL(do_get_address, media, state.turbo, hash, hash, gate());
+    PARALLEL(do_get_address, media, state.turbo, hash, hash, state.id,
+        gate());
 }
 
 // The outpoints of a subscribed address, its touches during the scan queued.
 void protocol_native::subscribed_address(const code& ec,
-    const hash_digest& key, const database::outpoints& set,
+    const hash_digest& key, uint64_t id, const database::outpoints& set,
     bool unconfirmed) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     const auto subscription = address_subscriptions_.find(key);
-    if (subscription == address_subscriptions_.end())
+    if (subscription == address_subscriptions_.end() ||
+        subscription->second.id != id)
         return;
 
     if (ec)
@@ -391,10 +395,10 @@ void protocol_native::update_address(const hash_digest& key) NOEXCEPT
     }
 
     state.scanning = true;
-    PARALLEL(do_update_address, to_shared(key), state.turbo);
+    PARALLEL(do_update_address, to_shared(key), state.id, state.turbo);
 }
 
-void protocol_native::do_update_address(const hash_cptr& key,
+void protocol_native::do_update_address(const hash_cptr& key, uint64_t id,
     bool turbo) NOEXCEPT
 {
     BC_ASSERT(!stranded());
@@ -404,17 +408,17 @@ void protocol_native::do_update_address(const hash_cptr& key,
     if (const auto ec = archive().get_address_outpoints(stopping_, *set,
         *pending, *key, options().maximum_history, turbo))
     {
-        POST(complete_update_address, ec, key, database::outpoints{},
+        POST(complete_update_address, ec, key, id, database::outpoints{},
             std::vector<address_removal>{}, false);
         return;
     }
 
     get_states(to_shared(database::pending_output::to_txs(*pending)), true,
-        BIND(finish_update_address, _1, _2, key, set, pending));
+        BIND(finish_update_address, _1, _2, key, id, set, pending));
 }
 
 void protocol_native::finish_update_address(const code& ec,
-    const node::pool_states_cptr& states, const hash_cptr& key,
+    const node::pool_states_cptr& states, const hash_cptr& key, uint64_t id,
     const std::shared_ptr<database::outpoints>& set,
     const std::shared_ptr<database::pending_outputs>& pending) NOEXCEPT
 {
@@ -442,13 +446,13 @@ void protocol_native::finish_update_address(const code& ec,
     if (!result && !node::query::filter_outpoints(*set, *pending, *states))
         result = database::error::integrity;
 
-    POST(complete_update_address, result, key, std::move(*set),
+    POST(complete_update_address, result, key, id, std::move(*set),
         std::move(pooled), unconfirmed);
 }
 
 // Outpoints added to or removed from a subscribed address are notified.
 void protocol_native::complete_update_address(const code& ec,
-    const hash_cptr& key, const database::outpoints& set,
+    const hash_cptr& key, uint64_t id, const database::outpoints& set,
     const std::vector<address_removal>& states, bool unconfirmed) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -457,7 +461,8 @@ void protocol_native::complete_update_address(const code& ec,
         return;
 
     const auto subscription = address_subscriptions_.find(*key);
-    if (subscription == address_subscriptions_.end())
+    if (subscription == address_subscriptions_.end() ||
+        subscription->second.id != id)
         return;
 
     auto& state = subscription->second;

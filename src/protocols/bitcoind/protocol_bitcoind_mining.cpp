@@ -469,7 +469,8 @@ void protocol_bitcoind_mining::organize_block(const header_cptr& header,
     channel_->credit_share(
         {
             header->bits(), parent, true, false,
-            to_shared(node::mining_pool::solution{ header, block, {}, {} })
+            to_shared(node::mining_pool::solution{ header, block, {}, {} }),
+            header->hash()
         },
         std::move(handler));
 }

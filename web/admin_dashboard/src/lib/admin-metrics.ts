@@ -1,5 +1,7 @@
+import { errorText } from './error-text';
 import { z } from 'zod';
-import { parseMetrics, sampleKey, type MetricFamily } from './prometheus';
+import { parseMetrics, sampleKey, type MetricFamily } from './metric-families';
+import { SocketQueryError, socketQuery } from './socket-query';
 
 export const ADMIN_METRICS_POLL_MS = 5_000;
 export const ADMIN_METRICS_STALE_MS = 15_000;
@@ -489,7 +491,7 @@ export class AdminMetricsTracker {
   }
 }
 
-// One HTTP poll serves both chart history and the raw Metrics view. Requests
+// One poll serves both chart history and the raw Metrics view. Requests
 // never overlap, include a body-read deadline, and cannot publish after stop.
 export function pollAdminMetrics(
   endpoint: string,
@@ -510,15 +512,14 @@ export function pollAdminMetrics(
     }, REQUEST_TIMEOUT_MS);
     try {
       host ??= await fetchHost(endpoint, request.signal);
-      const response = await fetch(`${endpoint.replace(/\/$/u, '')}/v1/metrics?format=text`, {
-        signal: request.signal,
-        cache: 'no-store',
+      const text = await socketQuery(endpoint, '/v1/metrics?format=json', request.signal).catch((error: unknown) => {
+        if (error instanceof SocketQueryError && error.status === 404) return null;
+        throw error;
       });
-      if (response.status === 404) {
+      if (text === null) {
         if (!stopped) receive({ status: 'disabled', time: now() });
       } else {
-        if (!response.ok) throw new Error(`${String(response.status)} ${response.statusText}`);
-        const families = parseMetrics(await response.text());
+        const families = parseMetrics(text);
         if (!stopped && !request.signal.aborted) {
           receive({ status: 'ready', families, previous, host, time: now() });
           previous = new Map(
@@ -535,9 +536,7 @@ export function pollAdminMetrics(
           time: now(),
           message: request.signal.aborted
             ? 'Metrics request timed out'
-            : error instanceof Error
-              ? error.message
-              : 'Unreachable',
+            : errorText(error),
         });
     } finally {
       clearTimeout(deadline);
@@ -558,11 +557,13 @@ export function pollAdminMetrics(
 
 // The host, from the admin section of the configuration.
 async function fetchHost(endpoint: string, signal: AbortSignal): Promise<AdminHost | null> {
-  const response = await fetch(`${endpoint.replace(/\/$/u, '')}/v1/configuration?format=json`, {
-    signal,
-    cache: 'no-store',
-  });
-  if (!response.ok) return null;
-  const parsed = hostSchema.safeParse(await response.json());
+  let text: string;
+  try {
+    text = await socketQuery(endpoint, '/v1/configuration?format=json', signal);
+  } catch (error) {
+    if (error instanceof SocketQueryError) return null;
+    throw error;
+  }
+  const parsed = hostSchema.safeParse(JSON.parse(text));
   return parsed.success ? parsed.data.admin : null;
 }

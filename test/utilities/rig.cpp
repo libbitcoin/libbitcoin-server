@@ -51,7 +51,7 @@ BC_AUTO_TEST_CASE(rig__construct__difficulty__expected)
 {
     const server::rig channel{ 2.5 };
     BC_REQUIRE(channel.extranonce().empty());
-    BC_REQUIRE(channel.link().is_terminal());
+    BC_REQUIRE(!channel.id());
     BC_REQUIRE(channel.workers().empty());
     BC_REQUIRE_EQUAL(channel.difficulty(), 2.5);
     BC_REQUIRE_EQUAL(channel.notified(), 0.0);
@@ -211,11 +211,11 @@ BC_AUTO_TEST_CASE(rig__superseded__same_previous__false)
     BC_REQUIRE(!channel.superseded(1));
 }
 
-BC_AUTO_TEST_CASE(rig__set_link__link__expected)
+BC_AUTO_TEST_CASE(rig__set_id__id__expected)
 {
     server::rig channel{ 1.0 };
-    channel.set_link(42);
-    BC_REQUIRE_EQUAL(channel.link().value, 42u);
+    channel.set_id(42);
+    BC_REQUIRE_EQUAL(channel.id().value(), 42u);
 }
 
 BC_AUTO_TEST_CASE(rig__set_identity__registration__identity_and_extranonce)
@@ -264,9 +264,9 @@ BC_AUTO_TEST_CASE(rig__get_worker__added__link_terminal_until_set)
 {
     server::rig channel{ 1.0 };
     channel.add_worker("name", { "label" });
-    BC_REQUIRE(channel.get_worker("name").link.is_terminal());
-    channel.get_worker("name").link = 42;
-    BC_REQUIRE_EQUAL(channel.workers().at("name").link.value, 42u);
+    BC_REQUIRE(!channel.get_worker("name").id);
+    channel.get_worker("name").id = 42;
+    BC_REQUIRE_EQUAL(channel.workers().at("name").id.value(), 42u);
 }
 
 BC_AUTO_TEST_CASE(rig__add_worker__new__worker)

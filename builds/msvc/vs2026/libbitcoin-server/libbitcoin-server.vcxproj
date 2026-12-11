@@ -113,6 +113,7 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\..\..\src\channels\channel_accounting.cpp" />
     <ClCompile Include="..\..\..\..\src\channels\channel_bitcoind.cpp" />
     <ClCompile Include="..\..\..\..\src\channels\channel_mining.cpp" />
     <ClCompile Include="..\..\..\..\src\configuration.cpp" />
@@ -134,6 +135,7 @@
     <ClCompile Include="..\..\..\..\src\parsers\esplora_target.cpp" />
     <ClCompile Include="..\..\..\..\src\parsers\native_query.cpp" />
     <ClCompile Include="..\..\..\..\src\parsers\native_target.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\accounting\protocol_accounting.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\admin\protocol_admin.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\bitcoind\protocol_bitcoind_blockchain.cpp" />
@@ -220,6 +222,8 @@
   <ItemGroup>
     <ClInclude Include="..\..\..\..\include\bitcoin\server.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_accounting.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_admin.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_bitcoind.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_btcd.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_electrum.hpp" />
@@ -276,6 +280,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\parsers.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\preprocessor.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_accounting.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_admin.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_bitcoind.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_bitcoind_blockchain.hpp" />

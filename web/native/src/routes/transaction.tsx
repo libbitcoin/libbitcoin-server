@@ -1,9 +1,10 @@
+import { ErrorLine, ErrorPanel } from '@/components/error-notice';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { RollupCard } from '@/components/rollup-card';
 import { CopyButton } from '@/components/copy-button';
 import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { StatusPill } from '@/components/status-pill';
-import { SpinnerIcon } from '@/components/spinner';
+import { Spinner } from '@/components/spinner';
 import { LiveStatus } from '@/components/live-status';
 import { useOutputFeed } from '@/lib/hooks/useOutputFeed';
 import type { OutputPoint } from '@/lib/output-feed';
@@ -201,18 +202,7 @@ export function TransactionPage() {
   return (
     <div className="space-y-8">
       {hasError ? (
-        <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Could not load transaction</p>
-          <p className="text-textMuted mt-1 break-words">
-            {error instanceof Error ? error.message : 'Unknown error'}
-          </p>
-          <Link
-            to={dashboardPath()}
-            className="text-accent hover:text-accentSecondary mt-2 inline-block"
-          >
-            Return to dashboard
-          </Link>
-        </div>
+        <ErrorPanel title="Could not load transaction" error={error} />
       ) : null}
       <header className={PAGE_HEADER}>
         <div className="min-w-0">
@@ -300,10 +290,10 @@ export function TransactionPage() {
       </RollupCard>
 
       {tx && targetKind && !targetAvailable && (
-        <p role="alert" className="text-accentSecondary text-sm">
+        <ErrorLine>
           {targetKind === 'input' ? 'Input' : 'Output'} {targetIndex} does not exist in this
           transaction.
-        </p>
+        </ErrorLine>
       )}
 
       <section className="grid gap-6 lg:grid-cols-2">
@@ -313,10 +303,14 @@ export function TransactionPage() {
           </header>
           <div className="divide-accentSecondary/30 divide-y">
             {!detailTx && detailLoading && (
-              <p className="text-textMuted px-4 py-4 text-sm">Loading inputs…</p>
+              <p className="px-4 py-4">
+                <Spinner label="Loading inputs…" />
+              </p>
             )}
             {pruned && prunedInputsLoading && (
-              <p className="text-textMuted px-4 py-4 text-sm">Loading inputs…</p>
+              <p className="px-4 py-4">
+                <Spinner label="Loading inputs…" />
+              </p>
             )}
             {pruned && prunedInputsIsError && (
               <p className="text-textMuted px-4 py-4 text-sm">Inputs are pruned at this height.</p>
@@ -358,10 +352,7 @@ export function TransactionPage() {
                 className="text-accent hover:text-accentSecondary text-xs disabled:cursor-wait disabled:opacity-60"
               >
                 {spendsQuery.isFetching ? (
-                  <>
-                    <SpinnerIcon className="mr-1.5 h-3 w-3" />
-                    Checking spend status…
-                  </>
+                  <Spinner label="Checking spend status…" className="" />
                 ) : (
                   'Refresh spend status'
                 )}
@@ -370,7 +361,9 @@ export function TransactionPage() {
           </header>
           <div className="divide-accentSecondary/30 divide-y">
             {!tx && (headerLoading || detailLoading) && (
-              <p className="text-textMuted px-4 py-4 text-sm">Loading outputs…</p>
+              <p className="px-4 py-4">
+                <Spinner label="Loading outputs…" />
+              </p>
             )}
             {tx?.outputs.map((output) => {
               const key = outputKey(output);
@@ -604,7 +597,7 @@ function TransactionOutputRow({
           ) : spenders && !unspendable ? (
             <span className="text-emerald-300">Unspent</span>
           ) : spendLoading ? (
-            'Checking spend status…'
+            <Spinner label="Checking spend status…" className="" />
           ) : spend?.status === 'spent' ? (
             <Link
               to={transactionInputPath(spend.txid, spend.inputIndex)}
@@ -731,7 +724,7 @@ function ScriptDetail({
   const query = kind === 'input' ? input : output;
   const value = !hex
     ? (script.mnemonic ?? '')
-    : script.hex ?? (query.isError ? 'Script unavailable' : query.data ?? 'Loading…');
+    : script.hex ?? (query.isError ? 'Script unavailable' : query.data);
 
   return (
     <div className="space-y-1">
@@ -749,7 +742,7 @@ function ScriptDetail({
         </button>
       </p>
       <code className="text-textMuted bg-inset block rounded px-2 py-1 font-mono text-[11px] break-all">
-        {value || '(empty)'}
+        {value === undefined ? <Spinner label="Loading…" className="" /> : value || '(empty)'}
       </code>
     </div>
   );

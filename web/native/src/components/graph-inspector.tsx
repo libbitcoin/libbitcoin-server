@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Spinner } from '@/components/spinner';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { fetchGraphSpenders, type GraphTransaction } from '@/lib/api/transaction-graph';
@@ -229,7 +230,7 @@ function GraphOutput({
       </button>
       {open && (
         <>
-          {query.isPending && <p role="status">Looking up spenders…</p>}
+          {query.isPending && <Spinner label="Looking up spenders…" />}
           {query.isError && (
             <div role="alert">
               <p>Spenders could not be checked{query.data ? '; the list may be stale' : ''}.</p>

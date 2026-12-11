@@ -217,6 +217,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\chart-layout-actions.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\error-notice.tsx">
+      <Filter>web\admin_dashboard\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\components\event-view.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
@@ -251,6 +254,9 @@
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\components\settings.tsx">
+      <Filter>web\admin_dashboard\src\components</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\spinner.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\components\sync-status-notifier.tsx">
@@ -301,6 +307,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\endpoints.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\error-text.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\event-window.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
@@ -317,6 +326,9 @@
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\log-window.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\metric-families.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\mining-metrics.ts">
@@ -343,13 +355,16 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\pool-rates.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
-    <None Include="..\..\..\..\web\admin_dashboard\src\lib\prometheus.ts">
-      <Filter>web\admin_dashboard\src\lib</Filter>
-    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\reconnecting-websocket.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\request-pool.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\signal-catalog.ts">
+      <Filter>web\admin_dashboard\src\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\lib\socket-query.ts">
       <Filter>web\admin_dashboard\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\lib\stream-window.ts">
@@ -430,6 +445,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\log-window.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\metric-families.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\fleet.test.ts">
       <Filter>web\admin_dashboard\test\lib\mining</Filter>
     </None>
@@ -440,9 +458,6 @@
       <Filter>web\admin_dashboard\test\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts">
-      <Filter>web\admin_dashboard\test\lib</Filter>
-    </None>
-    <None Include="..\..\..\..\web\admin_dashboard\test\lib\prometheus.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts">
@@ -511,6 +526,9 @@
     <None Include="..\..\..\..\web\native\src\components\copy-button.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\components\error-notice.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\components\fee-chart.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
@@ -551,6 +569,9 @@
       <Filter>web\native\src\components</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\components\relative-time.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\components\rollup-card.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\components\save-bookmark.tsx">
@@ -595,6 +616,12 @@
     <None Include="..\..\..\..\web\native\src\index.css">
       <Filter>web\native\src</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\lib\account-txs.ts">
+      <Filter>web\native\src\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\address-feed.ts">
+      <Filter>web\native\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\lib\api\client.tsx">
       <Filter>web\native\src\lib\api</Filter>
     </None>
@@ -606,6 +633,9 @@
     </None>
     <None Include="..\..\..\..\web\native\src\lib\api\providers\libbitcoin.ts">
       <Filter>web\native\src\lib\api\providers</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\api\request-pool.ts">
+      <Filter>web\native\src\lib\api</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts">
       <Filter>web\native\src\lib\api</Filter>
@@ -835,6 +865,9 @@
     <None Include="..\..\..\..\web\native\tailwind.config.js">
       <Filter>web\native</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\test\lib\address-feed.test.ts">
+      <Filter>web\native\test\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts">
       <Filter>web\native\test\lib\mining</Filter>
     </None>
@@ -860,6 +893,9 @@
       <Filter>web\native\test\lib\mining</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\output-feed.test.ts">
+      <Filter>web\native\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\request-pool.test.ts">
       <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts">

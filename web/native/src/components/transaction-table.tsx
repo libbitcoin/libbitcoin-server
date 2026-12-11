@@ -1,3 +1,4 @@
+import { ErrorLine } from '@/components/error-notice';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FitHash } from '@/components/fit-hash';
@@ -98,7 +99,7 @@ export function TransactionTable({
               <tr>
                 <td colSpan={timed ? 7 : 6} className="text-textMuted px-4 py-6 text-center">
                   {isError ? (
-                    'Could not load transactions.'
+                    <ErrorLine>Could not load transactions.</ErrorLine>
                   ) : isLoading ? (
                     <Spinner label="Loading transactions…" />
                   ) : (

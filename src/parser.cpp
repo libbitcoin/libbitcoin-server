@@ -153,12 +153,12 @@ void parser::derive_coinbase() NOEXCEPT
         weight += signet_solution_size(signers) *
             (chain::base_size_contribution + chain::total_size_contribution);
 
-    auto& pool = configured.node.pool;
-    if (!is_configured("pool.coinbase_weight"))
-        pool.coinbase_weight = possible_narrow_cast<uint32_t>(weight);
+    auto& mine = configured.node.mine;
+    if (!is_configured("mine.coinbase_weight"))
+        mine.coinbase_weight = possible_narrow_cast<uint32_t>(weight);
 
-    if (!is_configured("pool.coinbase_sigops"))
-        pool.coinbase_sigops = possible_narrow_cast<uint32_t>(sigops);
+    if (!is_configured("mine.coinbase_sigops"))
+        mine.coinbase_sigops = possible_narrow_cast<uint32_t>(sigops);
 }
 
 // The milestone, minimum work and seeds of the public signet are of its chain,
@@ -259,6 +259,7 @@ void parser::select_paths() NOEXCEPT
     secured(configured.server.stratum_v1);
     secured(configured.server.stratum_v2);
     secured(configured.server.stratum_sl);
+    secured(configured.server.accounting);
 
 #if defined (HAVE_WINDOWS)
     relative(configured.log.symbols_path);
@@ -1403,6 +1404,58 @@ options_metadata parser::load_settings() THROWS
         "signet.key",
         setting<std::vector<std::string>>(&configured.server.signet.keys_),
         "A key (wif) of the signet challenge, signing stratum blocks, multiple allowed."
+    )
+
+    /* [accounting] */
+    (
+        "accounting.bind",
+        setting<network::config::authorities>(&configured.server.accounting.binds),
+        "IP address to bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "accounting.safe",
+        setting<network::config::authorities>(&configured.server.accounting.safes),
+        "IP address to secure bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "accounting.cert_auth",
+        setting<config::path>(&configured.server.accounting.cert_auth),
+        "The trusted client certificate directory (*.PEM), enables client authentication."
+    )
+    (
+        "accounting.cert_path",
+        setting<config::path>(&configured.server.accounting.cert_path),
+        "The path to the server certificate file (.PEM), defaults to {}."
+    )
+    (
+        "accounting.key_path",
+        setting<config::path>(&configured.server.accounting.key_path),
+        "The path to the server private key file (.PEM), defaults to {}."
+    )
+    (
+        "accounting.key_pass",
+        secret<std::string>(&configured.server.accounting.key_pass),
+        "The password to decrypt the server private key file (.PEM), optional."
+    )
+    (
+        "accounting.connections",
+        setting<uint16_t>(&configured.server.accounting.connections),
+        "The required maximum number of connections, defaults to {}."
+    )
+    (
+        "accounting.maximum_backlog",
+        setting<uint32_t>(&configured.server.accounting.maximum_backlog),
+        "The maximum write backlog of a channel, defaults to {}."
+    )
+    (
+        "accounting.host",
+        setting<network::config::endpoints>(&configured.server.accounting.hosts),
+        "The host name (http verification), multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "accounting.origin",
+        setting<network::config::endpoints>(&configured.server.accounting.origins),
+        "The allowed origin (see CORS), multiple allowed, defaults to {} (disabled)."
     )
 
     /* [admin] */
@@ -3137,23 +3190,8 @@ options_metadata parser::load_settings() THROWS
         "Virtual bytes charged per signature operation, defaults to {}."
     )
     (
-        "pool.coinbase_weight",
-        setting<uint32_t>(&configured.node.pool.coinbase_weight),
-        "Declared weight of the miner's coinbase transaction, defaults to {}."
-    )
-    (
-        "pool.coinbase_sigops",
-        setting<uint32_t>(&configured.node.pool.coinbase_sigops),
-        "Declared sigops of the miner's coinbase transaction, defaults to {}."
-    )
-    (
-        "pool.maximum_chunk_depth",
-        setting<uint32_t>(&configured.database.maximum_chunk_depth),
-        "Maximum ancestor depth of a block template chunk, defaults to {}."
-    )
-    (
-        "pool.compact_ratio",
-        setting<uint16_t>(&configured.database.compact_ratio),
+        "pool.compactor_ratio",
+        setting<uint16_t>(&configured.database.compactor_ratio),
         "Percentage of pool rows a compaction would drop that triggers it, defaults to {}."
     )
     (
@@ -3167,19 +3205,46 @@ options_metadata parser::load_settings() THROWS
         "Virtual bytes of block room below a fee estimate's rate, defaults to {}."
     )
     (
-        "pool.template_interval_seconds",
-        setting<uint16_t>(&configured.node.pool.template_interval_seconds),
-        "Seconds between replacements of a demanded block template, defaults to {} (0 disables)."
-    )
-    (
-        "pool.template_fee_increase",
-        setting<uint64_t>(&configured.node.pool.template_fee_increase),
-        "Satoshis of fee increase a block template must exceed to be replaced, defaults to {}."
-    )
-    (
         "pool.thread_priority",
         setting<bool>(&configured.node.pool.thread_priority),
         "Set the transaction pool thread to high processing priority, defaults to {}."
+    )
+
+    /* [mine] */
+    (
+        "mine.coinbase_weight",
+        setting<uint32_t>(&configured.node.mine.coinbase_weight),
+        "Declared weight of the miner's coinbase transaction, defaults to {}."
+    )
+    (
+        "mine.coinbase_sigops",
+        setting<uint32_t>(&configured.node.mine.coinbase_sigops),
+        "Declared sigops of the miner's coinbase transaction, defaults to {}."
+    )
+    (
+        "mine.maximum_chunk_depth",
+        setting<uint32_t>(&configured.database.maximum_chunk_depth),
+        "Maximum ancestor depth of a block template chunk, defaults to {}."
+    )
+    (
+        "mine.template_interval_seconds",
+        setting<uint16_t>(&configured.node.mine.template_interval_seconds),
+        "Seconds between replacements of a demanded block template, defaults to {} (0 disables)."
+    )
+    (
+        "mine.template_fee_increase",
+        setting<uint64_t>(&configured.node.mine.template_fee_increase),
+        "Satoshis of fee increase a block template must exceed to be replaced, defaults to {}."
+    )
+    (
+        "mine.maximum_shares",
+        setting<uint32_t>(&configured.node.mine.maximum_shares),
+        "The accepted shares of active rigs retained, defaults to {}."
+    )
+    (
+        "mine.compactor_blocks",
+        setting<uint16_t>(&configured.node.mine.compactor_blocks),
+        "The blocks between compactions of the rig tables, defaults to {} (0 disables)."
     )
 
     /* [metrics] */
@@ -3435,6 +3500,52 @@ options_metadata parser::load_settings() THROWS
         "table.wtxid.rate",
         setting<uint16_t>(&configured.database.wtxid.rate),
         "The percentage expansion of the wtxid table body, defaults to {}."
+    )
+
+    /* table.rig */
+    (
+        "table.rig.buckets",
+        setting<uint32_t>(&configured.database.rig.buckets),
+        "The number of buckets in the rig table head, defaults to {}."
+    )
+    (
+        "table.rig.size",
+        setting<uint64_t>(&configured.database.rig.size),
+        "The minimum allocation of the rig table body, defaults to {}."
+    )
+    (
+        "table.rig.rate",
+        setting<uint16_t>(&configured.database.rig.rate),
+        "The percentage expansion of the rig table body, defaults to {}."
+    )
+
+    /* table.worker */
+    (
+        "table.worker.buckets",
+        setting<uint32_t>(&configured.database.worker.buckets),
+        "The number of buckets in the worker table head, defaults to {}."
+    )
+    (
+        "table.worker.size",
+        setting<uint64_t>(&configured.database.worker.size),
+        "The minimum allocation of the worker table body, defaults to {}."
+    )
+    (
+        "table.worker.rate",
+        setting<uint16_t>(&configured.database.worker.rate),
+        "The percentage expansion of the worker table body, defaults to {}."
+    )
+
+    /* table.share */
+    (
+        "table.share.size",
+        setting<uint64_t>(&configured.database.share.size),
+        "The minimum allocation of the share table body, defaults to {}."
+    )
+    (
+        "table.share.rate",
+        setting<uint16_t>(&configured.database.share.rate),
+        "The percentage expansion of the share table body, defaults to {}."
     )
 
     /* table.ecdsa */

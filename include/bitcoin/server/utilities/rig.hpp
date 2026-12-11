@@ -59,14 +59,14 @@ public:
         party payee{};
     };
 
-    /// A worker authorized on the rig, its link terminal until registered
-    /// with the pool.
+    /// A worker authorized on the rig, without id until registered with the
+    /// pool.
     struct worker
     {
         std::string label{};
         database::table::worker::address_kind kind{};
         system::hash_digest address{};
-        database::worker_link link{};
+        std::optional<database::worker_id> id{};
     };
 
     /// Bytes of the client of a rig's channel.
@@ -96,9 +96,9 @@ public:
     const system::data_chunk& extranonce() const NOEXCEPT;
     void set_identity(registration&& identity) NOEXCEPT;
 
-    /// The link of the rig in the pool, terminal until registered.
-    const database::rig_link& link() const NOEXCEPT;
-    void set_link(const database::rig_link& link) NOEXCEPT;
+    /// The id of the rig in the pool, none until registered.
+    const std::optional<database::rig_id>& id() const NOEXCEPT;
+    void set_id(database::rig_id id) NOEXCEPT;
 
     /// Count a share rejected before the rig is registered.
     void reject() NOEXCEPT;
@@ -171,7 +171,7 @@ public:
 private:
     using entry = std::pair<uint32_t, job::cptr>;
 
-    database::rig_link link_{};
+    std::optional<database::rig_id> id_{};
     registration identity_{};
     std::map<std::string, worker> workers_{};
     system::chain::script payout_{};

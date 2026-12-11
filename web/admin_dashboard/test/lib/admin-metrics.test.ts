@@ -1,26 +1,40 @@
 import { expect, test } from 'vitest';
 import { AdminMetricsTracker } from '@/lib/admin-metrics';
-import { parseMetrics } from '@/lib/prometheus';
+import { parseMetrics } from '@/lib/metric-families';
 
 const host = { accounts: {}, cores: 4, memory: 1_000, disk: 2_000 };
 
+type Labels = Record<string, string>;
+type Sample = { name: string; labels: Labels; value: number };
+type Family = { name: string; type: string; samples: Sample[] };
+
+// The json families of samples, a family per name in order.
+function families(samples: [string, Labels, number][]) {
+  const named = new Map<string, Family>();
+  for (const [name, labels, value] of samples) {
+    const family = named.get(name) ?? { name, type: 'gauge', samples: [] };
+    family.samples.push({ name, labels, value });
+    named.set(name, family);
+  }
+  return JSON.stringify([...named.values()]);
+}
+
 function metrics(sent: number, closed: number, cpu: number) {
   return parseMetrics(
-    [
-      'process_start_time_seconds 100',
-      `process_cpu_seconds_total ${String(cpu)}`,
-      'process_resident_memory_bytes 250',
-      `bs_bytes_sent_total ${String(sent)}`,
-      'bs_peers{direction="outbound"} 10',
-      'bs_peer_ping_seconds{stat="average"} 0.125',
-      `bs_channel_closed_total{reason="timeout"} ${String(closed)}`,
-      'bs_channel_closed_total{reason="stalled"} 1',
-      'bs_connections{service="native"} 3',
-      'bs_connections{service="admin"} 2',
-      'bs_connections_limit{service="admin"} 10',
-      'bs_connections_limit{service="esplora"} 0',
-      '',
-    ].join('\n')
+    families([
+      ['process_start_time_seconds', {}, 100],
+      ['process_cpu_seconds_total', {}, cpu],
+      ['process_resident_memory_bytes', {}, 250],
+      ['bs_bytes_sent_total', {}, sent],
+      ['bs_peers', { direction: 'outbound' }, 10],
+      ['bs_peer_ping_seconds', { stat: 'average' }, 0.125],
+      ['bs_channel_closed_total', { reason: 'timeout' }, closed],
+      ['bs_channel_closed_total', { reason: 'stalled' }, 1],
+      ['bs_connections', { service: 'native' }, 3],
+      ['bs_connections', { service: 'admin' }, 2],
+      ['bs_connections_limit', { service: 'admin' }, 10],
+      ['bs_connections_limit', { service: 'esplora' }, 0],
+    ])
   );
 }
 

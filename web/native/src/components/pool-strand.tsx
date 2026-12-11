@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react';
+import { Spinner } from '@/components/spinner';
 import { Link } from 'react-router-dom';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { TemplateTransaction } from '@/lib/api/client';
@@ -192,7 +193,7 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
         <PanelRows rows={rows} />
         <p className="border-accentSecondary/20 text-textMuted border-t pt-3 text-sm">
           {!matched
-            ? 'Loading the pool…'
+            ? <Spinner label="Loading the pool…" />
             : cluster && entry
               ? `Transaction ${formatInteger(cluster.transactions.indexOf(index) + 1)} of ${formatInteger(cluster.transactions.length)} in its cluster, in pool order.`
               : 'Click a cluster to open it and see its transaction, inputs and outputs.'}

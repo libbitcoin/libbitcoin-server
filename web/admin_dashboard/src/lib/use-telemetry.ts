@@ -1,3 +1,4 @@
+import { errorText } from './error-text';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { DEFAULT_LOG_FILTER } from './admin-contract';
@@ -130,7 +131,7 @@ export function useNativeTelemetry(
     status,
     live,
     ...selection,
-    restError: rest.error instanceof Error ? rest.error.message : null,
+    restError: rest.error ? errorText(rest.error) : null,
   };
 }
 

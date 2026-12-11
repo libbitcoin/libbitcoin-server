@@ -73,6 +73,7 @@ protected:
     /// -----------------------------------------------------------------------
 
     /// Attach server sessions (base net doesn't specialize or start these).
+    virtual session_accounting::ptr attach_accounting_session() NOEXCEPT;
     virtual session_admin::ptr attach_admin_session() NOEXCEPT;
     virtual session_native::ptr attach_native_session() NOEXCEPT;
     virtual session_bitcoind::ptr attach_bitcoind_session() NOEXCEPT;
@@ -92,7 +93,7 @@ protected:
 
 private:
     using service_counts = std::array<std::atomic<size_t>,
-        add1(to_value(service::zmq))>;
+        add1(to_value(service::accounting))>;
 
     void start_admin(const code& ec, const result_handler& handler) NOEXCEPT;
     void start_native(const code& ec, const result_handler& handler) NOEXCEPT;
@@ -105,6 +106,7 @@ private:
     void start_stratum_v2(const code& ec, const result_handler& handler) NOEXCEPT;
     void start_stratum_sl(const code& ec, const result_handler& handler) NOEXCEPT;
     void start_zmq(const code& ec, const result_handler& handler) NOEXCEPT;
+    void start_accounting(const code& ec, const result_handler& handler) NOEXCEPT;
 
     // These are thread safe.
     const configuration& config_;

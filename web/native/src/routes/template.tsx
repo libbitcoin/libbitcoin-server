@@ -1,3 +1,4 @@
+import { ErrorPanel, errorText } from '@/components/error-notice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SocketStatus } from '@/components/live-status';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -51,7 +52,7 @@ function unavailable(error: unknown): string {
   if (status === 404) return 'There is no template at this height.';
   if (status === 501) return 'Relay is disabled, so the node keeps no pool.';
   if (status === 503) return 'The pool is not open yet.';
-  return error instanceof Error ? error.message : 'Unknown error';
+  return errorText(error);
 }
 
 // The block below a template, confirmed if it is the top.
@@ -249,10 +250,7 @@ export function TemplatePage() {
         </div>
       )}
       {isError && !awaited && (
-        <div className="border-accentSecondary/40 bg-accentSecondary/10 text-textPrimary rounded-xl border px-4 py-3 text-sm">
-          <p className="text-accent font-semibold">Template unavailable</p>
-          <p className="text-textMuted mt-1 break-words">{unavailable(error)}</p>
-        </div>
+        <ErrorPanel title="Could not load template" error={unavailable(error)} />
       )}
       {isLoading && (
         <div className="py-10">
@@ -305,5 +303,9 @@ export function PoolRedirect() {
     if (top !== undefined) void navigate(templatePath(top.height + 1), { replace: true });
   }, [navigate, top]);
 
-  return <div className="text-textMuted py-10 text-sm">Loading pool...</div>;
+  return (
+    <div className="py-10">
+      <Spinner label="Loading the pool…" />
+    </div>
+  );
 }

@@ -1,3 +1,4 @@
+import { ErrorPanel } from './error-notice';
 import { Fragment, type ReactNode } from 'react';
 import { coinOf, describePrefix } from '@/lib/wallet-prefixes';
 import { pathOf } from '@/lib/dashboard-view';
@@ -95,14 +96,13 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
   return (
     <div className="space-y-8">
       {warnings.length > 0 && (
-        <section className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
-          <p className="text-sm font-medium text-amber-300">Transport notice</p>
-          <ul className="text-textMuted mt-1 space-y-1 text-xs">
+        <ErrorPanel title="Connection problems">
+          <ul className="text-textMuted space-y-1 break-words">
             {warnings.map((warning) => (
               <li key={warning}>{warning}</li>
             ))}
           </ul>
-        </section>
+        </ErrorPanel>
       )}
 
       <header className="flex flex-wrap items-end justify-between gap-4">

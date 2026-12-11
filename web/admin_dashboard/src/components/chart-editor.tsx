@@ -3,6 +3,7 @@ import {
   CHART_COLORS,
   CHART_RANGES,
   CHART_TEMPLATES,
+  metricsOnly,
   CHART_TYPES,
   MAX_CHART_SERIES,
   MAX_CHART_TITLE_LENGTH,
@@ -35,6 +36,7 @@ interface ChartEditorProps {
   onAddAll?: (charts: DashboardChartDefinition[]) => void;
   charts?: readonly DashboardChartDefinition[];
   miningRigs?: readonly MiningRigOption[];
+  metricsDisabled?: boolean;
 }
 
 const rangeLabels: Record<(typeof CHART_RANGES)[number], string> = {
@@ -83,7 +85,10 @@ export function ChartEditor({
   onAddAll,
   charts = [],
   miningRigs = [],
+  metricsDisabled = false,
 }: ChartEditorProps) {
+  const unavailable = (template: (typeof CHART_TEMPLATES)[number]) => metricsDisabled && metricsOnly(template.chart);
+  const unpolled = (signal: (typeof SIGNAL_DEFINITIONS)[number]) => metricsDisabled && signal.source === 'metrics';
   const added = useMemo(() => new Set(charts.map(chartSignals)), [charts]);
   const isAdded = (template: (typeof CHART_TEMPLATES)[number]) => added.has(chartSignals(template.chart));
   const [draft, setDraft] = useState(() => cloneChart(chart));
@@ -146,6 +151,7 @@ export function ChartEditor({
     if (draft.series.length >= MAX_CHART_SERIES) return;
     const currentUnit = chartAxisUnit(draft);
     const signal = SIGNAL_DEFINITIONS.find((candidate) =>
+      !unpolled(candidate) &&
       candidate.allowedMeasures.some(
         (measure) =>
           currentUnit === null || getMeasureDefinition(candidate, measure).unit === currentUnit
@@ -206,7 +212,7 @@ export function ChartEditor({
             <div className="space-y-3">
               {TEMPLATE_CATEGORIES.map((category) => {
                 const templates = CHART_TEMPLATES.filter((template) => template.category === category);
-                const missing = templates.filter((template) => !isAdded(template));
+                const missing = templates.filter((template) => !isAdded(template) && !unavailable(template));
                 return (
                   <section key={category}>
                     <div className="mb-1 flex items-center justify-between">
@@ -229,10 +235,12 @@ export function ChartEditor({
                         <button
                           key={template.id}
                           type="button"
+                          disabled={unavailable(template)}
+                          title={unavailable(template) ? 'Requires node metrics' : undefined}
                           onClick={() => {
                             onSave(createChartFromTemplate(template.id));
                           }}
-                          className={`hover:border-accent flex flex-col justify-start rounded-md border px-2.5 py-2 text-left ${
+                          className={`hover:border-accent disabled:hover:border-accent/30 flex flex-col justify-start rounded-md border px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${
                             isAdded(template) ? 'border-accent bg-accent/10' : 'border-accent/30 bg-background'
                           }`}
                         >
@@ -426,7 +434,7 @@ export function ChartEditor({
                             {signalGroups.map(([category, signals]) => (
                               <optgroup key={category} label={category}>
                                 {signals.map((option) => (
-                                  <option key={option.id} value={option.id}>
+                                  <option key={option.id} value={option.id} disabled={unpolled(option)}>
                                     {signalOptionLabel(option)}
                                   </option>
                                 ))}

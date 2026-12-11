@@ -480,11 +480,14 @@ public:
     /// Donation and admin wallet accounts.
     struct BCS_API wallet_settings
     {
-        /// Donation payment address of the node.
+        /// Donation payment address or single address descriptor of the node.
         std::string donate_address_{};
 
         /// The donation payment address (initialized).
         system::wallet::address donate_address{};
+
+        /// The donation account descriptor, if watchable (initialized).
+        system::wallet::descriptor donate_account{};
 
         /// Donation name of the node.
         std::string donate_name{};
@@ -601,6 +604,9 @@ public:
 
     /// signet block signing (stratum)
     signet_settings signet{};
+
+    /// accounting feed of the mining pool events (ws/s, no requests)
+    html_server accounting;
 
     /// admin web interface, isolated (http/s, stateless html)
     server::settings::native_server admin;

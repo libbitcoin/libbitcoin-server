@@ -198,7 +198,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     if (!job)
     {
         const auto superseded = session->superseded(share.job_id);
-        reject_share(*session);
+        reject_share(*session, session->first_worker(), rejection::stale);
         share_responded(share, share_status::stale, superseded ?
             "stale-prevhash" : "stale-job");
         return true;
@@ -206,7 +206,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
 
     if (share.ntime < job->timestamp)
     {
-        reject_share(*session);
+        reject_share(*session, session->first_worker(), rejection::time);
         share_responded(share, share_status::rejected, "time-too-old");
         return true;
     }
@@ -215,7 +215,7 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
         system_settings().timestamp_limit_seconds);
     if (share.ntime > limit)
     {
-        reject_share(*session);
+        reject_share(*session, session->first_worker(), rejection::time);
         share_responded(share, share_status::rejected, "time-too-new");
         return true;
     }
@@ -389,7 +389,7 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
 
     miner_outputs base{};
     to_outputs(base, coinbase.vouts, coinbase.outputs);
-    const auto sigops = node_settings().pool.coinbase_sigops;
+    const auto sigops = node_settings().mine.coinbase_sigops;
     if (added.sigops > floored_subtract<size_t>(sigops, base.sigops))
     {
         share_dropped(share, "coinbase-sigops-exceeded",
@@ -658,7 +658,7 @@ size_t protocol_stratum_sl::weight_budget(const coinbase_template& coinbase,
     const auto weight = size * weight_factor +
         (witnessed ? coinbase_witness_size : zero);
 
-    return floored_subtract<size_t>(node_settings().pool.coinbase_weight,
+    return floored_subtract<size_t>(node_settings().mine.coinbase_weight,
         weight);
 }
 

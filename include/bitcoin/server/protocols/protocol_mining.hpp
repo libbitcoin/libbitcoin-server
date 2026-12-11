@@ -62,6 +62,7 @@ protected:
     using base = Base;
     using base::log;
     using job = rig::job;
+    using rejection = channel_mining::rejection;
 
     inline protocol_mining(const auto& session,
         const network::channel::ptr& channel,
@@ -91,13 +92,15 @@ protected:
 
     /// Count a share of the rig refused before it is checked (requires
     /// strand).
-    void reject_share(rig& rig) NOEXCEPT;
+    void reject_share(rig& rig, const std::string& worker,
+        rejection reason) NOEXCEPT;
 
     /// Retarget the rig for its accepted share (requires strand).
     void retarget(rig& rig) NOEXCEPT;
 
 private:
     using work = channel_mining::work;
+    static rejection to_rejection(share_outcome outcome) NOEXCEPT;
 
     work to_work(const rig& rig, uint32_t target,
         const database::header_link& header) const NOEXCEPT;

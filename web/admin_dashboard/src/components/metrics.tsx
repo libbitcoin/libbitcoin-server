@@ -1,6 +1,8 @@
+import { ErrorPanel } from './error-notice';
+import { Spinner } from '@/components/spinner';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { formatTimestamp } from '@/lib/format';
-import { sampleKey } from '@/lib/prometheus';
+import { sampleKey } from '@/lib/metric-families';
 import { METRICS_DISABLED, type AdminMetricsState } from '@/lib/admin-metrics';
 import type { WorkerMetricsStore } from '@/lib/worker-metrics-store';
 import { HEADER_ACTION, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/styles';
@@ -17,7 +19,7 @@ function formatChange(change: number): string {
   return `${change > 0 ? '+' : ''}${formatValue(change)}`;
 }
 
-// The node's metrics, as served to Prometheus, by family.
+// The node's metrics, by family.
 export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscribeAdminMetrics' | 'getAdminMetrics'> }) {
   const live = useSyncExternalStore(metrics.subscribeAdminMetrics, metrics.getAdminMetrics);
   const [frozen, setFrozen] = useState<AdminMetricsState | null>(null);
@@ -28,9 +30,7 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
     if (poll.status !== 'ready') return [];
     const term = search.trim().toLowerCase();
     if (term === '') return poll.families;
-    return poll.families.filter(
-      (family) => family.name.toLowerCase().includes(term) || family.help.toLowerCase().includes(term)
-    );
+    return poll.families.filter((family) => family.name.toLowerCase().includes(term));
   }, [poll, search]);
 
   return (
@@ -39,7 +39,7 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
         <div>
           <h1 className={PAGE_TITLE}>Metrics</h1>
           <p className={PAGE_SUBTITLE}>
-            The node&apos;s metrics, as served to Prometheus
+            The node&apos;s metrics
             {poll.status === 'ready' ? `, at ${formatTimestamp(poll.time, false)}` : ''}.
           </p>
         </div>
@@ -50,7 +50,7 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
           }}
           className={HEADER_ACTION}
         >
-          {paused ? 'Resume' : 'Pause'}
+          {paused ? 'Thaw' : 'Freeze'}
         </button>
       </header>
 
@@ -67,13 +67,11 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
         />
       </label>
 
-      {poll.status !== 'ready' ? (
+      {poll.status === 'failed' ? (
+        <ErrorPanel title="Could not load metrics" error={poll.message} />
+      ) : poll.status !== 'ready' ? (
         <p className="border-accent/30 bg-surface/80 text-textMuted rounded-2xl border p-5 text-sm">
-          {poll.status === 'loading'
-            ? 'Loading metrics…'
-            : poll.status === 'disabled'
-              ? METRICS_DISABLED
-              : `Metrics unavailable: ${poll.message}`}
+          {poll.status === 'loading' ? <Spinner label="Loading metrics…" /> : METRICS_DISABLED}
         </p>
       ) : families.length === 0 ? (
         <p className="border-accent/30 bg-surface/80 text-textMuted rounded-2xl border p-5 text-sm">
@@ -92,7 +90,6 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
                 </h2>
                 <span className="text-accentSecondary shrink-0 text-xs tracking-wide uppercase">{family.type}</span>
               </div>
-              {family.help && <p className="text-textMuted text-xs">{family.help}</p>}
               <table className="w-full table-auto text-sm">
                 <tbody>
                   {family.samples.map((sample) => {
@@ -109,13 +106,11 @@ export function Metrics({ metrics }: { metrics: Pick<WorkerMetricsStore, 'subscr
                             ? '—'
                             : labels.map(([name, value]) => `${name}=${value}`).join(' ')}
                         </td>
+                        <td className={`w-px py-1 pr-3 text-right whitespace-nowrap tabular-nums ${change > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                          {change !== 0 && Number.isFinite(change) && formatChange(change)}
+                        </td>
                         <td className="text-textPrimary w-px py-1 text-right whitespace-nowrap tabular-nums">
                           {formatValue(sample.value)}
-                          {change !== 0 && Number.isFinite(change) && (
-                            <span className={`ml-2 text-xs ${change > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                              {formatChange(change)}
-                            </span>
-                          )}
                         </td>
                       </tr>
                     );

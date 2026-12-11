@@ -167,6 +167,7 @@ void protocol_native::get_account_view(uint8_t media,
 
     if (view == account_view::unsubscribe)
     {
+        pending_accounts_.erase(watched.encoded());
         unsubscribe_account(watched.encoded());
         send_empty();
         return;
@@ -174,6 +175,8 @@ void protocol_native::get_account_view(uint8_t media,
 
     if (view == account_view::subscribe)
     {
+        state->id = ++subscription_id_;
+        pending_accounts_.insert_or_assign(watched.encoded(), state->id);
         hold_touches();
         address_subscribe_.store(media_type::application_json, relaxed);
     }
@@ -301,6 +304,21 @@ void protocol_native::complete_get_account(const code& ec, uint8_t media,
     const auto subscribing = view == account_view::subscribe;
     const auto touches = subscribing ? release_touches() :
         database::address_touches{};
+
+    // A subscription stopped or superseded during its scan is dropped.
+    if (subscribing)
+    {
+        const auto& name = state->account.branches.front().descriptor;
+        const auto pending = pending_accounts_.find(name.encoded());
+        if (pending == pending_accounts_.end() ||
+            pending->second != state->id)
+        {
+            send_empty();
+            return;
+        }
+
+        pending_accounts_.erase(pending);
+    }
 
     if (ec == database::error::depth_limited)
     {
@@ -468,7 +486,7 @@ bool protocol_native::subscribe_account(const account_state& state) NOEXCEPT
             hold_address(key.first);
 
         account_subscription subscription{ state.descriptor, branch,
-            state.gap, state.turbo };
+            state.gap, state.turbo, state.id };
 
         for (const auto& tx: state.txs)
             if (!tx.height.has_value())
@@ -576,6 +594,7 @@ void protocol_native::update_account(const std::string& name,
     state.updating = true;
     const auto update = emplace_shared<account_update>();
     update->name = name;
+    update->id = state.id;
     update->turbo = state.turbo;
     update->account.branches.push_back(state.branch);
     update->touched = std::move(state.touched);
@@ -691,7 +710,8 @@ void protocol_native::complete_update_account(const code& ec,
         return;
 
     const auto subscription = accounts_.find(update->name);
-    if (subscription == accounts_.end())
+    if (subscription == accounts_.end() ||
+        subscription->second.id != update->id)
         return;
 
     auto& state = subscription->second;
@@ -804,10 +824,11 @@ void protocol_native::expand_account(const std::string& name,
         watched_scripts{}, state.pending, branch.end);
 
     hold_touches();
-    PARALLEL(do_expand_account, name, delta, state.gap, state.turbo);
+    PARALLEL(do_expand_account, name, state.id, delta, state.gap,
+        state.turbo);
 }
 
-void protocol_native::do_expand_account(const std::string& name,
+void protocol_native::do_expand_account(const std::string& name, uint64_t id,
     const branch_ptr& delta, uint32_t gap, bool turbo) NOEXCEPT
 {
     BC_ASSERT(!stranded());
@@ -819,7 +840,7 @@ void protocol_native::do_expand_account(const std::string& name,
     if (const auto ec = scan_branch(walks, *delta, query, stopping_, limit,
         gap, turbo))
     {
-        POST(complete_expand_account, ec, name, delta, found);
+        POST(complete_expand_account, ec, name, id, delta, found);
         return;
     }
 
@@ -831,11 +852,11 @@ void protocol_native::do_expand_account(const std::string& name,
     for (const auto& link: links)
         found->push_back(query.get_tx_key(link));
 
-    POST(complete_expand_account, ec, name, delta, found);
+    POST(complete_expand_account, ec, name, id, delta, found);
 }
 
 void protocol_native::complete_expand_account(const code& ec,
-    const std::string& name, const branch_ptr& delta,
+    const std::string& name, uint64_t id, const branch_ptr& delta,
     const hashes_ptr& found) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -851,7 +872,7 @@ void protocol_native::complete_expand_account(const code& ec,
     }
 
     const auto subscription = accounts_.find(name);
-    if (subscription == accounts_.end())
+    if (subscription == accounts_.end() || subscription->second.id != id)
         return;
 
     auto& state = subscription->second;
@@ -910,10 +931,10 @@ void protocol_native::rescan_account(const std::string& name) NOEXCEPT
     delta->used.clear();
 
     hold_touches();
-    PARALLEL(do_rescan_account, name, delta, state.turbo);
+    PARALLEL(do_rescan_account, name, state.id, delta, state.turbo);
 }
 
-void protocol_native::do_rescan_account(const std::string& name,
+void protocol_native::do_rescan_account(const std::string& name, uint64_t id,
     const branch_ptr& delta, bool turbo) NOEXCEPT
 {
     BC_ASSERT(!stranded());
@@ -925,7 +946,7 @@ void protocol_native::do_rescan_account(const std::string& name,
     if (const auto ec = scan_branch(walks, *delta, query, stopping_, limit,
         zero, turbo))
     {
-        POST(complete_rescan_account, ec, name, delta, found);
+        POST(complete_rescan_account, ec, name, id, delta, found);
         return;
     }
 
@@ -937,11 +958,11 @@ void protocol_native::do_rescan_account(const std::string& name,
     for (const auto& link: links)
         found->push_back(query.get_tx_key(link));
 
-    POST(complete_rescan_account, ec, name, delta, found);
+    POST(complete_rescan_account, ec, name, id, delta, found);
 }
 
 void protocol_native::complete_rescan_account(const code& ec,
-    const std::string& name, const branch_ptr& delta,
+    const std::string& name, uint64_t id, const branch_ptr& delta,
     const hashes_ptr& found) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -957,7 +978,7 @@ void protocol_native::complete_rescan_account(const code& ec,
     }
 
     const auto subscription = accounts_.find(name);
-    if (subscription == accounts_.end())
+    if (subscription == accounts_.end() || subscription->second.id != id)
         return;
 
     auto& state = subscription->second;

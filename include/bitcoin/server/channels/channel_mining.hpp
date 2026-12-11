@@ -37,6 +37,7 @@ public:
     using service_t = node::mining_pool::service_t;
     using transport_t = node::mining_pool::transport_t;
     using work = node::mining_pool::work;
+    using rejection = node::mining_pool::rejection;
 
     /// Notifications of the channel, implemented by its mining protocol.
     struct BCS_API notifier
@@ -79,8 +80,9 @@ public:
     void credit_share(rig& rig, const std::string& worker,
         const work& share) NOEXCEPT;
 
-    /// Count a rejected share against the rig.
-    void reject_share(rig& rig) NOEXCEPT;
+    /// Count a rejected share against the rig, of the named worker if known.
+    void reject_share(rig& rig, const std::string& worker,
+        rejection reason) NOEXCEPT;
 
     /// Add or remove a mining rig of the connection.
     void add_rig(uint32_t id, const rig::ptr& rig) NOEXCEPT;
@@ -135,20 +137,20 @@ private:
     std::shared_ptr<channel_mining> self() NOEXCEPT;
     bool canceled(const code& ec) NOEXCEPT;
     void handle_stop(const code& ec) NOEXCEPT;
-    void handle_rig(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker, const rig::ptr& rig,
+    void handle_rig(const code& ec, database::rig_id id,
+        database::worker_id worker, const rig::ptr& rig,
         const std::string& name, const gate_ptr& gate) NOEXCEPT;
-    void do_rig(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker, const rig::ptr& rig,
+    void do_rig(const code& ec, database::rig_id id,
+        database::worker_id worker, const rig::ptr& rig,
         const std::string& name, const gate_ptr& gate) NOEXCEPT;
-    void handle_worker(const code& ec, const database::worker_link& worker,
+    void handle_worker(const code& ec, database::worker_id worker,
         const rig::ptr& rig, const std::string& name,
         const gate_ptr& gate) NOEXCEPT;
-    void do_worker(const code& ec, const database::worker_link& worker,
+    void do_worker(const code& ec, database::worker_id worker,
         const rig::ptr& rig, const std::string& name,
         const gate_ptr& gate) NOEXCEPT;
     void set_worker(rig& rig, const std::string& name,
-        const database::worker_link& link) NOEXCEPT;
+        database::worker_id id) NOEXCEPT;
     bool handle_chase(const code& ec, node::event_value value) NOEXCEPT;
     void handle_subscribe(const code& ec, node::object_key key) NOEXCEPT;
     void do_subscribe(const code& ec, node::object_key key) NOEXCEPT;
@@ -179,7 +181,7 @@ private:
     // These are protected by strand.
     notifier* sink_{};
     node::object_key key_{};
-    database::rig_links registered_{};
+    database::rig_ids registered_{};
     bool watching_{};
     std::unordered_map<uint32_t, rig::ptr> rigs_{};
 };

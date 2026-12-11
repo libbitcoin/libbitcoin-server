@@ -660,6 +660,15 @@ export function defaultChartDefinitions(): DashboardChartDefinition[] {
   );
 }
 
+/** Whether a chart shows only node metrics, so has no data with metrics off. */
+export function metricsOnly(chart: DashboardChartDefinition): boolean {
+  return (
+    isTimeSeriesChart(chart) &&
+    chart.series.length > 0 &&
+    chart.series.every((item) => getSignalDefinition(item.signalId).source === 'metrics')
+  );
+}
+
 /** The signals a chart captures, as a key independent of series order. */
 export function chartSignals(chart: DashboardChartDefinition): string {
   if (!isTimeSeriesChart(chart)) return chart.visualization;

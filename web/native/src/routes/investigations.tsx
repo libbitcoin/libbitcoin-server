@@ -1,3 +1,4 @@
+import { ErrorLine } from '@/components/error-notice';
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSavedInvestigations } from '@/app/saved-investigations';
@@ -139,12 +140,7 @@ export function InvestigationsPage() {
         </div>
       </header>
       {(error || fileError) && (
-        <p
-          role="alert"
-          className="border-accentSecondary/40 text-accentSecondary rounded-lg border p-3 text-sm"
-        >
-          {fileError || error}
-        </p>
+        <ErrorLine>{fileError || error}</ErrorLine>
       )}
       {message && (
         <p role="status" className="text-accent text-sm">
@@ -444,9 +440,7 @@ export function InvestigationsPage() {
             </button>
           </div>
           {error && (
-            <p role="alert" className="text-accentSecondary text-sm">
-              {error}
-            </p>
+            <ErrorLine>{error}</ErrorLine>
           )}
         </BookmarkDialog>
       )}
@@ -497,9 +491,7 @@ function InvestigationEditor({
         />
       </label>
       {error && (
-        <p role="alert" className="text-accentSecondary text-sm">
-          {error}
-        </p>
+        <ErrorLine>{error}</ErrorLine>
       )}
       <button type="submit" className={bookmarkButtonClass}>
         Save investigation
@@ -571,9 +563,7 @@ function BookmarkEditor({
         />
       </label>
       {error && (
-        <p role="alert" className="text-accentSecondary text-sm">
-          {error}
-        </p>
+        <ErrorLine>{error}</ErrorLine>
       )}
       <div className="flex flex-wrap justify-between gap-3">
         <button type="submit" className={bookmarkButtonClass}>

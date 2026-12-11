@@ -31,7 +31,8 @@ namespace server {
 /// Alias server sessions, all derived from node::session.
 /// First protocol supplies channel_t/options_t, protocol_bitcoind is terminal
 /// default responder and must be attached (subscribed) last.
-using session_admin = session_server<protocol_admin>;
+using session_accounting = session_server<protocol_accounting>;
+using session_admin = session_server<protocol_admin, protocol_accounting>;
 using session_native = session_server<protocol_native>;
 using session_esplora = session_server<protocol_esplora>;
 using session_bitcoind = session_handshake<protocol_bitcoind_version,
@@ -99,7 +100,8 @@ node::session
 
 server::session → node::session
 └── server::session_server<...Protocols> → network::session_server
-    ╞══ session_admin      = server::session_server<protocol_admin>
+    ╞══ session_accounting = server::session_server<protocol_accounting>
+    ╞══ session_admin      = server::session_server<protocol_admin, protocol_accounting>
     ╞══ session_native     = server::session_server<protocol_native>
     ╞══ session_esplora    = server::session_server<protocol_esplora>
     ╞══ session_stratum_v1 = server::session_server<protocol_stratum_v1>

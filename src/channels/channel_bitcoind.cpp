@@ -44,9 +44,9 @@ void channel_bitcoind::credit_share(const work& share,
     constexpr auto client = database::schema::rig::client;
     constexpr auto name = database::schema::worker::name;
 
-    if (!worker_.is_terminal())
+    if (worker_)
     {
-        session()->credit_share(worker_, share,
+        session()->credit_share(*worker_, share,
             std::bind(&channel_bitcoind::handle_credited,
                 shared_from_base<channel_bitcoind>(), _1,
                 std::move(handler)));
@@ -67,18 +67,18 @@ void channel_bitcoind::credit_share(const work& share,
 
 // private
 void channel_bitcoind::handle_registered(const code& ec,
-    const database::rig_link& link, const database::worker_link& worker,
+    database::rig_id rig, database::worker_id worker,
     const network::result_handler& handler) NOEXCEPT
 {
     network::io::post(strand(),
         std::bind(&channel_bitcoind::do_registered,
-            shared_from_base<channel_bitcoind>(), ec, link, worker,
+            shared_from_base<channel_bitcoind>(), ec, rig, worker,
             handler));
 }
 
 // private
 void channel_bitcoind::do_registered(const code& ec,
-    const database::rig_link& link, const database::worker_link& worker,
+    database::rig_id rig, database::worker_id worker,
     const network::result_handler& handler) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -90,12 +90,13 @@ void channel_bitcoind::do_registered(const code& ec,
 
     if (stopped())
     {
-        session()->deregister_rigs({ link.value });
+        session()->deregister_rigs({ rig },
+            network::error::channel_stopped);
         handler(network::error::channel_stopped);
         return;
     }
 
-    rig_ = link;
+    rig_ = rig;
     worker_ = worker;
     if (!watching_)
     {
@@ -124,21 +125,22 @@ void channel_bitcoind::do_credited(const code& ec,
     BC_ASSERT(stranded());
     if (ec && ec != node::error::duplicate_header)
     {
-        if (rig_.is_terminal())
+        if (!rig_)
             rejected_ = ceilinged_add(rejected_, 1_u32);
         else
-            session()->reject_share(rig_);
+            session()->reject_share(*rig_, {},
+                node::mining_pool::rejection::invalid);
     }
 
     handler(ec);
 }
 
 // private
-void channel_bitcoind::handle_stop(const code&) NOEXCEPT
+void channel_bitcoind::handle_stop(const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
-    if (!rig_.is_terminal())
-        session()->deregister_rigs({ rig_.value });
+    if (rig_)
+        session()->deregister_rigs({ *rig_ }, ec);
 }
 
 BC_POP_WARNING()

@@ -42,7 +42,8 @@ enum class service : uint8_t
     stratum_v1,
     stratum_v2,
     stratum_sl,
-    zmq
+    zmq,
+    accounting
 };
 
 /// Intermediate base class for future server injection.

@@ -246,11 +246,32 @@ void server_node::start_zmq(const code& ec,
         return;
     }
 
-    attach_zmq_session()->start(move_copy(handler));
+    attach_zmq_session()->start(
+        std::bind(&server_node::start_accounting, this, _1, handler));
+}
+
+void server_node::start_accounting(const code& ec,
+    const result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    attach_accounting_session()->start(move_copy(handler));
 }
 
 // Session attachments.
 // ----------------------------------------------------------------------------
+
+session_accounting::ptr server_node::attach_accounting_session() NOEXCEPT
+{
+    return net::attach<session_accounting>(*this, config_,
+        config_.server.accounting, service::accounting);
+}
 
 session_admin::ptr server_node::attach_admin_session() NOEXCEPT
 {

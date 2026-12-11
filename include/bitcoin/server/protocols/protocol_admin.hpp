@@ -37,6 +37,7 @@ public:
     static constexpr bool delayed{ false };
 
     typedef std::shared_ptr<protocol_admin> ptr;
+    using channel_t = channel_admin;
     using admin_interface = server::interface::admin;
     using admin_dispatcher = network::rpc::dispatcher<admin_interface>;
 
@@ -48,8 +49,7 @@ public:
         log_interest_(system::emplace_shared<interest_t>(session->log)),
         event_interest_(system::emplace_shared<interest_t>(session->log,
             zero, network::logger::topic::events)),
-        mining_interest_(system::emplace_shared<interest_t>(session->log,
-            zero, network::logger::topic::events))
+        channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
 
@@ -80,9 +80,6 @@ protected:
     bool handle_event(const code& ec, uint8_t event_,
         const network::logger::event_value& value,
         const network::logger::time& point) NOEXCEPT;
-    bool handle_mining(const code& ec, uint8_t event_,
-        const network::logger::event_value& value,
-        const network::logger::time& point) NOEXCEPT;
 
     /// Interface handlers.
     /// -----------------------------------------------------------------------
@@ -96,9 +93,10 @@ protected:
     void handle_get_mining(const code& ec,
         admin_interface::mining, uint8_t version) NOEXCEPT;
     void handle_get_mining_subscribe(const code& ec,
-        admin_interface::mining_subscribe, uint8_t version) NOEXCEPT;
+        admin_interface::mining_subscribe, uint8_t version,
+        bool stop) NOEXCEPT;
     void handle_get_metrics(const code& ec,
-        admin_interface::metrics, uint8_t version) NOEXCEPT;
+        admin_interface::metrics, uint8_t version, uint8_t media) NOEXCEPT;
 
 protected:
     /// Notification event handlers (protocol strand).
@@ -106,7 +104,6 @@ protected:
     void do_event(uint8_t event_, uint64_t zulu, uint64_t value) NOEXCEPT;
     void do_log(uint8_t level, uint64_t zulu,
         const std::string& message) NOEXCEPT;
-    void do_mining(uint8_t event_, uint64_t value) NOEXCEPT;
 
 private:
     using interest_t = network::logger::interest;
@@ -114,10 +111,12 @@ private:
     using peers_t = node::chaser_metrics::peers;
     using totals_t = node::chaser_metrics::totals;
     using tally_t = node::mining_pool::tally;
+    using metric_families = node::metric_families;
 
     // The measures of a metrics request, obtained in turn.
     struct measures
     {
+        uint8_t media{};
         estimates rates{};
         peers_t peers{};
         totals_t totals{};
@@ -133,16 +132,22 @@ private:
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
     mining_view mining() const NOEXCEPT;
     system::json::value mining_snapshot() const NOEXCEPT;
-    void render_peers(std::string& out, const peers_t& peers,
+    static bool admit(network::rpc::request_t& model,
+        network::http::media_type media) NOEXCEPT;
+    static system::json::value to_json(
+        const metric_families& families) NOEXCEPT;
+    void collect_peers(metric_families& out, const peers_t& peers,
         const totals_t& totals) const NOEXCEPT;
-    void render_chain(std::string& out) const NOEXCEPT;
-    void render_store(std::string& out) const NOEXCEPT;
-    void render_mining(std::string& out, const tally_t& tally) const NOEXCEPT;
-    void render_identity(std::string& out) const NOEXCEPT;
-    void render_process(std::string& out) const NOEXCEPT;
-    void render_system(std::string& out) const NOEXCEPT;
-    void render_services(std::string& out) const NOEXCEPT;
-    void render_fees(std::string& out, const estimates& rates) const NOEXCEPT;
+    void collect_chain(metric_families& out) const NOEXCEPT;
+    void collect_store(metric_families& out) const NOEXCEPT;
+    void collect_mining(metric_families& out,
+        const tally_t& tally) const NOEXCEPT;
+    void collect_identity(metric_families& out) const NOEXCEPT;
+    void collect_process(metric_families& out) const NOEXCEPT;
+    void collect_system(metric_families& out) const NOEXCEPT;
+    void collect_services(metric_families& out) const NOEXCEPT;
+    void collect_fees(metric_families& out,
+        const estimates& rates) const NOEXCEPT;
     void estimate_fees(size_t index, const measures_ptr& out) NOEXCEPT;
     void handle_estimate(const code& ec, uint64_t rate, size_t index,
         const measures_ptr& out) NOEXCEPT;
@@ -161,13 +166,12 @@ private:
     // These are thread safe.
     const interest_t::ptr log_interest_;
     const interest_t::ptr event_interest_;
-    const interest_t::ptr mining_interest_;
+    const channel_t::ptr channel_;
 
     // These are protected by strand.
     admin_dispatcher admin_dispatcher_{};
     bool log_subscribed_{};
     bool event_subscribed_{};
-    bool mining_subscribed_{};
 };
 
 } // namespace server

@@ -1,3 +1,4 @@
+import { ErrorLine, errorText } from '@/components/error-notice';
 import { useEffect, useMemo } from 'react';
 import { Spinner } from '@/components/spinner';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -29,10 +30,6 @@ function isNotFoundError(error: unknown) {
 
 function retryHashLookup(failureCount: number, error: Error) {
   return !isNotFoundError(error) && failureCount < 1;
-}
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message : 'Unknown server error';
 }
 
 export function SearchPage() {
@@ -146,11 +143,19 @@ export function SearchPage() {
 
   if (classification.type === 'hash') {
     if (!blockLookupSettled || !transactionLookupSettled) {
-      return <div className="text-textMuted py-10">Checking blocks and transactions…</div>;
+      return (
+        <div className="py-10">
+          <Spinner label="Checking blocks and transactions…" />
+        </div>
+      );
     }
 
     if (uniqueBlockMatch || uniqueTransactionMatch) {
-      return <div className="text-textMuted py-10">Redirecting…</div>;
+      return (
+        <div className="py-10">
+          <Spinner label="Redirecting…" />
+        </div>
+      );
     }
 
     if (blockLookup.isSuccess && transactionLookup.isSuccess) {
@@ -231,14 +236,10 @@ export function SearchPage() {
           </Link>
         ) : null}
         {blockLookup.isError && !blockMissing ? (
-          <p className="text-textMuted text-sm break-words">
-            Block lookup: {errorMessage(blockLookup.error)}
-          </p>
+          <ErrorLine>Block lookup failed. {errorText(blockLookup.error)}</ErrorLine>
         ) : null}
         {transactionLookup.isError && !transactionMissing ? (
-          <p className="text-textMuted text-sm break-words">
-            Transaction lookup: {errorMessage(transactionLookup.error)}
-          </p>
+          <ErrorLine>Transaction lookup failed. {errorText(transactionLookup.error)}</ErrorLine>
         ) : null}
         <button
           type="button"
@@ -257,5 +258,9 @@ export function SearchPage() {
     );
   }
 
-  return <div className="text-textMuted py-10">Redirecting…</div>;
+  return (
+    <div className="py-10">
+      <Spinner label="Redirecting…" />
+    </div>
+  );
 }

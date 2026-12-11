@@ -401,7 +401,7 @@ BC_AUTO_TEST_CASE(parser__parse__balance_unknown__false)
 
 BC_AUTO_TEST_CASE(parser__parse__pool_section__database_and_node_configured)
 {
-    const auto config = write_config("[pool]\ncutoff_rate = 0.00001\nmaximum_outcomes = 8\nbytes_per_sigop = 10\nmaximum_chunk_depth = 5\ncompact_ratio = 20\nminimum_fee_rate = 0.00002\n");
+    const auto config = write_config("[pool]\ncutoff_rate = 0.00001\nmaximum_outcomes = 8\nbytes_per_sigop = 10\ncompactor_ratio = 20\nminimum_fee_rate = 0.00002\n[mine]\nmaximum_chunk_depth = 5\n");
     const char* argv[]{ "bs", "-n", "regtest", "-c", config.c_str() };
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
@@ -410,7 +410,7 @@ BC_AUTO_TEST_CASE(parser__parse__pool_section__database_and_node_configured)
     BC_REQUIRE_EQUAL(instance.configured.database.maximum_outcomes, 8u);
     BC_REQUIRE_EQUAL(instance.configured.database.bytes_per_sigop, 10u);
     BC_REQUIRE_EQUAL(instance.configured.database.maximum_chunk_depth, 5u);
-    BC_REQUIRE_EQUAL(instance.configured.database.compact_ratio, 20u);
+    BC_REQUIRE_EQUAL(instance.configured.database.compactor_ratio, 20u);
     BC_REQUIRE_EQUAL(instance.configured.node.pool.minimum_fee_rate, 0.00002);
 }
 
@@ -497,8 +497,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_disabled__configured_defaults)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 2'000u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 400u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 2'000u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 400u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_enabled__largest_address_coinbase)
@@ -508,8 +508,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_enabled__largest_address_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 656u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 656u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 4u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__prefix__configured)
@@ -548,8 +548,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_payout_address__address_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 608u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 0u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 608u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 0u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_invalid_payout_address__largest_address_coinbase)
@@ -559,8 +559,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_invalid_payout_address__largest_address
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 656u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 656u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 4u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_tag__tagged_coinbase)
@@ -570,19 +570,19 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_tag__tagged_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 672u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 672u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 4u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_configured_coinbase__configured_values)
 {
-    const auto config = write_config("[stratum_v1]\nconnections = 1\n[pool]\ncoinbase_weight = 3000\ncoinbase_sigops = 8\n");
+    const auto config = write_config("[stratum_v1]\nconnections = 1\n[mine]\ncoinbase_weight = 3000\ncoinbase_sigops = 8\n");
     const char* argv[]{ "bs", "-c", config.c_str() };
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 3'000u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 8u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 3'000u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 8u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_v2_enabled__largest_address_coinbase)
@@ -592,8 +592,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_v2_enabled__largest_address_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 688u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 688u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 4u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__v2_larger_coinbase)
@@ -603,8 +603,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__v2_larger_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 688u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 688u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 4u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__v1_larger_coinbase)
@@ -614,8 +614,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__v1_larger_coinbase)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 696u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 696u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 4u);
 }
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__larger_weight_and_sigops)
@@ -625,8 +625,8 @@ BC_AUTO_TEST_CASE(parser__parse__stratum_both_enabled__larger_weight_and_sigops)
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
     BC_REQUIRE(instance.parse(3, argv, error));
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_weight, 692u);
-    BC_REQUIRE_EQUAL(instance.configured.node.pool.coinbase_sigops, 4u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_weight, 692u);
+    BC_REQUIRE_EQUAL(instance.configured.node.mine.coinbase_sigops, 4u);
 }
 
 // read_envelope

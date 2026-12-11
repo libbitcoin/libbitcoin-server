@@ -32,22 +32,18 @@ const RIG = {
 };
 
 test('admin_contract__parse_admin_frame__mining__mining_frame', () => {
-  const frame = parseAdminFrame(JSON.stringify({ rigs: [RIG], blocks: [], next: 1 }));
+  const frame = parseAdminFrame(JSON.stringify({ rigs: [RIG], blocks: [] }));
   expect(frame).not.toBeNull();
   expect(frame !== null && isAdminMiningFrame(frame)).toBe(true);
 });
 
 test('admin_contract__parse_admin_frame__mining_without_last_share__mining_frame', () => {
-  const frame = parseAdminFrame(JSON.stringify({ rigs: [{ ...RIG, last_share: null, shares: [] }], blocks: [], next: 0 }));
+  const frame = parseAdminFrame(JSON.stringify({ rigs: [{ ...RIG, last_share: null, shares: [] }], blocks: [] }));
   expect(frame !== null && isAdminMiningFrame(frame)).toBe(true);
 });
 
 test('admin_contract__parse_admin_frame__mining_invalid_rig__null', () => {
-  expect(parseAdminFrame(JSON.stringify({ rigs: [{ id: 'x' }], blocks: [], next: 0 }))).toBeNull();
-});
-
-test('admin_contract__parse_admin_frame__mining_without_next__null', () => {
-  expect(parseAdminFrame(JSON.stringify({ rigs: [RIG], blocks: [] }))).toBeNull();
+  expect(parseAdminFrame(JSON.stringify({ rigs: [{ id: 'x' }], blocks: [] }))).toBeNull();
 });
 
 const IDENTITY = {
@@ -69,7 +65,7 @@ test('admin_contract__parse_admin_frame__registered__mining_event_frame', () => 
 });
 
 test('admin_contract__parse_admin_frame__deregistered__mining_event_frame', () => {
-  const frame = parseAdminFrame(JSON.stringify({ deregistered: '7' }));
+  const frame = parseAdminFrame(JSON.stringify({ deregistered: { rig: '7', reason: 'channel stopped' } }));
   expect(frame !== null && isAdminMiningEventFrame(frame)).toBe(true);
 });
 
@@ -93,7 +89,7 @@ test('admin_contract__parse_admin_frame__accepted_without_share__null', () => {
 });
 
 test('admin_contract__parse_admin_frame__mining__not_mining_event_frame', () => {
-  const frame = parseAdminFrame(JSON.stringify({ rigs: [], blocks: [], next: 0 }));
+  const frame = parseAdminFrame(JSON.stringify({ rigs: [], blocks: [] }));
   expect(frame !== null && isAdminMiningEventFrame(frame)).toBe(false);
 });
 

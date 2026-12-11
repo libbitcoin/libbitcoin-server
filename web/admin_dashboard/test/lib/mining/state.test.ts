@@ -23,14 +23,14 @@ function credit(share: number, rig: string, seconds = 1, result = 'accepted'): M
   return { share, rig, worker: 'worker', time: START + seconds * 1000, height: 10, difficulty: 1, result };
 }
 
-function empty(next = 0): AdminMiningFrame {
-  return { rigs: [], blocks: [], next };
+function empty(): AdminMiningFrame {
+  return { rigs: [], blocks: [] };
 }
 
 // A state of the snapshot with the rig registered.
-function registered(next = 0): MiningState {
+function registered(): MiningState {
   const state = new MiningState();
-  state.reset(empty(next));
+  state.reset(empty());
   state.apply({ registered: identity('7') });
   return state;
 }
@@ -60,7 +60,7 @@ describe('MiningState', () => {
 
   test('removes a deregistered rig', () => {
     const state = registered();
-    expect(state.apply({ deregistered: '7' })).toBe(true);
+    expect(state.apply({ deregistered: { rig: '7', reason: 'channel stopped' } })).toBe(true);
     expect(state.snapshot(START).rigs).toEqual([]);
   });
 
@@ -71,19 +71,6 @@ describe('MiningState', () => {
     const rig = state.snapshot(START).rigs[0];
     expect(rig).toMatchObject({ accepted: 2, difficulty: 1, last_share: START + 2000, workers: ['worker'] });
     expect(rig?.shares.map((share) => share.time)).toEqual([START + 2000, START + 1000]);
-  });
-
-  test('ignores a share counted by the snapshot', () => {
-    const state = registered(5);
-    state.apply({ accepted: credit(4, '7') });
-    expect(state.snapshot(START).rigs[0]?.accepted).toBe(0);
-  });
-
-  test('ignores a share notified twice', () => {
-    const state = registered();
-    state.apply({ accepted: credit(0, '7') });
-    state.apply({ accepted: credit(0, '7') });
-    expect(state.snapshot(START).rigs[0]?.accepted).toBe(1);
   });
 
   test('lists at most twenty shares', () => {
@@ -142,7 +129,7 @@ describe('MiningState', () => {
   test('keeps the work of the history of a snapshot', () => {
     const state = new MiningState();
     const rig = { ...identity('7'), difficulty: 1, hashrate: 2, accepted: 1, blocks: 0, last_share: START, shares: [], history: [[START, 2]] as [number, number][] };
-    state.reset({ rigs: [rig], blocks: [], next: 1 });
+    state.reset({ rigs: [rig], blocks: [] });
     expect(state.snapshot(START + MINUTE).rigs[0]?.history).toEqual([[START, 2]]);
   });
 

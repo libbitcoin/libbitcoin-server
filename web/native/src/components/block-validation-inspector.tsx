@@ -1,3 +1,5 @@
+import { ErrorPanel } from '@/components/error-notice';
+import { Spinner } from '@/components/spinner';
 import { useId, useState } from 'react';
 import { ArrowPathIcon, ChevronDownIcon } from '@heroicons/react/24/outline';
 import { type BlockValidation } from '@/lib/api/client';
@@ -96,17 +98,9 @@ export function BlockValidationInspector({
               </button>
             </div>
             {query.isPending ? (
-              <p role="status" className="text-textMuted text-sm">
-                Loading block validation…
-              </p>
+              <Spinner label="Loading block validation…" />
             ) : query.isError ? (
-              <div
-                role="alert"
-                className="border-accentSecondary/30 bg-accentSecondary/10 rounded-lg border p-4 text-sm"
-              >
-                <p className="text-accentSecondary font-medium">Block validation unavailable</p>
-                <p className="text-textMuted mt-1 break-words">{query.error.message}</p>
-              </div>
+              <ErrorPanel title="Could not load block validation" error={query.error} />
             ) : (
               <ValidationDetails validation={query.data} />
             )}

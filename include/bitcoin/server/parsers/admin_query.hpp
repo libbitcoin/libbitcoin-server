@@ -32,6 +32,11 @@ namespace admin
         /// Names.
         constexpr auto filter = "filter";
         constexpr auto format = "format";
+        constexpr auto stop = "stop";
+
+        /// Boolean values.
+        constexpr auto true_ = "true";
+        constexpr auto false_ = "false";
 
         /// Format values.
         namespace formats
