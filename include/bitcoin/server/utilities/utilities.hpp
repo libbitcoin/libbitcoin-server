@@ -26,6 +26,7 @@
 #include <bitcoin/server/utilities/merkle.hpp>
 #include <bitcoin/server/utilities/mining_view.hpp>
 #include <bitcoin/server/utilities/rig.hpp>
+#include <bitcoin/server/utilities/statsd.hpp>
 #include <bitcoin/server/utilities/stratum_v1.hpp>
 #include <bitcoin/server/utilities/stratum_v2.hpp>
 #include <bitcoin/server/utilities/template.hpp>

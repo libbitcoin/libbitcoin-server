@@ -49,6 +49,7 @@
 #include <bitcoin/server/protocols/protocol_http.hpp>
 #include <bitcoin/server/protocols/protocol_rpc.hpp>
 #include <bitcoin/server/protocols/protocol_sparrow.hpp>
+#include <bitcoin/server/protocols/protocol_statsd.hpp>
 #include <bitcoin/server/protocols/protocol_mining.hpp>
 #include <bitcoin/server/protocols/protocol_sl.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_sl.hpp>

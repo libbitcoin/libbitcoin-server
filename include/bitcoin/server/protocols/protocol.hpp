@@ -135,25 +135,23 @@ public:
         return session_->metrics();
     }
 
-    /// The peer measures and network totals last collected.
-    inline void get_measures(
-        node::chaser_metrics::measures_handler&& handler) const NOEXCEPT
+    /// The latest metrics snapshot, null if none.
+    inline void get_snapshot(
+        node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT
     {
-        session_->get_measures(std::move(handler));
+        session_->get_snapshot(std::move(handler));
     }
 
-    /// The totals of the mining pool.
-    inline void get_tally(
-        node::mining_pool::tally_handler&& handler) const NOEXCEPT
+    /// The latest metrics snapshot and the numbered one, null if not retained.
+    inline void get_snapshots(uint64_t number,
+        node::chaser_metrics::snapshots_handler&& handler) const NOEXCEPT
     {
-        session_->get_tally(std::move(handler));
+        session_->get_snapshots(number, std::move(handler));
     }
 
-    /// The number of connected channels of the service.
-    inline size_t connections(service value) const NOEXCEPT
-    {
-        return session_->connections(value);
-    }
+    /// The metric families of the metrics snapshot.
+    node::metric_families to_families(
+        const node::chaser_metrics::snapshot& values) const NOEXCEPT;
 
     /// Create a timer on the channel strand.
     inline network::deadline::ptr make_timer() const NOEXCEPT

@@ -1917,6 +1917,33 @@ options_metadata parser::load_settings() THROWS
         "The Z85 encoded CurveZMQ server secret key, defaults to none (unencrypted)."
     )
 
+    /* [statsd] */
+    (
+        "statsd.client",
+        setting<network::config::endpoints>(&configured.server.statsd.clients),
+        "A statsd client endpoint to send metrics, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "statsd.bind",
+        setting<network::config::authorities>(&configured.server.statsd.binds),
+        "IP address to bind for sending, multiple allowed, defaults to {} (any)."
+    )
+    (
+        "statsd.interval_seconds",
+        setting<uint16_t>(&configured.server.statsd.interval_seconds),
+        "Seconds between sends, at least metrics.diagnostics_seconds, defaults to {}."
+    )
+    (
+        "statsd.prefix",
+        setting<std::string>(&configured.server.statsd.prefix),
+        "Segment prepended to each metric name, defaults to empty (none)."
+    )
+    (
+        "statsd.maximum_backlog",
+        setting<uint32_t>(&configured.server.statsd.maximum_backlog),
+        "The maximum bytes queued for sending, defaults to {}."
+    )
+
     /* [btcd] */
     (
         "btcd.bind",
@@ -3262,6 +3289,11 @@ options_metadata parser::load_settings() THROWS
         "metrics.totals_seconds",
         setting<uint16_t>(&configured.node.metrics.totals_seconds),
         "Seconds between network totals collections, defaults to {}."
+    )
+    (
+        "metrics.retention_seconds",
+        setting<uint16_t>(&configured.node.metrics.retention_seconds),
+        "Seconds metrics snapshots are retained, defaults to {}."
     )
 
     /* [database] */

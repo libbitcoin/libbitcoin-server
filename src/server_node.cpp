@@ -53,9 +53,13 @@ void server_node::set_connections(uint8_t service, size_t count) NOEXCEPT
     connections_.at(service).store(count, relaxed);
 }
 
-size_t server_node::connections(server::service value) const NOEXCEPT
+std::vector<size_t> server_node::service_connections() const NOEXCEPT
 {
-    return connections_.at(to_value(value)).load(relaxed);
+    std::vector<size_t> out(connections_.size());
+    for (size_t service{}; service < connections_.size(); ++service)
+        out.at(service) = connections_.at(service).load(relaxed);
+
+    return out;
 }
 
 const configuration& server_node::server_config() const NOEXCEPT
@@ -261,7 +265,22 @@ void server_node::start_accounting(const code& ec,
         return;
     }
 
-    attach_accounting_session()->start(move_copy(handler));
+    attach_accounting_session()->start(
+        std::bind(&server_node::start_statsd, this, _1, handler));
+}
+
+void server_node::start_statsd(const code& ec,
+    const result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    attach_statsd_session()->start(move_copy(handler));
 }
 
 // Session attachments.
@@ -338,6 +357,11 @@ server_node::attach_zmq_session() NOEXCEPT
 {
     return net::attach<session_zmq>(*this, config_,
         config_.server.zmq, service::zmq);
+}
+
+session_statsd::ptr server_node::attach_statsd_session() NOEXCEPT
+{
+    return net::attach<session_statsd>(*this, config_, config_.server.statsd);
 }
 
 BC_POP_WARNING()

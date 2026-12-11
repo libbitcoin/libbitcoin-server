@@ -1343,6 +1343,20 @@ static system::chain::script two_key_challenge(size_t required) NOEXCEPT
     return system::chain::script{ std::to_string(required) + " " + key_push(signet1) + " " + key_push(signet2) + " 2 checkmultisig" };
 }
 
+BC_AUTO_TEST_CASE(server__settings__statsd__defaults)
+{
+    const server::settings::embedded_pages pages{};
+    const server::settings instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE_EQUAL(instance.statsd.name, "statsd");
+    BC_REQUIRE(instance.statsd.clients.empty());
+    BC_REQUIRE(!instance.statsd.enabled());
+    BC_REQUIRE_EQUAL(instance.statsd.interval_seconds, 60u);
+    BC_REQUIRE(instance.statsd.prefix.empty());
+    BC_REQUIRE(instance.statsd.interval() == network::steady_clock::duration(network::seconds(60)));
+    BC_REQUIRE_EQUAL(instance.statsd.inactivity_minutes, 0u);
+    BC_REQUIRE_EQUAL(instance.statsd.expiration_minutes, 0u);
+}
+
 BC_AUTO_TEST_CASE(settings__signet__no_keys__success_no_secrets)
 {
     settings::signet_settings instance{};

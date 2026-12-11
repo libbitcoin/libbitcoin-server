@@ -81,6 +81,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/protocol.cpp \
     ${srcdir}/../../src/protocols/protocol_html.cpp \
     ${srcdir}/../../src/protocols/protocol_http.cpp \
+    ${srcdir}/../../src/protocols/protocol_metrics.cpp \
     ${srcdir}/../../src/protocols/accounting/protocol_accounting.cpp \
     ${srcdir}/../../src/protocols/admin/protocol_admin.cpp \
     ${srcdir}/../../src/protocols/bitcoind/protocol_bitcoind.cpp \
@@ -131,6 +132,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/native/protocol_native_output.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_tx.cpp \
     ${srcdir}/../../src/protocols/sparrow/protocol_sparrow.cpp \
+    ${srcdir}/../../src/protocols/statsd/protocol_statsd.cpp \
     ${srcdir}/../../src/protocols/stratum_sl/protocol_stratum_sl.cpp \
     ${srcdir}/../../src/protocols/stratum_v1/protocol_stratum_v1.cpp \
     ${srcdir}/../../src/protocols/stratum_v1/protocol_stratum_v1_handshake.cpp \
@@ -156,6 +158,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/utilities/mining_view.cpp \
     ${srcdir}/../../src/utilities/native_watcher.cpp \
     ${srcdir}/../../src/utilities/rig.cpp \
+    ${srcdir}/../../src/utilities/statsd.cpp \
     ${srcdir}/../../src/utilities/stratum_v1.cpp \
     ${srcdir}/../../src/utilities/stratum_v2.cpp \
     ${srcdir}/../../src/utilities/template.cpp
@@ -211,6 +214,7 @@ include_bitcoin_server_channels_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/channels/channel_http.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_mining.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_rpc.hpp \
+    ${srcdir}/../../include/bitcoin/server/channels/channel_statsd.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_sl.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v1.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v2.hpp \
@@ -315,6 +319,7 @@ include_bitcoin_server_protocols_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_rpc.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_sl.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_sparrow.hpp \
+    ${srcdir}/../../include/bitcoin/server/protocols/protocol_statsd.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_stratum_sl.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_stratum_v1.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_stratum_v1_handshake.hpp \
@@ -346,6 +351,7 @@ include_bitcoin_server_sessions_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/sessions/session.hpp \
     ${srcdir}/../../include/bitcoin/server/sessions/session_handshake.hpp \
     ${srcdir}/../../include/bitcoin/server/sessions/session_server.hpp \
+    ${srcdir}/../../include/bitcoin/server/sessions/session_udp.hpp \
     ${srcdir}/../../include/bitcoin/server/sessions/sessions.hpp
 
 include_bitcoin_server_utilitiesdir = \
@@ -362,6 +368,7 @@ include_bitcoin_server_utilities_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/utilities/mining_view.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/native_watcher.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/rig.hpp \
+    ${srcdir}/../../include/bitcoin/server/utilities/statsd.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/stratum_v1.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/stratum_v2.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/template.hpp \
@@ -442,6 +449,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/native/native_setup_fixture.cpp \
     ${srcdir}/../../test/protocols/native/native_tx.cpp \
     ${srcdir}/../../test/protocols/sparrow/sparrow.cpp \
+    ${srcdir}/../../test/protocols/statsd/statsd.cpp \
     ${srcdir}/../../test/protocols/stratum_sl/stratum_sl.cpp \
     ${srcdir}/../../test/protocols/stratum_sl/stratum_sl_setup_fixture.cpp \
     ${srcdir}/../../test/protocols/stratum_v1/stratum_v1.cpp \
@@ -459,6 +467,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/utilities/mining_view.cpp \
     ${srcdir}/../../test/utilities/native_watcher.cpp \
     ${srcdir}/../../test/utilities/rig.cpp \
+    ${srcdir}/../../test/utilities/statsd.cpp \
     ${srcdir}/../../test/utilities/stratum_v1.cpp \
     ${srcdir}/../../test/utilities/stratum_v2.cpp \
     ${srcdir}/../../test/utilities/template.cpp

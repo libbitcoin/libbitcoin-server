@@ -33,6 +33,7 @@
 #include <bitcoin/server/channels/channel_http.hpp>
 #include <bitcoin/server/channels/channel_mining.hpp>
 #include <bitcoin/server/channels/channel_rpc.hpp>
+#include <bitcoin/server/channels/channel_statsd.hpp>
 #include <bitcoin/server/channels/channel_stratum_sl.hpp>
 #include <bitcoin/server/channels/channel_stratum_v1.hpp>
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
@@ -110,6 +111,7 @@
 #include <bitcoin/server/protocols/protocol_rpc.hpp>
 #include <bitcoin/server/protocols/protocol_sl.hpp>
 #include <bitcoin/server/protocols/protocol_sparrow.hpp>
+#include <bitcoin/server/protocols/protocol_statsd.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_sl.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v1.hpp>
 #include <bitcoin/server/protocols/protocol_stratum_v1_handshake.hpp>
@@ -131,6 +133,7 @@
 #include <bitcoin/server/sessions/session.hpp>
 #include <bitcoin/server/sessions/session_handshake.hpp>
 #include <bitcoin/server/sessions/session_server.hpp>
+#include <bitcoin/server/sessions/session_udp.hpp>
 #include <bitcoin/server/sessions/sessions.hpp>
 #include <bitcoin/server/utilities/address.hpp>
 #include <bitcoin/server/utilities/bitcoind_combine.hpp>
@@ -142,6 +145,7 @@
 #include <bitcoin/server/utilities/mining_view.hpp>
 #include <bitcoin/server/utilities/native_watcher.hpp>
 #include <bitcoin/server/utilities/rig.hpp>
+#include <bitcoin/server/utilities/statsd.hpp>
 #include <bitcoin/server/utilities/stratum_v1.hpp>
 #include <bitcoin/server/utilities/stratum_v2.hpp>
 #include <bitcoin/server/utilities/template.hpp>

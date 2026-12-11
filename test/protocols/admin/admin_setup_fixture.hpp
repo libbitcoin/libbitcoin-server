@@ -70,6 +70,10 @@ struct admin_setup_fixture
     // of difficulty one, a rejected share and a block, true if settled.
     bool mine();
 
+    // Collect a metrics snapshot after a request round trip, true if
+    // collected.
+    bool collect();
+
 protected:
     server::configuration config_;
     test::store_t store_;

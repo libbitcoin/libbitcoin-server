@@ -149,6 +149,9 @@
     <ClCompile Include="..\..\..\..\test\protocols\native\native_setup_fixture.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_tx.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\sparrow\sparrow.cpp" />
+    <ClCompile Include="..\..\..\..\test\protocols\statsd\statsd.cpp">
+      <ObjectFileName>$(IntDir)test_protocols_statsd_statsd.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\stratum_sl\stratum_sl.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\stratum_sl\stratum_sl_setup_fixture.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\stratum_v1\stratum_v1.cpp">
@@ -174,6 +177,9 @@
     <ClCompile Include="..\..\..\..\test\utilities\mining_view.cpp" />
     <ClCompile Include="..\..\..\..\test\utilities\native_watcher.cpp" />
     <ClCompile Include="..\..\..\..\test\utilities\rig.cpp" />
+    <ClCompile Include="..\..\..\..\test\utilities\statsd.cpp">
+      <ObjectFileName>$(IntDir)test_utilities_statsd.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\utilities\stratum_v1.cpp">
       <ObjectFileName>$(IntDir)test_utilities_stratum_v1.obj</ObjectFileName>
     </ClCompile>

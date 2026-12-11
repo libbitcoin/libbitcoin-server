@@ -66,7 +66,7 @@ public:
 
     /// The number of connected channels of the service (thread safe).
     void set_connections(uint8_t service, size_t count) NOEXCEPT override;
-    virtual size_t connections(server::service value) const NOEXCEPT;
+    std::vector<size_t> service_connections() const NOEXCEPT override;
 
 protected:
     /// Session attachments.
@@ -86,6 +86,7 @@ protected:
     virtual session_stratum_sl::ptr attach_stratum_sl_session() NOEXCEPT;
     virtual session_zmq::ptr
         attach_zmq_session() NOEXCEPT;
+    virtual session_statsd::ptr attach_statsd_session() NOEXCEPT;
 
     /// Virtual handlers.
     /// -----------------------------------------------------------------------
@@ -106,6 +107,7 @@ private:
     void start_stratum_v2(const code& ec, const result_handler& handler) NOEXCEPT;
     void start_stratum_sl(const code& ec, const result_handler& handler) NOEXCEPT;
     void start_zmq(const code& ec, const result_handler& handler) NOEXCEPT;
+    void start_statsd(const code& ec, const result_handler& handler) NOEXCEPT;
     void start_accounting(const code& ec, const result_handler& handler) NOEXCEPT;
 
     // These are thread safe.
