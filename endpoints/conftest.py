@@ -344,6 +344,35 @@ def pytest_addoption(parser):
         help="Skip the pegged-thread check (use while the node is syncing)"
     )
 
+    # Statsd options
+    parser.addoption(
+        "--statsd-host",
+        action="store",
+        default="localhost",
+        help="Address to listen on for statsd datagrams, the host of a "
+             "[statsd] client (default: localhost)"
+    )
+    parser.addoption(
+        "--statsd-port",
+        action="store",
+        default=None,
+        help="Port to listen on for statsd datagrams, the port of a "
+             "[statsd] client (default: none, the statsd tests skip)"
+    )
+    parser.addoption(
+        "--statsd-prefix",
+        action="store",
+        default="",
+        help="The configured [statsd] prefix (default: none)"
+    )
+    parser.addoption(
+        "--statsd-timeout",
+        action="store",
+        default="150",
+        help="Seconds to wait for a statsd round, above [statsd] "
+             "interval_seconds (default: 150)"
+    )
+
     # General options
     parser.addoption(
         "--timeout",
@@ -717,4 +746,16 @@ def stratum_v2_config(request):
         "transport": request.config.getoption("--stratum-v2-transport"),
         "authority": request.config.getoption("--stratum-v2-authority"),
         "timeout": float(request.config.getoption("--timeout"))
+    }
+
+
+@pytest.fixture(scope="session")
+def statsd_config(request):
+    """Configuration for statsd tests."""
+    port = request.config.getoption("--statsd-port")
+    return {
+        "host": request.config.getoption("--statsd-host"),
+        "port": None if port is None else int(port),
+        "prefix": request.config.getoption("--statsd-prefix"),
+        "timeout": float(request.config.getoption("--statsd-timeout"))
     }
