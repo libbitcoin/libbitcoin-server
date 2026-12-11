@@ -231,12 +231,13 @@ void protocol_sparrow::do_silent_subscribe(const std::string& address,
     }
 
     auto& sub = it->second;
+    sub.id = ++silent_subscription_id_;
     const auto& query = archive();
     sub.cursor = query.get_silent_floor(sub.cut.start, sub.cut.time);
     subscribed_silent_.store(true, relaxed);
     POST(complete_silent_subscribe, error::success, sub.subscription, gate);
 
-    scan_silent(sub, query.get_silent_frontier(sub.cursor), true);
+    scan_silent(address, sub, query.get_silent_frontier(sub.cursor), true);
 }
 
 void protocol_sparrow::complete_silent_subscribe(const code& ec,
@@ -321,12 +322,12 @@ void protocol_sparrow::do_silent(node::header_t) NOEXCEPT
     const auto& query = archive();
     const auto last = query.get_silent_frontier(low);
     for (auto& [address, subscription]: silent_subscriptions_)
-        scan_silent(subscription, last, false);
+        scan_silent(address, subscription, last, false);
 }
 
 // History is sent in pages, and the last page completes progress.
-void protocol_sparrow::scan_silent(silent_subscription& subscription,
-    size_t last, bool initial) NOEXCEPT
+void protocol_sparrow::scan_silent(const std::string& address,
+    silent_subscription& subscription, size_t last, bool initial) NOEXCEPT
 {
     BC_ASSERT(notifying());
 
@@ -342,7 +343,7 @@ void protocol_sparrow::scan_silent(silent_subscription& subscription,
     get_pool_states(unconfirmed, options().conflicts,
         BIND(handle_silent_states, _1, _2, matches, unconfirmed,
             std::make_shared<const object_t>(subscription.subscription),
-            initial));
+            address, subscription.id, initial));
 }
 
 void protocol_sparrow::handle_silent_states(const code& ec,
@@ -350,10 +351,10 @@ void protocol_sparrow::handle_silent_states(const code& ec,
     const std::shared_ptr<database::silent_matches>& matches,
     const node::tx_links_cptr& unconfirmed,
     const std::shared_ptr<const object_t>& subscription,
-    bool initial) NOEXCEPT
+    const std::string& address, uint64_t id, bool initial) NOEXCEPT
 {
     POST_NOTIFY(finish_silent, ec, states, matches, unconfirmed, subscription,
-        initial);
+        address, id, initial);
 }
 
 void protocol_sparrow::finish_silent(const code& ec,
@@ -361,9 +362,13 @@ void protocol_sparrow::finish_silent(const code& ec,
     const std::shared_ptr<database::silent_matches>& matches,
     const node::tx_links_cptr& unconfirmed,
     const std::shared_ptr<const object_t>& subscription,
-    bool initial) NOEXCEPT
+    const std::string& address, uint64_t id, bool initial) NOEXCEPT
 {
     BC_ASSERT(notifying());
+
+    const auto it = silent_subscriptions_.find(address);
+    if (it == silent_subscriptions_.end() || it->second.id != id)
+        return;
 
     if (ec || !node::query::filter_silent_matches(*matches, *unconfirmed,
         *states))

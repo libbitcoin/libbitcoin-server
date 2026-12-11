@@ -320,6 +320,7 @@ private:
         std::string descriptor{};
         uint32_t gap{};
         bool turbo{};
+        uint64_t id{};
         size_t height{};
         uint64_t balance{};
         watched_account account{};
@@ -338,6 +339,7 @@ private:
         watched_branch branch{};
         uint32_t gap{};
         bool turbo{};
+        uint64_t id{};
         uint32_t pending{};
         bool expanding{};
         bool rescan{};
@@ -352,6 +354,7 @@ private:
     struct account_update
     {
         std::string name{};
+        uint64_t id{};
         bool turbo{};
         watched_account account{};
         system::hashes touched{};
@@ -365,6 +368,7 @@ private:
 
     struct address_subscription
     {
+        uint64_t id{};
         bool turbo{};
         database::outpoints outpoints{};
         bool unconfirmed{};
@@ -374,6 +378,7 @@ private:
 
     struct output_subscription
     {
+        uint64_t id{};
         system::json::value value{};
         bool scanning{};
         bool queued{};
@@ -431,7 +436,7 @@ private:
 
     void do_get_address(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const system::hash_cptr& subscribed,
-        const gate_t::ptr& gate) NOEXCEPT;
+        uint64_t id, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_confirmed(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_address_unconfirmed(uint8_t media, bool turbo,
@@ -440,21 +445,24 @@ private:
         const node::pool_states_cptr& states, uint8_t media,
         const std::shared_ptr<database::outpoints>& set,
         const std::shared_ptr<database::pending_outputs>& pending,
-        const system::hash_cptr& subscribed, const gate_t::ptr& gate) NOEXCEPT;
+        const system::hash_cptr& subscribed, uint64_t id,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_address(const code& ec, uint8_t media,
-        const database::outpoints& set, bool unconfirmed, const system::hash_cptr& subscribed,
+        const database::outpoints& set, bool unconfirmed,
+        const system::hash_cptr& subscribed, uint64_t id,
         const gate_t::ptr& gate) NOEXCEPT;
     void subscribed_address(const code& ec, const system::hash_digest& key,
-        const database::outpoints& set, bool unconfirmed) NOEXCEPT;
+        uint64_t id, const database::outpoints& set,
+        bool unconfirmed) NOEXCEPT;
     void update_address(const system::hash_digest& key) NOEXCEPT;
-    void do_update_address(const system::hash_cptr& key,
+    void do_update_address(const system::hash_cptr& key, uint64_t id,
         bool turbo) NOEXCEPT;
     void finish_update_address(const code& ec,
         const node::pool_states_cptr& states, const system::hash_cptr& key,
-        const std::shared_ptr<database::outpoints>& set,
+        uint64_t id, const std::shared_ptr<database::outpoints>& set,
         const std::shared_ptr<database::pending_outputs>& pending) NOEXCEPT;
     void complete_update_address(const code& ec, const system::hash_cptr& key,
-        const database::outpoints& set,
+        uint64_t id, const database::outpoints& set,
         const std::vector<address_removal>& states, bool unconfirmed) NOEXCEPT;
 
     void update_outputs() NOEXCEPT;
@@ -462,16 +470,17 @@ private:
     void do_output_tx(node::transaction_t link) NOEXCEPT;
     void notify_output_tx(const system::hash_digest& hash,
         const system::chain::points& points) NOEXCEPT;
-    void do_scan_output(const system::chain::point& point,
+    void do_scan_output(const system::chain::point& point, uint64_t id,
         const gate_t::ptr& gate) NOEXCEPT;
     void finish_scan_output(const code& ec,
         const node::pool_states_cptr& states,
-        const system::chain::point& point,
+        const system::chain::point& point, uint64_t id,
         const std::shared_ptr<output_snapshot>& output,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_scan_output(const code& ec,
-        const system::chain::point& point, const system::json::value& value,
-        bool found, const gate_t::ptr& gate) NOEXCEPT;
+        const system::chain::point& point, uint64_t id,
+        const system::json::value& value, bool found,
+        const gate_t::ptr& gate) NOEXCEPT;
 
     void do_get_address_balance(uint8_t media, bool turbo,
         const system::hash_cptr& hash, const gate_t::ptr& gate) NOEXCEPT;
@@ -522,16 +531,18 @@ private:
         const update_ptr& update) NOEXCEPT;
     void advance_accounts(const database::address_touches& touches) NOEXCEPT;
     void expand_account(const std::string& name, uint32_t next) NOEXCEPT;
-    void do_expand_account(const std::string& name, const branch_ptr& delta,
-        uint32_t gap, bool turbo) NOEXCEPT;
+    void do_expand_account(const std::string& name, uint64_t id,
+        const branch_ptr& delta, uint32_t gap, bool turbo) NOEXCEPT;
     void complete_expand_account(const code& ec, const std::string& name,
-        const branch_ptr& delta, const hashes_ptr& found) NOEXCEPT;
+        uint64_t id, const branch_ptr& delta,
+        const hashes_ptr& found) NOEXCEPT;
     void do_silent_accounts() NOEXCEPT;
     void rescan_account(const std::string& name) NOEXCEPT;
-    void do_rescan_account(const std::string& name, const branch_ptr& delta,
-        bool turbo) NOEXCEPT;
+    void do_rescan_account(const std::string& name, uint64_t id,
+        const branch_ptr& delta, bool turbo) NOEXCEPT;
     void complete_rescan_account(const code& ec, const std::string& name,
-        const branch_ptr& delta, const hashes_ptr& found) NOEXCEPT;
+        uint64_t id, const branch_ptr& delta,
+        const hashes_ptr& found) NOEXCEPT;
 
     void get_template_view(uint32_t height, template_view view,
         uint8_t media) NOEXCEPT;
@@ -658,6 +669,8 @@ private:
     std::unordered_map<system::chain::point, output_subscription>
         output_subscriptions_{};
     std::unordered_map<std::string, account_subscription> accounts_{};
+    std::unordered_map<std::string, uint64_t> pending_accounts_{};
+    uint64_t subscription_id_{};
     database::address_touches held_touches_{};
     size_t touch_holders_{};
     dispatcher dispatcher_{};

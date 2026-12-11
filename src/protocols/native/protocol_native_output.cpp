@@ -229,10 +229,11 @@ void protocol_native::handle_get_output_subscribe(const code& ec,
     }
 
     auto& state = output_subscriptions_[point];
+    state.id = ++subscription_id_;
     state.scanning = true;
     state.queued = false;
     output_subscribe_.store(true, relaxed);
-    PARALLEL(do_scan_output, point, gate());
+    PARALLEL(do_scan_output, point, state.id, gate());
 }
 
 // Each subscribed output is rescanned on a chain or pool change, and its
@@ -261,7 +262,7 @@ void protocol_native::update_output(const chain::point& point) NOEXCEPT
     }
 
     state.scanning = true;
-    PARALLEL(do_scan_output, point, gate_t::ptr{});
+    PARALLEL(do_scan_output, point, state.id, gate_t::ptr{});
 }
 
 // A pooled tx touches an output it creates or spends.
@@ -294,7 +295,7 @@ void protocol_native::notify_output_tx(const hash_digest& hash,
     }
 }
 
-void protocol_native::do_scan_output(const chain::point& point,
+void protocol_native::do_scan_output(const chain::point& point, uint64_t id,
     const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
@@ -303,7 +304,7 @@ void protocol_native::do_scan_output(const chain::point& point,
     const auto tx = query.to_tx(point.hash());
     if (tx.is_terminal() || query.to_output(point).is_terminal())
     {
-        POST(complete_scan_output, error::success, point,
+        POST(complete_scan_output, error::success, point, id,
             output_json(point, database::tx_state::unknown), false, gate);
         return;
     }
@@ -337,20 +338,21 @@ void protocol_native::do_scan_output(const chain::point& point,
     }
 
     get_states(to_shared(std::move(pooled)), true,
-        BIND(finish_scan_output, _1, _2, point, output, gate));
+        BIND(finish_scan_output, _1, _2, point, id, output, gate));
 }
 
 // Only confirmed and confirmable txs are presented.
 void protocol_native::finish_scan_output(const code& ec,
     const node::pool_states_cptr& states, const chain::point& point,
-    const std::shared_ptr<output_snapshot>& output,
+    uint64_t id, const std::shared_ptr<output_snapshot>& output,
     const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(!stranded());
 
     if (ec)
     {
-        POST(complete_scan_output, ec, point, system::json::value{}, false, gate);
+        POST(complete_scan_output, ec, point, id, system::json::value{}, false,
+            gate);
         return;
     }
 
@@ -366,7 +368,7 @@ void protocol_native::finish_scan_output(const code& ec,
         const auto state = found == states->cend() ?
             database::tx_state::unknown : found->second.state;
 
-        POST(complete_scan_output, error::success, point,
+        POST(complete_scan_output, error::success, point, id,
             output_json(point, state), false, gate);
         return;
     }
@@ -377,15 +379,15 @@ void protocol_native::finish_scan_output(const code& ec,
             return !presented(spender.height, spender.tx);
         });
 
-    POST(complete_scan_output, error::success, point,
+    POST(complete_scan_output, error::success, point, id,
         output_json(point, *output), true, gate);
 }
 
 // A scan with a gate is a subscription response, otherwise an update notified
 // if changed. An output no longer presented ends its subscription.
 void protocol_native::complete_scan_output(const code& ec,
-    const chain::point& point, const system::json::value& value, bool found,
-    const gate_t::ptr& gate) NOEXCEPT
+    const chain::point& point, uint64_t id, const system::json::value& value,
+    bool found, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -393,7 +395,8 @@ void protocol_native::complete_scan_output(const code& ec,
         return;
 
     const auto subscription = output_subscriptions_.find(point);
-    const auto subscribed = subscription != output_subscriptions_.end();
+    const auto subscribed = subscription != output_subscriptions_.end() &&
+        subscription->second.id == id;
     const auto end = [&]() NOEXCEPT
     {
         output_subscriptions_.erase(subscription);
