@@ -85,26 +85,29 @@
     <Filter Include="src\protocols\sparrow">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-000000000010}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\stratum_sl">
+    <Filter Include="src\protocols\statsd">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-0000000000A1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\stratum_v1">
+    <Filter Include="src\protocols\stratum_sl">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-0000000000B1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\stratum_v2">
+    <Filter Include="src\protocols\stratum_v1">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-0000000000C1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\zmq">
+    <Filter Include="src\protocols\stratum_v2">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-0000000000D1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\serializers">
+    <Filter Include="src\protocols\zmq">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-0000000000E1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\sessions">
+    <Filter Include="src\serializers">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-0000000000F1}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\utilities">
+    <Filter Include="src\sessions">
       <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-000000000002}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\utilities">
+      <UniqueIdentifier>{73CE0AC2-ECB2-4E8D-0000-000000000003}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -330,8 +333,14 @@
     <ClCompile Include="..\..\..\..\src\protocols\protocol_http.cpp">
       <Filter>src\protocols</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\protocols\protocol_metrics.cpp">
+      <Filter>src\protocols</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\sparrow\protocol_sparrow.cpp">
       <Filter>src\protocols\sparrow</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\src\protocols\statsd\protocol_statsd.cpp">
+      <Filter>src\protocols\statsd</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\src\protocols\stratum_sl\protocol_stratum_sl.cpp">
       <Filter>src\protocols\stratum_sl</Filter>
@@ -414,6 +423,9 @@
     <ClCompile Include="..\..\..\..\src\utilities\rig.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\src\utilities\statsd.cpp">
+      <Filter>src\utilities</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\src\utilities\stratum_v1.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
@@ -456,6 +468,9 @@
       <Filter>include\bitcoin\server\channels</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_rpc.hpp">
+      <Filter>include\bitcoin\server\channels</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_statsd.hpp">
       <Filter>include\bitcoin\server\channels</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_sl.hpp">
@@ -704,6 +719,9 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_sparrow.hpp">
       <Filter>include\bitcoin\server\protocols</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_statsd.hpp">
+      <Filter>include\bitcoin\server\protocols</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_sl.hpp">
       <Filter>include\bitcoin\server\protocols</Filter>
     </ClInclude>
@@ -770,6 +788,9 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\session_server.hpp">
       <Filter>include\bitcoin\server\sessions</Filter>
     </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\session_udp.hpp">
+      <Filter>include\bitcoin\server\sessions</Filter>
+    </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\sessions.hpp">
       <Filter>include\bitcoin\server\sessions</Filter>
     </ClInclude>
@@ -804,6 +825,9 @@
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\rig.hpp">
+      <Filter>include\bitcoin\server\utilities</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\statsd.hpp">
       <Filter>include\bitcoin\server\utilities</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\stratum_v1.hpp">

@@ -265,7 +265,22 @@ void server_node::start_accounting(const code& ec,
         return;
     }
 
-    attach_accounting_session()->start(move_copy(handler));
+    attach_accounting_session()->start(
+        std::bind(&server_node::start_statsd, this, _1, handler));
+}
+
+void server_node::start_statsd(const code& ec,
+    const result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    attach_statsd_session()->start(move_copy(handler));
 }
 
 // Session attachments.
@@ -342,6 +357,11 @@ server_node::attach_zmq_session() NOEXCEPT
 {
     return net::attach<session_zmq>(*this, config_,
         config_.server.zmq, service::zmq);
+}
+
+session_statsd::ptr server_node::attach_statsd_session() NOEXCEPT
+{
+    return net::attach<session_statsd>(*this, config_, config_.server.statsd);
 }
 
 BC_POP_WARNING()

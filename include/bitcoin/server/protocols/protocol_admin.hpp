@@ -119,23 +119,6 @@ private:
         network::http::media_type media) NOEXCEPT;
     static system::json::value to_json(
         const metric_families& families) NOEXCEPT;
-    void collect_peers(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
-    void collect_chain(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
-    void collect_store(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
-    void collect_mining(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
-    void collect_identity(metric_families& out) const NOEXCEPT;
-    void collect_process(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
-    void collect_system(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
-    void collect_services(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
-    void collect_fees(metric_families& out,
-        const snapshot_t& values) const NOEXCEPT;
     void handle_snapshot(const code& ec, const snapshot_cptr& snapshot,
         uint8_t media) NOEXCEPT;
     void do_snapshot(const code& ec, const snapshot_cptr& snapshot,

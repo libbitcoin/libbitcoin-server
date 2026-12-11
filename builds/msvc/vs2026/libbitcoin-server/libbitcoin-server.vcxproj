@@ -187,7 +187,9 @@
     <ClCompile Include="..\..\..\..\src\protocols\protocol.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\protocol_html.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\protocol_http.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\protocol_metrics.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\sparrow\protocol_sparrow.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\statsd\protocol_statsd.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\stratum_sl\protocol_stratum_sl.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\stratum_v1\protocol_stratum_v1.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\stratum_v1\protocol_stratum_v1_handshake.cpp" />
@@ -215,6 +217,7 @@
     <ClCompile Include="..\..\..\..\src\utilities\mining_view.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\native_watcher.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\rig.cpp" />
+    <ClCompile Include="..\..\..\..\src\utilities\statsd.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\stratum_v1.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\stratum_v2.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\template.cpp" />
@@ -231,6 +234,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_http.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_mining.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_rpc.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_statsd.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_sl.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v1.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v2.hpp" />
@@ -313,6 +317,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_rpc.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_sl.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_sparrow.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_statsd.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_sl.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v1.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_stratum_v1_handshake.hpp" />
@@ -335,6 +340,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\session.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\session_handshake.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\session_server.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\session_udp.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\sessions\sessions.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\settings.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\address.hpp" />
@@ -347,6 +353,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\mining_view.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\native_watcher.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\rig.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\statsd.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\stratum_v1.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\stratum_v2.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\template.hpp" />

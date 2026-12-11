@@ -273,6 +273,13 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     return initialize(zmq);
 }
 
+// settings::statsd_server
+network::steady_clock::duration
+settings::statsd_server::interval() const NOEXCEPT
+{
+    return network::seconds(interval_seconds);
+}
+
 // settings::signet_settings
 // The challenge must be p2pk or bare multisig, each key of it, and enough
 // keys to satisfy it.

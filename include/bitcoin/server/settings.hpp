@@ -581,6 +581,22 @@ public:
         uint32_t maximum_subscriptions{ 100 };
     };
 
+    struct BCS_API statsd_server
+      : public network::settings::udp_server
+    {
+        using base = network::settings::udp_server;
+        using base::base;
+
+        /// Seconds between sends, at least the metrics collection cycle.
+        uint16_t interval_seconds{ 60 };
+
+        /// Segment prepended to each metric name, none if empty.
+        std::string prefix{};
+
+        /// Helpers.
+        virtual network::steady_clock::duration interval() const NOEXCEPT;
+    };
+
     // html_server precludes copy.
     DELETE_COPY(settings);
 
@@ -638,6 +654,9 @@ public:
 
     /// zmq notifications, bitcoind compatible (tcp, native zmtp publisher)
     zmq_server zmq{ "zmq" };
+
+    /// statsd metrics pushed to clients (udp, plain statsd lines)
+    statsd_server statsd{ "statsd" };
 };
 
 } // namespace server

@@ -62,5 +62,11 @@ void session::get_snapshot(
     node_.get_snapshot(std::move(handler));
 }
 
+void session::get_snapshots(uint64_t number,
+    node::chaser_metrics::snapshots_handler&& handler) const NOEXCEPT
+{
+    node_.get_snapshots(number, std::move(handler));
+}
+
 } // namespace server
 } // namespace libbitcoin

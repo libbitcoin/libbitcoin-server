@@ -94,6 +94,10 @@ public:
     void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT;
 
+    /// The latest metrics snapshot and the numbered one, null if not retained.
+    void get_snapshots(uint64_t number,
+        node::chaser_metrics::snapshots_handler&& handler) const NOEXCEPT;
+
 private:
     // These are thread safe.
     const configuration& config_;

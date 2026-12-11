@@ -22,6 +22,7 @@
 #include <bitcoin/server/sessions/session.hpp>
 #include <bitcoin/server/sessions/session_handshake.hpp>
 #include <bitcoin/server/sessions/session_server.hpp>
+#include <bitcoin/server/sessions/session_udp.hpp>
 
 #include <bitcoin/server/protocols/protocols.hpp>
 
@@ -65,6 +66,7 @@ using session_electrum = session_handshake<protocol_electrum_version,
     protocol_electrum>;
 using session_sparrow = session_handshake<protocol_electrum_version,
     protocol_sparrow>;
+using session_statsd = session_udp<protocol_statsd>;
 
 } // namespace server
 } // namespace libbitcoin

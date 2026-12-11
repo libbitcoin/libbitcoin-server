@@ -142,6 +142,17 @@ public:
         session_->get_snapshot(std::move(handler));
     }
 
+    /// The latest metrics snapshot and the numbered one, null if not retained.
+    inline void get_snapshots(uint64_t number,
+        node::chaser_metrics::snapshots_handler&& handler) const NOEXCEPT
+    {
+        session_->get_snapshots(number, std::move(handler));
+    }
+
+    /// The metric families of the metrics snapshot.
+    node::metric_families to_families(
+        const node::chaser_metrics::snapshot& values) const NOEXCEPT;
+
     /// Create a timer on the channel strand.
     inline network::deadline::ptr make_timer() const NOEXCEPT
     {
