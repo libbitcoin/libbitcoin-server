@@ -33,7 +33,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE(response.is_object());
 
     const auto& object = response.as_object();
-    BC_REQUIRE_EQUAL(object.size(), 6u);
+    BC_REQUIRE_EQUAL(object.size(), 7u);
     BC_REQUIRE(!object.contains("admin"));
     BC_REQUIRE(object.at("server").as_object().empty());
 
@@ -54,15 +54,20 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE(!node.at("filters").as_bool());
     BC_REQUIRE(node.at("privacy").as_bool());
 
+    const auto& prefix = object.at("prefix").as_object();
+    BC_REQUIRE_EQUAL(prefix.size(), 9u);
+    BC_REQUIRE_EQUAL(prefix.at("p2kh").as_int64(), 0x00);
+    BC_REQUIRE_EQUAL(prefix.at("p2sh").as_int64(), 0x05);
+    BC_REQUIRE_EQUAL(prefix.at("wif").as_int64(), 0x80);
+    BC_REQUIRE_EQUAL(prefix.at("witness").as_string(), "bc");
+    BC_REQUIRE_EQUAL(prefix.at("silent").as_string(), "sp");
+    BC_REQUIRE_EQUAL(prefix.at("silent_scan").as_string(), "spscan");
+    BC_REQUIRE_EQUAL(prefix.at("silent_spend").as_string(), "spspend");
+    BC_REQUIRE_EQUAL(prefix.at("hd_private").as_int64(), 0x0488ade4);
+    BC_REQUIRE_EQUAL(prefix.at("hd_public").as_int64(), 0x0488b21e);
+
     const auto& wallet = object.at("wallet").as_object();
-    BC_REQUIRE_EQUAL(wallet.size(), 10u);
-    BC_REQUIRE_EQUAL(wallet.at("p2kh").as_int64(), 0x00);
-    BC_REQUIRE_EQUAL(wallet.at("p2sh").as_int64(), 0x05);
-    BC_REQUIRE_EQUAL(wallet.at("wif").as_int64(), 0x80);
-    BC_REQUIRE_EQUAL(wallet.at("witness").as_string(), "bc");
-    BC_REQUIRE_EQUAL(wallet.at("silent").as_string(), "sp");
-    BC_REQUIRE_EQUAL(wallet.at("hd_private").as_int64(), 0x0488ade4);
-    BC_REQUIRE_EQUAL(wallet.at("hd_public").as_int64(), 0x0488b21e);
+    BC_REQUIRE_EQUAL(wallet.size(), 3u);
     BC_REQUIRE(wallet.at("donate_address").is_null());
     BC_REQUIRE(wallet.at("donate_name").is_null());
     BC_REQUIRE(wallet.at("donate_message").is_null());

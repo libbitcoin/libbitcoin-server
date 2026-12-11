@@ -224,9 +224,6 @@ public:
         /// Arbitrary name returned by server.version and server.features.
         std::string server_name{ BC_ELECTRUM_SERVER_NAME };
 
-        /// Arbitrary string returned by server.donation_address.
-        std::string donation_address{};
-
         /// Arbitrary string returned by server.banner.
         std::string banner_message{};
 
@@ -258,6 +255,9 @@ public:
         /// Validate the coinbase layout.
         code initialize_context() NOEXCEPT override;
 
+        /// Parse the payout address under the prefixes, and its script.
+        code initialize_payout(const system::wallet::context& prefix) NOEXCEPT;
+
         /// Bytes of coinbase extranonce, assigned and rolled.
         virtual size_t coinbase_extranonce_size() const NOEXCEPT = 0;
 
@@ -265,7 +265,13 @@ public:
         double initial_difficulty(double hash_rate) const NOEXCEPT;
 
         /// Address paid by the coinbase, otherwise the worker name.
-        std::string payout_address{};
+        std::string payout_address_{};
+
+        /// The payout address (initialized).
+        system::wallet::address payout_address{};
+
+        /// The script paid by the payout address (initialized).
+        system::chain::script payout{};
 
         /// Text carried by the coinbase input script.
         std::string coinbase_tag{};
@@ -386,14 +392,8 @@ public:
         /// The miner may add graffiti or outputs to the coinbase.
         bool open() const NOEXCEPT;
 
-        /// The wallet prefixes of the payout address.
-        system::wallet::context prefixes{};
-
         /// Jobs are signed, assigning all of the extranonce to the session.
         bool signed_jobs{};
-
-        /// The script paid by a server managed payout (initialized).
-        system::chain::script payout{};
 
         /// Bytes of coinbase extranonce assigned to each session.
         uint8_t extranonce_prefix_size{ 4 };
@@ -477,24 +477,14 @@ public:
         page_tags tags_{};
     };
 
-    /// Address encoding, implied by coin and network (not by forks).
+    /// Donation and admin wallet accounts.
     struct BCS_API wallet_settings
     {
-        DEFAULT_COPY_MOVE_DESTRUCT(wallet_settings);
-
-        wallet_settings() NOEXCEPT;
-        wallet_settings(system::chain::selection context) NOEXCEPT;
-
-        uint8_t p2kh_prefix;
-        uint8_t p2sh_prefix;
-        uint8_t wif_prefix;
-        std::string witness_prefix;
-        std::string silent_prefix;
-        uint32_t hd_private_prefix;
-        uint32_t hd_public_prefix;
-
         /// Donation payment address of the node.
-        std::string donate_address{};
+        std::string donate_address_{};
+
+        /// The donation payment address (initialized).
+        system::wallet::address donate_address{};
 
         /// Donation name of the node.
         std::string donate_name{};
@@ -503,10 +493,10 @@ public:
         std::string donate_message{};
 
         /// Account descriptors of the admin wallet.
-        std::vector<std::string> accounts{};
+        std::vector<std::string> accounts_{};
 
-        /// The configured prefixes as a wallet context.
-        system::wallet::context to_context() const NOEXCEPT;
+        /// The account descriptors (initialized).
+        std::vector<system::wallet::descriptor> accounts{};
     };
 
     /// Signet block signing by the mining services.
@@ -517,10 +507,10 @@ public:
             uint16_t versions) NOEXCEPT;
 
         /// Keys (wif) that sign signet block solutions.
-        std::vector<std::string> keys{};
+        std::vector<std::string> keys_{};
 
-        /// Secrets of the keys, in the order of the challenge (initialized).
-        system::ec_secrets secrets{};
+        /// The keys, in the order of the challenge (initialized).
+        system::ec_secrets keys{};
     };
 
     /// Native interface settings (html server with address queries).
@@ -595,7 +585,7 @@ public:
         const embedded_pages& admin) NOEXCEPT;
 
     /// Derive service ports and initialize contexts (const thereafter).
-    virtual code initialize() NOEXCEPT;
+    virtual code initialize(const system::wallet::context& prefix) NOEXCEPT;
 
     /// The network of the service ports.
     system::chain::selection network{};

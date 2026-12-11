@@ -150,7 +150,7 @@ void protocol_native::get_account_view(uint8_t media,
     }
 
     const auto state = emplace_shared<account_state>(descriptor, gap,
-        turbo && turbo_, server_settings().wallet.to_context());
+        turbo && turbo_, system_settings().prefix);
 
     if (!state->is_valid())
     {
@@ -356,18 +356,18 @@ void protocol_native::complete_get_account(const code& ec, uint8_t media,
         }
     }
 
-    const auto& prefixes = server_settings().wallet;
+    const auto& prefixes = system_settings().prefix;
     if (media == json)
     {
         send_json(account_json(state->descriptor, state->height,
-            state->account, state->txs, state->conflicts, prefixes.p2kh_prefix,
-            prefixes.p2sh_prefix, prefixes.witness_prefix));
+            state->account, state->txs, state->conflicts, prefixes.p2kh,
+            prefixes.p2sh, prefixes.p2w));
     }
     else
     {
         auto out = account_data(state->descriptor, state->height,
-            state->account, state->txs, state->conflicts, prefixes.p2kh_prefix,
-            prefixes.p2sh_prefix, prefixes.witness_prefix);
+            state->account, state->txs, state->conflicts, prefixes.p2kh,
+            prefixes.p2sh, prefixes.p2w);
 
         if (media == data)
             send_chunk(std::move(out));
@@ -749,12 +749,12 @@ void protocol_native::complete_update_account(const code& ec,
 
     if (!changed.empty() || !removed.empty() || conflicted)
     {
-        const auto& prefixes = server_settings().wallet;
+        const auto& prefixes = system_settings().prefix;
         update->account.branches.front() = state.branch;
         notify_json("account", account_json(state.descriptor, update->height,
             update->account, changed, update->conflicts, removed,
-            prefixes.p2kh_prefix, prefixes.p2sh_prefix,
-            prefixes.witness_prefix));
+            prefixes.p2kh, prefixes.p2sh,
+            prefixes.p2w));
     }
 
     if (state.queued)

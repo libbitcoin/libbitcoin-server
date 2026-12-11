@@ -212,14 +212,14 @@ void protocol_stratum_v2::open_channel(uint32_t request_id,
     const auto floor = to_hash_difficulty(max_target);
     const auto start = channel_->start_difficulty(hash_rate);
     const auto difficulty = std::max(floor, start);
-    const auto payee = options_.payout_address.empty() ? rig::party::miner :
-        rig::party::pool;
+    const auto payee = options_.payout_address ? rig::party::pool :
+        rig::party::miner;
     const auto rig = emplace_shared<v2_rig>(difficulty, id, standard);
 
     // The worker's own address, none if its account is not one (pooled).
     chain::script own{};
     const auto account = identity.substr(zero, identity.find('.'));
-    if (options_.payout_address.empty())
+    if (!options_.payout_address)
         own = payout;
     else if (output_script(own, account, p2kh_, p2sh_, witness_))
         own = {};
@@ -277,11 +277,14 @@ void protocol_stratum_v2::open_failed(uint32_t request_id,
 bool protocol_stratum_v2::to_payout(chain::script& out,
     const std::string& identity) const NOEXCEPT
 {
-    const auto& address = options_.payout_address;
-    const auto name = address.empty() ?
-        identity.substr(zero, identity.find('.')) : address;
+    if (options_.payout_address)
+    {
+        out = options_.payout;
+        return true;
+    }
 
-    return !output_script(out, name, p2kh_, p2sh_, witness_) &&
+    const auto account = identity.substr(zero, identity.find('.'));
+    return !output_script(out, account, p2kh_, p2sh_, witness_) &&
         out.serialized_size(false) <= max_address_script;
 }
 

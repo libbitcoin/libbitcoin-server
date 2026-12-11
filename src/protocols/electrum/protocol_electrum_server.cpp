@@ -81,7 +81,7 @@ void protocol_electrum::handle_server_donation_address(const code& ec,
         return;
     }
 
-    send_result(options().donation_address);
+    send_result(donate_);
 }
 
 void protocol_electrum::handle_server_features(const code& ec,

@@ -42,7 +42,7 @@ stratum_sl_setup_fixture::stratum_sl_setup_fixture(
             stratum.inactivity_minutes = 1;
             stratum.minimum_difficulty = stratum_sl_minimum_difficulty;
             stratum.share_interval_seconds = 0;
-            stratum.payout_address = address(0x01);
+            stratum.payout_address_ = address(0x01);
             config.node.currency_window_minutes = 0;
 
             if (configure)
@@ -62,12 +62,11 @@ BC_POP_WARNING()
 std::string stratum_sl_setup_fixture::address(uint8_t fill,
     chain::selection network)
 {
-    const server::settings::wallet_settings wallet{ network };
+    const auto prefix = system::settings{ network }.prefix;
     const chain::script script{ chain::script::to_pay_key_hash_pattern(
         short_hash{ fill }) };
 
-    return server::to_address(script, wallet.p2kh_prefix, wallet.p2sh_prefix,
-        wallet.witness_prefix);
+    return server::to_address(script, prefix.p2kh, prefix.p2sh, prefix.p2w);
 }
 
 // transport

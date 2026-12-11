@@ -210,7 +210,6 @@ void configure(server::configuration& out) NOEXCEPT
 
     auto& services = out.server;
     services.network = mainnet;
-    services.wallet = server::settings::wallet_settings{ mainnet };
     service(services.admin);
     service(services.native);
     service(services.bitcoind);

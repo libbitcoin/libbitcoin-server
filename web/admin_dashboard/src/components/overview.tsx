@@ -298,44 +298,54 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
                   />
                 </ConfigGroup>
               )}
-              {configuration.wallet && (
-                <ConfigGroup title="Wallet">
+              {configuration.prefix && (
+                <ConfigGroup title="Prefix">
                   <Values
                     items={[
                       [
                         'P2PKH version',
-                        String(configuration.wallet.p2kh),
-                        describePrefix(coin, 'p2kh', configuration.wallet.p2kh),
+                        String(configuration.prefix.p2kh),
+                        describePrefix(coin, 'p2kh', configuration.prefix.p2kh),
                       ],
                       [
                         'P2SH version',
-                        String(configuration.wallet.p2sh),
-                        describePrefix(coin, 'p2sh', configuration.wallet.p2sh),
+                        String(configuration.prefix.p2sh),
+                        describePrefix(coin, 'p2sh', configuration.prefix.p2sh),
                       ],
                       [
                         'WIF version',
-                        String(configuration.wallet.wif),
-                        describePrefix(coin, 'wif', configuration.wallet.wif),
+                        String(configuration.prefix.wif),
+                        describePrefix(coin, 'wif', configuration.prefix.wif),
                       ],
                       [
                         'Witness prefix',
-                        configuration.wallet.witness,
-                        describePrefix(coin, 'witness', configuration.wallet.witness),
+                        configuration.prefix.witness,
+                        describePrefix(coin, 'witness', configuration.prefix.witness),
                       ],
                       [
                         'Silent prefix',
-                        configuration.wallet.silent,
-                        describePrefix(coin, 'silent', configuration.wallet.silent),
+                        configuration.prefix.silent,
+                        describePrefix(coin, 'silent', configuration.prefix.silent),
+                      ],
+                      [
+                        'Silent scan prefix',
+                        configuration.prefix.silent_scan,
+                        describePrefix(coin, 'silentScan', configuration.prefix.silent_scan),
+                      ],
+                      [
+                        'Silent spend prefix',
+                        configuration.prefix.silent_spend,
+                        describePrefix(coin, 'silentSpend', configuration.prefix.silent_spend),
                       ],
                       [
                         'HD private',
-                        toHex32(configuration.wallet.hd_private),
-                        describePrefix(coin, 'hdPrivate', configuration.wallet.hd_private),
+                        toHex32(configuration.prefix.hd_private),
+                        describePrefix(coin, 'hdPrivate', configuration.prefix.hd_private),
                       ],
                       [
                         'HD public',
-                        toHex32(configuration.wallet.hd_public),
-                        describePrefix(coin, 'hdPublic', configuration.wallet.hd_public),
+                        toHex32(configuration.prefix.hd_public),
+                        describePrefix(coin, 'hdPublic', configuration.prefix.hd_public),
                       ],
                     ]}
                   />

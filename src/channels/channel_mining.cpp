@@ -124,7 +124,7 @@ channel_mining::transport_t channel_mining::to_transport(bool noised,
 
 bool channel_mining::is_signed() const NOEXCEPT
 {
-    return !session_->server_settings().signet.secrets.empty();
+    return !session_->server_settings().signet.keys.empty();
 }
 
 data_chunk channel_mining::job_prefix(const job& job) const NOEXCEPT
@@ -523,7 +523,7 @@ bool channel_mining::set_suffix(const rig& rig, job& job) const NOEXCEPT
 
     if (!signet_solution(solution, header, coinbase, std::move(txids),
         session_->system_settings().signet_challenge,
-        session_->server_settings().signet.secrets))
+        session_->server_settings().signet.keys))
         return false;
 
     job.suffix = coinbase_suffix(ctx.height, value, rig.payout(),

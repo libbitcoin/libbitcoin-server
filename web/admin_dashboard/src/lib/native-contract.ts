@@ -17,13 +17,15 @@ const nativeConfigurationSchema = z.object({
     filters: z.boolean().optional(),
     privacy: z.boolean().optional(),
   }),
-  wallet: z
+  prefix: z
     .object({
       p2kh: z.number().int(),
       p2sh: z.number().int(),
       wif: z.number().int(),
       witness: z.string(),
       silent: z.string(),
+      silent_scan: z.string(),
+      silent_spend: z.string(),
       hd_private: z.number().int(),
       hd_public: z.number().int(),
     })

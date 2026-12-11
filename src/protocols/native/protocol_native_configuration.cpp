@@ -49,6 +49,7 @@ void protocol_native::handle_get_configuration(const code& ec,
     const auto& node = node_settings();
     const auto& peer = network_settings();
     const auto& fork = system_settings().forks;
+    const auto& prefix = system_settings().prefix;
     const auto& wallet = server_settings().wallet;
     const auto silent = query.silent_enabled() ?
         json::value(query.silent_start_height()) : json::value(nullptr);
@@ -77,7 +78,7 @@ void protocol_native::handle_get_configuration(const code& ec,
     {
         return json::object
         {
-            { "payout_address", nullable(service.payout_address) },
+            { "payout_address", nullable(service.payout_address.encoded()) },
             { "coinbase_tag", nullable(service.coinbase_tag) }
         };
     };
@@ -120,16 +121,22 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "privacy", node.provide_privacy }
             }
         },
+        { "prefix", json::object
+            {
+                { "p2kh", prefix.p2kh },
+                { "p2sh", prefix.p2sh },
+                { "wif", prefix.wif },
+                { "witness", prefix.p2w },
+                { "silent", prefix.sp },
+                { "silent_scan", prefix.sp_scan },
+                { "silent_spend", prefix.sp_spend },
+                { "hd_private", prefix.hd.prv },
+                { "hd_public", prefix.hd.pub }
+            }
+        },
         { "wallet", json::object
             {
-                { "p2kh", wallet.p2kh_prefix },
-                { "p2sh", wallet.p2sh_prefix },
-                { "wif", wallet.wif_prefix },
-                { "witness", wallet.witness_prefix },
-                { "silent", wallet.silent_prefix },
-                { "hd_private", wallet.hd_private_prefix },
-                { "hd_public", wallet.hd_public_prefix },
-                { "donate_address", nullable(wallet.donate_address) },
+                { "donate_address", nullable(wallet.donate_address.encoded()) },
                 { "donate_name", nullable(wallet.donate_name) },
                 { "donate_message", nullable(wallet.donate_message) }
             }
@@ -186,14 +193,16 @@ void protocol_native::handle_get_configuration(const code& ec,
     if (administrative())
     {
         json::object accounts{};
-        if (!wallet.donate_address.empty())
-            accounts.emplace("donate", "addr(" + wallet.donate_address + ")");
+        if (wallet.donate_address)
+            accounts.emplace("donate",
+                "addr(" + wallet.donate_address.encoded() + ")");
 
         const auto payout = [&](std::string_view name,
             const auto& service) NOEXCEPT
         {
-            if (service.enabled() && !service.payout_address.empty())
-                accounts.emplace(name, "addr(" + service.payout_address + ")");
+            if (service.enabled() && service.payout_address)
+                accounts.emplace(name,
+                    "addr(" + service.payout_address.encoded() + ")");
         };
 
         payout("stratum_v1", services.stratum_v1);
@@ -201,7 +210,7 @@ void protocol_native::handle_get_configuration(const code& ec,
         payout("stratum_sl", services.stratum_sl);
         for (size_t index{}; index < wallet.accounts.size(); ++index)
             accounts.emplace("account" + std::to_string(add1(index)),
-                wallet.accounts.at(index));
+                wallet.accounts.at(index).encoded());
 
         uint64_t capacity{};
         const auto disk = database::file::capacity(capacity,

@@ -97,7 +97,7 @@ void parser::derive_coinbase() NOEXCEPT
 
     size_t weight{};
     size_t sigops{};
-    const auto& wallet = configured.server.wallet;
+    const auto& prefix = configured.bitcoin.prefix;
     const auto reserve = [&](const settings::mining_server& stratum) NOEXCEPT
     {
         if (!stratum.enabled())
@@ -106,11 +106,11 @@ void parser::derive_coinbase() NOEXCEPT
         // A p2kh output carries the only legacy sigop of an address.
         auto payout = max_address_script;
         auto operations = chain::heavy_sigops_factor;
-        if (!stratum.payout_address.empty())
+        if (!stratum.payout_address_.empty())
         {
             chain::script out{};
-            const auto ec = output_script(out, stratum.payout_address,
-                wallet.p2kh_prefix, wallet.p2sh_prefix, wallet.witness_prefix);
+            const auto ec = output_script(out, stratum.payout_address_,
+                prefix.p2kh, prefix.p2sh, prefix.p2w);
 
             if (!ec)
             {
@@ -148,7 +148,7 @@ void parser::derive_coinbase() NOEXCEPT
     }
 
     // A signet solution is carried by the coinbase commitment.
-    const auto signers = configured.server.signet.keys.size();
+    const auto signers = configured.server.signet.keys_.size();
     if (configured.bitcoin.forks.signet && !is_zero(signers))
         weight += signet_solution_size(signers) *
             (chain::base_size_contribution + chain::total_size_contribution);
@@ -332,7 +332,6 @@ void parser::reset_network(chain::selection context) NOEXCEPT
     configured.network = network::settings{ context };
     configured.node = node::settings{ context };
     configured.server.network = context;
-    configured.server.wallet = server::settings::wallet_settings{ context };
 
     BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
     for (const auto& option: settings().options())
@@ -562,12 +561,12 @@ options_metadata parser::load_settings() THROWS
     (
         "forks.difficult",
         setting<bool>(&configured.bitcoin.forks.difficult),
-        "Require difficult blocks, defaults to {} (use false for testnet)."
+        "Require difficult blocks, defaults to {}."
     )
     (
         "forks.retarget",
         setting<bool>(&configured.bitcoin.forks.retarget),
-        "Retarget difficulty, defaults to {} (use false for regtest)."
+        "Retarget difficulty, defaults to {}."
     )
     (
         "forks.bip16",
@@ -1330,45 +1329,57 @@ options_metadata parser::load_settings() THROWS
         "The socks5 proxy endpoint (port required)."
     )
 
+    /* [prefix] */
+    (
+        "prefix.p2kh",
+        setting<uint8_t>(&configured.bitcoin.prefix.p2kh),
+        "The pay-to-public-key-hash address prefix, defaults to {}."
+    )
+    (
+        "prefix.p2sh",
+        setting<uint8_t>(&configured.bitcoin.prefix.p2sh),
+        "The pay-to-script-hash address prefix, defaults to {}."
+    )
+    (
+        "prefix.wif",
+        setting<uint8_t>(&configured.bitcoin.prefix.wif),
+        "The wallet import format prefix, defaults to {}."
+    )
+    (
+        "prefix.witness",
+        setting<std::string>(&configured.bitcoin.prefix.p2w),
+        "The witness address prefix, defaults to {}."
+    )
+    (
+        "prefix.silent",
+        setting<std::string>(&configured.bitcoin.prefix.sp),
+        "The silent payment address prefix, defaults to {}."
+    )
+    (
+        "prefix.silent_scan",
+        setting<std::string>(&configured.bitcoin.prefix.sp_scan),
+        "The silent payment scan key prefix, defaults to {}."
+    )
+    (
+        "prefix.silent_spend",
+        setting<std::string>(&configured.bitcoin.prefix.sp_spend),
+        "The silent payment spend key prefix, defaults to {}."
+    )
+    (
+        "prefix.hd_private",
+        setting<uint32_t>(&configured.bitcoin.prefix.hd.prv),
+        "The extended private key prefix, defaults to {}."
+    )
+    (
+        "prefix.hd_public",
+        setting<uint32_t>(&configured.bitcoin.prefix.hd.pub),
+        "The extended public key prefix, defaults to {}."
+    )
+
     /* [wallet] */
     (
-        "wallet.p2kh_prefix",
-        setting<uint8_t>(&configured.server.wallet.p2kh_prefix),
-        "The pay-to-public-key-hash address prefix, defaults to {} (use '111' for testnet)."
-    )
-    (
-        "wallet.p2sh_prefix",
-        setting<uint8_t>(&configured.server.wallet.p2sh_prefix),
-        "The pay-to-script-hash address prefix, defaults to {} (use '196' for testnet)."
-    )
-    (
-        "wallet.wif_prefix",
-        setting<uint8_t>(&configured.server.wallet.wif_prefix),
-        "The wallet import format prefix, defaults to {} (use '239' for testnet)."
-    )
-    (
-        "wallet.witness_prefix",
-        setting<std::string>(&configured.server.wallet.witness_prefix),
-        "The witness address prefix, defaults to {} (use 'tb' for testnet)."
-    )
-    (
-        "wallet.silent_prefix",
-        setting<std::string>(&configured.server.wallet.silent_prefix),
-        "The silent payment address prefix, defaults to {} (use 'tsp' for testnet)."
-    )
-    (
-        "wallet.hd_private_prefix",
-        setting<uint32_t>(&configured.server.wallet.hd_private_prefix),
-        "The extended private key prefix, defaults to {} (use '70615956' for testnet)."
-    )
-    (
-        "wallet.hd_public_prefix",
-        setting<uint32_t>(&configured.server.wallet.hd_public_prefix),
-        "The extended public key prefix, defaults to {} (use '70617039' for testnet)."
-    )
-    (
         "wallet.donate_address",
-        setting<std::string>(&configured.server.wallet.donate_address),
+        setting<std::string>(&configured.server.wallet.donate_address_),
         "The donation payment address of the node."
     )
     (
@@ -1383,14 +1394,14 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "wallet.account",
-        setting<std::vector<std::string>>(&configured.server.wallet.accounts),
+        setting<std::vector<std::string>>(&configured.server.wallet.accounts_),
         "An account descriptor of the admin wallet, multiple allowed."
     )
 
     /* [signet] */
     (
         "signet.key",
-        setting<std::vector<std::string>>(&configured.server.signet.keys),
+        setting<std::vector<std::string>>(&configured.server.signet.keys_),
         "A key (wif) of the signet challenge, signing stratum blocks, multiple allowed."
     )
 
@@ -2149,11 +2160,6 @@ options_metadata parser::load_settings() THROWS
         "String returned by server.version, defaults to {}."
     )
     (
-        "electrum.donation_address",
-        setting<std::string>(&configured.server.electrum.donation_address),
-        "String returned by server.donation_address, defaults to {}."
-    )
-    (
         "electrum.banner_message",
         setting<std::string>(&configured.server.electrum.banner_message),
         "String returned by server.banner, defaults to {}."
@@ -2335,11 +2341,6 @@ options_metadata parser::load_settings() THROWS
         "sparrow.server_name",
         setting<std::string>(&configured.server.sparrow.server_name),
         "String returned by server.version, defaults to {}."
-    )
-    (
-        "sparrow.donation_address",
-        setting<std::string>(&configured.server.sparrow.donation_address),
-        "String returned by server.donation_address, defaults to {}."
     )
     (
         "sparrow.banner_message",
@@ -2606,7 +2607,7 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "stratum_v1.payout_address",
-        setting<std::string>(&configured.server.stratum_v1.payout_address),
+        setting<std::string>(&configured.server.stratum_v1.payout_address_),
         "The address paid by the coinbase, defaults to {} (the worker name)."
     )
     (
@@ -2753,7 +2754,7 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "stratum_v2.payout_address",
-        setting<std::string>(&configured.server.stratum_v2.payout_address),
+        setting<std::string>(&configured.server.stratum_v2.payout_address_),
         "The address paid by the coinbase, defaults to {} (the user identity)."
     )
     (
@@ -2929,7 +2930,7 @@ options_metadata parser::load_settings() THROWS
     )
     (
         "stratum_sl.payout_address",
-        setting<std::string>(&configured.server.stratum_sl.payout_address),
+        setting<std::string>(&configured.server.stratum_sl.payout_address_),
         "The address paid by the coinbase, required without miner outputs."
     )
     (

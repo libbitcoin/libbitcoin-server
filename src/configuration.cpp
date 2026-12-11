@@ -40,7 +40,7 @@ code configuration::initialize() NOEXCEPT
     if (const auto ec = node::configuration::initialize())
         return ec;
 
-    if (const auto ec = server.initialize())
+    if (const auto ec = server.initialize(bitcoin.prefix))
         return ec;
 
     if (const auto ec = initialize_signet())
@@ -55,16 +55,12 @@ code configuration::initialize_signet() NOEXCEPT
     if (!bitcoin.forks.signet)
         return error::success;
 
-    using namespace system::wallet;
-    const auto& wallet = server.wallet;
-    const auto versions = ec_private::to_versions(wallet.p2kh_prefix,
-        wallet.wif_prefix);
-
-    auto ec = server.signet.initialize(bitcoin.signet_challenge, versions);
+    auto ec = server.signet.initialize(bitcoin.signet_challenge,
+        bitcoin.prefix.versions());
     const auto stratum = server.stratum_v1.enabled() ||
         server.stratum_v2.enabled() || server.stratum_sl.enabled();
 
-    if (!ec && stratum && server.signet.secrets.empty() &&
+    if (!ec && stratum && server.signet.keys.empty() &&
         !is_open_challenge(bitcoin.signet_challenge))
         ec = network::error::invalid_configuration;
 
@@ -76,20 +72,30 @@ code configuration::initialize_signet() NOEXCEPT
 
 code configuration::initialize_wallet() NOEXCEPT
 {
-    const auto& wallet = server.wallet;
-    const auto context = wallet.to_context();
-    const auto valid = [&](const std::string& account) NOEXCEPT
-    {
-        const system::wallet::descriptor watched{ account, context };
-        return watched && !watched.has_private_keys();
-    };
-
-    if ((!wallet.donate_address.empty() &&
-        !valid("addr(" + wallet.donate_address + ")")) ||
-        !std::all_of(wallet.accounts.cbegin(), wallet.accounts.cend(), valid))
+    auto& wallet = server.wallet;
+    const auto& prefix = bitcoin.prefix;
+    const auto failed = [&]() NOEXCEPT
     {
         server.failure = "wallet";
         return network::error::invalid_configuration;
+    };
+
+    wallet.donate_address = {};
+    if (!wallet.donate_address_.empty())
+    {
+        wallet.donate_address = system::wallet::address{ wallet.donate_address_ };
+        if (!wallet.donate_address.matches(prefix))
+            return failed();
+    }
+
+    wallet.accounts.clear();
+    for (const auto& account: wallet.accounts_)
+    {
+        const system::wallet::descriptor watched{ account, prefix, false };
+        if (!watched || watched.has_private_keys())
+            return failed();
+
+        wallet.accounts.push_back(watched);
     }
 
     return error::success;

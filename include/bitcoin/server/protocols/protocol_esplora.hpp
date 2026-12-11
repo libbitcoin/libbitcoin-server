@@ -74,10 +74,10 @@ public:
       : server::protocol_http(session, channel, options),
         network::tracker<protocol_esplora>(session->log),
         options_(options),
-        p2kh_(session->server_settings().wallet.p2kh_prefix),
-        p2sh_(session->server_settings().wallet.p2sh_prefix),
+        p2kh_(session->system_settings().prefix.p2kh),
+        p2sh_(session->system_settings().prefix.p2sh),
         flags_(session->system_settings().flags()),
-        witness_(session->server_settings().wallet.witness_prefix)
+        witness_(session->system_settings().prefix.p2w)
     {
     }
 

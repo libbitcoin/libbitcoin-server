@@ -48,10 +48,11 @@ public:
         network::tracker<protocol_electrum>(session->log),
         options_(options),
         turbo_(session->database_settings().turbo),
-        p2kh_(session->server_settings().wallet.p2kh_prefix),
-        p2sh_(session->server_settings().wallet.p2sh_prefix),
+        p2kh_(session->system_settings().prefix.p2kh),
+        p2sh_(session->system_settings().prefix.p2sh),
         flags_(session->system_settings().flags()),
-        witness_(session->server_settings().wallet.witness_prefix),
+        witness_(session->system_settings().prefix.p2w),
+        donate_(session->server_settings().wallet.donate_address.encoded()),
         ping_timer_(std::make_shared<network::deadline>(session->log,
             channel->strand())),
         channel_(std::dynamic_pointer_cast<channel_t>(channel)),
@@ -536,6 +537,7 @@ private:
     const uint8_t p2sh_;
     const uint32_t flags_;
     const std::string witness_;
+    const std::string donate_;
     network::deadline::ptr ping_timer_;
     std::atomic_bool subscribed_height_{};
     std::atomic_bool subscribed_header_{};

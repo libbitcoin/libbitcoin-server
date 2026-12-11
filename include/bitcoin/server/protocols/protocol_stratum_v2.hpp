@@ -55,9 +55,9 @@ public:
       : mining_t(session, channel, options),
         network::tracker<protocol_stratum_v2>(session->log),
         options_(options),
-        p2kh_(session->server_settings().wallet.p2kh_prefix),
-        p2sh_(session->server_settings().wallet.p2sh_prefix),
-        witness_(session->server_settings().wallet.witness_prefix),
+        p2kh_(session->system_settings().prefix.p2kh),
+        p2sh_(session->system_settings().prefix.p2sh),
+        witness_(session->system_settings().prefix.p2w),
         channel_(std::dynamic_pointer_cast<channel_t>(channel))
     {
     }
