@@ -358,7 +358,10 @@ void protocol_native::handle_get_block_header_context(const code& ec,
         { "bip54_timespan", context.is_enabled(chain::flags::bip54_timespan_rule) },
         { "bip54_sigops", context.is_enabled(chain::flags::bip54_sigops_rule) },
         { "bip54_txsize", context.is_enabled(chain::flags::bip54_txsize_rule) },
-        { "bip54_coinbase", context.is_enabled(chain::flags::bip54_coinbase_rule) }
+        { "bip54_coinbase", context.is_enabled(chain::flags::bip54_coinbase_rule) },
+        { "bip360", context.is_enabled(chain::flags::bip360_rule) },
+        { "bip_csmux", context.is_enabled(chain::flags::bip_csmux_rule) },
+        { "bip_panic", context.is_enabled(chain::flags::bip_panic_rule) }
     };
 
     send_json(std::move(object));

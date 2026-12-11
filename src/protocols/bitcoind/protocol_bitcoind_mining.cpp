@@ -43,7 +43,7 @@ BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 
 // bitcoind names the deployments of bip9 bits zero to three csv, segwit,
-// taproot and consensuscleanup.
+// taproot and consensuscleanup, bit four is named panic.
 struct named_deployment
 {
     std::string_view name;
@@ -58,7 +58,7 @@ constexpr uint32_t client_rules =
     chain::flags::bip54_coinbase_rule |
     chain::flags::signet_rule;
 
-using named_deployments = std::array<named_deployment, 4>;
+using named_deployments = std::array<named_deployment, 5>;
 
 static named_deployments to_named(const system::settings& bitcoin) NOEXCEPT
 {
@@ -79,6 +79,10 @@ static named_deployments to_named(const system::settings& bitcoin) NOEXCEPT
         {
             "consensuscleanup", bitcoin.bip9_bit3_deployment,
             bitcoin.bip9_version_bit3
+        },
+        {
+            "panic", bitcoin.bip9_bit4_deployment,
+            bitcoin.bip9_version_bit4
         }
     }};
 }
