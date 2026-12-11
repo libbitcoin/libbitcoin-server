@@ -51,4 +51,67 @@ BC_AUTO_TEST_CASE(configuration__construct1__none_context__expected)
     BC_REQUIRE_EQUAL(instance.log.application, network::levels::application_defined);
 }
 
+static const settings::embedded_pages pages{};
+
+class accessor
+  : public configuration
+{
+public:
+    using configuration::configuration;
+
+    code donate(const std::string& text) NOEXCEPT
+    {
+        server.wallet.donate_address_ = text;
+        return initialize_wallet();
+    }
+};
+
+#define SP_SCAN "spscan1qpa55up5q9zn30790dw2pr7dpx0wn2ef9su2vcgn9jje5mwgvrukqyhxfs4kklqm4x58pywtcm2kzqrpxpj6mtt5rzpk2hyzgfhxclnekj2vrpm"
+#define SP_ADDRESS "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv"
+#define WPKH_KEY "03a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd"
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_address__address_account)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.donate("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"));
+    BC_REQUIRE_EQUAL(instance.server.wallet.donate_address.encoded(), "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
+    BC_REQUIRE_EQUAL(instance.server.wallet.donate_account.encoded(), "addr(1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa)");
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_silent_address__address_no_account)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.donate(SP_ADDRESS));
+    BC_REQUIRE_EQUAL(instance.server.wallet.donate_address.encoded(), SP_ADDRESS);
+    BC_REQUIRE(!instance.server.wallet.donate_account);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_silent_descriptor__silent_address_account)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.donate("sp(" SP_SCAN ")"));
+    BC_REQUIRE_EQUAL(instance.server.wallet.donate_address.encoded(), SP_ADDRESS);
+    BC_REQUIRE_EQUAL(instance.server.wallet.donate_account.encoded(), "sp(" SP_SCAN ")");
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_single_key_descriptor__address_account)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.donate("wpkh(" WPKH_KEY ")"));
+    BC_REQUIRE_EQUAL(instance.server.wallet.donate_address.encoded(), "bc1qngw83fg8dz0k749cg7k3emc7v98wy0c74dlrkd");
+    BC_REQUIRE_EQUAL(instance.server.wallet.donate_account.encoded(), "wpkh(" WPKH_KEY ")");
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_ranged_descriptor__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE_EQUAL(instance.donate("wpkh(xpub6DJ2dNUysrn5Vt36jH2KLBT2i1auw1tTSSomg8PhqNiUtx8QX2SvC9nrHu81fT41fvDUnhMjEzQgXnQjKEu3oaqMSzhSrHMxyyoEAmUHQbY/0/*)"), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_unaddressable_descriptor__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE_EQUAL(instance.donate("pk(" WPKH_KEY ")"), network::error::invalid_configuration);
+}
+
 BC_AUTO_TEST_SUITE_END()

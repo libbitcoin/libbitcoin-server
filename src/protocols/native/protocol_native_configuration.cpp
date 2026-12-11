@@ -193,9 +193,8 @@ void protocol_native::handle_get_configuration(const code& ec,
     if (administrative())
     {
         json::object accounts{};
-        if (wallet.donate_address)
-            accounts.emplace("donate",
-                "addr(" + wallet.donate_address.encoded() + ")");
+        if (wallet.donate_account)
+            accounts.emplace("donate", wallet.donate_account.encoded());
 
         const auto payout = [&](std::string_view name,
             const auto& service) NOEXCEPT

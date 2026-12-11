@@ -81,11 +81,45 @@ code configuration::initialize_wallet() NOEXCEPT
     };
 
     wallet.donate_address = {};
+    wallet.donate_account = {};
     if (!wallet.donate_address_.empty())
     {
-        wallet.donate_address = system::wallet::address{ wallet.donate_address_ };
-        if (!wallet.donate_address.matches(prefix))
-            return failed();
+        const auto& text = wallet.donate_address_;
+        if (const system::wallet::address address{ text })
+        {
+            if (!address.matches(prefix))
+                return failed();
+
+            wallet.donate_address = address;
+            if (!address.is_silent())
+                wallet.donate_account = system::wallet::descriptor
+                {
+                    "addr(" + text + ")", prefix, false
+                };
+        }
+        else
+        {
+            const system::wallet::descriptor account{ text, prefix, false };
+            if (!account || account.ranged() || account.has_private_keys())
+                return failed();
+
+            auto encoded = account.silent_address();
+            if (encoded.empty())
+            {
+                const auto scripts = account.scripts(zero);
+                if (scripts.size() != one)
+                    return failed();
+
+                encoded = to_address(scripts.front(), prefix.p2kh,
+                    prefix.p2sh, prefix.p2w);
+            }
+
+            wallet.donate_address = system::wallet::address{ encoded };
+            if (!wallet.donate_address)
+                return failed();
+
+            wallet.donate_account = account;
+        }
     }
 
     wallet.accounts.clear();
