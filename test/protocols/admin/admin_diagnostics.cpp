@@ -628,12 +628,15 @@ BC_FIXTURE_TEST_SUITE(admin_metrics_tests, admin_metrics_setup_fixture)
 
 BC_AUTO_TEST_CASE(admin__metrics__format_text__exposition)
 {
+    BC_REQUIRE(collect());
     BC_REQUIRE(get_text("/v1/metrics?format=text").find("# TYPE bs_block_validated_total counter\n") != std::string::npos);
 }
 
 BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
 {
+    const auto collected = collect();
     const auto text = get_text("/v1/metrics?format=text");
+    BC_REQUIRE(collected);
     BC_REQUIRE(text.find("# TYPE bs_peers gauge\nbs_peers{direction=\"inbound\"} 0\n") != std::string::npos);
     BC_REQUIRE(text.find("# TYPE bs_messages_total counter\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_confirmed_height 9\n") != std::string::npos);
@@ -657,8 +660,11 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__collections_rendered)
 
 BC_AUTO_TEST_CASE(admin__metrics__format_text__pool_totals_rendered)
 {
-    BC_REQUIRE(mine());
+    const auto mined = mine();
+    const auto collected = collect();
     const auto text = get_text("/v1/metrics?format=text");
+    BC_REQUIRE(mined);
+    BC_REQUIRE(collected);
     BC_REQUIRE(text.find("bs_mining_rigs 1\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_mining_shares_total{result=\"accepted\"} 1\n") != std::string::npos);
     BC_REQUIRE(text.find("bs_mining_shares_total{result=\"rejected\"} 1\n") != std::string::npos);
@@ -669,15 +675,18 @@ BC_AUTO_TEST_CASE(admin__metrics__format_text__pool_totals_rendered)
 BC_AUTO_TEST_CASE(admin__metrics__prometheus_accept__ok)
 {
     constexpr auto accept = "application/openmetrics-text;version=1.0.0,application/openmetrics-text;version=0.0.1;q=0.75,text/plain;version=0.0.4;q=0.5,*/*;q=0.1";
+    BC_REQUIRE(collect());
     BC_REQUIRE(get_status("/v1/metrics", field::accept, accept) == status::ok);
 }
 
 BC_AUTO_TEST_CASE(admin__metrics__format_json__families)
 {
+    const auto collected = collect();
     const auto metrics = get_json("/v1/metrics?format=json");
     const auto height = family_of(metrics, "bs_confirmed_height");
     const auto peers = family_of(metrics, "bs_peers");
     const auto& sample = peers.at("samples").as_array().front();
+    BC_REQUIRE(collected);
     BC_REQUIRE_EQUAL(height.at("type").as_string(), "gauge");
     BC_REQUIRE_EQUAL(height.at("samples").as_array().front().at("value").as_int64(), 9);
     BC_REQUIRE_EQUAL(sample.at("name").as_string(), "bs_peers");
@@ -686,9 +695,11 @@ BC_AUTO_TEST_CASE(admin__metrics__format_json__families)
 
 BC_AUTO_TEST_CASE(admin__metrics__format_json__suffixed_sample_names)
 {
+    const auto collected = collect();
     const auto metrics = get_json("/v1/metrics?format=json");
     const auto family = family_of(metrics, "bs_tx_dropped");
     const auto& samples = family.at("samples").as_array();
+    BC_REQUIRE(collected);
     BC_REQUIRE_EQUAL(family.at("type").as_string(), "summary");
     BC_REQUIRE_EQUAL(samples.front().at("name").as_string(), "bs_tx_dropped_sum");
     BC_REQUIRE_EQUAL(samples.back().at("name").as_string(), "bs_tx_dropped_count");
@@ -696,6 +707,7 @@ BC_AUTO_TEST_CASE(admin__metrics__format_json__suffixed_sample_names)
 
 BC_AUTO_TEST_CASE(admin__metrics__websocket_json__families)
 {
+    BC_REQUIRE(collect());
     BC_REQUIRE(!ws_upgrade());
     const auto metrics = ws_get_json("/v1/metrics?format=json");
     BC_REQUIRE_EQUAL(family_of(metrics, "bs_confirmed_height").at("samples").as_array().front().at("value").as_int64(), 9);
@@ -703,6 +715,7 @@ BC_AUTO_TEST_CASE(admin__metrics__websocket_json__families)
 
 BC_AUTO_TEST_CASE(admin__metrics__websocket_text__exposition)
 {
+    BC_REQUIRE(collect());
     BC_REQUIRE(!ws_upgrade());
     BC_REQUIRE(ws_get_text("/v1/metrics?format=text").find("bs_confirmed_height 9\n") != std::string::npos);
 }

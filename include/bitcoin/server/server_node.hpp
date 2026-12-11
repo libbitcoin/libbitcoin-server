@@ -66,7 +66,7 @@ public:
 
     /// The number of connected channels of the service (thread safe).
     void set_connections(uint8_t service, size_t count) NOEXCEPT override;
-    virtual size_t connections(server::service value) const NOEXCEPT;
+    std::vector<size_t> service_connections() const NOEXCEPT override;
 
 protected:
     /// Session attachments.

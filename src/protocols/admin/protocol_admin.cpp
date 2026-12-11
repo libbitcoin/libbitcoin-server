@@ -324,9 +324,7 @@ void protocol_admin::handle_get_metrics(const code& ec,
         return;
     }
 
-    const auto out = emplace_shared<measures>();
-    out->media = media;
-    estimate_fees(zero, out);
+    get_snapshot(BIND(handle_snapshot, _1, _2, media));
 }
 
 // Event handlers.
@@ -455,51 +453,15 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
     };
 }
 
-// Each estimate is obtained in turn, then the peer measures and pool totals,
-// and the metrics sent after the last.
-void protocol_admin::estimate_fees(size_t index,
-    const measures_ptr& out) NOEXCEPT
+void protocol_admin::handle_snapshot(const code& ec,
+    const snapshot_cptr& snapshot, uint8_t media) NOEXCEPT
 {
-    BC_ASSERT(stranded());
-
-    if (index == targets.size())
-    {
-        get_measures(BIND(handle_measures, _1, _2, _3, out));
-        return;
-    }
-
-    estimate(targets.at(index), node::estimate_mode::basic,
-        BIND(handle_estimate, _1, _2, index, out));
+    POST(do_snapshot, ec, snapshot, media);
 }
 
-void protocol_admin::handle_estimate(const code& ec, uint64_t rate,
-    size_t index, const measures_ptr& out) NOEXCEPT
-{
-    POST(do_estimate, ec, rate, index, out);
-}
-
-void protocol_admin::do_estimate(const code& ec, uint64_t rate, size_t index,
-    const measures_ptr& out) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-
-    if (stopped())
-        return;
-
-    if (!ec)
-        out->rates.at(index) = rate;
-
-    estimate_fees(add1(index), out);
-}
-
-void protocol_admin::handle_measures(const code& ec, const peers_t& peers,
-    const totals_t& totals, const measures_ptr& out) NOEXCEPT
-{
-    POST(do_measures, ec, peers, totals, out);
-}
-
-void protocol_admin::do_measures(const code& ec, const peers_t& peers,
-    const totals_t& totals, const measures_ptr& out) NOEXCEPT
+// There is no snapshot until the first collection completes.
+void protocol_admin::do_snapshot(const code& ec,
+    const snapshot_cptr& snapshot, uint8_t media) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -512,33 +474,13 @@ void protocol_admin::do_measures(const code& ec, const peers_t& peers,
         return;
     }
 
-    out->peers = peers;
-    out->totals = totals;
-    get_tally(BIND(handle_tally, _1, _2, out));
-}
-
-void protocol_admin::handle_tally(const code& ec, const tally_t& tally,
-    const measures_ptr& out) NOEXCEPT
-{
-    POST(do_tally, ec, tally, out);
-}
-
-void protocol_admin::do_tally(const code& ec, const tally_t& tally,
-    const measures_ptr& out) NOEXCEPT
-{
-    BC_ASSERT(stranded());
-
-    if (stopped())
-        return;
-
-    if (ec)
+    if (!snapshot)
     {
-        stop(ec);
+        send_not_found();
         return;
     }
 
-    out->tally = tally;
-    send_metrics(*out);
+    send_metrics(*snapshot, media);
 }
 
 // Metrics are json or text, and all other methods are json only. The media of
@@ -591,29 +533,30 @@ system::json::value protocol_admin::to_json(const metric_families& families) NOE
     return out;
 }
 
-void protocol_admin::send_metrics(const measures& values) NOEXCEPT
+void protocol_admin::send_metrics(const snapshot_t& values,
+    uint8_t media) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
-    metric_families out{};
-    metrics().get_meters()->collect(out);
-    collect_peers(out, values.peers, values.totals);
-    collect_chain(out);
-    collect_fees(out, values.rates);
-    collect_store(out);
-    collect_services(out);
-    collect_mining(out, values.tally);
+    auto out = values.events;
+    collect_peers(out, values);
+    collect_chain(out, values);
+    collect_fees(out, values);
+    collect_store(out, values);
+    collect_services(out, values);
+    collect_mining(out, values);
     collect_identity(out);
-    collect_process(out);
-    collect_system(out);
+    collect_process(out, values);
+    collect_system(out, values);
 
-    if (values.media == to_value(media_type::application_json))
+    if (media == to_value(media_type::application_json))
         send_json(to_json(out));
     else
         send_text(node::to_prometheus(out));
 }
 
-void protocol_admin::collect_services(metric_families& out) const NOEXCEPT
+void protocol_admin::collect_services(metric_families& out,
+    const snapshot_t& values) const NOEXCEPT
 {
     const auto& settings = server_settings();
     const std::array services
@@ -640,7 +583,8 @@ void protocol_admin::collect_services(metric_families& out) const NOEXCEPT
 
     auto& counts = add_metric(out, "bs_connections", kind::gauge);
     for (const auto& [value, name, limit]: services)
-        counts.add(connections(value), { { "service", name } });
+        counts.add(values.services.at(to_value(value)),
+            { { "service", name } });
 
     auto& limits = add_metric(out, "bs_connections_limit", kind::gauge);
     for (const auto& [value, name, limit]: services)
@@ -649,8 +593,10 @@ void protocol_admin::collect_services(metric_families& out) const NOEXCEPT
 
 // Satoshis per virtual kilobyte, absent where not estimable.
 void protocol_admin::collect_fees(metric_families& out,
-    const estimates& rates) const NOEXCEPT
+    const snapshot_t& values) const NOEXCEPT
 {
+    const auto& rates = values.rates;
+    const auto& targets = node::chaser_metrics::targets;
     auto& family = add_metric(out, "bs_fee_estimate", kind::gauge);
     for (size_t index{}; index < rates.size(); ++index)
     {
@@ -663,10 +609,11 @@ void protocol_admin::collect_fees(metric_families& out,
 }
 
 // Counters of closed channels plus the active channels of the last round.
-void protocol_admin::collect_peers(metric_families& out, const peers_t& peers,
-    const totals_t& totals) const NOEXCEPT
+void protocol_admin::collect_peers(metric_families& out,
+    const snapshot_t& values) const NOEXCEPT
 {
-    const auto& closed = totals.closed;
+    const auto& peers = values.active;
+    const auto& closed = values.network.closed;
     const auto& names = messages::peer::registry::commands();
 
     auto& counts = add_metric(out, "bs_peers", kind::gauge);
@@ -741,7 +688,7 @@ void protocol_admin::collect_peers(metric_families& out, const peers_t& peers,
     };
 
     std::map<std::string_view, size_t> addresses{};
-    const auto& counts_by_network = totals.addresses;
+    const auto& counts_by_network = values.network.addresses;
     for (size_t index{ one }; index < counts_by_network.size(); ++index)
         addresses[networks.at(index)] += counts_by_network.at(index);
 
@@ -750,63 +697,56 @@ void protocol_admin::collect_peers(metric_families& out, const peers_t& peers,
         family.add(count, { { "network", std::string{ name } } });
 }
 
-void protocol_admin::collect_chain(metric_families& out) const NOEXCEPT
+void protocol_admin::collect_chain(metric_families& out,
+    const snapshot_t& values) const NOEXCEPT
 {
-    const auto& query = archive();
-    add_metric(out, "bs_candidate_height", kind::gauge).add(
-        query.get_top_candidate());
-    add_metric(out, "bs_confirmed_height", kind::gauge).add(
-        query.get_top_confirmed());
-    add_metric(out, "bs_current", kind::gauge).add(
-        to_int(is_current_chain(true)));
+    const auto& chain = values.chain;
+    add_metric(out, "bs_candidate_height", kind::gauge).add(chain.candidate);
+    add_metric(out, "bs_confirmed_height", kind::gauge).add(chain.confirmed);
+    add_metric(out, "bs_current", kind::gauge).add(to_int(chain.current));
 
-    const auto top = query.to_confirmed(query.get_top_confirmed());
-    if (const auto header = query.get_header(top))
+    if (chain.difficulty.has_value())
         add_metric(out, "bs_difficulty", kind::gauge).add(
-            header->difficulty());
+            chain.difficulty.value());
 }
 
-void protocol_admin::collect_store(metric_families& out) const NOEXCEPT
+void protocol_admin::collect_store(metric_families& out,
+    const snapshot_t& values) const NOEXCEPT
 {
-    const auto& query = archive();
+    const auto& state = values.store;
     auto& store = add_metric(out, "bs_store_bytes", kind::gauge);
-    store.add(query.store_head_size(), { { "part", "head" } });
-    store.add(query.store_body_size(), { { "part", "body" } });
+    store.add(state.store_head, { { "part", "head" } });
+    store.add(state.store_body, { { "part", "body" } });
 
     auto& archived = add_metric(out, "bs_archive_bytes", kind::gauge);
-    archived.add(query.archive_head_size(), { { "part", "head" } });
-    archived.add(query.archive_body_size(), { { "part", "body" } });
+    archived.add(state.archive_head, { { "part", "head" } });
+    archived.add(state.archive_body, { { "part", "body" } });
 
-    const auto indexes = ceilinged_add(query.spends_size(), query.wtxid_size());
-    add_metric(out, "bs_pool_bytes", kind::gauge).add(
-        ceilinged_add(query.pool_size(), indexes));
+    add_metric(out, "bs_pool_bytes", kind::gauge).add(state.pool);
 
-    uint64_t space{};
-    if (database::file::space(space, database_settings().path))
-        add_metric(out, "bs_store_disk_free_bytes", kind::gauge).add(space);
+    if (state.disk_free.has_value())
+        add_metric(out, "bs_store_disk_free_bytes", kind::gauge).add(
+            state.disk_free.value());
 
-    uint64_t read{};
-    uint64_t written{};
-    if (database::storage_transfer(read, written, database_settings().path))
+    if (state.disk_read.has_value())
     {
         add_metric(out, "bs_store_disk_read_bytes_total",
-            kind::counter).add(read);
+            kind::counter).add(state.disk_read.value());
         add_metric(out, "bs_store_disk_written_bytes_total",
-            kind::counter).add(written);
+            kind::counter).add(state.disk_written.value());
     }
 
-    add_metric(out, "bs_store_fault", kind::gauge).add(
-        to_int(query.is_fault()));
-    add_metric(out, "bs_store_full", kind::gauge).add(
-        to_int(query.is_full()));
+    add_metric(out, "bs_store_fault", kind::gauge).add(to_int(state.fault));
+    add_metric(out, "bs_store_full", kind::gauge).add(to_int(state.full));
     add_metric(out, "bs_store_space_required_bytes", kind::gauge).add(
-        query.get_space());
+        state.space_required);
 }
 
 // Totals of the mining pool since start, work in expected hashes.
 void protocol_admin::collect_mining(metric_families& out,
-    const tally_t& tally) const NOEXCEPT
+    const snapshot_t& values) const NOEXCEPT
 {
+    const auto& tally = values.tally;
     add_metric(out, "bs_mining_rigs", kind::gauge).add(tally.rigs);
 
     auto& shares = add_metric(out, "bs_mining_shares_total", kind::counter);
@@ -826,54 +766,53 @@ void protocol_admin::collect_identity(metric_families& out) const NOEXCEPT
 }
 
 // Standard process metrics, absent where the platform provides no source.
-void protocol_admin::collect_process(metric_families& out) const NOEXCEPT
+void protocol_admin::collect_process(metric_families& out,
+    const snapshot_t& values) const NOEXCEPT
 {
-    const auto processor = database::process_processor();
-    if (processor > 0.0)
+    const auto& process = values.process;
+    if (process.processor > 0.0)
         add_metric(out, "process_cpu_seconds_total", kind::counter).add(
-            processor);
+            process.processor);
 
-    const auto resident = database::process_resident();
-    if (!is_zero(resident))
+    if (!is_zero(process.resident))
         add_metric(out, "process_resident_memory_bytes", kind::gauge).add(
-            resident);
+            process.resident);
 
-    const auto memory = database::process_virtual();
-    if (!is_zero(memory))
+    if (!is_zero(process.memory))
         add_metric(out, "process_virtual_memory_bytes", kind::gauge).add(
-            memory);
+            process.memory);
 
-    const auto handles = database::process_handles();
-    if (!is_zero(handles))
-        add_metric(out, "process_open_fds", kind::gauge).add(handles);
+    if (!is_zero(process.handles))
+        add_metric(out, "process_open_fds", kind::gauge).add(
+            process.handles);
 
-    const auto limit = database::process_handle_limit();
-    if (!is_zero(limit))
-        add_metric(out, "process_max_fds", kind::gauge).add(limit);
+    if (!is_zero(process.handle_limit))
+        add_metric(out, "process_max_fds", kind::gauge).add(
+            process.handle_limit);
 
     add_metric(out, "process_start_time_seconds", kind::gauge).add(
         start_time());
 }
 
 // Host memory and processors, absent where the platform provides no source.
-void protocol_admin::collect_system(metric_families& out) const NOEXCEPT
+void protocol_admin::collect_system(metric_families& out,
+    const snapshot_t& values) const NOEXCEPT
 {
+    const auto& host = values.host;
     auto& memory = add_metric(out, "bs_system_memory_bytes", kind::gauge);
-    memory.add(database::physical_memory(), { { "state", "physical" } });
-    memory.add(database::system_available(), { { "state", "available" } });
-    memory.add(database::system_free(), { { "state", "free" } });
+    memory.add(host.physical, { { "state", "physical" } });
+    memory.add(host.available, { { "state", "available" } });
+    memory.add(host.free, { { "state", "free" } });
 
-    const auto pressure = database::system_pressure();
-    if (!is_zero(pressure))
+    if (!is_zero(host.pressure))
         add_metric(out, "bs_system_memory_pressure", kind::gauge).add(
-            pressure);
+            host.pressure);
 
-    const auto compressed = database::system_compressed();
-    if (!is_zero(compressed))
+    if (!is_zero(host.compressed))
         add_metric(out, "bs_system_compressed_bytes", kind::gauge).add(
-            compressed);
+            host.compressed);
 
-    add_metric(out, "bs_system_cores", kind::gauge).add(database::cores());
+    add_metric(out, "bs_system_cores", kind::gauge).add(host.cores);
 }
 
 // zulu time in milliseconds since epoch (native js time format).

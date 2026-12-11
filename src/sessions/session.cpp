@@ -56,15 +56,10 @@ const node::chaser_metrics& session::metrics() const NOEXCEPT
     return node_.metrics();
 }
 
-void session::get_measures(
-    node::chaser_metrics::measures_handler&& handler) const NOEXCEPT
+void session::get_snapshot(
+    node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT
 {
-    node_.get_measures(std::move(handler));
-}
-
-size_t session::connections(service value) const NOEXCEPT
-{
-    return node_.connections(value);
+    node_.get_snapshot(std::move(handler));
 }
 
 } // namespace server

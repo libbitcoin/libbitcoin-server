@@ -53,9 +53,13 @@ void server_node::set_connections(uint8_t service, size_t count) NOEXCEPT
     connections_.at(service).store(count, relaxed);
 }
 
-size_t server_node::connections(server::service value) const NOEXCEPT
+std::vector<size_t> server_node::service_connections() const NOEXCEPT
 {
-    return connections_.at(to_value(value)).load(relaxed);
+    std::vector<size_t> out(connections_.size());
+    for (size_t service{}; service < connections_.size(); ++service)
+        out.at(service) = connections_.at(service).load(relaxed);
+
+    return out;
 }
 
 const configuration& server_node::server_config() const NOEXCEPT

@@ -107,26 +107,9 @@ protected:
 
 private:
     using interest_t = network::logger::interest;
-    using estimates = std::array<std::optional<uint64_t>, 4>;
-    using peers_t = node::chaser_metrics::peers;
-    using totals_t = node::chaser_metrics::totals;
-    using tally_t = node::mining_pool::tally;
+    using snapshot_t = node::chaser_metrics::snapshot;
+    using snapshot_cptr = node::chaser_metrics::snapshot_cptr;
     using metric_families = node::metric_families;
-
-    // The measures of a metrics request, obtained in turn.
-    struct measures
-    {
-        uint8_t media{};
-        estimates rates{};
-        peers_t peers{};
-        totals_t totals{};
-        tally_t tally{};
-    };
-
-    using measures_ptr = std::shared_ptr<measures>;
-
-    // Confirmation targets of the fee estimates, in blocks.
-    static constexpr std::array<size_t, 4> targets{ 2, 6, 12, 144 };
 
     // Utils.
     static uint64_t to_zulu(const network::logger::time& point) NOEXCEPT;
@@ -136,32 +119,28 @@ private:
         network::http::media_type media) NOEXCEPT;
     static system::json::value to_json(
         const metric_families& families) NOEXCEPT;
-    void collect_peers(metric_families& out, const peers_t& peers,
-        const totals_t& totals) const NOEXCEPT;
-    void collect_chain(metric_families& out) const NOEXCEPT;
-    void collect_store(metric_families& out) const NOEXCEPT;
+    void collect_peers(metric_families& out,
+        const snapshot_t& values) const NOEXCEPT;
+    void collect_chain(metric_families& out,
+        const snapshot_t& values) const NOEXCEPT;
+    void collect_store(metric_families& out,
+        const snapshot_t& values) const NOEXCEPT;
     void collect_mining(metric_families& out,
-        const tally_t& tally) const NOEXCEPT;
+        const snapshot_t& values) const NOEXCEPT;
     void collect_identity(metric_families& out) const NOEXCEPT;
-    void collect_process(metric_families& out) const NOEXCEPT;
-    void collect_system(metric_families& out) const NOEXCEPT;
-    void collect_services(metric_families& out) const NOEXCEPT;
+    void collect_process(metric_families& out,
+        const snapshot_t& values) const NOEXCEPT;
+    void collect_system(metric_families& out,
+        const snapshot_t& values) const NOEXCEPT;
+    void collect_services(metric_families& out,
+        const snapshot_t& values) const NOEXCEPT;
     void collect_fees(metric_families& out,
-        const estimates& rates) const NOEXCEPT;
-    void estimate_fees(size_t index, const measures_ptr& out) NOEXCEPT;
-    void handle_estimate(const code& ec, uint64_t rate, size_t index,
-        const measures_ptr& out) NOEXCEPT;
-    void do_estimate(const code& ec, uint64_t rate, size_t index,
-        const measures_ptr& out) NOEXCEPT;
-    void handle_measures(const code& ec, const peers_t& peers,
-        const totals_t& totals, const measures_ptr& out) NOEXCEPT;
-    void do_measures(const code& ec, const peers_t& peers,
-        const totals_t& totals, const measures_ptr& out) NOEXCEPT;
-    void handle_tally(const code& ec, const tally_t& tally,
-        const measures_ptr& out) NOEXCEPT;
-    void do_tally(const code& ec, const tally_t& tally,
-        const measures_ptr& out) NOEXCEPT;
-    void send_metrics(const measures& values) NOEXCEPT;
+        const snapshot_t& values) const NOEXCEPT;
+    void handle_snapshot(const code& ec, const snapshot_cptr& snapshot,
+        uint8_t media) NOEXCEPT;
+    void do_snapshot(const code& ec, const snapshot_cptr& snapshot,
+        uint8_t media) NOEXCEPT;
+    void send_metrics(const snapshot_t& values, uint8_t media) NOEXCEPT;
 
     // These are thread safe.
     const interest_t::ptr log_interest_;

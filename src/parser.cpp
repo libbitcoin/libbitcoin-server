@@ -3263,6 +3263,11 @@ options_metadata parser::load_settings() THROWS
         setting<uint16_t>(&configured.node.metrics.totals_seconds),
         "Seconds between network totals collections, defaults to {}."
     )
+    (
+        "metrics.retention_seconds",
+        setting<uint16_t>(&configured.node.metrics.retention_seconds),
+        "Seconds metrics snapshots are retained, defaults to {}."
+    )
 
     /* [database] */
     (

@@ -425,3 +425,19 @@ bool admin_setup_fixture::mine()
 
     return !settled.get_future().get();
 }
+
+// The round trip completes the accept of the admin channel.
+bool admin_setup_fixture::collect()
+{
+    using snapshot = node::chaser_metrics::snapshot_cptr;
+    get_status("/v1/metrics?format=text");
+
+    std::promise<bool> collected{};
+    server_.collect_metrics([&](const code& ec,
+        const snapshot& value) NOEXCEPT
+    {
+        collected.set_value(!ec && value);
+    });
+
+    return collected.get_future().get();
+}
