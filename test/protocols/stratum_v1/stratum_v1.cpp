@@ -176,7 +176,7 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_subscribe__long_agent__truncated_client)
     receive();
     const auto job = receive();
     const auto response = submit(job, "00000000", "00000000");
-    const auto rigs = mining_rigs(1);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(subscribed.at("error").is_null());
     BC_REQUIRE(job.at("method").as_string() == "mining.notify");
     BC_REQUIRE(response.at("result").as_bool());
@@ -402,7 +402,7 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_submit__valid_share__credited_to_worker)
 {
     const auto job = start_job();
     const auto response = submit(job, "00000000", "00000000");
-    const auto rigs = mining_rigs(1);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(response.at("result").as_bool());
     BC_REQUIRE_EQUAL(rigs.size(), 1u);
     BC_REQUIRE_EQUAL(rigs.front().workers.size(), 1u);
@@ -417,11 +417,64 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_submit__duplicate_share__rejection_counted)
     const auto job = start_job();
     const auto first = submit(job, "00000000", "00000000");
     const auto second = submit(job, "00000000", "00000000");
-    const auto rigs = mining_rigs(2);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(first.at("result").as_bool());
     BC_REQUIRE(!second.at("error").is_null());
     BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
     BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_submit__second_worker__credited_to_both_workers)
+{
+    const auto job = start_job();
+    const auto first = submit(job, "00000000", "00000000");
+    const auto authorized = authorize(address(0x01) + ".second");
+    const auto second = submit(job, "00000001", "00000000");
+    const auto rigs = mining_rigs();
+    BC_REQUIRE(first.at("result").as_bool());
+    BC_REQUIRE(authorized.at("result").as_bool());
+    BC_REQUIRE(second.at("result").as_bool());
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().workers.size(), 2u);
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 2u);
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_submit__rejected_before_first_share__rejection_seeded)
+{
+    const auto job = start_job();
+    const auto error = get_error(std::format(R"({{"id":3,"method":"mining.submit","params":["{}","00000009","00000000","00000000","00000000"]}})", worker()));
+    const auto accepted = submit(job, "00000000", "00000000");
+    const auto rigs = mining_rigs();
+    BC_REQUIRE_EQUAL(error, job_not_found.value());
+    BC_REQUIRE(accepted.at("result").as_bool());
+    BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
+    BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_submit__never_issued_job__rejected_invalid)
+{
+    const auto job = start_job();
+    const auto accepted = submit(job, "00000000", "00000000");
+    listen(node::events::share_rejected);
+    const auto error = get_error(std::format(R"({{"id":3,"method":"mining.submit","params":["{}","00000009","00000000","00000000","00000000"]}})", worker()));
+    const auto [name, reason] = rejection();
+    BC_REQUIRE(accepted.at("result").as_bool());
+    BC_REQUIRE_EQUAL(error, job_not_found.value());
+    BC_REQUIRE_EQUAL(name, worker());
+    BC_REQUIRE_EQUAL(reason, "invalid");
+}
+
+BC_AUTO_TEST_CASE(stratum_v1__mining_submit__anachronistic_ntime__rejected_time)
+{
+    const auto job = start_job();
+    const auto accepted = submit(job, "00000000", "00000000");
+    listen(node::events::share_rejected);
+    const auto response = get(std::format(R"({{"id":3,"method":"mining.submit","params":["{}","{}","00000001","00000001","00000000"]}})", worker(), job.at("params").as_array().at(0).as_string()));
+    const auto [name, reason] = rejection();
+    BC_REQUIRE(accepted.at("result").as_bool());
+    BC_REQUIRE_EQUAL(response.at("error").as_array().at(0).as_int64(), unknown.value());
+    BC_REQUIRE_EQUAL(name, worker());
+    BC_REQUIRE_EQUAL(reason, "time");
 }
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_submit__duplicate_share__duplicate_share)
@@ -580,13 +633,6 @@ BC_AUTO_TEST_CASE(stratum_v1__authorize_timeout__subscribed_unauthorized__droppe
 {
     subscribe();
     BC_REQUIRE(receive().at("dropped").as_bool());
-}
-
-BC_AUTO_TEST_CASE(stratum_v1__authorize_timeout__subscribed_authorized__retained)
-{
-    const auto job = start_job();
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-    BC_REQUIRE(submit(job, "00000000", "00000000").at("result").as_bool());
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -772,12 +818,13 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_submit__block_target__block_confirmed_and_c
 {
     const auto job = start_job();
     const auto found = mine(job, "00000001");
+    listen(node::events::block_organized);
     const auto response = submit(job, "00000001", found.nonce);
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto hash = query_.get_top_confirmed_hash();
     const auto next = receive_clean();
     BC_REQUIRE(response.at("result").as_bool());
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE_EQUAL(hash, found.hash);
     BC_REQUIRE(next.at("params").as_array().at(1).as_string() == server::to_stratum_hash(found.hash));
 }

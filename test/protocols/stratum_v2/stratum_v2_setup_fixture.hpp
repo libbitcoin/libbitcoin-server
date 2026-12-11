@@ -157,9 +157,6 @@ struct stratum_v2_setup_fixture
     // Receive until a previous block, returning it (null after a bound).
     prev_hash::cptr receive_previous();
 
-    // Wait (bounded) for the confirmed top to reach height.
-    bool confirmed(size_t height);
-
 private:
     rpc_client client_{ io_ };
 };
@@ -172,6 +169,22 @@ struct stratum_v2_ten_block_setup_fixture
       : stratum_v2_setup_fixture([](test::query_t& query)
         {
             return test::setup_ten_block_store(query);
+        })
+    {
+    }
+};
+
+/// As ten block, signing signet solutions, so an extended rig rolls nothing.
+struct stratum_v2_signed_setup_fixture
+  : stratum_v2_setup_fixture
+{
+    inline stratum_v2_signed_setup_fixture()
+      : stratum_v2_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.signet.keys = { system::ec_secret{ 0x01 } };
         })
     {
     }

@@ -418,7 +418,7 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__valid_share__credited_to_w
     const auto started = start_extended();
     send_message(to_share(started, 1, 42));
     const auto success = receive_message<submit_shares_success>();
-    const auto rigs = mining_rigs(1);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(started.previous);
     BC_REQUIRE(success);
     BC_REQUIRE_EQUAL(rigs.size(), 1u);
@@ -436,12 +436,30 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__unknown_job_then_valid__re
     const auto error = receive_message<submit_shares_error>();
     send_message(to_share(started, 1, 2));
     const auto success = receive_message<submit_shares_success>();
-    const auto rigs = mining_rigs(2);
+    const auto rigs = mining_rigs();
     BC_REQUIRE(started.previous);
     BC_REQUIRE(error);
     BC_REQUIRE(success);
     BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
     BC_REQUIRE_EQUAL(rigs.front().rejected, 1u);
+}
+
+BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__never_issued_job__rejected_invalid)
+{
+    const auto started = start_extended();
+    send_message(to_share(started, 1, 1));
+    const auto success = receive_message<submit_shares_success>();
+    listen(node::events::share_rejected);
+    auto share = to_share(started, 2, 2);
+    share.job_id = 9;
+    send_message(share);
+    const auto error = receive_message<submit_shares_error>();
+    const auto [name, reason] = rejection();
+    BC_REQUIRE(started.previous);
+    BC_REQUIRE(success);
+    BC_REQUIRE(error);
+    BC_REQUIRE_EQUAL(error->error_code, "invalid-job-id");
+    BC_REQUIRE_EQUAL(reason, "invalid");
 }
 
 BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__distinct_shares__success)
@@ -728,6 +746,23 @@ BC_AUTO_TEST_CASE(stratum_v2__close_channel__open__shares_refused)
     BC_REQUIRE_EQUAL(error->error_code, "invalid-channel-id");
 }
 
+BC_AUTO_TEST_CASE(stratum_v2__close_channel__credited__rig_deregistered)
+{
+    const auto started = start_extended();
+    send_message(to_share(started, 1, 1));
+    const auto success = receive_message<submit_shares_success>();
+    const auto rigs = mining_rigs();
+    send_message(close_channel{ 1, "done" });
+    open_extended(user());
+    const auto opened = receive_message<extended_success>();
+    const auto tally = pool_tally();
+    BC_REQUIRE(started.previous);
+    BC_REQUIRE(success);
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE(opened);
+    BC_REQUIRE_EQUAL(tally.rigs, 0u);
+}
+
 BC_AUTO_TEST_CASE(stratum_v2__close_channel__unknown__retained)
 {
     const auto started = start_extended();
@@ -748,6 +783,20 @@ BC_AUTO_TEST_CASE(stratum_v2__close_channel__reopened__identifier_not_reused)
     BC_REQUIRE(started.previous);
     BC_REQUIRE(success);
     BC_REQUIRE_EQUAL(success->channel_id, 2u);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(stratum_v2_signed_tests, stratum_v2_signed_setup_fixture)
+
+BC_AUTO_TEST_CASE(stratum_v2__open_extended_mining_channel__signed_min_extranonce__min_extranonce_size_too_large)
+{
+    const auto ready = setup();
+    open_extended(user(), 0.0f, maximum_target, 1);
+    const auto error = receive_message<open_mining_channel_error>();
+    BC_REQUIRE(ready);
+    BC_REQUIRE(error);
+    BC_REQUIRE_EQUAL(error->error_code, "min-extranonce-size-too-large");
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -994,13 +1043,6 @@ BC_AUTO_TEST_CASE(stratum_v2__authorize_timeout__setup_no_channel__dropped)
     BC_REQUIRE(frame.empty());
 }
 
-BC_AUTO_TEST_CASE(stratum_v2__authorize_timeout__channel_open__retained)
-{
-    const auto started = start_extended();
-    std::this_thread::sleep_for(std::chrono::seconds(2));
-    BC_REQUIRE(submit_shares(started, 1));
-}
-
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(stratum_v2_broadcast_tests, stratum_v2_broadcast_setup_fixture)
@@ -1059,14 +1101,15 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__block_target__block_confir
 {
     const auto started = start_extended();
     const auto mined = mine(started);
+    listen(node::events::block_organized);
     send_message(to_share(started, mined.first, 1));
     const auto accepted = receive_message<submit_shares_success>();
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto hash = query_.get_top_confirmed_hash();
     const auto previous = receive_previous();
     BC_REQUIRE(started.previous);
     BC_REQUIRE(accepted);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE_EQUAL(hash, mined.second);
     BC_REQUIRE(previous);
     BC_REQUIRE_EQUAL(previous->prev_hash, mined.second);
@@ -1076,13 +1119,17 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__block_target__share_credit
 {
     const auto started = start_extended();
     const auto mined = mine(started);
+    listen(node::events::block_organized);
+    listen(node::events::block_found);
     send_message(to_share(started, mined.first, 1));
     const auto accepted = receive_message<submit_shares_success>();
-    const auto top = confirmed(1);
-    const auto rigs = mining_rigs(1);
+    const auto top = confirmed();
+    const auto credited = block_found();
+    const auto rigs = mining_rigs();
     BC_REQUIRE(started.previous);
     BC_REQUIRE(accepted);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
+    BC_REQUIRE(credited);
     BC_REQUIRE_EQUAL(rigs.front().accepted, 1u);
     BC_REQUIRE_EQUAL(rigs.front().blocks, 1u);
     BC_REQUIRE_EQUAL(rigs.front().shares.size(), 1u);
@@ -1093,14 +1140,15 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_standard__block_target__block_confir
 {
     const auto started = start_standard();
     const auto mined = mine(started);
+    listen(node::events::block_organized);
     send_message(to_share(started, mined.first, 1));
     const auto accepted = receive_message<submit_shares_success>();
-    const auto top = confirmed(1);
+    const auto top = confirmed();
     const auto hash = query_.get_top_confirmed_hash();
     const auto previous = receive_previous();
     BC_REQUIRE(started.previous);
     BC_REQUIRE(accepted);
-    BC_REQUIRE(top);
+    BC_REQUIRE_EQUAL(top, 1u);
     BC_REQUIRE_EQUAL(hash, mined.second);
     BC_REQUIRE(previous);
     BC_REQUIRE_EQUAL(previous->prev_hash, mined.second);

@@ -2092,3 +2092,19 @@ BC_AUTO_TEST_CASE(btcd_rpc__rescanblocks__pruned__invalid_address_or_key)
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(btcd_regtest_tests, btcd_regtest_setup_fixture)
+
+BC_AUTO_TEST_CASE(btcd_rpc__submitblock__next_block__credited_as_bitcoind_rig)
+{
+    const auto block = system::encode_base16(regtest_block().to_data(true));
+    const auto response = rpc("submitblock", "[\"" + block + "\"]");
+    const auto rigs = mining_rigs();
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().service, "bitcoind");
+    BC_REQUIRE_EQUAL(rigs.front().transport, "ws");
+    BC_REQUIRE_EQUAL(rigs.front().blocks, 1u);
+}
+
+BC_AUTO_TEST_SUITE_END()

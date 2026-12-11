@@ -530,6 +530,26 @@ struct bitcoind_submit_setup_fixture
     }
 };
 
+// Configured as submission, over a regtest genesis store.
+struct bitcoind_regtest_setup_fixture
+  : bitcoind_setup_fixture
+{
+    inline bitcoind_regtest_setup_fixture()
+      : bitcoind_setup_fixture([](test::query_t& query)
+        {
+            using namespace system::chain;
+            const system::settings regtest{ selection::regtest };
+            return query.initialize(regtest.genesis_block);
+        }, [](configuration& config)
+        {
+            using namespace system::chain;
+            config.bitcoin = system::settings{ selection::regtest };
+            config.node.currency_window_minutes = 0;
+        }, true)
+    {
+    }
+};
+
 // Configured as submission, over a store with an anyone-can-spend output.
 struct bitcoind_broadcast_setup_fixture
   : bitcoind_setup_fixture

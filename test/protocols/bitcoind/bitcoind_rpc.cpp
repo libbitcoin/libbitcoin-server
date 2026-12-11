@@ -5535,6 +5535,39 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__bip54_always_active__bip9_act
 
 BC_AUTO_TEST_SUITE_END()
 
+// regtest
+// ----------------------------------------------------------------------------
+
+BC_FIXTURE_TEST_SUITE(bitcoind_regtest_tests, bitcoind_regtest_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__submitblock__next_block__credited_as_block)
+{
+    const auto block = encode_base16(regtest_block().to_data(true));
+    const auto response = rpc("submitblock", "[\"" + block + "\"]");
+    const auto rigs = mining_rigs();
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_MESSAGE(response.at("result").is_null(), serialize(response));
+    BC_REQUIRE_EQUAL(rigs.size(), 1u);
+    BC_REQUIRE_EQUAL(rigs.front().service, "bitcoind");
+    BC_REQUIRE_EQUAL(rigs.front().blocks, 1u);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__submitblock__next_block_twice__duplicate_not_rejected)
+{
+    const auto block = encode_base16(regtest_block().to_data(true));
+    const auto first = rpc("submitblock", "[\"" + block + "\"]");
+    const auto second = rpc("submitblock", "[\"" + block + "\"]");
+    const auto rigs = mining_rigs();
+    const auto tally = pool_tally();
+    BC_REQUIRE_MESSAGE(first.is_object() && first.as_object().contains("result"), serialize(first));
+    BC_REQUIRE_MESSAGE(second.is_object() && second.as_object().contains("result"), serialize(second));
+    BC_REQUIRE_EQUAL(as_text(second.at("result")), "duplicate");
+    BC_REQUIRE_EQUAL(rigs.front().blocks, 1u);
+    BC_REQUIRE_EQUAL(tally.rejected, 0u);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // archived header
 // ----------------------------------------------------------------------------
 // Block9 archived as a header only, off the candidate chain.

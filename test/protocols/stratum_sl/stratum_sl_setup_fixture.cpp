@@ -23,10 +23,6 @@
 using namespace system;
 using namespace network::messages::sl;
 
-// Bounds on waiting for a confirmation.
-constexpr size_t confirmation_polls = 400;
-constexpr auto confirmation_poll = std::chrono::milliseconds(50);
-
 // A coinbase weight need within bounds.
 constexpr uint32_t weight_need = 1000;
 
@@ -250,17 +246,4 @@ std::pair<uint32_t, hash_digest> stratum_sl_setup_fixture::mine(
     }
 
     return {};
-}
-
-bool stratum_sl_setup_fixture::confirmed(size_t height)
-{
-    for (size_t poll{}; poll < confirmation_polls; ++poll)
-    {
-        if (query_.get_top_confirmed() >= height)
-            return true;
-
-        std::this_thread::sleep_for(confirmation_poll);
-    }
-
-    return false;
 }
