@@ -27,7 +27,7 @@
 namespace libbitcoin {
 namespace server {
 
-/// Stratum local solo mining, the registered session a rig paying the
+/// Stratum local mining, the registered session a rig paying the
 /// configured address, a job per held template, shares checked against
 /// their target and blocks submitted. Payouts are managed by the server.
 class BCS_API protocol_stratum_sl

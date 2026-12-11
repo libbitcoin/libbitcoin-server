@@ -27,8 +27,8 @@
 namespace libbitcoin {
 namespace server {
 
-/// Stratum v2 solo mining, a job per held template paying the rig's
-/// user, shares checked against the rig target and blocks submitted.
+/// Stratum v2 mining, a job per held template paying the rig's payout,
+/// shares checked against the rig target and blocks submitted.
 class BCS_API protocol_stratum_v2
   : public protocol_mining<protocol_sv2>,
     protected network::tracker<protocol_stratum_v2>

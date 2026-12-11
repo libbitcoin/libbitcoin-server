@@ -18,8 +18,6 @@
  */
 #include <bitcoin/server/utilities/mining_view.hpp>
 
-#include <chrono>
-#include <unordered_map>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/utilities/stratum_v1.hpp>
 

@@ -18,7 +18,6 @@
  */
 #include <bitcoin/server/protocols/protocol_stratum_sl.hpp>
 
-#include <algorithm>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
 
@@ -198,7 +197,9 @@ bool protocol_stratum_sl::handle_receive_submit_share(const code& ec,
     if (!job)
     {
         const auto superseded = session->superseded(share.job_id);
-        reject_share(*session, session->first_worker(), rejection::stale);
+        reject_share(*session, session->first_worker(),
+            session->issued(share.job_id) ? rejection::stale :
+                rejection::invalid);
         share_responded(share, share_status::stale, superseded ?
             "stale-prevhash" : "stale-job");
         return true;
@@ -307,7 +308,7 @@ void protocol_stratum_sl::submit_closed(sl_rig& session,
     const data_chunk rolled{ start, extranonce.cend() };
 
     const auto worker = session.first_worker();
-    const auto outcome = check_share(session, worker, job, difficulty,
+    const auto outcome = check_share(session, worker, job, difficulty, known,
         share.version, share.ntime, share.nonce, rolled, header, failed);
     if (respond(session, share, outcome, known, header, failed))
         retarget(session);
@@ -402,7 +403,7 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
     const auto tx = to_coinbase(coinbase, share);
     const auto worker = session.first_worker();
     const auto outcome = check_coinbase(session, worker, job, difficulty,
-        share.version, share.ntime, share.nonce, tx, header, failed);
+        known, share.version, share.ntime, share.nonce, tx, header, failed);
     if (respond(session, share, outcome, known, header, failed))
         retarget(session);
 }

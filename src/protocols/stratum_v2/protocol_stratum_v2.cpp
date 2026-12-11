@@ -113,7 +113,9 @@ bool protocol_stratum_v2::handle_receive_open_extended_mining_channel(
     if (stopped(ec))
         return false;
 
-    if (message->min_extranonce_size > options_.extranonce_size)
+    const auto granted = channel_->is_signed() ? uint8_t{} :
+        options_.extranonce_size;
+    if (message->min_extranonce_size > granted)
     {
         open_failed(message->request_id, "min-extranonce-size-too-large");
         return true;
@@ -356,7 +358,8 @@ void protocol_stratum_v2::submit_share(const share& share,
     if (!job)
     {
         const auto stale = rig->issued(share.job_id);
-        reject_share(*rig, rig->first_worker(), rejection::stale);
+        reject_share(*rig, rig->first_worker(), stale ? rejection::stale :
+            rejection::invalid);
         share_failed(share, stale ? "stale-share" : "invalid-job-id");
         return;
     }
@@ -381,8 +384,8 @@ void protocol_stratum_v2::submit_share(const share& share,
     code failed{};
     chain::header header{};
     switch (check_share(*rig, rig->first_worker(), *job, job->difficulty,
-        share.version, share.ntime, share.nonce, share.extranonce, header,
-        failed))
+        true, share.version, share.ntime, share.nonce, share.extranonce,
+        header, failed))
     {
         case share_outcome::invalid:
         {

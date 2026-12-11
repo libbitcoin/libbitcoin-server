@@ -244,14 +244,8 @@ bool rig::accept(const hash_digest& hash) NOEXCEPT
     if (!hashes_.insert(hash).second)
         return false;
 
-    ++accepted_;
     ++shares_;
     return true;
-}
-
-uint64_t rig::accepted() const NOEXCEPT
-{
-    return accepted_;
 }
 
 size_t rig::shares() const NOEXCEPT
