@@ -456,8 +456,7 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
     return system::json::object
     {
         { "rigs", std::move(rigs) },
-        { "blocks", std::move(blocks) },
-        { "next", view.next }
+        { "blocks", std::move(blocks) }
     };
 }
 

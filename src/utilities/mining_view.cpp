@@ -125,6 +125,8 @@ uint64_t mining_view::now() NOEXCEPT
 }
 
 // Shares are read newest first, down to the first received before the time.
+// The read is not atomic with the events of the pool, so a consumer of both
+// may count a share twice or not at all. This is accepted of a display.
 mining_view mining_view::read(const node::query& query,
     const database::rig_link& frontier, uint64_t since,
     uint64_t time) NOEXCEPT
@@ -135,10 +137,7 @@ mining_view mining_view::read(const node::query& query,
     std::vector<works> work{};
     std::unordered_map<worker_link::integer, size_t> owners{};
 
-    // Counted before the rigs are read, so a share not read is at or above.
-    out.next = possible_narrow_cast<share_link::integer>(
-        query.share_records());
-
+    const auto held = query.rig.hold();
     for (const auto rig: query.rig.to_active_rigs(frontier))
     {
         worker_links workers{};
@@ -150,7 +149,8 @@ mining_view mining_view::read(const node::query& query,
         work.emplace_back();
     }
 
-    auto link = out.next;
+    auto link = possible_narrow_cast<share_link::integer>(
+        query.share_records());
     const auto current = to_minute(time);
     const auto oldest = floored_subtract(current, history_minutes * minute);
 

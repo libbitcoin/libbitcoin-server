@@ -3230,6 +3230,11 @@ options_metadata parser::load_settings() THROWS
         "Satoshis of fee increase a block template must exceed to be replaced, defaults to {}."
     )
     (
+        "pool.maximum_shares",
+        setting<uint32_t>(&configured.node.pool.maximum_shares),
+        "The accepted shares of active rigs retained, defaults to {}."
+    )
+    (
         "pool.thread_priority",
         setting<bool>(&configured.node.pool.thread_priority),
         "Set the transaction pool thread to high processing priority, defaults to {}."

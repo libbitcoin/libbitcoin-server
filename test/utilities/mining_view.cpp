@@ -271,13 +271,6 @@ BC_AUTO_TEST_CASE(mining_view__read__block_of_inactive_rig__listed)
     BC_REQUIRE_EQUAL(out.blocks.front().rig, link.value);
 }
 
-BC_AUTO_TEST_CASE(mining_view__read__shares__next_is_share_count)
-{
-    const auto link = add_rig("client", "worker", start);
-    add_shares(worker_of(link), start + 1u, 2);
-    BC_REQUIRE_EQUAL(read(5).next, 3u);
-}
-
 BC_AUTO_TEST_CASE(mining_view__read__minute_open__no_history)
 {
     add_rig("client", "worker", start + 1u);

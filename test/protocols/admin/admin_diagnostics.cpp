@@ -399,7 +399,6 @@ BC_AUTO_TEST_CASE(admin__mining__no_rigs__empty_rigs_and_blocks)
     const auto response = get_json("/v1/mining?format=json");
     BC_REQUIRE(response.at("rigs").as_array().empty());
     BC_REQUIRE(response.at("blocks").as_array().empty());
-    BC_REQUIRE_EQUAL(response.at("next").as_int64(), 0);
 }
 
 BC_AUTO_TEST_CASE(admin__mining__rig_with_share_and_block__rig_and_block_listed)
@@ -423,7 +422,6 @@ BC_AUTO_TEST_CASE(admin__mining__rig_with_share_and_block__rig_and_block_listed)
     BC_REQUIRE_EQUAL(block.at("rig").as_string(), "0");
     BC_REQUIRE_EQUAL(block.at("height").as_int64(), 9);
     BC_REQUIRE_EQUAL(block.at("hash").as_string(), system::encode_hash(test::block9_hash));
-    BC_REQUIRE_EQUAL(response.at("next").as_int64(), 2);
 }
 
 BC_AUTO_TEST_CASE(admin__mining_subscribe__http__not_acceptable)
@@ -438,7 +436,6 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig__snapshot)
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
     BC_REQUIRE_EQUAL(snapshot.at("rigs").as_array().size(), 1u);
     BC_REQUIRE(snapshot.at("blocks").as_array().empty());
-    BC_REQUIRE_EQUAL(snapshot.at("next").as_int64(), 1);
 }
 
 BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig_registered__registered_object)

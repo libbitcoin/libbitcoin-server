@@ -386,7 +386,14 @@ export const EVENT_DEFINITIONS = [
     category: 'pool',
     valueKind: 'microseconds',
   },
-  { id: 48, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
+  {
+    id: 48,
+    name: 'rig_compaction_usecs',
+    label: 'Rig compaction',
+    category: 'mining',
+    valueKind: 'microseconds',
+  },
+  { id: 49, name: 'unknown', label: 'Unknown', category: 'chain', valueKind: 'unknown' },
 ] as const satisfies readonly EventDefinition[];
 
 // JavaScript Date supports at most 100,000,000 days from the Unix epoch.
@@ -446,12 +453,10 @@ const miningBlockSchema = z.object({
   rig: z.string(),
 });
 
-// The rigs of the mining pool and the blocks they found. The shares below
-// next are counted, those at or above it follow as they are credited.
+// The rigs of the mining pool and the blocks they found.
 const adminMiningFrameSchema = z.object({
   rigs: z.array(miningRigSchema),
   blocks: z.array(miningBlockSchema),
-  next: miningCountSchema,
 });
 
 // A share (or block) row, with the rig and name of its worker.

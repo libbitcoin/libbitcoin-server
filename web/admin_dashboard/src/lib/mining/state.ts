@@ -26,23 +26,23 @@ export class MiningState {
   #rigs = new Map<string, MiningRig>();
   #work = new Map<string, Map<number, number>>();
   #blocks: AdminMiningFrame['blocks'] = [];
-  #next: number | null = null;
+  #ready = false;
 
   get ready(): boolean {
-    return this.#next !== null;
+    return this.#ready;
   }
 
   clear(): void {
     this.#rigs.clear();
     this.#work.clear();
     this.#blocks = [];
-    this.#next = null;
+    this.#ready = false;
   }
 
   reset(frame: AdminMiningFrame): void {
     this.clear();
     this.#blocks = [...frame.blocks];
-    this.#next = frame.next;
+    this.#ready = true;
     for (const rig of frame.rigs) {
       this.#rigs.set(rig.id, rig);
       this.#work.set(rig.id, new Map(rig.history.map(([time, rate]) => [time, (rate * MINUTE) / 1000])));
@@ -51,7 +51,7 @@ export class MiningState {
 
   // True if the event changes which rigs or blocks are listed.
   apply(frame: AdminMiningEventFrame): boolean {
-    if (this.#next === null) return false;
+    if (!this.#ready) return false;
     if ('registered' in frame) return this.#identify(frame.registered);
     if ('deregistered' in frame) return this.#remove(frame.deregistered.rig);
     if ('accepted' in frame) return this.#accept(frame.accepted);
@@ -78,7 +78,7 @@ export class MiningState {
       }
       rigs.push({ ...rig, history, hashrate: history.length === 0 ? 0 : total / history.length });
     }
-    return { rigs, blocks: this.#blocks, next: this.#next ?? 0 };
+    return { rigs, blocks: this.#blocks };
   }
 
   #identify(identity: MiningIdentity): boolean {
@@ -106,10 +106,9 @@ export class MiningState {
     return this.#rigs.delete(id);
   }
 
-  // A share below next is counted by the snapshot.
+  // The snapshot is not read with the events, so a share credited as it is
+  // read may be counted twice or not at all, which is accepted of a display.
   #credit(credit: MiningCredit): MiningRig | null {
-    if (this.#next === null || credit.share < this.#next) return null;
-    this.#next = credit.share + 1;
     const rig = this.#rigs.get(credit.rig);
     if (!rig) return null;
     const { time, height, difficulty, result } = credit;
@@ -140,10 +139,9 @@ export class MiningState {
 
   // A block found is the share that found it.
   #find(credit: MiningCredit): boolean {
-    const counted = this.#next !== null && credit.share < this.#next;
     const rig = this.#share(credit);
     if (rig) this.#rigs.set(rig.id, { ...rig, blocks: rig.blocks + 1 });
-    if (counted || credit.hash === undefined) return false;
+    if (credit.hash === undefined) return false;
     const block = { hash: credit.hash, height: credit.height, time: credit.time, rig: credit.rig };
     this.#blocks = [block, ...this.#blocks].slice(0, MAXIMUM_BLOCKS);
     return true;

@@ -91,9 +91,6 @@ struct BCS_API mining_view
 
     std::vector<rig> rigs{};
     std::vector<block> blocks{};
-
-    /// The link of the next share, those below it having been read.
-    database::share_link::integer next{};
 };
 
 } // namespace server
