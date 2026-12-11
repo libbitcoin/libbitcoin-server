@@ -62,8 +62,8 @@ struct admin_setup_fixture
 
     // Write rig pool rows (admin mining sources), a rig with its worker
     // and their first share.
-    database::rig_link add_rig(uint8_t outcome=0, uint32_t time=43);
-    database::share_link add_share(const database::worker_link& worker,
+    database::rig_id add_rig(uint8_t outcome=0, uint32_t time=43);
+    database::share_link add_share(database::worker_id worker,
         uint8_t outcome=0, uint32_t time=43);
 
     // Register a rig with the pool and credit its worker an accepted share

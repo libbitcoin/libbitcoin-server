@@ -129,12 +129,6 @@ public:
         session_->unsubscribe_chase(key);
     }
 
-    /// Lowest active rig of the mining pool, the count of rigs if none.
-    inline database::rig_link rig_frontier() const NOEXCEPT
-    {
-        return session_->rig_frontier();
-    }
-
     /// The node metrics collector.
     inline const node::chaser_metrics& metrics() const NOEXCEPT
     {

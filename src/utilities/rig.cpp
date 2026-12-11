@@ -112,14 +112,14 @@ void rig::set_identity(registration&& identity) NOEXCEPT
     identity_ = std::move(identity);
 }
 
-const database::rig_link& rig::link() const NOEXCEPT
+const std::optional<database::rig_id>& rig::id() const NOEXCEPT
 {
-    return link_;
+    return id_;
 }
 
-void rig::set_link(const database::rig_link& link) NOEXCEPT
+void rig::set_id(database::rig_id id) NOEXCEPT
 {
-    link_ = link;
+    id_ = id;
 }
 
 void rig::reject() NOEXCEPT

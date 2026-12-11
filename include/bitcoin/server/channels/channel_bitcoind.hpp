@@ -246,11 +246,11 @@ protected:
     }
 
 private:
-    void handle_registered(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker,
+    void handle_registered(const code& ec, database::rig_id rig,
+        database::worker_id worker,
         const network::result_handler& handler) NOEXCEPT;
-    void do_registered(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker,
+    void do_registered(const code& ec, database::rig_id rig,
+        database::worker_id worker,
         const network::result_handler& handler) NOEXCEPT;
     void handle_credited(const code& ec,
         const network::result_handler& handler) NOEXCEPT;
@@ -266,8 +266,8 @@ private:
     server::bitcoind::version version_{};
     std::string client_{};
     std::string username_{};
-    database::rig_link rig_{};
-    database::worker_link worker_{};
+    std::optional<database::rig_id> rig_{};
+    std::optional<database::worker_id> worker_{};
     uint32_t rejected_{};
     bool watching_{};
     std::unordered_map<database::header_link::integer, pending> submitted_{};

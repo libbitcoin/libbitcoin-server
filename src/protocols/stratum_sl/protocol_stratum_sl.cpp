@@ -389,7 +389,7 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
 
     miner_outputs base{};
     to_outputs(base, coinbase.vouts, coinbase.outputs);
-    const auto sigops = node_settings().pool.coinbase_sigops;
+    const auto sigops = node_settings().mine.coinbase_sigops;
     if (added.sigops > floored_subtract<size_t>(sigops, base.sigops))
     {
         share_dropped(share, "coinbase-sigops-exceeded",
@@ -658,7 +658,7 @@ size_t protocol_stratum_sl::weight_budget(const coinbase_template& coinbase,
     const auto weight = size * weight_factor +
         (witnessed ? coinbase_witness_size : zero);
 
-    return floored_subtract<size_t>(node_settings().pool.coinbase_weight,
+    return floored_subtract<size_t>(node_settings().mine.coinbase_weight,
         weight);
 }
 

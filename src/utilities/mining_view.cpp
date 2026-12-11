@@ -40,21 +40,24 @@ constexpr double hashes_per_difficulty = 4'294'967'296.0;
 // Closed minutes of work of a rig, the last ending at the current minute.
 using works = std::array<double, mining_view::history_minutes>;
 
+// The index of the rig of a worker.
+using owners_t = std::unordered_map<database::worker_id, size_t>;
+
 static uint64_t to_minute(uint64_t time) NOEXCEPT
 {
     return time - (time % minute);
 }
 
-// The rig with the names of its workers, whose links are appended.
+// The rig of the row, without its workers.
 static mining_view::rig to_rig(const node::query& query,
-    const database::rig_link& link, database::worker_links& workers) NOEXCEPT
+    const database::rig_link& link) NOEXCEPT
 {
     using namespace database;
     table::rig::record row{};
     query.rig.get_rig(row, link);
 
     mining_view::rig out{};
-    out.link = link.value;
+    out.id = query.rig.get_rig_id(link);
     out.service = node::mining_event::to_service(row.service_);
     out.transport = node::mining_event::to_transport(row.transport_);
     out.address = network::config::authority{ network::config::from_address(
@@ -62,15 +65,36 @@ static mining_view::rig to_rig(const node::query& query,
     out.client = node::mining_event::to_text(row.client);
     out.connected = row.connected * second;
     out.rejected = query.rig.get_rejected(link);
+    return out;
+}
 
-    for (const auto worker: query.rig.to_workers(link))
+// The index of the rig of each worker of the rigs, whose names are set.
+static owners_t to_owners(const node::query& query,
+    std::vector<mining_view::rig>& rigs) NOEXCEPT
+{
+    using namespace database;
+    std::unordered_map<rig_id, size_t> indexes{};
+    for (size_t index{}; index < rigs.size(); ++index)
+        indexes.emplace(rigs[index].id, index);
+
+    owners_t out{};
+    auto link = possible_narrow_cast<worker_link::integer>(
+        query.worker_records());
+
+    while (!is_zero(link--))
     {
-        table::worker::record owner{};
-        query.rig.get_worker(owner, worker_link{ worker });
-        workers.push_back(worker);
-        auto name = node::mining_event::to_text(owner.name);
+        table::worker::record row{};
+        query.rig.get_worker(row, worker_link{ link });
+        const auto rig = indexes.find(row.rid);
+        if (rig == indexes.end())
+            continue;
+
+        out.emplace(query.rig.get_worker_id(worker_link{ link }),
+            rig->second);
+
+        auto name = node::mining_event::to_text(row.name);
         if (!name.empty())
-            out.workers.push_back(std::move(name));
+            rigs[rig->second].workers.push_back(std::move(name));
     }
 
     return out;
@@ -127,27 +151,18 @@ uint64_t mining_view::now() NOEXCEPT
 // Shares are read newest first, down to the first received before the time.
 // The read is not atomic with the events of the pool, so a consumer of both
 // may count a share twice or not at all. This is accepted of a display.
-mining_view mining_view::read(const node::query& query,
-    const database::rig_link& frontier, uint64_t since,
+mining_view mining_view::read(const node::query& query, uint64_t since,
     uint64_t time) NOEXCEPT
 {
     using namespace database;
 
     mining_view out{};
-    std::vector<works> work{};
-    std::unordered_map<worker_link::integer, size_t> owners{};
-
     const auto held = query.rig.hold();
-    for (const auto rig: query.rig.to_active_rigs(frontier))
-    {
-        worker_links workers{};
-        auto item = to_rig(query, rig_link{ rig }, workers);
-        for (const auto worker: workers)
-            owners.emplace(worker, out.rigs.size());
+    for (const auto rig: query.rig.to_active_rigs())
+        out.rigs.push_back(to_rig(query, rig_link{ rig }));
 
-        out.rigs.push_back(std::move(item));
-        work.emplace_back();
-    }
+    const auto owners = to_owners(query, out.rigs);
+    std::vector<works> work(out.rigs.size());
 
     auto link = possible_narrow_cast<share_link::integer>(
         query.share_records());
@@ -165,15 +180,15 @@ mining_view mining_view::read(const node::query& query,
         const auto found = share.block;
         const auto received = share.time;
         const auto difficulty = share.difficulty;
-        const auto owner = owners.find(row.worker_fk);
+        const auto owner = owners.find(row.wid);
 
         if (found && out.blocks.size() < maximum_blocks)
         {
             table::worker::record worker{};
-            query.rig.get_worker(worker, worker_link{ row.worker_fk });
+            query.rig.get_worker(worker, query.rig.to_worker(row.wid));
             out.blocks.push_back({ query.get_header_key(
                 header_link{ row.header_fk }), share.height, received,
-                worker.rig_fk });
+                worker.rid });
         }
 
         if (owner == owners.end())

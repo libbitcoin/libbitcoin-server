@@ -137,20 +137,20 @@ private:
     std::shared_ptr<channel_mining> self() NOEXCEPT;
     bool canceled(const code& ec) NOEXCEPT;
     void handle_stop(const code& ec) NOEXCEPT;
-    void handle_rig(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker, const rig::ptr& rig,
+    void handle_rig(const code& ec, database::rig_id id,
+        database::worker_id worker, const rig::ptr& rig,
         const std::string& name, const gate_ptr& gate) NOEXCEPT;
-    void do_rig(const code& ec, const database::rig_link& link,
-        const database::worker_link& worker, const rig::ptr& rig,
+    void do_rig(const code& ec, database::rig_id id,
+        database::worker_id worker, const rig::ptr& rig,
         const std::string& name, const gate_ptr& gate) NOEXCEPT;
-    void handle_worker(const code& ec, const database::worker_link& worker,
+    void handle_worker(const code& ec, database::worker_id worker,
         const rig::ptr& rig, const std::string& name,
         const gate_ptr& gate) NOEXCEPT;
-    void do_worker(const code& ec, const database::worker_link& worker,
+    void do_worker(const code& ec, database::worker_id worker,
         const rig::ptr& rig, const std::string& name,
         const gate_ptr& gate) NOEXCEPT;
     void set_worker(rig& rig, const std::string& name,
-        const database::worker_link& link) NOEXCEPT;
+        database::worker_id id) NOEXCEPT;
     bool handle_chase(const code& ec, node::event_value value) NOEXCEPT;
     void handle_subscribe(const code& ec, node::object_key key) NOEXCEPT;
     void do_subscribe(const code& ec, node::object_key key) NOEXCEPT;
@@ -181,7 +181,7 @@ private:
     // These are protected by strand.
     notifier* sink_{};
     node::object_key key_{};
-    database::rig_links registered_{};
+    database::rig_ids registered_{};
     bool watching_{};
     std::unordered_map<uint32_t, rig::ptr> rigs_{};
 };

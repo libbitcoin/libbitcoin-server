@@ -557,7 +557,7 @@ void protocol_native::send_template_txs_details(
         return;
     }
 
-    const auto weight = size_t{ node_settings().pool.coinbase_weight };
+    const auto weight = size_t{ node_settings().mine.coinbase_weight };
     const auto base = floored_subtract(weight, coinbase_witness_size) /
         chain::light_weight_factor;
     const auto maximal = base + coinbase_witness_size;

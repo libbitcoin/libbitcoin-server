@@ -159,11 +159,11 @@ std::vector<server::mining_view::rig> rpc_setup_fixture::mining_rigs(
     const auto expires = steady_clock::now() + seconds(5);
 
     pool_tally();
-    auto rigs = view::read(query_, server_.rig_frontier(), {}, view::now()).rigs;
+    auto rigs = view::read(query_, {}, view::now()).rigs;
     while (shares_of(rigs) < shares && steady_clock::now() < expires)
     {
         std::this_thread::sleep_for(milliseconds(10));
-        rigs = view::read(query_, server_.rig_frontier(), {}, view::now()).rigs;
+        rigs = view::read(query_, {}, view::now()).rigs;
     }
 
     return rigs;

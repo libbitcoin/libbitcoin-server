@@ -404,7 +404,7 @@ BC_AUTO_TEST_CASE(admin__mining__no_rigs__empty_rigs_and_blocks)
 BC_AUTO_TEST_CASE(admin__mining__rig_with_share_and_block__rig_and_block_listed)
 {
     const auto link = add_rig(0, 4'000'000'000);
-    add_share(query_.rig.to_worker(link), database::table::share::block, 4'000'000'000);
+    add_share(link, database::table::share::block, 4'000'000'000);
     const auto response = get_json("/v1/mining?format=json");
     const auto& rig = response.at("rigs").as_array().at(0);
     const auto& block = response.at("blocks").as_array().at(0);

@@ -55,7 +55,7 @@ struct BCS_API mining_view
 
     struct rig
     {
-        database::rig_link::integer link{};
+        database::rig_id id{};
         std::string service{};
         std::string transport{};
         std::string address{};
@@ -77,16 +77,15 @@ struct BCS_API mining_view
         system::hash_digest hash{};
         size_t height{};
         uint64_t time{};
-        database::rig_link::integer rig{};
+        database::rig_id rig{};
     };
 
     /// The current time, in milliseconds since the epoch.
     static uint64_t now() NOEXCEPT;
 
-    /// The rigs active at or above the frontier, with their shares and the
-    /// blocks found since the time (seconds), as of the time (milliseconds).
-    static mining_view read(const node::query& query,
-        const database::rig_link& frontier, uint64_t since,
+    /// The active rigs, with their shares and the blocks found since the time
+    /// (seconds), as of the time (milliseconds).
+    static mining_view read(const node::query& query, uint64_t since,
         uint64_t time) NOEXCEPT;
 
     std::vector<rig> rigs{};

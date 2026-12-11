@@ -50,7 +50,7 @@ static system::json::object to_identity(const mining_view::rig& rig) NOEXCEPT
 
     return
     {
-        { "id", std::to_string(rig.link) },
+        { "id", std::to_string(rig.id) },
         { "service", rig.service },
         { "transport", rig.transport },
         { "address", rig.address },
@@ -409,7 +409,7 @@ void protocol_admin::do_event(uint8_t event_, uint64_t zulu,
 // since the start.
 mining_view protocol_admin::mining() const NOEXCEPT
 {
-    return mining_view::read(archive(), rig_frontier(),
+    return mining_view::read(archive(),
         possible_narrow_and_sign_cast<uint64_t>(start_time()),
         mining_view::now());
 }

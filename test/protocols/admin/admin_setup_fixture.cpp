@@ -339,8 +339,9 @@ static database::table::share::record to_share(test::query_t& query,
     return row;
 }
 
-// An active stratum v1 rig over tcp, with its worker and their first share.
-database::rig_link admin_setup_fixture::add_rig(uint8_t outcome,
+// An active stratum v1 rig over tcp, with its worker (of the same id) and
+// their first share.
+database::rig_id admin_setup_fixture::add_rig(uint8_t outcome,
     uint32_t time)
 {
     const network::config::address address{ "1.2.3.4:5" };
@@ -356,16 +357,16 @@ database::rig_link admin_setup_fixture::add_rig(uint8_t outcome,
     database::table::worker::record worker{};
     std::copy_n(name.begin(), name.size(), worker.name.begin());
 
-    database::worker_link worker_link{};
-    database::share_link share_link{};
-    database::rig_link link{};
-    query_.rig.set_rig(link, worker_link, share_link, rig, worker,
+    database::share_link share{};
+    const auto id = system::possible_narrow_cast<database::rig_id>(
+        query_.rig_records());
+    query_.rig.set_rig(share, id, id, rig, worker,
         to_share(query_, outcome, time));
-    return link;
+    return id;
 }
 
 database::share_link admin_setup_fixture::add_share(
-    const database::worker_link& worker, uint8_t outcome, uint32_t time)
+    database::worker_id worker, uint8_t outcome, uint32_t time)
 {
     return query_.rig.set_share(worker, to_share(query_, outcome, time));
 }
@@ -402,13 +403,13 @@ bool admin_setup_fixture::mine()
 {
     using pool = node::mining_pool;
 
-    std::promise<database::rig_link> registered{};
+    std::promise<database::rig_id> registered{};
     server_.register_rig({ pool::service_t::stratum_v1,
         pool::transport_t::tcp, network::config::address{ "1.2.3.4:5" },
         "client", {}, 42, 0 }, { "worker", pool::address_kind::none,
         null_hash }, to_block10(query_),
-        [&](const code&, const database::rig_link& link,
-            const database::worker_link&) NOEXCEPT
+        [&](const code&, database::rig_id link,
+            database::worker_id) NOEXCEPT
         {
             registered.set_value(link);
         });
