@@ -188,9 +188,16 @@ void channel_mining::reject_share(rig& rig, const std::string& worker,
 {
     BC_ASSERT(channel_.stranded());
     if (!rig.id())
+    {
         rig.reject();
+        return;
+    }
+
+    const auto& id = rig.get_worker(worker).id;
+    if (id)
+        session_->reject_share(*rig.id(), *id, reason);
     else
-        session_->reject_share(*rig.id(), worker, reason);
+        session_->reject_share(*rig.id());
 }
 
 // private

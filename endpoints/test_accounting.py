@@ -59,7 +59,7 @@ _DEREGISTERED = {"rig", "reason"}
 _SHARE = {"share", "rig", "worker", "kind", "payout", "time", "height",
           "target", "difficulty", "miner_built", "pool_paid", "result",
           "hash"}
-_REJECTED = {"rig", "count", "worker", "reason"}
+_REJECTED = {"rig", "count", "worker", "kind", "payout", "reason"}
 _KINDS = {"none", "p2pkh", "p2sh", "p2wpkh", "p2wsh", "p2tr"}
 
 _JOB_NOT_FOUND = 21
@@ -550,7 +550,9 @@ def test_rejected_reason(story: dict, share: str):
     rejected = story[share]
     assert rejected["reason"] == \
         (resubmitted if share == "resubmitted" else share)
-    assert rejected["worker"] == story["rig"].worker
+    assert rejected["worker"] == story["accepted"]["worker"]
+    assert rejected["kind"] == story["accepted"]["kind"]
+    assert rejected["payout"] == story["accepted"]["payout"]
     assert rejected["rig"] == story["registered"]["id"]
 
 

@@ -403,19 +403,20 @@ bool admin_setup_fixture::mine()
 {
     using pool = node::mining_pool;
 
-    std::promise<database::rig_id> registered{};
+    using ids = std::pair<database::rig_id, database::worker_id>;
+    std::promise<ids> registered{};
     server_.register_rig({ pool::service_t::stratum_v1,
         pool::transport_t::tcp, network::config::address{ "1.2.3.4:5" },
         "client", {}, 42, 0 }, { "worker", pool::address_kind::none,
         null_hash }, to_block10(query_),
         [&](const code&, database::rig_id link,
-            database::worker_id) NOEXCEPT
+            database::worker_id worker) NOEXCEPT
         {
-            registered.set_value(link);
+            registered.set_value({ link, worker });
         });
 
-    server_.reject_share(registered.get_future().get(), "worker",
-        node::mining_pool::rejection::stale);
+    const auto [rig, worker] = registered.get_future().get();
+    server_.reject_share(rig, worker, node::mining_pool::rejection::stale);
 
     std::promise<code> settled{};
     server_.get_tally([&](const code& ec, const pool::tally&) NOEXCEPT

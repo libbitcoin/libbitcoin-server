@@ -460,7 +460,7 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_submit__never_issued_job__rejected_invalid)
     const auto [name, reason] = rejection();
     BC_REQUIRE(accepted.at("result").as_bool());
     BC_REQUIRE_EQUAL(error, job_not_found.value());
-    BC_REQUIRE_EQUAL(name, worker());
+    BC_REQUIRE_EQUAL(name, "rig");
     BC_REQUIRE_EQUAL(reason, "invalid");
 }
 
@@ -473,7 +473,7 @@ BC_AUTO_TEST_CASE(stratum_v1__mining_submit__anachronistic_ntime__rejected_time)
     const auto [name, reason] = rejection();
     BC_REQUIRE(accepted.at("result").as_bool());
     BC_REQUIRE_EQUAL(response.at("error").as_array().at(0).as_int64(), unknown.value());
-    BC_REQUIRE_EQUAL(name, worker());
+    BC_REQUIRE_EQUAL(name, "rig");
     BC_REQUIRE_EQUAL(reason, "time");
 }
 
