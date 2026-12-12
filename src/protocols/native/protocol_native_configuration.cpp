@@ -115,6 +115,8 @@ void protocol_native::handle_get_configuration(const code& ec,
             {
                 { "network", std::string{ chain } },
                 { "limited", node.limited_blocks },
+                { "delay", node.delay_inbound },
+                { "window", node.currency_window_minutes },
                 { "blocks", node.provide_blocks },
                 { "witness", node.provide_witness },
                 { "filters", node.provide_filters },
