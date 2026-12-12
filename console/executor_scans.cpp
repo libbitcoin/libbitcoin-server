@@ -184,8 +184,8 @@ void executor::scan_collisions(const std::string& name, size_t records,
     else
         logger(std::format(BS_COLLISIONS_UNFILTERED, name, kind));
 
-    std_vector<uint8_t> lengths(buckets, zero);
-    std_vector<filter> screens(filtered ? buckets : zero, empty);
+    std::vector<uint8_t> lengths(buckets, zero);
+    std::vector<filter> screens(filtered ? buckets : zero, empty);
     const auto count = possible_narrow_cast<bucket_t>(buckets);
     const auto frequency = std::max(ceilinged_divide(records, rows), one);
     const auto start = logger::now();
@@ -274,7 +274,7 @@ void executor::scan_collisions(const std::string& name, size_t records,
     screens.clear();
     screens.shrink_to_fit();
 
-    std_array<size_t, add1<size_t>(max_uint8)> frequencies{};
+    std::array<size_t, add1<size_t>(max_uint8)> frequencies{};
     for (const auto length: lengths)
         ++frequencies.at(length);
 
