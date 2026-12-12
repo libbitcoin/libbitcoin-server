@@ -8,7 +8,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | Interface | Protocol | Test file | Tests |
 |-----------|----------|-----------|------:|
 | **Smoke** (any network) | HTTP pages, heights, node log | `test_smoke.py` | 10 |
-| **Native REST** | HTTP + JSON | `test_native.py` | 46 |
+| **Native REST** | HTTP + JSON | `test_native.py` | 79 |
 | **Esplora REST** | HTTP + JSON, websocket | `test_esplora.py` | 49 |
 | **bitcoind REST** | HTTP + JSON/hex/binary | `test_bitcoind_rest.py` | 15 |
 | **bitcoind RPC** | HTTP + JSON-RPC | `test_bitcoind_rpc.py` | 38 |
@@ -220,8 +220,11 @@ pytest test_smoke.py --native-port=8181 --admin-port=8080 --log=console.log
 The `/v1/` REST interface: configuration, tops, blocks (by hash and height,
 headers, header context, details, txs, txs details, tx by position, scripts),
 block filters, transactions (header, details, inputs, outputs, scripts,
-witness, spenders), addresses (all, confirmed, unconfirmed, balance), block
-templates, and errors (unknown hash, invalid height, unsupported format).
+witness, spenders), addresses (all, confirmed, unconfirmed, balance), accounts
+of output descriptors (all, confirmed, unconfirmed, balance, checksum, gap,
+json against the fixed layout, rejected requests, subscribe and stop over
+websocket), block templates, and errors (unknown hash, invalid height,
+unsupported format).
 
 ```bash
 pytest test_native.py -k "block"

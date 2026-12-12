@@ -2,7 +2,7 @@
 Tests for libbitcoin-server native REST API.
 
 Tests the /v1/ endpoints for blockchain exploration including blocks,
-transactions, inputs, outputs, and addresses.
+transactions, inputs, outputs, addresses, and accounts.
 
 Run with:
     pytest test_native.py
@@ -15,8 +15,9 @@ import time
 import pytest
 import requests
 from typing import Any, Dict, List, Union
+from urllib.parse import quote
 
-from utils import ReferenceData, TestConfig, validate_hex_hash
+from utils import ReferenceData, TestConfig, reverse_hex, validate_hex_hash
 
 JsonLike = Union[Dict[str, Any], List[Any], str, int, float, bool, None]
 
@@ -547,6 +548,314 @@ def test_address_balance(native_config):
         if e.response.status_code == 501:
             pytest.skip("address/balance not implemented")
         raise
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# ACCOUNT ENDPOINTS
+# ═══════════════════════════════════════════════════════════════════════════════
+
+ACCOUNT_KEYS = {"descriptor", "height", "branches", "txs", "conflicts"}
+ACCOUNT_BRANCH_KEYS = {"descriptor", "next_index", "next_address", "used"}
+ACCOUNT_BRANCH = {
+    "descriptor": f"{ReferenceData.ACCOUNT_DESCRIPTOR}#{ReferenceData.ACCOUNT_CHECKSUM}",
+    "next_index": 1,
+    "next_address": None,
+    "used": 1,
+}
+ACCOUNT_UNCONFIRMED = 0xffffffff
+
+
+def account_get(native_config, descriptor: str, view: str = "", query: str = "format=json", safe: str = "/") -> requests.Response:
+    """GET a view of the account of a descriptor, skipped without an address index."""
+    url = f"{native_config['base_url']}/account/{quote(descriptor, safe=safe)}{view}?{query}"
+    response = requests.get(url, timeout=TestConfig.DEFAULT_RPC_TIMEOUT)
+    if response.status_code == 501:
+        pytest.skip("account endpoint not implemented (address index disabled)")
+    return response
+
+
+def account_json(native_config, descriptor: str, view: str = "", query: str = "format=json", safe: str = "/") -> dict:
+    """The json model of a view of the account of a descriptor."""
+    response = account_get(native_config, descriptor, view, query, safe)
+    response.raise_for_status()
+    return response.json()
+
+
+def account_status(native_config, target: str) -> int:
+    """The status of an account target given verbatim."""
+    url = f"{native_config['base_url']}/{target}"
+    status = requests.get(url, timeout=TestConfig.DEFAULT_RPC_TIMEOUT).status_code
+    if status == 501:
+        pytest.skip("account endpoint not implemented (address index disabled)")
+    return status
+
+
+def account_early_txs(model: dict) -> list:
+    """The txs of an account model up to the reference account's spend."""
+    return [tx for tx in model["txs"] if tx["height"] is not None and tx["height"] <= ReferenceData.ACCOUNT_SPEND_HEIGHT]
+
+
+class AccountReader:
+    """Reader of the fixed layout (format=data) of an account model."""
+
+    def __init__(self, data: bytes):
+        self.data = data
+        self.offset = 0
+
+    def take(self, size: int) -> bytes:
+        chunk = self.data[self.offset:self.offset + size]
+        assert len(chunk) == size, "account data truncated"
+        self.offset += size
+        return chunk
+
+    def little(self, size: int) -> int:
+        return int.from_bytes(self.take(size), "little")
+
+    def variable(self) -> int:
+        prefix = self.little(1)
+        return prefix if prefix < 0xfd else self.little(1 << (prefix - 0xfc))
+
+    def string(self) -> str:
+        return self.take(self.variable()).decode()
+
+    def hash(self) -> str:
+        return reverse_hex(self.take(32).hex())
+
+    def hashes(self) -> list:
+        return [self.hash() for _ in range(self.variable())]
+
+
+def decode_account(data: bytes) -> dict:
+    """The json model of an account from its fixed layout."""
+    reader = AccountReader(data)
+    model = {"descriptor": reader.string(), "height": reader.little(4), "branches": [], "txs": [], "conflicts": []}
+    for _ in range(reader.variable()):
+        branch = {"descriptor": reader.string(), "next_index": reader.little(4)}
+        branch["next_address"] = reader.string() or None
+        branch["used"] = reader.variable()
+        model["branches"].append(branch)
+
+    keys = reader.hashes()
+    for _ in range(reader.variable()):
+        tx = {"hash": reader.hash(), "height": reader.little(4), "position": reader.variable(),
+              "time": reader.little(4), "coinbase": bool(reader.little(1)), "outputs": [], "inputs": []}
+        if tx["height"] == ACCOUNT_UNCONFIRMED:
+            tx["height"] = None
+        for _ in range(reader.variable()):
+            tx["outputs"].append({"index": reader.variable(), "value": reader.variable(), "address": keys[reader.variable()]})
+        for _ in range(reader.variable()):
+            # A prevout among the account's txs is its one-based position.
+            position = reader.variable()
+            tx["inputs"].append({"hash": position or reader.hash(), "index": reader.variable(),
+                                 "value": reader.variable(), "address": keys[reader.variable()]})
+        model["txs"].append(tx)
+
+    for tx in model["txs"]:
+        for point in tx["inputs"]:
+            if isinstance(point["hash"], int):
+                point["hash"] = model["txs"][point["hash"] - 1]["hash"]
+
+    for _ in range(reader.variable()):
+        conflict = {"complete": bool(reader.little(1)), "exact": bool(reader.little(1)),
+                    "pessimistic": reader.hashes(), "optimistic": reader.hashes(), "expected": reader.hashes(), "txs": []}
+        for _ in range(reader.variable()):
+            member = {"hash": reader.hash(), "inputs": []}
+            for _ in range(reader.variable()):
+                member["inputs"].append({"hash": reader.hash(), "index": reader.variable(), "value": reader.variable()})
+            conflict["txs"].append(member)
+        model["conflicts"].append(conflict)
+
+    assert reader.offset == len(data), "account data has trailing bytes"
+    return model
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_all(native_config):
+    """Test /v1/account/{descriptor} - branches and all txs of the account"""
+    data = account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR)
+    assert set(data) == ACCOUNT_KEYS
+    assert data["descriptor"] == ReferenceData.ACCOUNT_DESCRIPTOR
+    assert data["height"] >= ReferenceData.ACCOUNT_SPEND_HEIGHT
+    assert data["branches"] == [ACCOUNT_BRANCH]
+    assert account_early_txs(data) == ReferenceData.ACCOUNT_TXS
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_confirmed(native_config):
+    """Test /v1/account/{descriptor}/confirmed - confirmed txs only"""
+    data = account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/confirmed")
+    assert data["branches"] == [ACCOUNT_BRANCH]
+    assert account_early_txs(data) == ReferenceData.ACCOUNT_TXS
+    assert all(tx["height"] is not None for tx in data["txs"])
+    assert data["conflicts"] == []
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_unconfirmed(native_config):
+    """Test /v1/account/{descriptor}/unconfirmed - unconfirmed txs only"""
+    data = account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/unconfirmed")
+    assert set(data) == ACCOUNT_KEYS
+    assert data["branches"] == [ACCOUNT_BRANCH]
+    assert all(tx["height"] is None for tx in data["txs"])
+
+
+@pytest.mark.parametrize("media", [TestConfig.FORMAT_JSON, TestConfig.FORMAT_TEXT, TestConfig.FORMAT_DATA])
+def test_account_balance(native_config, media):
+    """Test /v1/account/{descriptor}/balance is the balance of its one address"""
+    account = account_get(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/balance", f"format={media}")
+    url = f"{native_config['base_url']}/address/{ReferenceData.ACCOUNT_SCRIPT_HASH}/balance?format={media}"
+    address = requests.get(url, timeout=TestConfig.DEFAULT_RPC_TIMEOUT)
+    assert account.status_code == 200
+    assert account.content == address.content
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_balance_spent(native_config):
+    """Test /v1/account/{descriptor}/balance is the unspent confirmed value"""
+    data = account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/confirmed")
+    received = sum(output["value"] for tx in data["txs"] for output in tx["outputs"])
+    spent = sum(point["value"] for tx in data["txs"] for point in tx["inputs"])
+    assert account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/balance") == received - spent
+
+
+def test_account_checksum(native_config):
+    """Test /v1/account/{descriptor}#{checksum} echoes the descriptor as given"""
+    descriptor = ACCOUNT_BRANCH["descriptor"]
+    data = account_json(native_config, descriptor)
+    assert data["descriptor"] == descriptor
+    assert data["branches"] == [ACCOUNT_BRANCH]
+
+
+def test_account_checksum_view(native_config):
+    """Test /v1/account/{descriptor}#{checksum}/balance - a view follows the checksum"""
+    assert account_get(native_config, ACCOUNT_BRANCH["descriptor"], "/balance").status_code == 200
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_data(native_config):
+    """Test /v1/account/{descriptor} fixed layout carries the json model"""
+    expected = account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/confirmed")
+    response = account_get(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/confirmed", "format=data")
+    assert response.status_code == 200
+    assert response.headers["Content-Type"] == "application/octet-stream"
+    decoded = decode_account(response.content)
+    assert decoded.pop("height") >= expected.pop("height")
+    assert decoded == expected
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_text(native_config):
+    """Test /v1/account/{descriptor} text is the base16 fixed layout"""
+    expected = account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/confirmed")
+    response = account_get(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/confirmed", "format=text")
+    assert response.status_code == 200
+    decoded = decode_account(bytes.fromhex(response.text))
+    assert decoded.pop("height") >= expected.pop("height")
+    assert decoded == expected
+
+
+def test_account_ranged(native_config):
+    """Test /v1/account/{descriptor} of a ranged descriptor walks its addresses"""
+    data = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR)
+    branch = data["branches"][0]
+    used = {coin["address"] for tx in data["txs"] for coin in tx["outputs"] + tx["inputs"]}
+    assert set(branch) == ACCOUNT_BRANCH_KEYS
+    assert branch["descriptor"].startswith(f"{ReferenceData.ACCOUNT_RANGED_DESCRIPTOR}#")
+    assert branch["used"] <= branch["next_index"]
+    assert branch["next_address"].startswith("bc1q")
+    assert len(used) >= branch["used"]
+    assert all(validate_hex_hash(address) for address in used)
+
+
+def test_account_ranged_views(native_config):
+    """Test the confirmed and unconfirmed views are disjoint parts of the account"""
+    everything = {tx["hash"] for tx in account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR)["txs"]}
+    confirmed = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR, "/confirmed")["txs"]
+    unconfirmed = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR, "/unconfirmed")["txs"]
+    assert {tx["hash"] for tx in confirmed} <= everything
+    assert len({tx["hash"] for tx in confirmed}) == len(confirmed)
+    assert not {tx["hash"] for tx in confirmed} & {tx["hash"] for tx in unconfirmed}
+
+
+def test_account_ranged_gap(native_config):
+    """Test /v1/account/{descriptor}?gap= bounds the walk past the last used address"""
+    default = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR)["branches"][0]
+    narrow = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR, query="format=json&gap=1")["branches"][0]
+    none = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR, query="format=json&gap=0")
+    assert narrow["next_index"] <= default["next_index"]
+    assert narrow["used"] <= default["used"]
+    assert none["branches"][0]["next_index"] == 0
+    assert none["txs"] == []
+
+
+def test_account_encoded_path(native_config):
+    """Test /v1/account/{descriptor} with a fully percent-encoded descriptor"""
+    literal = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR, "/confirmed")
+    encoded = account_json(native_config, ReferenceData.ACCOUNT_RANGED_DESCRIPTOR, "/confirmed", safe="")
+    assert encoded["descriptor"] == ReferenceData.ACCOUNT_RANGED_DESCRIPTOR
+    assert encoded["branches"][0]["descriptor"] == literal["branches"][0]["descriptor"]
+
+
+@pytest.mark.parametrize("target, status", [
+    ("account?format=json", 400),
+    ("account/?format=json", 400),
+    (f"account/pk({ReferenceData.ACCOUNT_PUBLIC_KEY}?format=json", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}/bogus?format=json", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}/confirmed/balance?format=json", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}%23{ReferenceData.ACCOUNT_CHECKSUM[::-1]}?format=json", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}%23?format=json", 400),
+    ("account/pk(zz)?format=json", 400),
+    ("account/pk(KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn)?format=json", 400),
+    (f"account/wpkh({ReferenceData.ACCOUNT_RANGED_KEY}/<0;1>/*)?format=json", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}?format=json&gap=x", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}?format=json&gap=4294967296", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}?format=json&turbo=x", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}?format=xml", 400),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}", 406),
+    (f"account/{ReferenceData.ACCOUNT_DESCRIPTOR}/balance", 406),
+], ids=["missing", "empty", "unclosed", "unknown-view", "nested-view", "wrong-checksum", "empty-checksum",
+        "invalid-key", "private-key", "multipath", "gap-text", "gap-overflow", "turbo-text", "format-xml",
+        "no-format", "balance-no-format"])
+def test_account_rejected(native_config, target, status):
+    """Test /v1/account rejects malformed, private and unformatted requests"""
+    assert account_status(native_config, target) == status
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_subscribe_http(native_config):
+    """Test /v1/account/{descriptor}/subscribe answers with the account"""
+    data = account_json(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/subscribe")
+    assert data["branches"] == [ACCOUNT_BRANCH]
+    assert account_early_txs(data) == ReferenceData.ACCOUNT_TXS
+
+
+def account_ws_exchange(native_config, targets: list) -> list:
+    """The replies to targets sent in turn over one websocket."""
+    websocket = pytest.importorskip("websocket")
+    ws = websocket.create_connection(f"ws://{native_config['host']}:{native_config['port']}/", timeout=TestConfig.DEFAULT_RPC_TIMEOUT)
+    try:
+        replies = []
+        for target in targets:
+            ws.send(target)
+            replies.append(ws.recv())
+        return replies
+    finally:
+        ws.close()
+
+
+@pytest.mark.requires_height(ReferenceData.ACCOUNT_SPEND_HEIGHT)
+def test_account_subscribe_websocket(native_config):
+    """Test /v1/account/{descriptor}/subscribe over websocket: account, then empty on stop"""
+    target = f"/v1/account/{ReferenceData.ACCOUNT_DESCRIPTOR}/subscribe"
+    account_get(native_config, ReferenceData.ACCOUNT_DESCRIPTOR, "/balance")  # skips without an address index
+    first, again, stopped, idle, top = account_ws_exchange(native_config, [
+        f"{target}?format=json", f"{target}?format=json", f"{target}?stop=true", f"{target}?stop=true", "/v1/top?format=json"])
+    assert json.loads(first)["branches"] == [ACCOUNT_BRANCH]
+    assert account_early_txs(json.loads(first)) == ReferenceData.ACCOUNT_TXS
+    assert json.loads(again)["branches"] == [ACCOUNT_BRANCH]
+    assert stopped == ""
+    assert idle == ""
+    assert json.loads(top)[0]["chain"] == "confirmed"
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
