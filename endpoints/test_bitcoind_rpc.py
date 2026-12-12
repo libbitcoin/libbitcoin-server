@@ -622,13 +622,19 @@ def test_getnetworkhashps_fractional_window_rejected(bitcoind_rpc_config):
     assert data["error"]["code"] == -8
 
 
+def test_getblocktemplate_proposal_rejected(bitcoind_rpc_config):
+    """Only template mode is served."""
+    data = raw_rpc(bitcoind_rpc_config, "getblocktemplate", [{"rules": ["segwit"], "mode": "proposal"}])
+    assert data["error"]["code"] == -8
+
+
+@pytest.mark.requires_pool
 @pytest.mark.parametrize("request_", [
     {},
     {"rules": []},
-    {"rules": ["segwit"], "mode": "proposal"},
 ])
 def test_getblocktemplate_rejected(bitcoind_rpc_config, request_):
-    """The client must declare segwit (bip145), and only template mode is served."""
+    """The client must declare segwit (bip145)."""
     data = raw_rpc(bitcoind_rpc_config, "getblocktemplate", [request_])
     assert data["error"]["code"] == -8
 
