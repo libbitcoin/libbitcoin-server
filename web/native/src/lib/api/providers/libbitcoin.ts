@@ -55,8 +55,8 @@ const TRANSACTION_PAGE_SIZE = 25;
 // Bounds parallel node requests for multi-item fetches (block lists, tx pages,
 // prevout resolution) so bursts don't overwhelm the embedded node.
 const REQUEST_CONCURRENCY = 8;
-// Address queries are bounded by the server's history limit, not this deadline.
-const HTTP_REQUEST_TIMEOUT_MS = 30_000;
+// Allow the same ten-minute scan window as a wallet snapshot.
+const ADDRESS_REQUEST_TIMEOUT_MS = 600_000;
 const TOP_QUERY_PATH = '/v1/top?format=json';
 const BRANCH_WALK_LIMIT = 64;
 // Miners are cached by height only at this depth, below which reorganization is not expected.
@@ -174,17 +174,10 @@ function servicePool(baseUrl: string): ReturnType<typeof requestPool> | undefine
 }
 
 // The reply to a target of a service, over its request sockets.
-async function poolRequest(baseUrl: string, target: string, signal: AbortSignal): Promise<SocketReply> {
+async function poolRequest(baseUrl: string, target: string, signal?: AbortSignal): Promise<SocketReply> {
   const pool = servicePool(baseUrl);
   if (!pool) throw new TypeError(`No websocket for ${baseUrl}.`);
-  const aborted = new Promise<never>((_resolve, reject) => {
-    signal.addEventListener('abort', () => {
-      reject(signal.reason);
-    }, { once: true });
-  });
-  aborted.catch(() => undefined);
-  signal.throwIfAborted();
-  const reply = await Promise.race([pool(target), aborted]);
+  const reply = await pool(target, signal, isAddressPath(target) ? ADDRESS_REQUEST_TIMEOUT_MS : undefined);
   if (typeof reply === 'string') {
     const status = replyStatus(reply);
     if (status !== undefined) {
@@ -401,24 +394,8 @@ export async function fetchJson<T>(
     return existing as Promise<T>;
   }
 
-  const controller = new AbortController();
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = isAddressPath(normalized)
-    ? undefined
-    : new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => {
-          const seconds = String(HTTP_REQUEST_TIMEOUT_MS / 1_000);
-          const error = new Error(`Request timed out after ${seconds} seconds`);
-          reject(error);
-          controller.abort(error);
-        }, HTTP_REQUEST_TIMEOUT_MS);
-      });
-  const request = (async () => {
-    const reply = await poolRequest(
-      baseUrl,
-      url.slice(baseUrl.length),
-      signal ? AbortSignal.any([controller.signal, signal]) : controller.signal
-    );
+  const promise = (async () => {
+    const reply = await poolRequest(baseUrl, url.slice(baseUrl.length), signal);
     const text = typeof reply === 'string' ? reply : new TextDecoder().decode(reply);
     // Script hex can also be a JSON number (e.g. "51"). Preserve text endpoint bytes.
     if (/[?&]format=text(?:&|$)/u.test(normalized)) return text as T;
@@ -429,16 +406,11 @@ export async function fetchJson<T>(
       return text as unknown as T;
     }
   })();
-  // Bound the whole response, including its body, and release shared requests
-  // on timeout even if the transport is slow to react to cancellation.
-  const promise = deadline ? Promise.race([request, deadline]) : request;
-
   if (!signal) inFlightRequests.set(url, promise);
 
   try {
     return await promise;
   } finally {
-    clearTimeout(timeout);
     if (!signal) inFlightRequests.delete(url);
   }
 }
@@ -452,34 +424,9 @@ async function tryFetchJson<T>(baseUrl: string, path: string, turbo?: boolean): 
 }
 
 async function fetchBytes(baseUrl: string, path: string, signal?: AbortSignal): Promise<Uint8Array> {
-  const controller = new AbortController();
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  const deadline = isAddressPath(path)
-    ? undefined
-    : new Promise<never>((_resolve, reject) => {
-        timeout = setTimeout(() => {
-          const seconds = String(HTTP_REQUEST_TIMEOUT_MS / 1_000);
-          const error = new Error(`Request timed out after ${seconds} seconds`);
-          reject(error);
-          controller.abort(error);
-        }, HTTP_REQUEST_TIMEOUT_MS);
-      });
-
-  try {
-    const request = (async () => {
-      const reply = await poolRequest(
-        baseUrl,
-        path,
-        signal ? AbortSignal.any([controller.signal, signal]) : controller.signal
-      );
-      if (typeof reply === 'string') throw new TypeError(`Invalid response from ${path}`);
-      return new Uint8Array(reply);
-    })();
-    // Bound body consumption too, even if the transport ignores cancellation.
-    return await (deadline ? Promise.race([request, deadline]) : request);
-  } finally {
-    clearTimeout(timeout);
-  }
+  const reply = await poolRequest(baseUrl, path, signal);
+  if (typeof reply === 'string') throw new TypeError(`Invalid response from ${path}`);
+  return new Uint8Array(reply);
 }
 
 const HASH_SIZE = 32;
