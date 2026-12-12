@@ -359,9 +359,22 @@ def story(accounting_config: dict, stratum_v1_config: dict,
         second = f"{rig.worker}-2"
         assert authorize(rig.client, stratum_v1_config, second)[
             "result"] is True
+
+        # Before its first accepted share the worker is not registered.
+        extranonce2, nonce = rig.low()
+        rig.refuse(_LOW_DIFFICULTY_SHARE, extranonce2=extranonce2,
+            nonce=nonce, worker=second)
+        out["uncredited"] = rig.rejections
+
         out["second"] = rig.credit(second)
         name = "found" if out["second"]["block"] else "accepted"
         out["credited"] = feed.wait(name, hash=out["second"]["hash"])
+
+        extranonce2, nonce = rig.low()
+        rig.refuse(_LOW_DIFFICULTY_SHARE, extranonce2=extranonce2,
+            nonce=nonce, worker=second)
+        out["later"] = feed.wait("rejected", rig=identity,
+            count=rig.rejections)
 
         rig.close()
         out["closed"] = int(time.time())
@@ -565,6 +578,27 @@ def test_rejected_count_is_the_rigs(story: dict):
     assert counts == [story["counted"] + step for step in (1, 2, 3)]
 
 
+def test_unregistered_worker_not_notified(story: dict):
+    """
+    A share of a worker without an accepted share is rejected without an
+    event, and is counted with the rig.
+    """
+    identity, later = story["registered"]["id"], story["later"]
+    assert not story["feed"].find("rejected", rig=identity,
+        count=story["uncredited"])
+    assert later["count"] == story["uncredited"] + 1
+
+
+def test_rejected_worker_is_the_credited(story: dict):
+    """A rejection names the worker as its accepted shares do."""
+    later, credited = story["later"], story["credited"]
+    assert set(later) == _REJECTED
+    assert later["reason"] == "difficulty"
+    assert later["worker"] == credited["worker"]
+    assert later["payout"] == credited["payout"]
+    assert later["worker"] != story["accepted"]["worker"]
+
+
 def test_deregistered(story: dict):
     """The rig closes with the message of the code that stopped it."""
     deregistered = story["deregistered"]
@@ -583,7 +617,7 @@ def test_rig_events_ordered(story: dict):
     credit = ["found" if story[share]["block"] else "accepted"
               for share in ("first", "second")]
     assert own == ["registered", credit[0], "rejected", "rejected",
-                   "rejected", credit[1], "deregistered"]
+                   "rejected", credit[1], "rejected", "deregistered"]
 
 
 # ─── Feed ────────────────────────────────────────────────────────────────────
@@ -612,7 +646,7 @@ def test_feeds_receive_the_same_events(story: dict):
             identity in (event.get("id"), event.get("rig"))]
     feed = [(name, event) for name, event in story["feed"].events if
             identity in (event.get("id"), event.get("rig"))]
-    assert late == feed[-len(late):] and len(late) == 5
+    assert late == feed[-len(late):] and len(late) == 6
 
 
 def test_invalid_time_drops_and_deregisters(accounting_config: dict,

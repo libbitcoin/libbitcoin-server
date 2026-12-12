@@ -24,7 +24,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Stratum v2** | websocket or Noise tcp + binary frames | `test_stratum_v2.py` | 72 |
 | **Stratum v2 Noise** (no server) | fixed-key handshake and transport vectors | `test_sv2_noise.py` | 13 |
 | **Statsd** (metrics push) | UDP datagrams of statsd lines | `test_statsd.py` | 14 |
-| **Accounting** (mining feed) | WebSocket push of mining pool events | `test_accounting.py` | 27 |
+| **Accounting** (mining feed) | WebSocket push of mining pool events | `test_accounting.py` | 29 |
 
 Test counts are test functions; parametrized cases run more (about 2,200 in
 all).
@@ -662,7 +662,8 @@ their own and compare the events with what the rig did: a rig registers on
 its first accepted share and carries its earlier rejections, each accepted
 share is the one submitted (worker, hash, height, target, difficulty), each
 rejection has its reason and the rig's running count, a second worker does
-not register the rig again, and the rig deregisters with the reason its
+not register the rig again and has no event for a share rejected before its
+first accepted one, and the rig deregisters with the reason its
 connection stopped (also when dropped for an invalid share time). The service
 itself answers a request without upgrade with 426, takes no request on the
 feed, sends no snapshot to a feed opened later, and sends each open feed the
