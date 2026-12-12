@@ -373,6 +373,20 @@ def pytest_addoption(parser):
              "interval_seconds (default: 150)"
     )
 
+    # Accounting options
+    parser.addoption(
+        "--accounting-host",
+        action="store",
+        default="localhost",
+        help="Host for the accounting feed (default: localhost)"
+    )
+    parser.addoption(
+        "--accounting-port",
+        action="store",
+        default="9180",
+        help="Port for the accounting feed (default: 9180)"
+    )
+
     # General options
     parser.addoption(
         "--timeout",
@@ -758,4 +772,14 @@ def statsd_config(request):
         "port": None if port is None else int(port),
         "prefix": request.config.getoption("--statsd-prefix"),
         "timeout": float(request.config.getoption("--statsd-timeout"))
+    }
+
+
+@pytest.fixture(scope="session")
+def accounting_config(request):
+    """Configuration for accounting feed tests."""
+    return {
+        "host": request.config.getoption("--accounting-host"),
+        "port": int(request.config.getoption("--accounting-port")),
+        "timeout": float(request.config.getoption("--timeout"))
     }
