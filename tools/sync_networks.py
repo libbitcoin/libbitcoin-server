@@ -128,7 +128,7 @@ def confirmed_height(offset=0):
     url = "http://127.0.0.1:{}/v1/top?format=json".format(NATIVE + offset)
     try:
         with urllib.request.urlopen(url, timeout=5) as response:
-            return json.load(response)["confirmed"]["height"]
+            return json.load(response)[0]["height"]
     except Exception:
         return None
 
