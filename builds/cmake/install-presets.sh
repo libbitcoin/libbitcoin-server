@@ -172,6 +172,7 @@ main()
     fi
 
 
+    ARCHITECTURE=$(uname -m)
     OS=$(uname -s)
 
     # defaults and sanitization: script static options
