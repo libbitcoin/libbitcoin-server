@@ -216,6 +216,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\format.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\state.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\request-pool.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\wallet-opener.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.json" />
