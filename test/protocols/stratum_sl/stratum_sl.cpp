@@ -74,7 +74,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__target__initial_identifier, stratum_s
     BC_REQUIRE_EQUAL(session.target->target_id, 1u);
 }
 
-BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_truncated_client, stratum_sl_ten_block_setup_fixture)
+BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__whole_worker_truncated_client, stratum_sl_ten_block_setup_fixture)
 {
     register_request request{};
     request.user_identity = std::string(64, 'a');
@@ -95,7 +95,7 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__maximum_identity_long_agent__worker_t
     BC_REQUIRE_EQUAL(rigs.front().service, "stratum_sl");
     BC_REQUIRE_EQUAL(rigs.front().client, std::string(31, 'b'));
     BC_REQUIRE_EQUAL(rigs.front().workers.size(), 1u);
-    BC_REQUIRE_EQUAL(rigs.front().workers.front(), std::string(63, 'a'));
+    BC_REQUIRE_EQUAL(rigs.front().workers.front(), std::string(64, 'a'));
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__register__agent_split_character__whole_characters, stratum_sl_ten_block_setup_fixture)

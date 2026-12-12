@@ -56,11 +56,10 @@ _EVENTS = {"registered", "deregistered", "accepted", "rejected", "found"}
 _REGISTERED = {"id", "service", "transport", "address", "client",
                "extranonce", "workers", "connected", "rejected"}
 _DEREGISTERED = {"rig", "reason"}
-_SHARE = {"share", "rig", "worker", "kind", "payout", "time", "height",
+_SHARE = {"share", "rig", "worker", "payout", "time", "height",
           "target", "difficulty", "miner_built", "pool_paid", "result",
           "hash"}
-_REJECTED = {"rig", "count", "worker", "reason"}
-_KINDS = {"none", "p2pkh", "p2sh", "p2wpkh", "p2wsh", "p2tr"}
+_REJECTED = {"rig", "count", "worker", "payout", "reason"}
 
 _JOB_NOT_FOUND = 21
 _DUPLICATE_SHARE = 22
@@ -289,12 +288,19 @@ def confirmed_top(native_config: dict, share: dict) -> str | None:
         return None
 
 
-def label(worker: str, kind: str) -> str:
+def label(worker: str, payout: str) -> str:
     """
     The worker of a credited share: the name, or what follows the account
     where the account is the address the share pays.
     """
-    return worker if kind == "none" else worker.partition(".")[2]
+    return worker if not int(payout, 16) else worker.partition(".")[2]
+
+
+def script_hash(version: int, program: bytes) -> str:
+    """The script hash of a segwit output, as the server encodes it."""
+    opcode = 0 if version == 0 else 0x50 + version
+    script = bytes([opcode, len(program)]) + program
+    return hashlib.sha256(script).digest()[::-1].hex()
 
 
 # ─── Story ───────────────────────────────────────────────────────────────────
@@ -427,7 +433,7 @@ def test_registered_identifies_connection(story: dict):
     assert registered["client"] == rig.agent
     assert registered["extranonce"] == rig.extranonce1
     assert registered["workers"] == [label(rig.worker,
-        story["accepted"]["kind"])]
+        story["accepted"]["payout"])]
 
 
 def test_registered_id_is_decimal(story: dict):
@@ -474,7 +480,7 @@ def test_accepted_is_the_submitted_share(story: dict, event: str, share: str):
     """The share of the event is the one the rig submitted, at its job."""
     accepted, submitted = story[event], story[share]
     assert accepted["rig"] == story["registered"]["id"]
-    assert accepted["worker"] == label(submitted["worker"], accepted["kind"])
+    assert accepted["worker"] == label(submitted["worker"], accepted["payout"])
     assert accepted["hash"] == submitted["hash"]
     assert accepted["height"] == submitted["height"]
     assert accepted["result"] == \
@@ -504,19 +510,16 @@ def test_accepted_time(story: dict):
 
 def test_accepted_payout(story: dict):
     """
-    The pool built the coinbase. The payout is none where the worker names no
-    address, otherwise the hash of the address its account is.
+    The pool built the coinbase. The payout is null where the worker names no
+    address, otherwise the script hash of the address its account is.
     """
     accepted = story["accepted"]
     assert accepted["miner_built"] is False
     assert isinstance(accepted["pool_paid"], bool)
-    assert accepted["kind"] in _KINDS
-    payout = bytes.fromhex(accepted["payout"])
+    assert len(accepted["payout"]) == 64
     account = decode_segwit(story["rig"].worker.partition(".")[0])
-    if accepted["kind"] == "none":
-        assert not any(payout)
-    elif account is not None:
-        assert payout == account[2].ljust(len(payout), b"\0")
+    if account is not None:
+        assert accepted["payout"] == script_hash(account[1], account[2])
 
 
 def test_found_block_is_confirmed(story: dict):
@@ -550,7 +553,8 @@ def test_rejected_reason(story: dict, share: str):
     rejected = story[share]
     assert rejected["reason"] == \
         (resubmitted if share == "resubmitted" else share)
-    assert rejected["worker"] == story["rig"].worker
+    assert rejected["worker"] == story["accepted"]["worker"]
+    assert rejected["payout"] == story["accepted"]["payout"]
     assert rejected["rig"] == story["registered"]["id"]
 
 

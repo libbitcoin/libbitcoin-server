@@ -170,7 +170,7 @@ void channel_mining::credit_share(rig& rig, const std::string& name,
 
     const node::mining_pool::worker row
     {
-        worker.label, worker.kind, worker.address
+        worker.label, worker.payout
     };
 
     if (!rig.id())
@@ -188,9 +188,16 @@ void channel_mining::reject_share(rig& rig, const std::string& worker,
 {
     BC_ASSERT(channel_.stranded());
     if (!rig.id())
+    {
         rig.reject();
+        return;
+    }
+
+    const auto& id = rig.get_worker(worker).id;
+    if (id)
+        session_->reject_share(*rig.id(), *id, reason);
     else
-        session_->reject_share(*rig.id(), worker, reason);
+        session_->reject_share(*rig.id());
 }
 
 // private

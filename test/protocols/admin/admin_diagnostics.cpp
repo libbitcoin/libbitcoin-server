@@ -443,7 +443,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__rig_registered__registered_object)
 {
     BC_REQUIRE(!ws_upgrade());
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
-    fire(node::events::rig_registered, node::mining_event::rejected(7, 2, "worker", node::mining_pool::rejection::stale));
+    fire(node::events::rig_registered, node::mining_event::rejected(7, 2, {}, node::mining_pool::rejection::stale));
     const auto notification = ws_receive_json();
     const auto& object = notification.at("data").at("registered");
     BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
@@ -456,7 +456,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__share_accepted__accepted_object)
 {
     BC_REQUIRE(!ws_upgrade());
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
-    fire(node::events::share_accepted, node::mining_event::rejected(7, 2, "worker", node::mining_pool::rejection::stale));
+    fire(node::events::share_accepted, node::mining_event::rejected(7, 2, {}, node::mining_pool::rejection::stale));
     const auto notification = ws_receive_json();
     const auto& object = notification.at("data").at("accepted");
     BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
@@ -469,7 +469,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__share_rejected__rejected_object)
 {
     BC_REQUIRE(!ws_upgrade());
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
-    fire(node::events::share_rejected, node::mining_event::rejected(7, 2, "worker", node::mining_pool::rejection::stale));
+    fire(node::events::share_rejected, node::mining_event::rejected(7, 2, {}, node::mining_pool::rejection::stale));
     const auto notification = ws_receive_json();
     const auto& object = notification.at("data").at("rejected");
     BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
@@ -482,7 +482,7 @@ BC_AUTO_TEST_CASE(admin__ws_mining_subscribe__block_found__found_object)
 {
     BC_REQUIRE(!ws_upgrade());
     const auto snapshot = ws_get_json("/v1/mining/subscribe");
-    fire(node::events::block_found, node::mining_event::rejected(7, 2, "worker", node::mining_pool::rejection::stale));
+    fire(node::events::block_found, node::mining_event::rejected(7, 2, {}, node::mining_pool::rejection::stale));
     const auto notification = ws_receive_json();
     const auto& object = notification.at("data").at("found");
     BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "mining");
@@ -570,7 +570,7 @@ BC_AUTO_TEST_CASE(accounting__get__http__upgrade_required)
 BC_AUTO_TEST_CASE(accounting__ws__pool_events__notified_in_order)
 {
     BC_REQUIRE(!ws_upgrade());
-    fire(node::events::share_rejected, node::mining_event::rejected(7, 2, "worker", node::mining_pool::rejection::stale));
+    fire(node::events::share_rejected, node::mining_event::rejected(7, 2, {}, node::mining_pool::rejection::stale));
     fire(node::events::rig_deregistered, node::mining_event::deregistered(7, network::error::channel_stopped));
     const auto notification1 = ws_receive_json();
     const auto notification2 = ws_receive_json();
