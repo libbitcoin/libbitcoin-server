@@ -32,47 +32,17 @@ std::string rig::truncate(const std::string& text, size_t size) NOEXCEPT
 }
 
 rig::worker rig::to_worker(const std::string& name,
-    const chain::script& address) NOEXCEPT
+    const chain::script& payout) NOEXCEPT
 {
-    using kind = database::table::worker::address_kind;
     constexpr auto width = database::schema::worker::name;
-    const auto& ops = address.ops();
+    if (payout.ops().empty())
+        return { truncate(name, width) };
+
     const auto dot = name.find('.');
     const auto label = dot == std::string::npos ? std::string{} :
         name.substr(add1(dot));
 
-    worker out{ truncate(label, width) };
-    if (chain::script::is_pay_key_hash_pattern(ops))
-    {
-        out.kind = kind::p2pkh;
-        std::ranges::copy(ops.at(2).data(), out.address.begin());
-    }
-    else if (chain::script::is_pay_script_hash_pattern(ops))
-    {
-        out.kind = kind::p2sh;
-        std::ranges::copy(ops.at(1).data(), out.address.begin());
-    }
-    else if (chain::script::is_pay_witness_key_hash_pattern(ops))
-    {
-        out.kind = kind::p2wpkh;
-        std::ranges::copy(ops.at(1).data(), out.address.begin());
-    }
-    else if (chain::script::is_pay_witness_script_hash_pattern(ops))
-    {
-        out.kind = kind::p2wsh;
-        std::ranges::copy(ops.at(1).data(), out.address.begin());
-    }
-    else if (chain::script::is_pay_witness_taproot_pattern(ops))
-    {
-        out.kind = kind::p2tr;
-        std::ranges::copy(ops.at(1).data(), out.address.begin());
-    }
-    else
-    {
-        out.label = truncate(name, width);
-    }
-
-    return out;
+    return { truncate(label, width), payout.hash() };
 }
 
 data_chunk rig::to_extranonce(uint64_t channel, size_t size) NOEXCEPT

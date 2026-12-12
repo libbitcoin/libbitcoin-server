@@ -170,7 +170,7 @@ void channel_mining::credit_share(rig& rig, const std::string& name,
 
     const node::mining_pool::worker row
     {
-        worker.label, worker.kind, worker.address
+        worker.label, worker.payout
     };
 
     if (!rig.id())

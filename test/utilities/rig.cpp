@@ -288,45 +288,34 @@ BC_AUTO_TEST_CASE(rig__is_worker__unknown_name__false)
     BC_REQUIRE(!channel.is_worker("name"));
 }
 
-BC_AUTO_TEST_CASE(rig__to_worker__key_hash_script__p2pkh_and_label)
+BC_AUTO_TEST_CASE(rig__to_worker__key_hash_script__script_hash_and_label)
 {
-    const short_hash hash{ 0x01 };
-    const auto worker = server::rig::to_worker("account.label", chain::script{ chain::script::to_pay_key_hash_pattern(hash) });
-    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2pkh);
-    BC_REQUIRE(std::equal(hash.begin(), hash.end(), worker.address.begin()));
+    const chain::script script{ chain::script::to_pay_key_hash_pattern(short_hash{ 0x01 }) };
+    const auto worker = server::rig::to_worker("account.label", script);
+    BC_REQUIRE_EQUAL(worker.payout, script.hash());
     BC_REQUIRE_EQUAL(worker.label, "label");
 }
 
-BC_AUTO_TEST_CASE(rig__to_worker__script_hash_script__p2sh_and_empty_label)
+BC_AUTO_TEST_CASE(rig__to_worker__script_hash_script_no_dot__script_hash_and_empty_label)
 {
-    const short_hash hash{ 0x02 };
-    const auto worker = server::rig::to_worker("account", chain::script{ chain::script::to_pay_script_hash_pattern(hash) });
-    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2sh);
-    BC_REQUIRE(std::equal(hash.begin(), hash.end(), worker.address.begin()));
+    const chain::script script{ chain::script::to_pay_script_hash_pattern(short_hash{ 0x02 }) };
+    const auto worker = server::rig::to_worker("account", script);
+    BC_REQUIRE_EQUAL(worker.payout, script.hash());
     BC_REQUIRE(worker.label.empty());
 }
 
-BC_AUTO_TEST_CASE(rig__to_worker__witness_key_hash_script__p2wpkh)
+BC_AUTO_TEST_CASE(rig__to_worker__witness_script_hash_script__script_hash)
 {
-    const short_hash hash{ 0x03 };
-    const auto worker = server::rig::to_worker("account.label", chain::script{ chain::script::to_pay_witness_key_hash_pattern(hash) });
-    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2wpkh);
-    BC_REQUIRE(std::equal(hash.begin(), hash.end(), worker.address.begin()));
+    const chain::script script{ chain::script::to_pay_witness_script_hash_pattern(hash_digest{ 0x04 }) };
+    const auto worker = server::rig::to_worker("account.label", script);
+    BC_REQUIRE_EQUAL(worker.payout, script.hash());
+    BC_REQUIRE_EQUAL(worker.label, "label");
 }
 
-BC_AUTO_TEST_CASE(rig__to_worker__witness_script_hash_script__p2wsh)
-{
-    const hash_digest hash{ 0x04 };
-    const auto worker = server::rig::to_worker("account.label", chain::script{ chain::script::to_pay_witness_script_hash_pattern(hash) });
-    BC_REQUIRE(worker.kind == database::table::worker::address_kind::p2wsh);
-    BC_REQUIRE_EQUAL(worker.address, hash);
-}
-
-BC_AUTO_TEST_CASE(rig__to_worker__no_address__none_and_whole_name)
+BC_AUTO_TEST_CASE(rig__to_worker__no_script__null_payout_and_whole_name)
 {
     const auto worker = server::rig::to_worker("account.label", {});
-    BC_REQUIRE(worker.kind == database::table::worker::address_kind::none);
-    BC_REQUIRE_EQUAL(worker.address, null_hash);
+    BC_REQUIRE_EQUAL(worker.payout, null_hash);
     BC_REQUIRE_EQUAL(worker.label, "account.label");
 }
 

@@ -64,8 +64,7 @@ public:
     struct worker
     {
         std::string label{};
-        database::table::worker::address_kind kind{};
-        system::hash_digest address{};
+        system::hash_digest payout{};
         std::optional<database::worker_id> id{};
     };
 
@@ -75,10 +74,10 @@ public:
     /// The text truncated to its whole utf8 characters within the size.
     static std::string truncate(const std::string& text, size_t size) NOEXCEPT;
 
-    /// The worker of a name, its label that after any dot if the script is
-    /// of its address, otherwise the name.
+    /// The worker of a name paid by the script, its label that after any dot
+    /// and its payout the hash of the script, or the name if no script.
     static worker to_worker(const std::string& name,
-        const system::chain::script& address) NOEXCEPT;
+        const system::chain::script& payout) NOEXCEPT;
 
     /// The coinbase extranonce of the size of the only rig of a channel.
     static system::data_chunk to_extranonce(uint64_t channel,

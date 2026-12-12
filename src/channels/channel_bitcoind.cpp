@@ -59,7 +59,7 @@ void channel_bitcoind::credit_share(const work& share,
         { node::mining_pool::service_t::bitcoind, secure() ? sealed : clear,
             address(), rig::truncate(client_, client), {}, connected_,
             rejected_ },
-        { rig::truncate(username_, name), {}, {} }, share,
+        { rig::truncate(username_, name), {} }, share,
         std::bind(&channel_bitcoind::handle_registered,
             shared_from_base<channel_bitcoind>(), _1, _2, _3,
             std::move(handler)));
