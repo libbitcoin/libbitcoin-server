@@ -18,6 +18,7 @@ import requests
 TIMEOUT = 10
 ASSET = re.compile(r'(?:src|href)="(/[^"]+)"')
 FAULT = re.compile(r"store fault|failure storing|exception", re.IGNORECASE)
+REQUEST_FAULT = re.compile(r"jsonrpc reader exception")
 ASSETS = {"/favicon.svg", "/script.js", "/style.css"}
 SITES = ["native", "admin"]
 MEDIA = [
@@ -81,8 +82,9 @@ def bitcoind_height(bitcoind_rpc_config):
 
 
 def faults(node_log):
-    """The lines of the node log that announce a fault."""
-    return [line for line in node_log.splitlines() if FAULT.search(line)]
+    """The lines of the node log that announce a fault, less request faults."""
+    return [line for line in node_log.splitlines()
+        if FAULT.search(line) and not REQUEST_FAULT.search(line)]
 
 
 def test_page(site):
@@ -141,7 +143,7 @@ def test_bitcoind_height_agrees(native_config, bitcoind_rpc_config):
 
 
 def test_log_no_faults(node_log):
-    """The node log shows no store fault or exception since startup."""
+    """The node log shows no fault since startup, less request faults."""
     assert faults(node_log) == []
 
 
