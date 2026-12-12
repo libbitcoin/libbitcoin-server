@@ -460,6 +460,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\request-pool.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>

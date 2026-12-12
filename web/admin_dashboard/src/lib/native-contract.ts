@@ -165,38 +165,8 @@ export function parseNativeFrame(text: string): NativeFrame | null {
 }
 
 
-const NATIVE_REQUEST_TIMEOUT_MS = 30_000;
-
 async function fetchJson(baseUrl: string, target: string, signal?: AbortSignal): Promise<unknown> {
-  signal?.throwIfAborted();
-  const controller = new AbortController();
-  let timeout: ReturnType<typeof setTimeout> | undefined;
-  let cancel: (() => void) | undefined;
-  const interrupted = new Promise<never>((_resolve, reject) => {
-    const abort = (reason: unknown) => {
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- Preserve the caller's AbortSignal.reason, which can be any value.
-      reject(reason);
-      controller.abort(reason);
-    };
-    cancel = () => {
-      abort(signal?.reason);
-    };
-    signal?.addEventListener('abort', cancel, { once: true });
-    timeout = setTimeout(() => {
-      abort(new Error('Native request timed out after 30 seconds'));
-    }, NATIVE_REQUEST_TIMEOUT_MS);
-  });
-
-  try {
-    const request = (async () => {
-      return JSON.parse(await socketQuery(baseUrl, target, controller.signal)) as unknown;
-    })();
-    // Bound headers and body even if the transport is slow to react to abort.
-    return await Promise.race([request, interrupted]);
-  } finally {
-    clearTimeout(timeout);
-    if (cancel) signal?.removeEventListener('abort', cancel);
-  }
+  return JSON.parse(await socketQuery(baseUrl, target, signal)) as unknown;
 }
 
 export async function fetchNativeSnapshot(

@@ -2,19 +2,23 @@
 export type SocketReply = string | ArrayBuffer;
 
 interface Pending {
+  target: string;
+  signal?: AbortSignal;
   resolve: (reply: SocketReply) => void;
   reject: (error: unknown) => void;
+  dispose: () => void;
 }
 
 interface PoolSocket {
   socket: WebSocket;
-  open: Promise<void>;
+  open: boolean;
   pending: Pending[];
   idle?: ReturnType<typeof setTimeout>;
 }
 
 export const POOL_SIZE = 4;
 const IDLE_MS = 60_000;
+const REQUEST_TIMEOUT_MS = 30_000;
 
 /** Sockets to a service, each answering its requests in order, a request sent
  * on the open socket with the fewest outstanding and a socket opened while
@@ -25,33 +29,46 @@ export function requestPool(url: string, size = POOL_SIZE) {
   const drop = (entry: PoolSocket, error: unknown) => {
     if (!sockets.delete(entry)) return;
     clearTimeout(entry.idle);
-    for (const pending of entry.pending.splice(0)) pending.reject(error);
+    entry.socket.close();
+    for (const pending of entry.pending.splice(0)) {
+      pending.dispose();
+      pending.reject(error);
+    }
+  };
+
+  const rest = (entry: PoolSocket) => {
+    if (!sockets.has(entry) || entry.pending.length > 0) return;
+    clearTimeout(entry.idle);
+    entry.idle = setTimeout(() => {
+      drop(entry, new TypeError('The socket closed.'));
+    }, IDLE_MS);
+  };
+
+  const send = (entry: PoolSocket, target: string) => {
+    try {
+      entry.socket.send(target);
+    } catch (error) {
+      drop(entry, error);
+    }
   };
 
   const connect = (): PoolSocket => {
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
-    const entry: PoolSocket = {
-      socket,
-      pending: [],
-      open: new Promise<void>((resolve, reject) => {
-        socket.addEventListener('open', () => {
-          resolve();
-        });
-        socket.addEventListener('error', () => {
-          reject(new TypeError(`Cannot connect to ${url}.`));
-        });
-      }),
-    };
-    entry.open.catch(() => undefined);
+    const entry: PoolSocket = { socket, open: false, pending: [] };
+    socket.addEventListener('open', () => {
+      entry.open = true;
+      for (const pending of entry.pending) send(entry, pending.target);
+    });
+    socket.addEventListener('error', () => {
+      drop(entry, new TypeError(`Cannot connect to ${url}.`));
+    });
     socket.addEventListener('message', (event: MessageEvent<SocketReply>) => {
-      entry.pending.shift()?.resolve(event.data);
-      if (entry.pending.length === 0) {
-        entry.idle = setTimeout(() => {
-          drop(entry, new TypeError('The socket closed.'));
-          socket.close();
-        }, IDLE_MS);
-      }
+      const pending = entry.pending.shift();
+      if (!pending) return;
+      pending.dispose();
+      pending.resolve(event.data);
+      rest(entry);
     });
     socket.addEventListener('close', () => {
       drop(entry, new TypeError('The socket closed.'));
@@ -67,22 +84,54 @@ export function requestPool(url: string, size = POOL_SIZE) {
     return best && (best.pending.length === 0 || sockets.size >= size) ? best : connect();
   };
 
-  /** The reply to a target. */
-  return async (target: string): Promise<SocketReply> => {
-    const entry = choose();
+  const request = (
+    entry: PoolSocket,
+    target: string,
+    resolve: Pending['resolve'],
+    reject: Pending['reject'],
+    signal?: AbortSignal
+  ) => {
     clearTimeout(entry.idle);
-    const reply = new Promise<SocketReply>((resolve, reject) => {
-      entry.pending.push({ resolve, reject });
-    });
-    try {
-      await entry.open;
-    } catch (error) {
-      drop(entry, error);
-      throw error;
-    }
-    if (sockets.has(entry)) entry.socket.send(target);
-    return reply;
+    // Only unsent requests can be removed. A canceled request on a shared
+    // socket keeps its reply slot and deadline so later reads stay aligned.
+    const cancel = () => {
+      if (entry.pending.every((item) => item.signal?.aborted)) {
+        drop(entry, signal?.reason);
+        return;
+      }
+      if (!entry.open) {
+        entry.pending.splice(entry.pending.indexOf(pending), 1);
+        pending.dispose();
+      }
+      reject(signal?.reason);
+    };
+    const timeout = setTimeout(() => {
+      // Replies have no IDs. After a timeout every queued read must retry.
+      drop(entry, new Error('Native request timed out after 30 seconds'));
+    }, REQUEST_TIMEOUT_MS);
+    const pending: Pending = {
+      target,
+      signal,
+      resolve,
+      reject,
+      dispose: () => {
+        clearTimeout(timeout);
+        signal?.removeEventListener('abort', cancel);
+      },
+    };
+    entry.pending.push(pending);
+    signal?.addEventListener('abort', cancel, { once: true });
+    if (entry.open) send(entry, target);
   };
+
+  /** The reply to a target. */
+  const ask = (target: string, signal?: AbortSignal): Promise<SocketReply> =>
+    new Promise<SocketReply>((resolve, reject) => {
+      signal?.throwIfAborted();
+      request(choose(), target, resolve, reject, signal);
+    });
+
+  return ask;
 }
 
 const STATUSES: readonly (readonly [string, number])[] = [

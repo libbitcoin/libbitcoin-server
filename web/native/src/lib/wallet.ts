@@ -1281,7 +1281,7 @@ export function openAccountFeed(
       }, SNAPSHOT_TIMEOUT_MS)
     );
     listener({ kind: 'loading', descriptor: added });
-    lease.send(walletTarget(added, turbo()), reply(added), data(added));
+    lease.send(walletTarget(added, turbo()), reply(added), data(added), SNAPSHOT_TIMEOUT_MS);
   };
 
   function sync() {
