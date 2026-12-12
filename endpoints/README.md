@@ -354,7 +354,7 @@ BTCD_TRIGGER_BLOCK="bitcoin-cli generatetoaddress 1 <address>" \
 ### test_electrum.py — Electrum
 
 The Electrum protocol over TCP, asserting the specified behavior. The suite
-uses one connection for the session, sends `server.version` first (the
+uses one connection, sends `server.version` first (the
 protocol requires it), uses a new id per request, and sets notifications
 aside.
 
@@ -846,7 +846,7 @@ The suite adjusts its assertions to the version negotiated by
 
 ✅ available · — not yet introduced · ✗ removed
 
-¹ Since v1.4, `server.version` must be the first message. The session
+¹ Since v1.4, `server.version` must be the first message. The module
 fixture sends it before any test.
 ² v1.0 named it `blockchain.block.get_header`.
 ³ v1.6 replaced the concatenated `hex` with the `headers` array. The suite
