@@ -26,6 +26,9 @@ const RULE_DESCRIPTIONS: Partial<Record<string, string>> = {
   bip54_sigops: 'Legacy sigops limit',
   bip54_txsize: '64-byte transactions invalid',
   bip54_coinbase: 'Coinbase locktime height',
+  bip360: 'Pay to merkle root',
+  bip_csmux: 'Signature scheme multiplexing',
+  bip_panic: 'SHRINCS signatures in script',
 };
 
 function ruleLabel(rule: string) {

@@ -5603,6 +5603,16 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__bip54_never_active__bip9_fail
     BC_REQUIRE(!cleanup.at("active").as_bool());
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__getdeploymentinfo__panic_unsignaled__bip9_failed)
+{
+    const auto response = rpc("getdeploymentinfo");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    const auto& panic = response.at("result").at("deployments").at("panic");
+    BC_REQUIRE_EQUAL(as_text(panic.at("type")), "bip9");
+    BC_REQUIRE_EQUAL(as_text(panic.at("bip9").at("status")), "failed");
+    BC_REQUIRE(!panic.at("active").as_bool());
+}
+
 BC_AUTO_TEST_SUITE_END()
 
 // signet

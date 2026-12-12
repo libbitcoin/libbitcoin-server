@@ -158,6 +158,8 @@ object_t deployment_info(const node::query& query,
             settings.bip9_bit1_deployment, settings.bip9_version_bit1, height);
         push_bip9(deployments, query, settings, *state, "consensuscleanup", 3,
             settings.bip9_bit3_deployment, settings.bip9_version_bit3, height);
+        push_bip9(deployments, query, settings, *state, "panic", 4,
+            settings.bip9_bit4_deployment, settings.bip9_version_bit4, height);
     }
 
     return object_t

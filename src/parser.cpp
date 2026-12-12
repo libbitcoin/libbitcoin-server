@@ -266,6 +266,19 @@ void parser::select_paths() NOEXCEPT
 #endif
 }
 
+// Configured values that envelope migration adds to earlier schema.
+static void set_migrated(database::envelope& stored,
+    const configuration& configured) NOEXCEPT
+{
+    stored.require_witness = configured.node.require_witness;
+    stored.bip9_version_bit3 = configured.bitcoin.bip9_version_bit3;
+    stored.bip9_version_bit4 = configured.bitcoin.bip9_version_bit4;
+    stored.bip9_bit4_deployment = configured.bitcoin.bip9_bit4_deployment;
+    stored.forks.bip360 = configured.bitcoin.forks.bip360;
+    stored.forks.bip_csmux = configured.bitcoin.forks.bip_csmux;
+    stored.forks.bip_panic = configured.bitcoin.forks.bip_panic;
+}
+
 // Network of existing store governs at its path, for commands that use store.
 void parser::read_envelope() NOEXCEPT
 {
@@ -274,8 +287,7 @@ void parser::read_envelope() NOEXCEPT
         return;
 
     server_node::store store{ configured.database };
-    stored.require_witness = configured.node.require_witness;
-    stored.bip9_version_bit3 = configured.bitcoin.bip9_version_bit3;
+    set_migrated(stored, configured);
     stored_code = store.read_envelope(stored);
 
     // A flush locked store is restored to its snapshot, so that governs.
@@ -297,6 +309,10 @@ void parser::read_envelope() NOEXCEPT
         // A specified network is retained as configured, for override reporting.
         if (specified)
             configured.bitcoin.network = selected;
+
+        // Migrated values are those of store network.
+        set_migrated(stored, configured);
+        stored_code = store.read_envelope(stored);
     }
 
     const auto& node = configured.node;
@@ -670,6 +686,21 @@ options_metadata parser::load_settings() THROWS
         "Require coinbase locktime of parent height and non-final sequence, defaults to {} (soft fork)."
     )
     (
+        "forks.bip360",
+        setting<bool>(&configured.bitcoin.forks.bip360),
+        "Witness version 2 (pay to merkle root), defaults to {} (soft fork)."
+    )
+    (
+        "forks.bip_csmux",
+        setting<bool>(&configured.bitcoin.forks.bip_csmux),
+        "Leaf version 0xc2 (signature scheme multiplexing), defaults to {} (soft fork)."
+    )
+    (
+        "forks.bip_panic",
+        setting<bool>(&configured.bitcoin.forks.bip_panic),
+        "SHRINCS as a bip_csmux signature scheme, defaults to {} (soft fork)."
+    )
+    (
         "forks.time_warp_patch",
         setting<bool>(&configured.bitcoin.forks.time_warp_patch),
         "Assume time_warp_patch activation if enabled, defaults to {} (testnet4)."
@@ -898,6 +929,31 @@ options_metadata parser::load_settings() THROWS
         "bitcoin.bip9_bit3_speedy_trial",
         setting<bool>(&configured.bitcoin.bip9_bit3_deployment.speedy),
         "Check the bip9 bit3 threshold before timeout (speedy trial), defaults to {}."
+    )
+    (
+        "bitcoin.bip9_bit4_start",
+        setting<uint32_t>(&configured.bitcoin.bip9_bit4_deployment.start),
+        "The median time past to start bip9 bit4 signaling, 4294967295 for always active, defaults to {}."
+    )
+    (
+        "bitcoin.bip9_bit4_timeout",
+        setting<uint32_t>(&configured.bitcoin.bip9_bit4_deployment.timeout),
+        "The median time past to time out bip9 bit4 signaling, defaults to {}."
+    )
+    (
+        "bitcoin.bip9_bit4_threshold",
+        setting<size_t>(&configured.bitcoin.bip9_bit4_deployment.threshold),
+        "The signaling blocks per period to lock in bip9 bit4, zero to disable, defaults to {}."
+    )
+    (
+        "bitcoin.bip9_bit4_activation_height",
+        setting<size_t>(&configured.bitcoin.bip9_bit4_deployment.activation_height),
+        "The minimum bip9 bit4 activation height, defaults to {}."
+    )
+    (
+        "bitcoin.bip9_bit4_speedy_trial",
+        setting<bool>(&configured.bitcoin.bip9_bit4_deployment.speedy),
+        "Check the bip9 bit4 threshold before timeout (speedy trial), defaults to {}."
     )
     (
         settings::milestone,

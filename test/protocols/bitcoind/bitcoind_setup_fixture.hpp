@@ -453,7 +453,9 @@ struct bitcoind_bip54_never_setup_fixture
         {
             config.node.currency_window_minutes = 0;
             config.bitcoin.forks.bip54_coinbase = true;
+            config.bitcoin.forks.bip_panic = true;
             config.bitcoin.bip9_bit3_deployment.threshold = 0;
+            config.bitcoin.bip9_bit4_deployment.threshold = 0;
         }, true)
     {
     }

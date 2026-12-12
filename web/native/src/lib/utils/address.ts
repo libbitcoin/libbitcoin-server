@@ -15,6 +15,9 @@ export function inferAddressType(address?: string | null): string | undefined {
       if (firstChar === 'p') {
         return 'p2tr';
       }
+      if (firstChar === 'z') {
+        return 'p2mr';
+      }
       if (firstChar === 'q') {
         if (dataPart.length === 39 || dataPart.length === 40 || address.length === 42) {
           return 'p2wpkh';

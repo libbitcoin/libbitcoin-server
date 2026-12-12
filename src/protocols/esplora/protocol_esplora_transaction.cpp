@@ -61,6 +61,8 @@ std::string protocol_esplora::to_script_type(
             return "v0_p2wsh";
         case chain::script_pattern::pay_witness_v1_taproot:
             return "v1_p2tr";
+        case chain::script_pattern::pay_witness_v2_merkle_root:
+            return "v2_p2mr";
         default:
             return "unknown";
     }

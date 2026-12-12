@@ -92,6 +92,7 @@ function mapScriptType(script: string): string | undefined {
     return 'segwit';
   }
   if (lower.startsWith('1 [')) return 'p2tr';
+  if (/^2 \[[0-9a-f]{64}\]$/.test(lower)) return 'p2mr';
   return undefined;
 }
 
@@ -127,6 +128,8 @@ function decodeScriptAddress(
   if (p2wsh) return { address: encodeSegwit(params.hrp, 0, p2wsh[1]), type: 'p2wsh' };
   const p2tr = lower.match(/^1 \[([0-9a-f]{64})\]/);
   if (p2tr) return { address: encodeSegwit(params.hrp, 1, p2tr[1]), type: 'p2tr' };
+  const p2mr = lower.match(/^2 \[([0-9a-f]{64})\]/);
+  if (p2mr) return { address: encodeSegwit(params.hrp, 2, p2mr[1]), type: 'p2mr' };
   return { type: mapScriptType(script) };
 }
 
@@ -187,6 +190,9 @@ export function addressToScript(
       const pushLen = program.length.toString(16).padStart(2, '0');
       if (version === 1 && program.length === 32) {
         return { scriptHex: `51${pushLen}${progHex}`, type: 'p2tr' };
+      }
+      if (version === 2 && program.length === 32) {
+        return { scriptHex: `52${pushLen}${progHex}`, type: 'p2mr' };
       }
     }
   }
