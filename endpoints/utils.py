@@ -126,6 +126,28 @@ class ReferenceData:
     KNOWN_OUTPUT_SCRIPT = "41045a6e07b7e579fd850014fd2bd27fbfbb0edc0e892217cd1bd5648b1582fc"
     KNOWN_OUTPUT_SCRIPT_HASH = hex_to_sha256(KNOWN_OUTPUT_SCRIPT)
 
+    # Account of the key paid by the first Bitcoin transaction (received at
+    # height 170, spent at height 92240)
+    ACCOUNT_PUBLIC_KEY = "04ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84c"
+    ACCOUNT_DESCRIPTOR = f"pk({ACCOUNT_PUBLIC_KEY})"
+    ACCOUNT_CHECKSUM = "hsw9ejus"
+    ACCOUNT_SCRIPT_HASH = reverse_hex(hex_to_sha256(f"41{ACCOUNT_PUBLIC_KEY}ac"))
+    ACCOUNT_SPEND_HEIGHT = 92240
+    ACCOUNT_TXS = [
+        {"hash": FIRST_TX_HASH, "height": FIRST_TX_BLOCK_HEIGHT, "position": 1,
+         "time": 1231731025, "coinbase": False,
+         "outputs": [{"index": 0, "value": 1000000000, "address": ACCOUNT_SCRIPT_HASH}],
+         "inputs": []},
+        {"hash": "ea44e97271691990157559d0bdd9959e02790c34db6c006d779e82fa5aee708e",
+         "height": ACCOUNT_SPEND_HEIGHT, "position": 6, "time": 1289939967, "coinbase": False,
+         "outputs": [],
+         "inputs": [{"hash": FIRST_TX_HASH, "index": 0, "value": 1000000000, "address": ACCOUNT_SCRIPT_HASH}]},
+    ]
+
+    # Ranged account: receive branch of the BIP84 test vector account
+    ACCOUNT_RANGED_KEY = "xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V"
+    ACCOUNT_RANGED_DESCRIPTOR = f"wpkh({ACCOUNT_RANGED_KEY}/0/*)"
+
     # Filter types
     FILTER_TYPE_BASIC = "basic"
     FILTER_TYPE_BLOOM = "bloom"
