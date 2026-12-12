@@ -1,0 +1,28 @@
+# One proxy serves one feed. Run one per node, each with its own node label.
+
+[feed]
+# The [accounting] binding of the node: ws:// for a clear one (bind), wss://
+# for a secure one (safe).
+url = "ws://localhost:9180/"
+
+# Certificates (.PEM) a wss:// server certificate must verify against. For a
+# self-signed server certificate this is that certificate. Default: the
+# system store.
+# ca = "server.pem"
+
+# The label of this node in every row.
+node = "mainnet"
+
+[database]
+# An ODBC connection string, passed to the driver manager as is.
+connection = "Driver=PostgreSQL Unicode;Server=127.0.0.1;Port=5432;Database=accounting;Uid=accounting;Pwd=secret"
+
+[batch]
+# A batch is written when it holds this many events, or after this many
+# seconds, whichever is first.
+events = 500
+seconds = 1.0
+
+# Events retained while the database is unreachable. Beyond this the oldest
+# are dropped, and counted in the log.
+retained = 100000

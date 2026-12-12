@@ -1,0 +1,16 @@
+# Grafana provisioning of the accounting database, read only.
+# Copy into <provisioning>/datasources/ and set the password.
+apiVersion: 1
+datasources:
+  - name: Accounting
+    uid: accounting
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: 127.0.0.1:5432
+    user: accounting_reader
+    jsonData:
+      database: accounting
+      sslmode: disable
+      postgresVersion: 1500
+    secureJsonData:
+      password: secret
