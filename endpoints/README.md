@@ -23,6 +23,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Robustness** (all services) | raw TCP/HTTP/websocket, misbehaving clients | `test_robustness_*.py`, `test_longrun.py` | 147 |
 | **Stratum v2** | websocket or Noise tcp + binary frames | `test_stratum_v2.py` | 72 |
 | **Stratum v2 Noise** (no server) | fixed-key handshake and transport vectors | `test_sv2_noise.py` | 13 |
+| **Statsd** (metrics push) | UDP datagrams of statsd lines | `test_statsd.py` | 14 |
 
 Test counts are test functions; parametrized cases run more (about 2,200 in
 all).
@@ -149,6 +150,9 @@ All options have localhost defaults.
 | `--stratum-v2-password` | none | the stratum credential password, when `[stratum_v2] credential` is configured (its user is the identity account) |
 | `--stratum-v2-transport` | ws | `ws` (a `[stratum_v2] bind`) or `noise` (tcp to a `[stratum_v2] safe` with Noise configured) |
 | `--stratum-v2-authority` | none | the Noise authority public key (base58check) the server certificate must verify against |
+| `--statsd-host`, `--statsd-port` | localhost, none | where to listen for statsd datagrams, the `[statsd] client` endpoint; without the port the statsd tests skip |
+| `--statsd-prefix` | none | the configured `[statsd] prefix` |
+| `--statsd-timeout` | 150 | seconds to wait for a statsd round, above `[statsd] interval_seconds` |
 | `--tls-services` | none | secure bindings for `test_tls.py`, `<service>@<host>:<port>` comma separated |
 | `--tls-auth-service` | none | a secure binding with `cert_auth`, `<service>@<host>:<port>` |
 | `--tls-ca` | none | certificates (.PEM) the server certificates must verify against (default: unverified) |
@@ -610,6 +614,37 @@ noise_authority = <base58check authority secret>  # or noise_certificate
 pytest test_stratum_v2.py --stratum-v2-transport=noise --stratum-v2-port=18943 \
   --native-port=19181 --stratum-v2-authority=<authority public key> \
   --stratum-v2-user=bcrt1qyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zs4w3j0
+```
+
+### test_statsd.py — Statsd
+
+With `[statsd]` configured the server pushes its metrics to each client
+endpoint as statsd lines in UDP datagrams, one round per collected snapshot.
+These tests listen on that endpoint for two rounds and read the admin metrics
+after each: datagrams are packed to at most 1,432 bytes, every line is a
+gauge or a counter under the configured prefix, the gauges sent are the
+gauges of `/v1/metrics` at the same values, a negative gauge is set from
+zero, counters are the increases between the two rounds, and histogram
+buckets are not sent.
+
+The suite skips unless `--statsd-port` is given, and takes two send
+intervals (two minutes at the defaults). It must run where the configured
+client endpoint is reachable, and nothing else may listen there.
+
+```ini
+[metrics]
+enable = true
+# diagnostics_seconds = 5   # the snapshot interval, a shorter one for tests
+
+[statsd]
+client = 127.0.0.1:8125
+# interval_seconds = 5
+# prefix = node1
+```
+
+```bash
+pytest test_statsd.py --statsd-port=8125 --admin-port=8080
+pytest test_statsd.py --statsd-port=8125 --statsd-prefix=node1
 ```
 
 ### test_robustness_*.py — Misbehaving clients
