@@ -411,7 +411,7 @@ export async function fetchJson<T>(
   try {
     return await promise;
   } finally {
-    if (!signal) inFlightRequests.delete(url);
+    if (inFlightRequests.get(url) === promise) inFlightRequests.delete(url);
   }
 }
 
@@ -611,11 +611,9 @@ async function fetchTopHeightCached(baseUrl: string, turbo?: boolean) {
   }
   const promise = fetchTopHeight(baseUrl, turbo).then(
     (value) => {
-      topCache.set(key, {
-        promise,
-        value,
-        expiresAt: Date.now() + TOP_CACHE_TTL_MS,
-      });
+      if (topCache.get(key)?.promise === promise) {
+        topCache.set(key, { promise, value, expiresAt: Date.now() + TOP_CACHE_TTL_MS });
+      }
       return value;
     },
     (error: unknown) => {
@@ -991,6 +989,8 @@ export function createLibbitcoinClient({
   let eventTransport: BlockchainEventTransport = 'idle';
   let lastHeight: number | null = null;
   let lastBlockHash: string | null = null;
+  // A newer top can be lower or at the same height after a reorganization.
+  let topRevision = 0;
   let configuration: BlockchainClientConfiguration | null = null;
   let configurationPromise: Promise<BlockchainClientConfiguration> | null = null;
   const websocketUrl = resolveWebSocketUrl(baseUrl);
@@ -1117,7 +1117,7 @@ export function createLibbitcoinClient({
     publishEventStatus();
   }
 
-  async function emitBlockEvent(identifier: string | number) {
+  async function emitBlockEvent(identifier: string | number, revision: number) {
     const path =
       typeof identifier === 'number'
         ? `/v1/block/confirmed/${String(identifier)}`
@@ -1127,9 +1127,25 @@ export function createLibbitcoinClient({
       tryFetchJson<unknown>(baseUrl, `${path}/header/context?format=json`),
     ]);
 
-    if (lastBlockHash === header.hash) return;
+    if (revision !== topRevision || lastBlockHash === header.hash) return;
 
     const contiguous = lastBlockHash !== null && header.previous === lastBlockHash;
+    // A branch change can occur while the old transaction reads are in flight.
+    // Let their callers finish, but don't share those replies with the recheck.
+    if (!contiguous) {
+      for (const url of inFlightRequests.keys()) {
+        if (url.startsWith(`${baseUrl}/v1/tx/`) && /\/(header|details)\?/u.test(url)) {
+          inFlightRequests.delete(url);
+        }
+      }
+    }
+    const tip = {
+      promise: Promise.resolve(header.height),
+      value: header.height,
+      expiresAt: Date.now() + TOP_CACHE_TTL_MS,
+    };
+    topCache.set(`${baseUrl}|0`, tip);
+    topCache.set(`${baseUrl}|1`, tip);
     const state = extractHeaderContextState(context);
     const summary = toBlockSummary(header, state?.count);
     const enriched: BlockSummary = {
@@ -1145,15 +1161,18 @@ export function createLibbitcoinClient({
   }
 
   async function checkForNewTop() {
+    const atStart = topRevision;
     try {
       const top = await observeHttp(fetchTop(baseUrl));
+      if (atStart !== topRevision) return;
+      const revision = ++topRevision;
       if (lastBlockHash === null) {
         lastHeight = top.height;
         lastBlockHash = top.hash;
         return;
       }
       if (top.hash !== lastBlockHash) {
-        await emitBlockEvent(top.hash);
+        await emitBlockEvent(top.hash, revision);
       }
     } catch (error) {
       console.warn('Libbitcoin poller failed', error);
@@ -1257,6 +1276,7 @@ export function createLibbitcoinClient({
   }
 
   function closeSocket(sendStop: boolean) {
+    topRevision += 1;
     clearSocketConnectTimer();
     clearSocketHeartbeatTimer();
     if (!socket) return;
@@ -1304,6 +1324,8 @@ export function createLibbitcoinClient({
     const handleTop = async (text: string) => {
       const identifier = parseTopSubscriptionMessage(text);
       if (identifier === null) return;
+      // Even a return to the current hash supersedes a pending branch read.
+      const revision = ++topRevision;
       probeSentAt = null;
       // An open but unresponsive socket must not reset reconnect backoff.
       websocketRetryDelayMs = WEBSOCKET_RETRY_MIN_DELAY_MS;
@@ -1313,7 +1335,7 @@ export function createLibbitcoinClient({
         if (httpAvailable === false) void checkForNewTop();
         return;
       }
-      await emitBlockEvent(identifier);
+      await emitBlockEvent(identifier, revision);
     };
     socketConnectTimer = setTimeout(() => {
       if (socket !== activeSocket) return;
@@ -1499,9 +1521,8 @@ export function createLibbitcoinClient({
       lastHeight = tip;
       const heights = Array.from({ length: limit }, (_, idx) => tip - idx).filter((h) => h >= 0);
       const summaries = await fetchBlockSummaries(baseUrl, heights);
-      if (summaries.length > 0) {
-        lastBlockHash = summaries[0].hash;
-      }
+      // Once initialized, only the event stream advances the observed branch.
+      lastBlockHash ??= summaries[0]?.hash ?? null;
       return summaries;
     },
 

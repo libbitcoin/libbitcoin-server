@@ -18,11 +18,14 @@ import {
  * failed, and its retry and cancel. */
 export interface AccountLoad {
   phase: WalletPhase;
+  stale: boolean;
   started?: number;
   failure?: string;
   retry: () => void;
   cancel: () => void;
 }
+
+export type BalanceStatus = 'empty' | 'loading' | 'live' | 'stale' | 'incomplete' | 'unavailable';
 
 /** How long the tab keeps data no page is showing. */
 export const RETAIN_MS = 600_000;
@@ -191,18 +194,27 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
     [hold, accounts]
   );
 
+  // A successful scan on another socket says nothing about this account.
+  const unavailable = (descriptor: string) =>
+    phase === 'unavailable' || descriptor in failed || refused.includes(descriptor);
+  const stale = (descriptor: string) =>
+    descriptor in opened && (descriptor in loading || unavailable(descriptor));
   const load = (descriptor: string): AccountLoad => ({
     phase,
+    stale: stale(descriptor),
     started: loading[descriptor],
     failure: failed[descriptor],
     retry: () => feed?.retry(descriptor),
     cancel: () => feed?.cancel(descriptor),
   });
 
-  const pending =
-    phase === 'unavailable'
-      ? 0
-      : accounts.filter((descriptor) => !(descriptor in opened) && !(descriptor in failed) && !refused.includes(descriptor)).length;
+  const missing = accounts.filter((descriptor) => !(descriptor in opened));
+  const pending = missing.filter((descriptor) => !unavailable(descriptor)).length;
+  let status: BalanceStatus = 'live';
+  if (accounts.length === 0) status = 'empty';
+  else if (missing.length === accounts.length) status = pending > 0 ? 'loading' : 'unavailable';
+  else if (missing.length > 0) status = 'incomplete';
+  else if (accounts.some((descriptor) => stale(descriptor))) status = 'stale';
 
-  return { live: phase === 'connected' && accounts.length > 0, phase, opened, refused, pending, load, error, setError };
+  return { status, opened, refused, pending, load, error, setError };
 }

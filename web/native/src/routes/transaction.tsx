@@ -189,13 +189,13 @@ export function TransactionPage() {
   ) : (
     '—'
   );
-  const latestHeight = latestBlocks?.[0]?.height;
-  const blockHeight = feed.output ? feed.output.height : tx?.blockHeight;
-  const blockHash = feed.output && feed.output.height !== tx?.blockHeight ? undefined : tx?.blockHash;
+  const latestHeight = latestBlocks?.find((block) => !block.weak)?.height;
+  const blockHeight = feed.removed ? null : feed.output ? feed.output.height : tx?.blockHeight;
+  const blockHash = blockHeight === tx?.blockHeight ? tx?.blockHash : undefined;
   const confirmations =
     typeof latestHeight === 'number' && typeof blockHeight === 'number'
       ? Math.max(0, latestHeight - blockHeight + 1)
-      : feed.output
+      : feed.output || feed.removed
         ? 0
         : tx?.confirmations;
 

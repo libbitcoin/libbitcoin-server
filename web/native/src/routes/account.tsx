@@ -20,7 +20,6 @@ import {
 import {
   AccountCard,
   FeedError,
-  FeedStatus,
   WalletHeader,
   loadedAccounts,
   useCoinUnit,
@@ -37,7 +36,7 @@ export function AccountPage() {
   const { '*': path = '' } = useParams();
   const descriptor = linkedDescriptor(path);
   const accounts = useMemo(() => [descriptor], [descriptor]);
-  const { live, phase, opened, refused, pending, load, error, setError } = useAccountFeed(accounts);
+  const { status, opened, refused, pending, load, error, setError } = useAccountFeed(accounts);
   const account = opened[descriptor] as WalletAccount | undefined;
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
   const [satoshis, setSatoshis] = useSatoshis();
@@ -65,7 +64,7 @@ export function AccountPage() {
           setPageSatoshis(!pageSatoshis);
           setSatoshis(setUnits(satoshis, accounts, !pageSatoshis));
         }}
-        status={<FeedStatus live={live} phase={phase} />}
+        status={status}
       />
       <FeedError
         error={error}

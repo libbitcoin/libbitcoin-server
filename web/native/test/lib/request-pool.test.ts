@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { replyStatus, requestPool, type PoolListener } from '@/lib/api/request-pool';
-import { fetchJson } from '@/lib/api/providers/libbitcoin';
+import { createLibbitcoinClient, fetchJson } from '@/lib/api/providers/libbitcoin';
 import { openAccountFeed, walletStopTarget, walletTarget } from '@/lib/wallet';
 
 test('replyStatus__empty__not_found', () => {
@@ -18,6 +18,7 @@ test('replyStatus__json_or_phrase_prefix__undefined', () => {
 // Sockets that open at once, record what each sends, and deliver a message.
 class FakeSocket extends EventTarget {
   static made: FakeSocket[] = [];
+  readyState = 1;
   binaryType = '';
   sent: string[] = [];
   closed = false;
@@ -128,6 +129,93 @@ test('requestPool__late_notification_after_release__stop_and_next_read_keep_thei
   expect(held.notes).toEqual([]);
   expect(stops).toEqual(['']);
   await expect(page).resolves.toBe('{"node":{}}');
+});
+
+test.each([
+  [100, 101],
+  [101, 99],
+  [100, 100],
+])(
+  'top announcements %i then %i keep the last announced hash when reads finish backwards',
+  async (first, second) => {
+    vi.useFakeTimers();
+    await opened();
+    const baseUrl = `http://tips-${String(first)}-${String(second)}.test`;
+    const client = createLibbitcoinClient({ baseUrl });
+    const tips: string[] = [];
+    const stop = client.subscribeToEvents((event) => {
+      if (event.type === 'block.new') tips.push(event.payload.hash);
+    });
+    await settle();
+    const [stream] = FakeSocket.made;
+    const header = { previous: '0'.repeat(64), timestamp: 1_700_000_000, bits: 486604799 };
+    const older = { ...header, height: first, hash: 'a'.repeat(64) };
+    const newer = { ...header, height: second, hash: 'b'.repeat(64) };
+    stream.message(JSON.stringify([older]));
+    stream.message(JSON.stringify({ notify: 'top', data: [newer] }));
+    await vi.advanceTimersByTimeAsync(0);
+    for (const block of [newer, older]) {
+      for (const socket of FakeSocket.made) {
+        const target = socket.sent.at(-1);
+        if (target?.includes(block.hash)) {
+          socket.message(JSON.stringify(target.includes('/context') ? {} : block));
+        }
+      }
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    expect(tips).toEqual([newer.hash]);
+    const latest = client.getLatestBlocks(1);
+    await vi.advanceTimersByTimeAsync(0);
+    for (const socket of FakeSocket.made) {
+      const target = socket.sent.at(-1);
+      if (target?.includes('/block/confirmed/')) {
+        expect(target).toContain(`/block/confirmed/${String(second)}/`);
+        socket.message(JSON.stringify(target.includes('/context') ? {} : newer));
+      }
+    }
+    await expect(latest).resolves.toMatchObject([{ hash: newer.hash }]);
+    stop();
+  }
+);
+
+test('fetchJson__branch_change__fresh_height_and_transaction_reads', async () => {
+  vi.useFakeTimers();
+  await opened();
+  const baseUrl = 'http://branch.test';
+  const client = createLibbitcoinClient({ baseUrl });
+  const event = vi.fn();
+  const stop = client.subscribeToEvents(event);
+  const path = `/v1/tx/${'a'.repeat(64)}/header?format=json`;
+  const pending = fetchJson(baseUrl, path);
+  const hash = 'b'.repeat(64);
+  const header = { height: 99, hash, previous: 'c'.repeat(64), timestamp: 1_700_000_000, bits: 486604799 };
+  await settle();
+  const [stream, old] = FakeSocket.made;
+  stream.message(JSON.stringify([header]));
+  await vi.advanceTimersByTimeAsync(0);
+  for (const socket of FakeSocket.made.slice(2)) {
+    socket.message(JSON.stringify(socket.sent[0].includes('/context') ? {} : header));
+  }
+  await vi.advanceTimersByTimeAsync(0);
+  expect(event).toHaveBeenCalledWith(expect.objectContaining({ contiguous: false }));
+
+  const current = fetchJson(baseUrl, path);
+  const latest = client.getLatestBlocks(1);
+  await vi.advanceTimersByTimeAsync(0);
+  old.message('{"height":100}');
+  await expect(pending).resolves.toEqual({ height: 100 });
+  const second = fetchJson(baseUrl, path);
+  await vi.advanceTimersByTimeAsync(0);
+  const sent = FakeSocket.made.flatMap((socket) => socket.sent);
+  expect(sent.filter((target) => target === path)).toHaveLength(2);
+  expect(sent).toContain('/v1/block/confirmed/99/header?format=json');
+  for (const socket of FakeSocket.made.slice(2)) {
+    const target = socket.sent.at(-1);
+    socket.message(JSON.stringify(target === path ? { height: 98 } : target?.includes('/context') ? {} : header));
+  }
+  await expect(Promise.all([current, second])).resolves.toEqual([{ height: 98 }, { height: 98 }]);
+  await expect(latest).resolves.toMatchObject([{ height: 99, hash }]);
+  stop();
 });
 
 const readBlock = (id: number) => fetchJson('http://stalled.test', '/v1/block/' + String(id));
@@ -243,6 +331,25 @@ test('requestPool__unsubscribe_behind_address_scan__ack_deadline_starts_when_sen
 });
 
 const accountReply = (descriptor: string) => JSON.stringify({ descriptor, height: 100, branches: [], txs: [] });
+
+test('requestPool__failed_account__shared_socket_reconnect_waits_for_explicit_retry', async () => {
+  vi.useFakeTimers();
+  await opened();
+  const pool = requestPool('ws://node', 1);
+  const feed = openAccountFeed({ leaseSocket: pool.lease }, vi.fn(), vi.fn());
+  feed.set(['addr(a)', 'addr(b)']);
+  await settle();
+  FakeSocket.made[0].message(accountReply('addr(a)'));
+  feed.cancel('addr(b)');
+  await settle();
+  const replacement = FakeSocket.made[1];
+  replacement.message(accountReply('addr(a)'));
+  expect(replacement.sent).toEqual([walletTarget('addr(a)')]);
+  feed.retry('addr(b)');
+  expect(replacement.sent).toEqual([walletTarget('addr(a)'), walletTarget('addr(b)')]);
+  replacement.message(accountReply('addr(b)'));
+  feed.close();
+});
 
 test('requestPool__unsubscribe_on_shared_wallet_socket__fifth_account_finishes_without_restarting', async () => {
   vi.useFakeTimers();
