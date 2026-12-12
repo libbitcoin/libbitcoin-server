@@ -1,0 +1,115 @@
+# statsd_exporter mapping for bs, for use with prometheus-statsd.yml.
+# Restores the names and labels of /v1/metrics from the names bs sends to a
+# [statsd] client: the family with the first underscore as a dot, then each
+# label value as a segment.
+#
+# A gauge expires five minutes after its last update, so that a stopped node
+# leaves no value. A counter is kept, as bs sends it only when it increases.
+#
+# process.* is mapped to bsproc_*, as the exporter serves process_* metrics
+# of its own. prometheus-statsd.yml drops those and restores the names.
+
+mappings:
+  # Families with one label.
+  - match: "bs.addresses.*"
+    name: "bs_addresses"
+    ttl: 5m
+    labels:
+      network: "$1"
+  - match: "bs.archive_bytes.*"
+    name: "bs_archive_bytes"
+    ttl: 5m
+    labels:
+      part: "$1"
+  - match: "bs.channel_closed_total.*"
+    name: "bs_channel_closed_total"
+    labels:
+      reason: "$1"
+  - match: "bs.channel_opened_total.*"
+    name: "bs_channel_opened_total"
+    labels:
+      direction: "$1"
+  - match: "bs.connections.*"
+    name: "bs_connections"
+    ttl: 5m
+    labels:
+      service: "$1"
+  - match: "bs.connections_limit.*"
+    name: "bs_connections_limit"
+    ttl: 5m
+    labels:
+      service: "$1"
+  - match: "bs.fee_estimate.*"
+    name: "bs_fee_estimate"
+    ttl: 5m
+    labels:
+      target: "$1"
+  - match: "bs.mining_shares_total.*"
+    name: "bs_mining_shares_total"
+    labels:
+      result: "$1"
+  - match: "bs.peer_age_seconds.*"
+    name: "bs_peer_age_seconds"
+    ttl: 5m
+    labels:
+      stat: "$1"
+  - match: "bs.peer_ping_seconds.*"
+    name: "bs_peer_ping_seconds"
+    ttl: 5m
+    labels:
+      stat: "$1"
+  - match: "bs.peers.*"
+    name: "bs_peers"
+    ttl: 5m
+    labels:
+      direction: "$1"
+  - match: "bs.store_bytes.*"
+    name: "bs_store_bytes"
+    ttl: 5m
+    labels:
+      part: "$1"
+  - match: "bs.system_memory_bytes.*"
+    name: "bs_system_memory_bytes"
+    ttl: 5m
+    labels:
+      state: "$1"
+
+  # Families with two labels.
+  - match: "bs.message_bytes_total.*.*"
+    name: "bs_message_bytes_total"
+    labels:
+      direction: "$1"
+      message: "$2"
+  - match: "bs.messages_total.*.*"
+    name: "bs_messages_total"
+    labels:
+      direction: "$1"
+      message: "$2"
+
+  # The version holds dots, which split it into segments.
+  - match: "bs.build_info.*.*"
+    name: "bs_build_info"
+    ttl: 5m
+    labels:
+      version: "$1.$2"
+  - match: "bs.build_info.*.*.*"
+    name: "bs_build_info"
+    ttl: 5m
+    labels:
+      version: "$1.$2.$3"
+
+  # Families without labels: counters, then gauges.
+  - match: "^bs\\.([^.]+_(?:total|sum|count))$"
+    match_type: regex
+    name: "bs_$1"
+  - match: "^bs\\.([^.]+)$"
+    match_type: regex
+    name: "bs_$1"
+    ttl: 5m
+  - match: "^process\\.([^.]+_total)$"
+    match_type: regex
+    name: "bsproc_$1"
+  - match: "^process\\.([^.]+)$"
+    match_type: regex
+    name: "bsproc_$1"
+    ttl: 5m
