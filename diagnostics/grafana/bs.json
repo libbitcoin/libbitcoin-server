@@ -1805,13 +1805,13 @@
     },
     {
       "type": "timeseries",
-      "title": "Known addresses",
+      "title": "Address pool",
       "id": 50,
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Address pool by network type.",
+      "description": "Pooled peer addresses by network, capped by [outbound] host_pool_capacity.",
       "gridPos": {
         "h": 8,
         "w": 8,
