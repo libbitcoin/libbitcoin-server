@@ -3545,7 +3545,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Mean snapshot, trim and store reload duration over the last day.",
+      "description": "Mean snapshot, trim, store reload and rig compaction duration over the last day.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -3579,6 +3579,15 @@
             "uid": "${datasource}"
           },
           "refId": "C"
+        },
+        {
+          "expr": "increase(bs_rig_compaction_seconds_sum[1d]) / increase(bs_rig_compaction_seconds_count[1d])",
+          "legendFormat": "rig compaction",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "refId": "D"
         }
       ],
       "options": {
