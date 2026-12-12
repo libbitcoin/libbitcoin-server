@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest';
 import type {
+  NativeConfiguration,
   NativeHeader,
   NativeTop,
   NativeTops,
 } from '@/lib/native-contract';
-import { chainSync, isHeaderCurrent } from '@/lib/sync-status';
+import { chainSync, isHeaderCurrent, isNativeDelayed } from '@/lib/sync-status';
 
 const HASH_A = 'a'.repeat(64);
 const HASH_B = 'b'.repeat(64);
@@ -78,4 +79,44 @@ test('sync_status__is_header_current__hour_old__true', () => {
 
 test('sync_status__is_header_current__over_hour_old__false', () => {
   expect(isHeaderCurrent(header(1, NOW_SECONDS - 3_601), NOW)).toBe(false);
+});
+
+function configuration(delay?: boolean, window?: number): NativeConfiguration {
+  return {
+    store: { address: true, filter: false, silent: null, turbo: false, pruned: 0 },
+    node: { network: 'mainnet', delay, window },
+    forks: [],
+  };
+}
+
+function stale(): NativeTops {
+  const confirmed = { hash: HASH_A, height: 50, header: { timestamp: NOW_SECONDS - 3_601 } };
+  return tops(confirmed, top(200, HASH_B));
+}
+
+test('sync_status__is_native_delayed__stale_confirmed_top__true', () => {
+  expect(isNativeDelayed(configuration(true, 60), stale(), NOW)).toBe(true);
+});
+
+test('sync_status__is_native_delayed__current_confirmed_top__false', () => {
+  expect(isNativeDelayed(configuration(true, 60), tops(top(200), top(200)), NOW)).toBe(false);
+});
+
+test('sync_status__is_native_delayed__no_delay__false', () => {
+  expect(isNativeDelayed(configuration(false, 60), stale(), NOW)).toBe(false);
+  expect(isNativeDelayed(configuration(undefined, 60), stale(), NOW)).toBe(false);
+});
+
+test('sync_status__is_native_delayed__no_window__false', () => {
+  expect(isNativeDelayed(configuration(true, 0), stale(), NOW)).toBe(false);
+  expect(isNativeDelayed(configuration(true), stale(), NOW)).toBe(false);
+});
+
+test('sync_status__is_native_delayed__within_longer_window__false', () => {
+  expect(isNativeDelayed(configuration(true, 1_440), stale(), NOW)).toBe(false);
+});
+
+test('sync_status__is_native_delayed__unknown__false', () => {
+  expect(isNativeDelayed(null, stale(), NOW)).toBe(false);
+  expect(isNativeDelayed(configuration(true, 60), null, NOW)).toBe(false);
 });

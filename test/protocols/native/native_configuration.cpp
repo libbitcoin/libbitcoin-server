@@ -46,9 +46,11 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE_EQUAL(store.at("pruned").as_int64(), 0);
 
     const auto& node = object.at("node").as_object();
-    BC_REQUIRE_EQUAL(node.size(), 6u);
+    BC_REQUIRE_EQUAL(node.size(), 8u);
     BC_REQUIRE_EQUAL(node.at("network").as_string(), "mainnet");
     BC_REQUIRE(!node.at("limited").as_bool());
+    BC_REQUIRE(!node.at("delay").as_bool());
+    BC_REQUIRE_EQUAL(node.at("window").as_int64(), 1440);
     BC_REQUIRE(node.at("blocks").as_bool());
     BC_REQUIRE(node.at("witness").as_bool());
     BC_REQUIRE(!node.at("filters").as_bool());

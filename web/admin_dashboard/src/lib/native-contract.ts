@@ -13,6 +13,8 @@ const nativeConfigurationSchema = z.object({
   node: z.object({
     network: z.string(),
     limited: z.boolean().optional(),
+    delay: z.boolean().optional(),
+    window: z.number().int().nonnegative().optional(),
     blocks: z.boolean().optional(),
     witness: z.boolean().optional(),
     filters: z.boolean().optional(),

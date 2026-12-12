@@ -13,7 +13,7 @@ import {
 import { loadEndpointConfiguration } from '@/lib/endpoints';
 import { WorkerMetricsStore } from '@/lib/worker-metrics-store';
 import { loadLogFilter, saveLogFilter } from '@/lib/log-settings';
-import { chainSync } from '@/lib/sync-status';
+import { chainSync, isNativeDelayed } from '@/lib/sync-status';
 import { useAdminTelemetry, useNativeTelemetry } from '@/lib/use-telemetry';
 import { useCurrentTime } from '@/lib/use-current-time';
 import { openWallet, walletAccounts } from '@/lib/wallet-opener';
@@ -73,6 +73,11 @@ export function App() {
   const adminMetrics = useSyncExternalStore(metrics.subscribeAdminMetrics, metrics.getAdminMetrics);
   const host = adminMetrics.status === 'ready' ? adminMetrics.host : null;
   const explorer = explorerUrl(native.configuration);
+  const unavailable = !explorer
+    ? 'The native site is not advertised'
+    : isNativeDelayed(native.configuration, native.tops, now)
+      ? 'The native site is not served until the node is current'
+      : undefined;
   const network = native.configuration
     ? `${coinOf(native.configuration.forks)} ${native.configuration.node.network}`
     : ' ';
@@ -174,16 +179,16 @@ export function App() {
                   {item.label}
                 </button>
               ))}
-              {explorer ? (
+              {explorer && !unavailable ? (
                 <a href={`${explorer}/v1`} target="_blank" rel="noopener noreferrer" className={`${NAVIGATION_ITEM} text-textMuted`}>
                   Explore
                 </a>
               ) : (
-                <span className={`${NAVIGATION_ITEM} text-textMuted cursor-not-allowed opacity-50`} title="The native site is not advertised">
+                <span className={`${NAVIGATION_ITEM} text-textMuted cursor-not-allowed opacity-50`} title={unavailable}>
                   Explore
                 </span>
               )}
-              {explorer ? (
+              {explorer && !unavailable ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -194,7 +199,7 @@ export function App() {
                   Wallet
                 </button>
               ) : (
-                <span className={`${NAVIGATION_ITEM} text-textMuted cursor-not-allowed opacity-50`} title="The native site is not advertised">
+                <span className={`${NAVIGATION_ITEM} text-textMuted cursor-not-allowed opacity-50`} title={unavailable}>
                   Wallet
                 </span>
               )}

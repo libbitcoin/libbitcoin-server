@@ -1,4 +1,4 @@
-import type { NativeHeader, NativeTop, NativeTops } from './native-contract';
+import type { NativeConfiguration, NativeHeader, NativeTop, NativeTops } from './native-contract';
 import type { SyncFill, SyncFrontier } from './sync-fill';
 
 export const SYNC_PROGRESS_HIDE_THRESHOLD_BLOCKS = 18;
@@ -51,6 +51,18 @@ export function chainSync(
 
 export function isHeaderCurrent(topHeader: NativeHeader | null, now: number): boolean {
   return topHeader !== null && now - topHeader.timestamp * 1_000 <= CURRENCY_WINDOW_MS;
+}
+
+// A delaying node refuses its client interfaces, the admin excepted, until
+// its confirmed top is within its currency window, in minutes, zero for none.
+export function isNativeDelayed(
+  configuration: NativeConfiguration | null,
+  tops: NativeTops | null,
+  now: number
+): boolean {
+  const { delay, window } = configuration?.node ?? {};
+  if (delay !== true || !window || tops === null) return false;
+  return now - tops.confirmed.header.timestamp * 1_000 > window * 60_000;
 }
 
 function estimateTop(candidate: number, topHeader: NativeHeader | null, now: number): number {
