@@ -136,7 +136,7 @@ class BtcdConnection:
         return data
 
     def read_notification(self, timeout_s: float) -> Optional[dict]:
-        """Read the next server-pushed notification (has 'method', no 'id')."""
+        """Read the next server-pushed notification ('method', null 'id')."""
         deadline = time.monotonic() + timeout_s
         while True:
             remaining = deadline - time.monotonic()
@@ -149,7 +149,8 @@ class BtcdConnection:
                 obj = json.loads(raw)
             except json.JSONDecodeError:
                 continue
-            if isinstance(obj, dict) and "method" in obj and "id" not in obj:
+            if isinstance(obj, dict) and "method" in obj and \
+                    obj.get("id") is None:
                 return obj
 
 
@@ -356,8 +357,13 @@ def test_loadtxfilter_valid_address_acknowledges(conn):
     assert response.get("error") is None
 
 
-def test_loadtxfilter_invalid_address_rejected(conn):
+def test_loadtxfilter_undecodable_address_skipped(conn):
     response = conn.raw_rpc("loadtxfilter", [True, ["not-an-address"], []])
+    assert response.get("error") is None
+
+
+def test_loadtxfilter_non_string_address_rejected(conn):
+    response = conn.raw_rpc("loadtxfilter", [True, [5], []])
     assert response.get("error") is not None
 
 
@@ -400,7 +406,7 @@ def rescan(conn, params: list) -> list:
         raw = conn.ws.recv_message(30.0)
         assert raw is not None, "rescan: no response"
         frames.append(json.loads(raw))
-        if "id" in frames[-1]:
+        if frames[-1].get("id") is not None:
             return frames
 
 
