@@ -277,6 +277,7 @@ static void set_migrated(database::envelope& stored,
     stored.forks.bip360 = configured.bitcoin.forks.bip360;
     stored.forks.bip_csmux = configured.bitcoin.forks.bip_csmux;
     stored.forks.bip_panic = configured.bitcoin.forks.bip_panic;
+    stored.forks.bip_hashcover = configured.bitcoin.forks.bip_hashcover;
 }
 
 // Network of existing store governs at its path, for commands that use store.
@@ -699,6 +700,11 @@ options_metadata parser::load_settings() THROWS
         "forks.bip_panic",
         setting<bool>(&configured.bitcoin.forks.bip_panic),
         "SHRINCS as a bip_csmux signature scheme, defaults to {} (soft fork)."
+    )
+    (
+        "forks.bip_hashcover",
+        setting<bool>(&configured.bitcoin.forks.bip_hashcover),
+        "SHRINCS signature opcodes in tapscript, defaults to {} (soft fork)."
     )
     (
         "forks.time_warp_patch",
