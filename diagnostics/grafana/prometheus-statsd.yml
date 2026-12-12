@@ -1,0 +1,22 @@
+# Prometheus scrape configuration for bs metrics received over statsd, for
+# use with bs.json in place of prometheus.yml. The target is a
+# statsd_exporter that runs with statsd-mapping.yml and receives from a node
+# with a [statsd] client.
+# The dashboard shows one node, so scrape only one.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: bs
+    static_configs:
+      - targets: ["localhost:9102"]
+    metric_relabel_configs:
+      # Drop the exporter's own metrics, then restore the node's process_*.
+      - source_labels: [__name__]
+        regex: "(go|process|promhttp|statsd_exporter|statsd_metric_mapper)_.*"
+        action: drop
+      - source_labels: [__name__]
+        regex: "bsproc_(.*)"
+        target_label: __name__
+        replacement: "process_$1"
