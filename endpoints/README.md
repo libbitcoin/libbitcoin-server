@@ -24,6 +24,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Stratum v2** | websocket or Noise tcp + binary frames | `test_stratum_v2.py` | 72 |
 | **Stratum v2 Noise** (no server) | fixed-key handshake and transport vectors | `test_sv2_noise.py` | 13 |
 | **Statsd** (metrics push) | UDP datagrams of statsd lines | `test_statsd.py` | 14 |
+| **Accounting** (mining feed) | WebSocket push of mining pool events | `test_accounting.py` | 27 |
 
 Test counts are test functions; parametrized cases run more (about 2,200 in
 all).
@@ -153,6 +154,7 @@ All options have localhost defaults.
 | `--statsd-host`, `--statsd-port` | localhost, none | where to listen for statsd datagrams, the `[statsd] client` endpoint; without the port the statsd tests skip |
 | `--statsd-prefix` | none | the configured `[statsd] prefix` |
 | `--statsd-timeout` | 150 | seconds to wait for a statsd round, above `[statsd] interval_seconds` |
+| `--accounting-host`, `--accounting-port` | localhost, 9180 | the `[accounting]` feed |
 | `--tls-services` | none | secure bindings for `test_tls.py`, `<service>@<host>:<port>` comma separated |
 | `--tls-auth-service` | none | a secure binding with `cert_auth`, `<service>@<host>:<port>` |
 | `--tls-ca` | none | certificates (.PEM) the server certificates must verify against (default: unverified) |
@@ -645,6 +647,48 @@ client = 127.0.0.1:8125
 ```bash
 pytest test_statsd.py --statsd-port=8125 --admin-port=8080
 pytest test_statsd.py --statsd-port=8125 --statsd-prefix=node1
+```
+
+### test_accounting.py — Accounting
+
+With `[accounting]` configured the server pushes the events of its mining
+pool over websocket: `registered`, `deregistered`, `accepted`, `rejected` and
+`found`, each one text frame `{"notify":"mining","data":{<event>:{...}}}`.
+These tests open the feed, then mine on the stratum v1 service as a rig of
+their own and compare the events with what the rig did: a rig registers on
+its first accepted share and carries its earlier rejections, each accepted
+share is the one submitted (worker, hash, height, target, difficulty), each
+rejection has its reason and the rig's running count, a second worker does
+not register the rig again, and the rig deregisters with the reason its
+connection stopped (also when dropped for an invalid share time). The service
+itself answers a request without upgrade with 426, takes no request on the
+feed, sends no snapshot to a feed opened later, and sends each open feed the
+same events.
+
+A share must be found by hashing in python, so the suite skips unless the
+stratum v1 minimum difficulty is small. What a share is depends on the
+network, so the suite covers both where it runs on both:
+
+| Block target | Share | Its resubmission |
+|---|---|---|
+| not reachable (mainnet, testnet) | `accepted` | rejected as `duplicate` |
+| reachable (regtest) | `found`, the block confirmed | rejected as `stale`, its job replaced |
+
+On regtest each run extends the chain by three blocks.
+
+```ini
+[accounting]
+bind = 127.0.0.1:9180
+connections = 10
+
+[stratum_v1]
+minimum_difficulty = 0.001
+```
+
+```bash
+pytest test_accounting.py --accounting-port=9180 --stratum-v1-port=8880
+pytest test_accounting.py --accounting-port=19180 --stratum-v1-port=18880 \
+  --native-port=19181 --stratum-v1-worker=bcrt1qyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zs4w3j0
 ```
 
 ### test_robustness_*.py — Misbehaving clients
