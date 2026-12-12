@@ -9,6 +9,27 @@ name: Expanded Continuous Integration
 
 on:
   workflow_dispatch:
+    inputs:
+      ref-database:
+        description: "libbitcoin-database branch, tag, or commit."
+        required: false
+        type: string
+      ref-network:
+        description: "libbitcoin-network branch, tag, or commit."
+        required: false
+        type: string
+      ref-node:
+        description: "libbitcoin-node branch, tag, or commit."
+        required: false
+        type: string
+      ref-server:
+        description: "libbitcoin-server branch, tag, or commit."
+        required: false
+        type: string
+      ref-system:
+        description: "libbitcoin-system branch, tag, or commit."
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.repository_owner == 'libbitcoin' && (github.event.pull_request.number || github.run_id) || github.ref }}
@@ -36,8 +57,80 @@ jobs:
             echo "base_ref : ${{ github.base_ref }}"
             echo "head_ref : $GITHUB_HEAD_REF"
 
+  resolve:
+    runs-on: ubuntu-latest
+
+    outputs:
+      branch:       ${{ steps.resolve.outputs.branch }}
+      sha-database: ${{ steps.resolve.outputs.database }}
+      sha-network:  ${{ steps.resolve.outputs.network }}
+      sha-node:     ${{ steps.resolve.outputs.node }}
+      sha-server:   ${{ steps.resolve.outputs.server }}
+      sha-system:   ${{ steps.resolve.outputs.system }}
+
+    steps:
+      - name: Resolve refs / compute branch
+        id: resolve
+        shell: bash
+        env:
+          OWNER:        ${{ github.repository_owner }}
+          # inputs are empty on push/PR; only populated on workflow_dispatch
+          REF_database: ${{ inputs.ref-database }}
+          REF_network:  ${{ inputs.ref-network }}
+          REF_node:     ${{ inputs.ref-node }}
+          REF_server:   ${{ inputs.ref-server }}
+          REF_system:   ${{ inputs.ref-system }}
+
+        run: |
+          if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
+            BRANCH="$GITHUB_HEAD_REF"
+          else
+            BRANCH="$GITHUB_REF_NAME"
+          fi
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "branch: ${BRANCH}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          resolve_one() {
+            local REPO="$1"
+            local REF="$2"
+            local FALLBACK="$3"   # what to use when REF is empty
+
+            if [[ -z "${REF}" ]]; then
+              echo "${REPO}=${FALLBACK}" >> "$GITHUB_OUTPUT"
+              echo "libbitcoin-${REPO} (fallback) ${FALLBACK}" | tee -a "$GITHUB_STEP_SUMMARY"
+              return
+            fi
+
+            local REFS SHA
+            REFS=$(git ls-remote "https://github.com/${OWNER}/libbitcoin-${REPO}" \
+              "refs/heads/${REF}" "refs/tags/${REF}" "refs/tags/${REF}^{}" 2>/dev/null || true)
+
+            SHA=$(echo "${REFS}" | awk '/\^\{\}$/ { print $1 }')
+            SHA=${SHA:-$(echo "${REFS}" | awk 'NR == 1 { print $1 }')}
+
+            if [[ -z "${SHA}" ]]; then
+              if [[ "${REF}" =~ ^[0-9a-f]{7,40}$ ]]; then
+                SHA="${REF}"
+              else
+                echo "::error::libbitcoin-${REPO} has no branch, tag, or commit '${REF}'."
+                exit 1
+              fi
+            fi
+
+            echo "${REPO}=${SHA}" >> "$GITHUB_OUTPUT"
+            echo "libbitcoin-${REPO} ${REF} → ${SHA}" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+
+          resolve_one database  ${REF_database}   ${BRANCH}
+          resolve_one network   ${REF_network}    ${BRANCH}
+          resolve_one node      ${REF_node}       ${BRANCH}
+          resolve_one server    ${REF_server}     ${GITHUB_SHA}
+          resolve_one system    ${REF_system}     ${BRANCH}
+
 
   gnu:
+    needs: [ resolve ]
+
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
 
     strategy:
@@ -458,15 +551,6 @@ jobs:
       QEMU_LD_PREFIX: "${{ matrix.host && format('/usr/{0}', matrix.host) || '' }}"
 
     steps:
-      - name: Get branch name
-        id: get-branch
-        shell: bash
-        run: |
-          if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
-            echo "branch=$GITHUB_HEAD_REF" >> $GITHUB_OUTPUT
-          else
-            echo "branch=$GITHUB_REF_NAME" >> $GITHUB_OUTPUT
-          fi
 
       - name: Checkout repository [libbitcoin-system]
         id: checkout-libbitcoin-system
@@ -475,7 +559,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -493,7 +577,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -511,7 +595,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -529,7 +613,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -546,6 +630,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
+          ref: ${{ needs.resolve.outputs.server }}
           repository: ${{ github.repository }}
 
 
@@ -751,6 +836,8 @@ jobs:
           if-no-files-found: warn
 
   musl:
+    needs: [ resolve ]
+
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
 
     strategy:
@@ -785,16 +872,6 @@ jobs:
         run: |
           apk add --no-cache bash git build-base autoconf automake libtool pkgconf linux-headers ${{ matrix.package || '' }}
 
-      - name: Get branch name
-        id: get-branch
-        shell: bash
-        run: |
-          if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
-            echo "branch=$GITHUB_HEAD_REF" >> $GITHUB_OUTPUT
-          else
-            echo "branch=$GITHUB_REF_NAME" >> $GITHUB_OUTPUT
-          fi
-
       - name: Checkout repository [libbitcoin-system]
         id: checkout-libbitcoin-system
         continue-on-error: true
@@ -802,7 +879,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -820,7 +897,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -838,7 +915,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -856,7 +933,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -873,6 +950,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
+          ref: ${{ needs.resolve.outputs.server }}
           repository: ${{ github.repository }}
 
       - name: Environmental Computation
@@ -987,6 +1065,8 @@ jobs:
           if-no-files-found: warn
 
   cmake:
+    needs: [ resolve ]
+
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
 
     strategy:
@@ -1300,15 +1380,6 @@ jobs:
       CXXFLAGS: '${{ matrix.flags }}'
 
     steps:
-      - name: Get branch name
-        id: get-branch
-        shell: bash
-        run: |
-          if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
-            echo "branch=$GITHUB_HEAD_REF" >> $GITHUB_OUTPUT
-          else
-            echo "branch=$GITHUB_REF_NAME" >> $GITHUB_OUTPUT
-          fi
 
       - name: Checkout repository [libbitcoin-system]
         id: checkout-libbitcoin-system
@@ -1317,7 +1388,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -1335,7 +1406,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -1353,7 +1424,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -1371,7 +1442,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -1388,6 +1459,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
+          ref: ${{ needs.resolve.outputs.server }}
           repository: ${{ github.repository }}
 
 
@@ -1566,6 +1638,8 @@ jobs:
           if-no-files-found: warn
 
   presets:
+    needs: [ resolve ]
+
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
 
     strategy:
@@ -1818,15 +1892,6 @@ jobs:
       CXXFLAGS: '${{ matrix.flags }}'
 
     steps:
-      - name: Get branch name
-        id: get-branch
-        shell: bash
-        run: |
-          if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
-            echo "branch=$GITHUB_HEAD_REF" >> $GITHUB_OUTPUT
-          else
-            echo "branch=$GITHUB_REF_NAME" >> $GITHUB_OUTPUT
-          fi
 
       - name: Checkout repository [libbitcoin-system]
         id: checkout-libbitcoin-system
@@ -1835,7 +1900,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -1853,7 +1918,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -1871,7 +1936,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -1889,7 +1954,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -1906,6 +1971,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
+          ref: ${{ needs.resolve.outputs.server }}
           repository: ${{ github.repository }}
 
 
@@ -2063,6 +2129,8 @@ jobs:
           if-no-files-found: warn
 
   msvc:
+    needs: [ resolve ]
+
     if: github.event_name != 'pull_request' || github.event.action != 'closed'
 
     strategy:
@@ -2157,16 +2225,6 @@ jobs:
     runs-on: ${{ matrix.image }}
 
     steps:
-      - name: Get branch name
-        id: get-branch
-        shell: bash
-        run: |
-          if [ "$GITHUB_EVENT_NAME" == "pull_request" ]; then
-            echo "branch=$GITHUB_HEAD_REF" >> $GITHUB_OUTPUT
-          else
-            echo "branch=$GITHUB_REF_NAME" >> $GITHUB_OUTPUT
-          fi
-
       - name: Set msbuild path
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3
         with:
@@ -2179,8 +2237,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          persist-credentials: false
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -2197,8 +2254,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          persist-credentials: false
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -2215,8 +2271,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          persist-credentials: false
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -2233,8 +2288,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          persist-credentials: false
-          ref: ${{ steps.get-branch.outputs.branch }}
+          ref: ${{ needs.resolve.outputs.node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -2250,7 +2304,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
-          persist-credentials: false
+          ref: ${{ needs.resolve.outputs.server }}
           repository: ${{ github.repository }}
 
       - name: Register warning matcher
