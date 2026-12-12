@@ -2973,7 +2973,7 @@ options_metadata parser::load_settings() THROWS
     (
         "stratum_sl.safe",
         setting<network::config::authorities>(&configured.server.stratum_sl.safes),
-        "IP address to secure bind (tls and/or Noise, detected), multiple allowed, defaults to {} (disabled)."
+        "IP address to secure bind, multiple allowed, defaults to {} (disabled)."
     )
     (
         "stratum_sl.cert_auth",
