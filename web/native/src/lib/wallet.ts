@@ -1194,7 +1194,6 @@ export function openAccountFeed(
   const drop = (descriptor: string) => {
     const lease = leases.get(descriptor);
     leases.delete(descriptor);
-    named.delete(descriptor);
     if (settle(descriptor)) {
       lease?.close();
       return;
@@ -1204,14 +1203,21 @@ export function openAccountFeed(
   };
 
   const fail = (descriptor: string, text: string) => {
-    drop(descriptor);
+    // Closing a shared socket can synchronously resubscribe its other accounts.
     failed = [...failed, descriptor];
+    drop(descriptor);
     listener({ kind: 'failed', descriptor, text });
   };
 
   const refuse = (descriptor: string, frame: WalletFrame) => {
     if (frame.kind === 'failed') {
       fail(descriptor, frame.text);
+      return;
+    }
+    // The node can also refuse a valid descriptor when it reaches a limit.
+    // Keep an account that previously opened and offer to scan it again.
+    if (frame.kind === 'rejected' && named.has(descriptor)) {
+      fail(descriptor, `The node refused to reload this account because ${frame.text}.`);
       return;
     }
     leases.get(descriptor)?.release();
@@ -1244,7 +1250,7 @@ export function openAccountFeed(
   };
 
   const notify = (added: string) => (text: string) => {
-    if (stopped) return;
+    if (stopped || !leases.has(added) || loading.has(added)) return;
     const frame = parseFrame(text);
     if (frame.kind === 'update' && frame.account.descriptor === named.get(added)) listener(frame);
   };
@@ -1252,7 +1258,6 @@ export function openAccountFeed(
   const lost = (added: string) => () => {
     if (stopped || !leases.has(added)) return;
     leases.delete(added);
-    named.delete(added);
     if (settle(added)) {
       const count = (losses.get(added) ?? 0) + 1;
       losses.set(added, count);
@@ -1300,6 +1305,7 @@ export function openAccountFeed(
   return {
     set: (accounts) => {
       wanted = accounts;
+      for (const descriptor of named.keys()) if (!accounts.includes(descriptor)) named.delete(descriptor);
       refused = refused.filter((account) => accounts.includes(account));
       failed = failed.filter((account) => accounts.includes(account));
       sync();

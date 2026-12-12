@@ -754,6 +754,22 @@ test('wallet__open_account_feed__closed_twice_while_loading__failed', () => {
   expect(socket.sent).toEqual([walletTarget('addr(x)'), walletTarget('addr(x)')]);
 });
 
+test('wallet__open_account_feed__refused_rescan__keeps_account_for_retry', () => {
+  const socket = fakeSocket();
+  const { frames, listen } = recorder();
+  const feed = openAccountFeed(socket.client, listen, quiet);
+  feed.set(['addr(x)']);
+  socket.binary(0, accountData());
+  socket.disconnect();
+  socket.reply(1, 'Bad Request');
+  expect(frames.at(-1)).toMatchObject({ kind: 'failed', descriptor: 'addr(x)' });
+  feed.retry('addr(x)');
+  expect(socket.sent.at(-1)).toBe(walletTarget('addr(x)'));
+  socket.binary(socket.sent.length - 1, accountData());
+  expect(frames.at(-1)?.kind).toBe('account');
+  feed.close();
+});
+
 test('wallet__open_account_feed__failed_and_retried__subscribed_again', () => {
   const socket = fakeSocket();
   const feed = openAccountFeed(socket.client, quiet, quiet);

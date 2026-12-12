@@ -7,7 +7,7 @@ import { AddressQRCode } from '@/components/qr-code';
 import { CopyButton } from '@/components/copy-button';
 import { RelativeTime } from '@/components/relative-time';
 import { Spinner } from '@/components/spinner';
-import { useAccountFeed, type AccountLoad } from '@/app/account-feed';
+import { useAccountFeed, type AccountLoad, type BalanceStatus } from '@/app/account-feed';
 import { type TransactionSizes } from '@/lib/api/client';
 import { formatTimestamp } from '@/lib/utils/format';
 import { useServerConfiguration, useTransactionSizes } from '@/lib/hooks/useBlockchainData';
@@ -54,7 +54,6 @@ import {
   type WalletLedger,
   type WalletTx,
   type WalletOutcome,
-  type WalletPhase,
 } from '@/lib/wallet';
 
 const CARD = 'border-accent/30 bg-surface/80 rounded-2xl border p-5';
@@ -74,11 +73,15 @@ export function useCoinUnit(): string {
   return configuration ? coinUnit(configuration.coin, configuration.network) : '';
 }
 
-/** Whether the feed is live, or connecting. */
-export function FeedStatus({ live, phase }: { live: boolean; phase: WalletPhase }) {
-  if (phase === 'unavailable') return null;
+function FeedStatus({ status }: { status: BalanceStatus }) {
+  if (status === 'empty') return null;
+  if (status === 'live' || status === 'loading') {
+    return <LiveStatus state={status === 'live' ? 'live' : 'connecting'} />;
+  }
   return (
-    <LiveStatus state={live ? 'live' : phase === 'reconnecting' ? 'reconnecting' : 'connecting'} />
+    <p role="status" className={`${CAUTION} text-sm`}>
+      {status === 'stale' ? 'Balance out of date' : status === 'incomplete' ? 'Incomplete balance' : 'Balance unavailable'}
+    </p>
   );
 }
 
@@ -91,8 +94,7 @@ function elapsed(milliseconds: number): string {
   return minutes > 0 ? `${String(minutes)}m ${String(seconds % 60).padStart(2, '0')}s` : `${String(seconds)}s`;
 }
 
-// The state of an account not yet loaded: why it failed with a retry, the
-// connection awaited, or the time it has been loading with a stop.
+// The current scan, including a rescan while the last balance remains visible.
 function AccountPending({ load }: { load?: AccountLoad }) {
   const [now, setNow] = useState(() => Date.now());
   const started = load?.started;
@@ -120,7 +122,7 @@ function AccountPending({ load }: { load?: AccountLoad }) {
   if (load?.phase === 'unavailable')
     return <p className="text-textMuted text-sm">Accounts load over a live connection to the node, which this page does not have.</p>;
 
-  if (load?.phase === 'connecting' || load?.phase === 'reconnecting')
+  if (started === undefined && (load?.phase === 'connecting' || load?.phase === 'reconnecting'))
     return (
       <Spinner label={load.phase === 'connecting' ? 'Connecting to the node…' : 'Reconnecting to the node…'} />
     );
@@ -175,7 +177,7 @@ export function WalletHeader({
   unit: string;
   inSatoshis: boolean;
   onUnit: () => void;
-  status: ReactNode;
+  status: BalanceStatus;
 }) {
   const summary = useMemo(() => (accounts.length > 0 ? walletSummary(accounts) : undefined), [accounts]);
   const balance = summary?.balance ?? 0;
@@ -184,12 +186,12 @@ export function WalletHeader({
       <div>
         <p className={PAGE_LABEL}>{label}</p>
         <h1 tabIndex={-1} className={`${PAGE_TITLE} tabular-nums`}>
-          {braced(formatAmount(balance, inSatoshis), summary?.tainted ?? false)}{' '}
+          {!summary && status !== 'empty' ? '—' : braced(formatAmount(balance, inSatoshis), summary?.tainted ?? false)}{' '}
           <UnitToggle unit={inSatoshis ? satoshiUnit(unit) : unit} onToggle={onUnit} className="text-base font-normal" />
         </h1>
         <p className={PAGE_SUBTITLE}>
           {pending > 0 ? (
-            <Spinner label={`Loading ${pending} of ${accounts.length + pending} account${accounts.length + pending === 1 ? '' : 's'}`} />
+            <Spinner label={`Loading ${String(pending)} account${pending === 1 ? '' : 's'}`} />
           ) : summary?.latest ? (
             <>
               Most recent transaction <RelativeTime timestamp={summary.latest} old /> · {formatTimestamp(summary.latest)}
@@ -197,11 +199,11 @@ export function WalletHeader({
           ) : summary ? (
             'No transactions yet'
           ) : (
-            '0 accounts'
+            status === 'empty' ? '0 accounts' : 'No accounts loaded'
           )}
         </p>
       </div>
-      {status}
+      <FeedStatus status={status} />
     </header>
   );
 }
@@ -237,7 +239,7 @@ export function WalletPage() {
   const [satoshis, setSatoshis] = useSatoshis();
   const [walletSatoshis, setWalletSatoshis] = useWalletSatoshis();
   const [input, setInput] = useState('');
-  const { live, phase, opened, refused, pending, load, error, setError } = useAccountFeed(accounts, (descriptor) => {
+  const { status, opened, refused, pending, load, error, setError } = useAccountFeed(accounts, (descriptor) => {
     setAccounts((current) => current.filter((account) => account !== descriptor));
   });
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
@@ -293,7 +295,7 @@ export function WalletPage() {
           setWalletSatoshis(!walletSatoshis);
           setSatoshis(setUnits(satoshis, accounts, !walletSatoshis));
         }}
-        status={accounts.length > 0 && <FeedStatus live={live} phase={phase} />}
+        status={status}
       />
 
       <form onSubmit={add} className="flex gap-3">
@@ -486,6 +488,15 @@ export function AccountCard({
         </h2>
       )}
 
+      {(load?.stale || load?.failure !== undefined) && (
+        <div className="border-accent/20 space-y-2 border-t px-6 py-4">
+          {load.stale && (
+            <p className={`${CAUTION} text-sm`}>Showing the last known balance. Account data may be out of date.</p>
+          )}
+          {!refused && <AccountPending load={load} />}
+        </div>
+      )}
+
       {!collapsed && (
         <div className={`space-y-5 p-6 ${address === undefined ? 'border-accent/20 border-t' : ''}`}>
           <div className="flex flex-wrap justify-end gap-2">
@@ -512,7 +523,7 @@ export function AccountCard({
           </div>
 
           {account === undefined ? (
-            !refused && <AccountPending load={load} />
+            !refused && load?.failure === undefined && <AccountPending load={load} />
           ) : (
             <>
               <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto]">

@@ -91,6 +91,8 @@ function updateLatestBlocksCache(
 
   for (const query of queries) {
     const limit = getQueryLimit(query.queryKey[3], DEFAULT_LIVE_BLOCK_LIMIT);
+    // The event fully answers a tip query. A pending page read could undo it.
+    if (limit === 1) void queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
     queryClient.setQueryData<BlockSummary[]>(query.queryKey, (prev) => {
       const existing = prev ?? [];
       const next = [block, ...existing.filter((item) => item.hash !== block.hash)];
@@ -120,29 +122,37 @@ function mergeLatestBlocks(strong: BlockSummary[], previous: BlockSummary[]): Bl
   );
 }
 
-async function reconcileLatestBlocks(
+function reconcileLatestBlocks(
   queryClient: QueryClient,
   queryScope: BlockchainQueryScope,
-  client: BlockchainClient
+  client: BlockchainClient,
+  block: BlockSummary
 ) {
-  const queries = queryClient.getQueryCache().findAll({
-    predicate: (query) => {
-      const key = query.queryKey;
-      return (
-        key.length >= 4 &&
-        isMatchingQueryScope(key[0], queryScope) &&
-        key[1] === 'blocks' &&
-        key[2] === 'latest'
-      );
-    },
-  });
+  const filter = { queryKey: [queryScope, 'blocks', 'latest'] };
+  void queryClient.cancelQueries(filter);
+  const queries = queryClient.getQueryCache().findAll(filter);
+  for (const { queryKey } of queries) {
+    const limit = getQueryLimit(queryKey[3], DEFAULT_LIVE_BLOCK_LIMIT);
+    // The transaction page only needs the announced tip. An earlier read
+    // must not replace it with a height from the displaced branch.
+    if (limit === 1) {
+      queryClient.setQueryData(queryKey, [block]);
+      continue;
+    }
 
-  for (const query of queries) {
-    const limit = getQueryLimit(query.queryKey[3], DEFAULT_LIVE_BLOCK_LIMIT);
-    const strong = await client.getLatestBlocks(limit);
-    queryClient.setQueryData<BlockSummary[]>(query.queryKey, (previous) =>
-      mergeLatestBlocks(strong, previous ?? [])
-    );
+    // Keep longer histories visible while finding the displaced ancestors.
+    const previous = queryClient.getQueryData<BlockSummary[]>(queryKey);
+    const refresh = () => queryClient.invalidateQueries({ queryKey, exact: true });
+    void client
+      .getLatestBlocks(limit)
+      .then((strong) => {
+        // Another block may have arrived while the history was loading.
+        if (strong[0]?.hash !== block.hash || queryClient.getQueryData(queryKey) !== previous) {
+          return refresh();
+        }
+        queryClient.setQueryData(queryKey, mergeLatestBlocks(strong, previous ?? []));
+      })
+      .catch(refresh);
   }
 }
 
@@ -778,12 +788,20 @@ export function BlockchainEventCacheUpdater() {
         return;
       }
 
-      if (event.contiguous) updateLatestBlocksCache(queryClient, queryScope, event.payload);
-      else void reconcileLatestBlocks(queryClient, queryScope, client);
-
       const scopeKey = queryScope.endpoint;
       if (lastBlockHashByScope.current.get(scopeKey) === event.payload.hash) return;
       lastBlockHashByScope.current.set(scopeKey, event.payload.hash);
+      if (event.contiguous) {
+        updateLatestBlocksCache(queryClient, queryScope, event.payload);
+      } else {
+        // Discard both summaries before publishing the new height. A background
+        // invalidation would keep displaying the old confirmation on failure.
+        void queryClient.resetQueries({
+          queryKey: [queryScope, 'transaction'],
+          predicate: (query) => query.meta?.blockRefresh === 'while-unconfirmed',
+        });
+        reconcileLatestBlocks(queryClient, queryScope, client, event.payload);
+      }
       scheduleBlockRefresh(queryScope);
     },
     [client, queryClient, queryScope, scheduleBlockRefresh]
