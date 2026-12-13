@@ -7,8 +7,8 @@ per the Electrum specification — not just what the current server happens to
 return. Failing tests indicate gaps between spec and implementation.
 
 Connection management: a single persistent TCP connection is shared across
-the test session. The Electrum version handshake (server.version) is
-performed once during session setup using the configured protocol range.
+the tests of this module. The Electrum version handshake (server.version) is
+performed once during module setup using the configured protocol range.
 
 Run with:
     pytest test_electrum.py
@@ -45,9 +45,9 @@ negotiated_version: str | None = None
 _next_rpc_id: int = 1
 
 
-# ─── Session fixture ─────────────────────────────────────────────────────────
+# ─── Module fixture ──────────────────────────────────────────────────────────
 
-@pytest.fixture(autouse=True, scope="session")
+@pytest.fixture(autouse=True, scope="module")
 def persistent_connection(electrum_config: dict):
     """
     Establish a persistent TCP connection and perform the Electrum version
@@ -111,8 +111,8 @@ def _readline(timeout_s: float | None = None) -> str | None:
     Maintains a module-level byte buffer so a timeout on any individual
     recv() never corrupts reader state. This is critical: Python's
     socket.makefile() marks itself permanently unreadable after the first
-    timeout (SocketIO._timeout_occurred), which would break the entire test
-    session. The select-based approach avoids that.
+    timeout (SocketIO._timeout_occurred), which would break the remaining
+    tests of the module. The select-based approach avoids that.
 
     Returns the decoded line without the trailing newline, or None on
     timeout or connection close.
@@ -297,7 +297,7 @@ def test_server_version():
     """
     Verify the server.version handshake result.
 
-    The handshake is performed once during session setup (persistent_connection
+    The handshake is performed once during module setup (persistent_connection
     fixture) using the protocol range from --electrum-protocol. In Electrum
     v1.4+ server.version must be the first message, so we validate the stored
     result here rather than sending a second handshake.
@@ -306,7 +306,7 @@ def test_server_version():
     The negotiated version must fall within the range offered by the client.
     """
     assert negotiated_version is not None, (
-        "server.version handshake failed during session setup. "
+        "server.version handshake failed during module setup. "
         "Check that the server is reachable and speaks the Electrum protocol."
     )
     assert isinstance(negotiated_version, str)
@@ -676,7 +676,7 @@ def test_blockchain_headers_subscribe():
 
     Push notifications after subscribing are tested separately in
     test_electrum_subscriptions.py. The send_rpc helper transparently
-    skips any notifications on the shared session connection.
+    skips any notifications on the shared module connection.
     """
     result = send_rpc("blockchain.headers.subscribe")
 

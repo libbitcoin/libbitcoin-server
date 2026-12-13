@@ -8,7 +8,7 @@ timeouts than the regular request/response tests.
 
 Each test opens its own fresh TCP connection (function-scoped) so that
 subscriptions are fully isolated and don't interfere with each other or
-with the shared session connection in test_electrum.py.
+with the shared module connection in test_electrum.py.
 
 Run with:
 
