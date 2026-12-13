@@ -20,6 +20,7 @@ import { TopBlockPage } from '@/routes/top-block';
 import { InvestigationsPage } from '@/routes/investigations';
 import { ConfigurationPage } from '@/routes/configuration';
 import { FeesPage } from '@/routes/fees';
+import { FaucetPage } from '@/routes/faucet';
 import { TransactionsPage } from '@/routes/transactions';
 import { PoolRedirect, TemplatePage } from '@/routes/template';
 import { WebMinerPage } from '@/routes/web-miner';
@@ -112,6 +113,7 @@ const router = createBrowserRouter(
       <Route path="v1/template/:height/txs" element={<TemplatePage />} />
       <Route path="v1/template/:height/txs/details" element={<TemplatePage />} />
       <Route path="v1/fees" element={<FeesPage />} />
+      <Route path="v1/faucet" element={<FaucetPage />} />
       <Route path="v1/miner" element={<WebMinerPage />} />
       <Route path="v1/wallet" element={<WalletPage />} />
       <Route path="v1/account/*" element={<AccountPage />} />

@@ -328,6 +328,8 @@ export interface Faucet {
   amount?: number;
   /** Minutes between the claims of a client or address. */
   cooldownMinutes?: number;
+  /** Satoshis paid within a day at most, zero if unlimited. */
+  dailyLimit?: number;
 }
 
 export interface BlockchainClient {
