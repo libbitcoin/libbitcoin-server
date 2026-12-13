@@ -38,10 +38,12 @@ export class AdminClient {
     this.#socket = socket;
     this.#channel = {
       onOpen: (socket) => {
-        this.#sendSubscriptions(socket);
+        this.#sendFilters(socket);
+        socket.send('/v1/mining/subscribe');
       },
+      // The mining feed follows its snapshot, which is not read again.
       onHeartbeat: (socket) => {
-        this.#sendSubscriptions(socket);
+        this.#sendFilters(socket);
       },
       onBeforeStop: (socket) => {
         socket.send('/v1/log/subscribe?filter=0');
@@ -125,9 +127,8 @@ export class AdminClient {
     }
   }
 
-  #sendSubscriptions(socket: WebSocket): void {
+  #sendFilters(socket: WebSocket): void {
     socket.send(`/v1/log/subscribe?filter=${String(this.#activeLogFilter())}`);
     socket.send(`/v1/event/subscribe?filter=${String(this.#activeEventFilter())}`);
-    socket.send('/v1/mining/subscribe');
   }
 }
