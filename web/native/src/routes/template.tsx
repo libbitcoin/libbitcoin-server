@@ -8,7 +8,7 @@ import { StatusPill } from '@/components/status-pill';
 import { TransactionTable } from '@/components/transaction-table';
 import { errorStatus } from '@/lib/api/errors';
 import {
-  useBlockHeader,
+  useLatestBlocks,
   useLatestTemplateHeight,
   usePrefetchTemplate,
   useTemplateNotifications,
@@ -69,7 +69,7 @@ export function TemplatePage() {
   const navigate = useNavigate();
   const suffix = sectionSuffix(location.pathname);
   usePageTitle(`Template ${formatInteger(height)}`);
-  const { data: top } = useBlockHeader('latest');
+  const top = useLatestBlocks(1).data?.[0];
   const { data: txs, isLoading, isError, error, dataUpdatedAt } = useTemplate(height);
   const updated = txs ? Math.floor(dataUpdatedAt / 1000) : undefined;
   const { data: hashes } = useTemplateTransactionHashes(height);
@@ -297,7 +297,7 @@ function Item({ label, value }: { label: string; value: string }) {
 export function PoolRedirect() {
   usePageTitle('Pool');
   const navigate = useNavigate();
-  const { data: top } = useBlockHeader('latest');
+  const top = useLatestBlocks(1).data?.[0];
 
   useEffect(() => {
     if (top !== undefined) void navigate(templatePath(top.height + 1), { replace: true });
