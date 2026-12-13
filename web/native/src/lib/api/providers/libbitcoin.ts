@@ -1129,7 +1129,8 @@ export function createLibbitcoinClient({
 
     if (revision !== topRevision || lastBlockHash === header.hash) return;
 
-    const contiguous = lastBlockHash !== null && header.previous === lastBlockHash;
+    // The first top observed starts the branch rather than changing it.
+    const contiguous = lastBlockHash === null || header.previous === lastBlockHash;
     // A branch change can occur while the old transaction reads are in flight.
     // Let their callers finish, but don't share those replies with the recheck.
     if (!contiguous) {
