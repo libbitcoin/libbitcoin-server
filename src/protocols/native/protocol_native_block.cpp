@@ -303,11 +303,17 @@ void protocol_native::handle_get_block_header_context(const code& ec,
         return;
     }
 
+    const auto& settings = system_settings();
+    const auto subsidy = chain::block::subsidy(context.height,
+        settings.subsidy_interval_blocks, settings.initial_subsidy(),
+        context.is_enabled(chain::flags::bip42_rule));
+
     system::json::object object
     {
         { "hash", encode_hash(query.get_header_key(link)) },
         { "height", context.height },
         { "mtp", context.mtp },
+        { "subsidy", subsidy }
     };
 
     // The "state" element implies transactions are associated.

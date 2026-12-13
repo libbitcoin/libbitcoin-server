@@ -651,6 +651,7 @@ BC_AUTO_TEST_CASE(native__block_header_context__json__expected)
     BC_REQUIRE_EQUAL(object.at("hash").as_string(), block1_hash);
     BC_REQUIRE_EQUAL(object.at("height").as_int64(), 1);
     BC_REQUIRE_EQUAL(object.at("mtp").as_int64(), 1231006505);
+    BC_REQUIRE_EQUAL(object.at("subsidy").as_int64(), 5000000000);
 
     const auto& state = object.at("state").as_object();
     BC_REQUIRE_EQUAL(state.at("size").as_int64(), 215);

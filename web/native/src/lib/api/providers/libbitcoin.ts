@@ -78,6 +78,7 @@ interface BlockHeaderContextResponse {
   hash: string;
   height: number;
   mtp: number;
+  subsidy?: number;
   state: {
     size: number;
     weight: number;
@@ -105,23 +106,6 @@ const blockValidationSchema = z.object({
     .optional(),
   forks: z.record(z.string(), z.boolean()).optional(),
 });
-
-interface BlockDetailsResponse {
-  hash: string;
-  height: number;
-  count: number;
-  sigops?: number;
-  segregated: boolean;
-  nominal: number;
-  maximal: number;
-  weight: number;
-  virtual: number;
-  value: number;
-  fees: number;
-  subsidy: number;
-  reward: number;
-  claim: number;
-}
 
 interface TxDetailsConfirmedResponse {
   height: number;
@@ -1594,17 +1578,20 @@ export function createLibbitcoinClient({
 
     async getBlockStats(hashOrHeight: string): Promise<BlockStats> {
       const { path } = await resolveBlockPath(baseUrl, hashOrHeight);
-      const details = await tryFetchJson<BlockDetailsResponse>(
-        baseUrl,
-        `${path}/details?format=json`
-      );
+      const [context, [coinbase]] = await Promise.all([
+        tryFetchJson<BlockHeaderContextResponse>(baseUrl, `${path}/header/context?format=json`),
+        fetchBlockTransactionPositions(baseUrl, path, [0], true),
+      ]);
+      const state = context?.state;
+      const subsidy = context?.subsidy;
+      const claim = coinbase?.outputs.reduce((total, output) => total + output.value, 0);
       return {
-        weight: details?.weight,
-        size: details?.maximal,
-        nominal: details?.nominal,
-        feesSats: details?.fees,
-        subsidySats: details?.subsidy,
-        sigops: details?.sigops,
+        weight: state?.weight,
+        size: state === undefined ? undefined : state.weight - 3 * state.size,
+        nominal: state?.size,
+        // Fees as claimed by the coinbase, short of the reward where it underclaims.
+        feesSats: claim === undefined || subsidy === undefined ? undefined : Math.max(0, claim - subsidy),
+        subsidySats: subsidy,
       };
     },
 

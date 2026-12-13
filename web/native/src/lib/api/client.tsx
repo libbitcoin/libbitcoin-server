@@ -145,7 +145,6 @@ export interface BlockStats {
   nominal?: number;
   feesSats?: number;
   subsidySats?: number;
-  sigops?: number;
 }
 
 interface ScriptData {
