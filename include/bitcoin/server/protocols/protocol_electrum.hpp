@@ -543,6 +543,8 @@ private:
     std::atomic_bool subscribed_header_{};
     std::atomic_bool subscribed_address_{};
     std::atomic_bool subscribed_outpoint_{};
+    std::atomic_bool queued_address_{};
+    std::atomic_bool queued_outpoint_{};
 
     // This is mostly thread safe, and used in a thread safe manner.
     const channel_t::ptr channel_;

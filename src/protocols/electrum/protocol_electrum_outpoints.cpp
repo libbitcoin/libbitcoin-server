@@ -315,6 +315,8 @@ void protocol_electrum::do_outpoint(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
+    queued_outpoint_.store(false);
+
     const auto links = to_shared<database::tx_links>();
     const auto pendings = to_shared<outpoint_pendings>();
     for (const auto& subscription: outpoint_subscriptions_)
