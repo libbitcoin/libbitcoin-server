@@ -7,7 +7,7 @@ import {
 } from './admin-contract';
 import { toWebSocketUrl } from './endpoints';
 import { NativeClient } from './native-client';
-import { pollAdminMetrics } from './admin-metrics';
+import { watchAdminMetrics } from './admin-metrics';
 import { ReconnectingWebSocket } from './reconnecting-websocket';
 import {
   LiveMetricsStore,
@@ -209,6 +209,7 @@ export class TelemetryWorkerRuntime {
         if (!current && connected) {
           this.#mining.clear();
           this.#metrics.disconnectMining();
+          this.#metrics.recordAdminMetrics(null);
         }
         connected = current;
       }),
@@ -239,11 +240,11 @@ export class TelemetryWorkerRuntime {
     client.start();
     native.start();
     for (const socket of this.#sockets) socket.start();
-    this.#stopMetrics = pollAdminMetrics(endpoint, (state) => {
+    this.#stopMetrics = watchAdminMetrics(endpoint, (state) => {
       const ready = state.status === 'ready';
       this.#metrics.recordAdminMetrics(ready ? state.families : null, state.time, ready ? state.host : null);
       this.send({ type: 'admin-metrics', generation: this.#generation, state });
-    });
+    }, (listener) => client.subscribeMetrics(listener));
   }
 
   // Rates derive from the counters of successive samples, so only a sample

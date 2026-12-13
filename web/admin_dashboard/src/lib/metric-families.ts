@@ -17,9 +17,14 @@ export type MetricFamily = z.infer<typeof familySchema>;
 
 /** The families of the node's json metrics that have samples, in order. */
 export function parseMetrics(text: string): MetricFamily[] {
+  return toFamilies(JSON.parse(text));
+}
+
+/** The families of parsed json metrics that have samples, in order. */
+export function toFamilies(value: unknown): MetricFamily[] {
   return z
     .array(familySchema)
-    .parse(JSON.parse(text))
+    .parse(value)
     .filter((family) => family.samples.length > 0);
 }
 
