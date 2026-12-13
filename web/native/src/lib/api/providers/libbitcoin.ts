@@ -234,6 +234,7 @@ const configurationSchema = z.object({
     faucet_address: z.string().nullable().optional(),
     faucet_amount: z.number().int().nonnegative().optional(),
     faucet_cooldown_minutes: z.number().int().nonnegative().optional(),
+    faucet_daily_limit: z.number().int().nonnegative().optional(),
   }),
   forks: z.record(z.string(), z.boolean()),
   server: z
@@ -286,6 +287,7 @@ function normalizeConfiguration(raw: unknown): BlockchainClientConfiguration {
             address: wallet.faucet_address,
             amount: wallet.faucet_amount,
             cooldownMinutes: wallet.faucet_cooldown_minutes,
+            dailyLimit: wallet.faucet_daily_limit,
           },
         }
       : {}),
