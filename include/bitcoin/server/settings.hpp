@@ -243,6 +243,9 @@ public:
     {
         using base = electrum_server;
         using base::base;
+
+        /// Maximum labels per silent payment subscription.
+        uint32_t maximum_labels{ 100 };
     };
 
     /// Mining settings, common to the stratum services.

@@ -231,6 +231,15 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__indexed__result_
     BC_REQUIRE_EQUAL(entry.at("tweak_key").as_string(), "024ac253c216532e961988e2a8ce266a447c894c781e52ef6cee902361db960004");
 }
 
+BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__above_maximum_labels__invalid_args)
+{
+    config_.server.sparrow.maximum_labels = 1;
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    const auto request = R"({"id":911,"method":"blockchain.silentpayments.subscribe","params":["0f694e068028a717f8af6b9411f9a133dd3565258714cc226594b34db90c1f2c","025cc9856d6f8375350e123978daac200c260cb5b5ae83106cab90484dcd8fcf36",0,[1,2]]})" "\n";
+    BC_REQUIRE_EQUAL(get_error(request), invalid_args.value());
+}
+
 BC_AUTO_TEST_SUITE_END()
 
 /// The simple send indexed at tx link 5, with every block's scan start mapped.

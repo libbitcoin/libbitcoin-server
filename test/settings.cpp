@@ -725,6 +725,14 @@ BC_AUTO_TEST_CASE(server__esplora_server__initialize_context_above_implemented__
     BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
 }
 
+BC_AUTO_TEST_CASE(server__sparrow_server__defaults__expected)
+{
+    const server::settings::embedded_pages admin{};
+    const server::settings::embedded_pages native{};
+    const server::settings instance{ selection::none, native, admin };
+    BC_REQUIRE_EQUAL(instance.sparrow.maximum_labels, 100u);
+}
+
 BC_AUTO_TEST_CASE(server__electrum_server__defaults__expected)
 {
     const server::settings::embedded_pages admin{};
