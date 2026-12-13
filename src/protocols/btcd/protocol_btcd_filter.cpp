@@ -1323,6 +1323,10 @@ code protocol_btcd::match_addresses(matches& out, address_watch& sub,
         delta, key, limit, turbo_); ec)
         return ec;
 
+    // Entries above the matched heights are read again at their own heights.
+    const auto high = *heights.crbegin();
+    sub.cursor = possible_narrow_cast<cursor_t::integer>(add1(high));
+
     for (const auto& entry: delta)
         if (entry.confirmed() && heights.contains(entry.tx.height()))
             out[entry.tx.height()].emplace(entry.position,
@@ -1349,6 +1353,13 @@ void protocol_btcd::match_outpoints(matches& out, outpoint_watch& sub,
     outpoint_watch next{};
     const auto& query = archive();
     next.spenders = get_confirmed_spenders(prevout);
+
+    // Spenders above the matched heights are new again at their own heights.
+    const auto high = *heights.crbegin();
+    std::erase_if(next.spenders, [high](const auto& spender) NOEXCEPT
+    {
+        return spender.confirmed() && spender.tx.height() > high;
+    });
 
     for (const auto& spender: difference(next.spenders, sub.spenders))
         if (spender.confirmed() && heights.contains(spender.tx.height()))
