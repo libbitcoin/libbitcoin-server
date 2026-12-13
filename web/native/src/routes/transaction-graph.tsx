@@ -635,7 +635,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
               ? `Live · ${String(live.connected)} watched`
               : 'Polling · 30s'}
         </label>
-        <button type="button" className="graph-tool" disabled={busy} onClick={model.refresh}>
+        <button type="button" className="graph-tool" disabled={busy} onClick={() => model.refresh()}>
           Refresh
         </button>
       </div>

@@ -15,7 +15,7 @@ export function useGraphLive(
   client: Pick<BlockchainClient, 'subscribeToEvents' | 'openChannel'>,
   points: GraphPoint[],
   enabled: boolean,
-  refresh: () => void
+  refresh: (options?: { confirmed?: boolean }) => void
 ) {
   const [activity, setActivity] = useState<GraphActivity[]>([]);
   const [connected, setConnected] = useState(0);
@@ -33,12 +33,17 @@ export function useGraphLive(
     if (!enabled) return;
     let disposed = false;
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+    let reorganized = false;
     const ready = new Set<string>();
-    const schedule = () => {
+    // Confirmed txs are refreshed only where the chain changed.
+    const schedule = (changed = false) => {
+      reorganized ||= changed;
       if (refreshTimer !== undefined) return;
       refreshTimer = setTimeout(() => {
         refreshTimer = undefined;
-        if (!disposed) latestRefresh.current();
+        const confirmed = reorganized;
+        reorganized = false;
+        if (!disposed) latestRefresh.current(confirmed ? undefined : { confirmed: false });
       }, 750);
     };
     const add = (title: string, body: string) => {
@@ -52,7 +57,7 @@ export function useGraphLive(
         event.contiguous ? 'Chain advanced' : 'Chain changed',
         'Refreshing transaction confirmations and known spenders.'
       );
-      schedule();
+      schedule(!event.contiguous);
     });
     const leaves = client.openChannel
       ? key
