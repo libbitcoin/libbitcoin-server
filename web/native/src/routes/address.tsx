@@ -48,7 +48,8 @@ function ledgerStatusLabel(item: AddressActivityItem): string {
 // Confirmed outputs change only by block, so not refetched on address change.
 const BY_BLOCK = new Set(['utxos']);
 
-// The address resources of a script hash, refetched on each change while open.
+// The outputs of a script hash, held from its subscription and changed by its
+// notices while open, and the resources read from them.
 function useAddressFeed(hash: string | null, address: string, turbo: boolean) {
   const client = useBlockchainClient();
   const queryClient = useQueryClient();
@@ -56,8 +57,8 @@ function useAddressFeed(hash: string | null, address: string, turbo: boolean) {
 
   useEffect(() => {
     if (!hash || !address) return;
+    const hold = client.holdAddressOutputs?.(hash, turbo);
     const changed = () => {
-      client.forgetAddress?.(hash);
       void queryClient.invalidateQueries({
         predicate: (query) =>
           query.queryKey[1] === 'address' &&
@@ -65,7 +66,19 @@ function useAddressFeed(hash: string | null, address: string, turbo: boolean) {
           !BY_BLOCK.has(String(query.queryKey[3])),
       });
     };
-    return openAddressFeed(client, hash, turbo, changed, setPhase);
+    const leave = openAddressFeed(client, hash, turbo, {
+      reply: (text, reconnected) => {
+        hold?.reply(text);
+        if (reconnected) changed();
+      },
+      notice: (text) => {
+        if (hold?.notice(text) ?? true) changed();
+      },
+    }, setPhase);
+    return () => {
+      leave();
+      hold?.release();
+    };
   }, [client, queryClient, hash, address, turbo]);
 
   return phase;

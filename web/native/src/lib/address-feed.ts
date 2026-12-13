@@ -26,14 +26,19 @@ export function isAddressNotice(text: string, hash: string): boolean {
   }
 }
 
+/** The replies to subscriptions of an address and its notices. */
+export interface AddressFeedHandlers {
+  reply: (text: string, reconnected: boolean) => void;
+  notice: (text: string) => void;
+}
+
 // The address on a channel of the client's socket, subscribed on each
-// connection and stopped when closed. Each change, and each subscription after
-// the first, is announced to the listener.
+// connection and stopped when closed.
 export function openAddressFeed(
   client: Pick<BlockchainClient, 'openChannel'>,
   hash: string,
   turbo: boolean,
-  changed: () => void,
+  handlers: AddressFeedHandlers,
   status: (phase: AddressPhase) => void
 ): () => void {
   let send: ((target: string, reply: (text: string) => void) => void) | undefined;
@@ -46,12 +51,12 @@ export function openAddressFeed(
       send = sender;
       status('connected');
       const reconnected = connections++ > 0;
-      send(addressTarget(hash, turbo), () => {
-        if (reconnected && !stopped) changed();
+      send(addressTarget(hash, turbo), (text) => {
+        if (!stopped) handlers.reply(text, reconnected);
       });
     },
     notify: (text) => {
-      if (!stopped && isAddressNotice(text, hash)) changed();
+      if (!stopped && isAddressNotice(text, hash)) handlers.notice(text);
     },
     close: () => {
       send = undefined;

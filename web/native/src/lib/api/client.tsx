@@ -254,6 +254,15 @@ export interface AddressOutputs {
   slice(start: number, end?: number): AddressUtxo[];
 }
 
+/** Outputs of an address, set by a subscription reply and changed by notices. */
+export interface AddressOutputsHold {
+  /** Sets the outputs from a subscription reply. */
+  reply(text: string): void;
+  /** Changes the outputs by a notice, true if it is of the address. */
+  notice(text: string): boolean;
+  release(): void;
+}
+
 export interface AddressUtxo {
   txid: string;
   outputIndex: number;
@@ -354,8 +363,8 @@ export interface BlockchainClient {
   /** Every output received by the address, spent or not. */
   getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs>;
   getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]>;
-  /** Drops cached data of an address (script hash) so the next read is current. */
-  forgetAddress?(hash: string): void;
+  /** The outputs of an address (script hash) held by its subscription. */
+  holdAddressOutputs?(hash: string, turbo: boolean): AddressOutputsHold;
   subscribeToEvents(handler: BlockchainEventHandler): () => void;
   /** Template events are carried only while watched. */
   watchTemplates?(): () => void;

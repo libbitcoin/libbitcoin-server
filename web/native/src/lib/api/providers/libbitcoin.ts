@@ -3,6 +3,7 @@ import { AddressQueriesDisabledError } from '@/lib/api/errors';
 import {
   AddressActivityItem,
   AddressOutputs,
+  AddressOutputsHold,
   AddressUtxo,
   AdvertisedService,
   BlockchainClientConfiguration,
@@ -722,6 +723,55 @@ type AddressOutpoint = { point: TxPoint; value: number };
 
 const OUTPOINT_SIZE = 44;
 
+// Outpoints as data, each hash in internal byte order.
+function encodeOutpoints(outputs: AddressOutpoint[]): Uint8Array {
+  const bytes = new Uint8Array(outputs.length * OUTPOINT_SIZE);
+  const view = new DataView(bytes.buffer);
+  outputs.forEach(({ point, value }, index) => {
+    const start = index * OUTPOINT_SIZE;
+    for (let at = 0; at < HASH_SIZE; at++)
+      bytes[start + at] = Number.parseInt(point.hash.slice((HASH_SIZE - 1 - at) * 2, (HASH_SIZE - at) * 2), 16);
+    view.setUint32(start + HASH_SIZE, point.index, true);
+    view.setUint32(start + HASH_SIZE + 4, value % 2 ** 32, true);
+    view.setUint32(start + HASH_SIZE + 8, Math.floor(value / 2 ** 32), true);
+  });
+  return bytes;
+}
+
+// The order of the node's outpoint sets: by index, then by hash bytes.
+function compareOutpoints(left: Uint8Array, right: Uint8Array): number {
+  const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const index = view(left).getUint32(HASH_SIZE, true) - view(right).getUint32(HASH_SIZE, true);
+  if (index !== 0) return index;
+  for (let at = 0; at < HASH_SIZE; at++) if (left[at] !== right[at]) return left[at] - right[at];
+  return 0;
+}
+
+const outpointSchema = z.object({
+  point: z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/iu), index: z.number().int().nonnegative() }),
+  value: z.number().int().nonnegative(),
+});
+
+const addressNoticeSchema = z.object({
+  notify: z.literal('address'),
+  data: z.object({
+    address: z.string(),
+    outpoints: z.array(outpointSchema),
+    removed: z.array(outpointSchema.pick({ point: true })),
+  }),
+});
+
+// The outpoints of a json subscription reply, empty where none (404), else
+// undefined.
+function parseOutpointsReply(text: string): AddressOutpoints | undefined {
+  if (replyStatus(text) === 404) return new AddressOutpoints(new Uint8Array());
+  try {
+    return new AddressOutpoints(encodeOutpoints(z.array(outpointSchema).parse(JSON.parse(text))));
+  } catch {
+    return undefined;
+  }
+}
+
 // Outpoints as data: each a tx hash, a 32 bit index and a 64 bit value, kept
 // as received and decoded only as read.
 class AddressOutpoints implements AddressOutputs {
@@ -740,6 +790,30 @@ class AddressOutpoints implements AddressOutputs {
   private value(index: number): number {
     const start = index * OUTPOINT_SIZE + HASH_SIZE + 4;
     return this.view.getUint32(start + 4, true) * 2 ** 32 + this.view.getUint32(start, true);
+  }
+
+  // The outpoints less those removed and plus those added, in point order.
+  changed(added: AddressOutpoint[], removed: TxPoint[]): AddressOutpoints {
+    const key = (point: TxPoint) => `${point.hash}:${String(point.index)}`;
+    const gone = new Set(removed.map(key));
+    const records: Uint8Array[] = [];
+    for (let index = 0; index < this.length; index++) {
+      const point = this.at(index).point;
+      if (gone.has(key(point))) continue;
+      gone.add(key(point));
+      records.push(this.bytes.subarray(index * OUTPOINT_SIZE, (index + 1) * OUTPOINT_SIZE));
+    }
+    for (const output of added)
+      if (!gone.has(key(output.point))) {
+        gone.add(key(output.point));
+        records.push(encodeOutpoints([output]));
+      }
+    records.sort(compareOutpoints);
+    const bytes = new Uint8Array(records.length * OUTPOINT_SIZE);
+    records.forEach((record, index) => {
+      bytes.set(record, index * OUTPOINT_SIZE);
+    });
+    return new AddressOutpoints(bytes);
   }
 
   at(index: number): AddressOutpoint {
@@ -1840,9 +1914,48 @@ export function createLibbitcoinClient({
       return buildAddressLedgerPage(baseUrl, outputs.outpoints(offset, nextOffset), nextCursor);
     },
 
-    forgetAddress(hash: string) {
-      addressOutputsCache.delete(hash);
-      confirmedUtxosCache.delete(hash);
+    holdAddressOutputs(hash: string, turbo: boolean): AddressOutputsHold {
+      let settle!: (outputs: Promise<AddressOutpoints>) => void;
+      let current = new Promise<AddressOutpoints>((resolve) => {
+        settle = resolve;
+      });
+      let pending = true;
+      // A failed read is not held, so the next is made anew.
+      const hold = (request: Promise<AddressOutpoints>) => {
+        current = request;
+        addressOutputsCache.set(hash, { request, expiresAt: Infinity });
+        request.catch(() => {
+          if (addressOutputsCache.get(hash)?.request === request) addressOutputsCache.delete(hash);
+        });
+      };
+      hold(current);
+      return {
+        reply(text: string) {
+          const outputs = parseOutpointsReply(text);
+          const request = outputs ? Promise.resolve(outputs) : fetchAddressOutputs(baseUrl, hash, turbo);
+          if (pending) settle(request);
+          else hold(request);
+          pending = false;
+        },
+        notice(text: string) {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            return false;
+          }
+          const notice = addressNoticeSchema.safeParse(parsed);
+          if (!notice.success || notice.data.data.address.toLowerCase() !== hash.toLowerCase()) return false;
+          const { outpoints, removed } = notice.data.data;
+          hold(current.then((outputs) => outputs.changed(outpoints, removed.map((item) => item.point))));
+          return true;
+        },
+        release() {
+          if (addressOutputsCache.get(hash)?.request === current) addressOutputsCache.delete(hash);
+          if (pending) settle(Promise.reject(new Error('Address subscription released')));
+          pending = false;
+        },
+      };
     },
 
     subscribeToEvents(handler: BlockchainEventHandler): () => void {
