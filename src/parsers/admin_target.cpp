@@ -92,7 +92,12 @@ code admin_target(request_t& out, const std::string_view& path) NOEXCEPT
     }
     else if (target == "metrics")
     {
-        method = "metrics";
+        if (segment == segments.size())
+            method = "metrics";
+        else if (segments[segment++] == "subscribe")
+            method = "metrics_subscribe";
+        else
+            return error::invalid_subcomponent;
     }
     else if (target == "mining")
     {

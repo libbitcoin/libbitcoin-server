@@ -34,7 +34,8 @@ struct admin_methods
         method<"event_subscribe", uint8_t, optional<0_u64>>{ "version", "filter" },
         method<"mining", uint8_t>{ "version" },
         method<"mining_subscribe", uint8_t, optional<false>>{ "version", "stop" },
-        method<"metrics", uint8_t, uint8_t>{ "version", "media" }
+        method<"metrics", uint8_t, uint8_t>{ "version", "media" },
+        method<"metrics_subscribe", uint8_t, optional<false>>{ "version", "stop" }
     };
 
     template <typename... Args>
@@ -50,6 +51,7 @@ struct admin_methods
     using mining = at<2>;
     using mining_subscribe = at<3>;
     using metrics = at<4>;
+    using metrics_subscribe = at<5>;
 };
 
 /// ?format=json|html (via query string).
@@ -76,6 +78,11 @@ struct admin_methods
 /// families of samples (?format=json or accept application/json).
 
 /// /v1/metrics
+
+/// The json metrics, followed by those of each snapshot as it is taken. Stop
+/// turns off the feed.
+
+/// /v1/metrics/subscribe?stop=[bool] {stream}
 
 } // namespace interface
 } // namespace server

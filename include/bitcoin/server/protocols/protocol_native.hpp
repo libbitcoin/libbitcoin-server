@@ -99,7 +99,7 @@ protected:
     /// Event handlers.
     /// -----------------------------------------------------------------------
 
-    bool handle_chase(const code&, node::event_value) NOEXCEPT;
+    virtual bool handle_chase(const code&, node::event_value) NOEXCEPT;
 
     /// Interface handlers.
     /// -----------------------------------------------------------------------
