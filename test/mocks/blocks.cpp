@@ -144,8 +144,7 @@ bool setup_archived_header_store(query_t& query) NOEXCEPT
         query.push_confirmed(query.to_header(block8_hash), true);
 }
 
-// Blocks one through ten archived pruned and candidate, bip141 active at
-// block9, for a block10 milestone.
+// Blocks one through ten archived pruned and candidate, bip141 active at block9.
 bool setup_ten_block_pruned_store(query_t& query) NOEXCEPT
 {
     constexpr auto bip141 = system::chain::flags::bip141_rule;

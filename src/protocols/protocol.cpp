@@ -51,9 +51,8 @@ size_t protocol::get_active_height(const hash_digest& hash) const NOEXCEPT
     // (ok), which can't happen for checkpoints. Can be mitigated by setting
     // stripped on object when it's a milestone or checked object and pruning is
     // enabled. Pruning can be enabled after storage of non-stripped blocks,
-    // which does not strip them. False if bip141 is not active by milestone.
+    // which does not strip them.
     return query.get_context(ctx, link) &&
-        ctx.is_enabled(chain::bip141_rule) &&
         query.is_candidate_header(link) ? ctx.height : zero;
 }
 

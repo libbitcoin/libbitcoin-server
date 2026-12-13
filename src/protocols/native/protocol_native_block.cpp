@@ -340,6 +340,9 @@ void protocol_native::handle_get_block_header_context(const code& ec,
             { "confirmable", bypass || query.is_confirmable(link) },
             { "unconfirmable", !bypass && query.is_unconfirmable(link) }
         };
+
+        if (query.is_pruned(link))
+            erase_witness_sizes(object["state"].as_object());
     }
 
     // TODO: move to system serializer.
@@ -438,6 +441,9 @@ void protocol_native::handle_get_block_details(const code& ec,
         { "reward", ceilinged_add(fees, subsidy) },
         { "claim", claim }
     };
+
+    if (query.is_pruned(link))
+        erase_witness_sizes(object);
 
     send_json(std::move(object));
 }

@@ -174,6 +174,9 @@ void protocol_native::handle_get_tx_details(const code& ec,
         { "fee", floored_subtract(value, spend) }
     };
 
+    if (query.is_pruned(link))
+        erase_witness_sizes(object);
+
     const auto block = query.find_strong(link);
     if (!block.is_terminal() && query.is_confirmed_block(block))
     {

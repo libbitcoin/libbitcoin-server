@@ -1510,6 +1510,38 @@ BC_AUTO_TEST_CASE(native__block_txs_details__pruned__expected)
     BC_REQUIRE_EQUAL(response.as_array().at(1).as_object().at("nominal").as_int64(), 85);
 }
 
+BC_AUTO_TEST_CASE(native__block_txs_details__pruned__no_witness_sizes)
+{
+    const auto response = get_json("/v1/block/confirmed/10/txs/details?format=json");
+    BC_REQUIRE(response.is_array());
+    BC_REQUIRE(response.as_array().at(0).as_object().contains("weight"));
+    BC_REQUIRE(response.as_array().at(1).as_object().contains("nominal"));
+    BC_REQUIRE(!response.as_array().at(1).as_object().contains("segregated"));
+    BC_REQUIRE(!response.as_array().at(1).as_object().contains("maximal"));
+    BC_REQUIRE(!response.as_array().at(1).as_object().contains("weight"));
+    BC_REQUIRE(!response.as_array().at(1).as_object().contains("virtual"));
+}
+
+BC_AUTO_TEST_CASE(native__block_header_context__pruned__no_weight)
+{
+    const auto response = get_json("/v1/block/confirmed/10/header/context?format=json");
+    BC_REQUIRE(response.is_object());
+    BC_REQUIRE(response.as_object().at("state").as_object().contains("size"));
+    BC_REQUIRE(!response.as_object().at("state").as_object().contains("weight"));
+}
+
+BC_AUTO_TEST_CASE(native__block_details__pruned__no_witness_sizes)
+{
+    const auto response = get_json("/v1/block/confirmed/10/details?format=json");
+    BC_REQUIRE(response.is_object());
+    BC_REQUIRE_EQUAL(response.as_object().at("count").as_int64(), 2);
+    BC_REQUIRE(response.as_object().contains("nominal"));
+    BC_REQUIRE(!response.as_object().contains("segregated"));
+    BC_REQUIRE(!response.as_object().contains("maximal"));
+    BC_REQUIRE(!response.as_object().contains("weight"));
+    BC_REQUIRE(!response.as_object().contains("virtual"));
+}
+
 BC_AUTO_TEST_CASE(native__block_tx__pruned_data__not_found)
 {
     BC_REQUIRE_EQUAL(get_status("/v1/block/confirmed/10/tx/1?format=data"), http::status::not_found);

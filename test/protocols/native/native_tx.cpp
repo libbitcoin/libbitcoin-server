@@ -777,6 +777,17 @@ BC_AUTO_TEST_CASE(native__tx__pruned_json__not_found)
     BC_REQUIRE_EQUAL(get_status("/v1/tx/" + spend10_hash() + "?format=json"), http::status::not_found);
 }
 
+BC_AUTO_TEST_CASE(native__tx_details__pruned__no_witness_sizes)
+{
+    const auto response = get_json("/v1/tx/" + spend10_hash() + "/details?format=json");
+    BC_REQUIRE(response.is_object());
+    BC_REQUIRE(response.as_object().contains("nominal"));
+    BC_REQUIRE(!response.as_object().contains("segregated"));
+    BC_REQUIRE(!response.as_object().contains("maximal"));
+    BC_REQUIRE(!response.as_object().contains("weight"));
+    BC_REQUIRE(!response.as_object().contains("virtual"));
+}
+
 BC_AUTO_TEST_CASE(native__tx__pruned_header__ok)
 {
     BC_REQUIRE_EQUAL(get_status("/v1/tx/" + spend10_hash() + "/header?format=data"), http::status::ok);

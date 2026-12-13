@@ -606,10 +606,11 @@ private:
 
     static media_type to_media(bool stop, uint8_t media) NOEXCEPT;
     static bool takes_body(const std::string& method) NOEXCEPT;
+    static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
+    static void erase_witness_sizes(system::json::object& object) NOEXCEPT;
     code to_target(network::rpc::request_t& out,
         const std::string_view& path) const NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;
-    static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
 
     void inject(system::json::value& out, std::optional<uint32_t> height,
         const database::header_link& link) const NOEXCEPT;
