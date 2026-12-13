@@ -117,7 +117,8 @@ jobs:
               fi
             fi
 
-            echo "${REPO}=${SHA}" >> "$GITHUB_OUTPUT"
+            echo "sha-${REPO}=${SHA}" >> "$GITHUB_OUTPUT"
+
             echo "libbitcoin-${REPO} ${REF} → ${SHA}" | tee -a "$GITHUB_STEP_SUMMARY"
           }
 
@@ -559,7 +560,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ needs.resolve.outputs.system }}
+          ref: ${{ needs.resolve.outputs.sha-system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -577,7 +578,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ needs.resolve.outputs.database }}
+          ref: ${{ needs.resolve.outputs.sha-database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -595,7 +596,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ needs.resolve.outputs.network }}
+          ref: ${{ needs.resolve.outputs.sha-network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -613,7 +614,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ needs.resolve.outputs.node }}
+          ref: ${{ needs.resolve.outputs.sha-node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -630,7 +631,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
-          ref: ${{ needs.resolve.outputs.server }}
+          ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
 
 
@@ -879,7 +880,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ needs.resolve.outputs.system }}
+          ref: ${{ needs.resolve.outputs.sha-system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -897,7 +898,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ needs.resolve.outputs.database }}
+          ref: ${{ needs.resolve.outputs.sha-database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -915,7 +916,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ needs.resolve.outputs.network }}
+          ref: ${{ needs.resolve.outputs.sha-network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -933,7 +934,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ needs.resolve.outputs.node }}
+          ref: ${{ needs.resolve.outputs.sha-node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -950,7 +951,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
-          ref: ${{ needs.resolve.outputs.server }}
+          ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
 
       - name: Environmental Computation
@@ -1388,7 +1389,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ needs.resolve.outputs.system }}
+          ref: ${{ needs.resolve.outputs.sha-system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -1406,7 +1407,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ needs.resolve.outputs.database }}
+          ref: ${{ needs.resolve.outputs.sha-database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -1424,7 +1425,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ needs.resolve.outputs.network }}
+          ref: ${{ needs.resolve.outputs.sha-network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -1442,7 +1443,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ needs.resolve.outputs.node }}
+          ref: ${{ needs.resolve.outputs.sha-node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -1459,7 +1460,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
-          ref: ${{ needs.resolve.outputs.server }}
+          ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
 
 
@@ -1900,7 +1901,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ needs.resolve.outputs.system }}
+          ref: ${{ needs.resolve.outputs.sha-system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -1918,7 +1919,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ needs.resolve.outputs.database }}
+          ref: ${{ needs.resolve.outputs.sha-database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -1936,7 +1937,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ needs.resolve.outputs.network }}
+          ref: ${{ needs.resolve.outputs.sha-network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -1954,7 +1955,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ needs.resolve.outputs.node }}
+          ref: ${{ needs.resolve.outputs.sha-node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -1971,7 +1972,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
-          ref: ${{ needs.resolve.outputs.server }}
+          ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
 
 
@@ -2237,7 +2238,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-system'
-          ref: ${{ needs.resolve.outputs.system }}
+          ref: ${{ needs.resolve.outputs.sha-system }}
           repository: ${{ github.repository_owner }}/libbitcoin-system
 
       - name: Checkout repository [libbitcoin-system] cleanup on failure
@@ -2254,7 +2255,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-database'
-          ref: ${{ needs.resolve.outputs.database }}
+          ref: ${{ needs.resolve.outputs.sha-database }}
           repository: ${{ github.repository_owner }}/libbitcoin-database
 
       - name: Checkout repository [libbitcoin-database] cleanup on failure
@@ -2271,7 +2272,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-network'
-          ref: ${{ needs.resolve.outputs.network }}
+          ref: ${{ needs.resolve.outputs.sha-network }}
           repository: ${{ github.repository_owner }}/libbitcoin-network
 
       - name: Checkout repository [libbitcoin-network] cleanup on failure
@@ -2288,7 +2289,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-node'
-          ref: ${{ needs.resolve.outputs.node }}
+          ref: ${{ needs.resolve.outputs.sha-node }}
           repository: ${{ github.repository_owner }}/libbitcoin-node
 
       - name: Checkout repository [libbitcoin-node] cleanup on failure
@@ -2304,7 +2305,7 @@ jobs:
         with:
           fetch-depth: 1
           path: 'libbitcoin-server'
-          ref: ${{ needs.resolve.outputs.server }}
+          ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
 
       - name: Register warning matcher
