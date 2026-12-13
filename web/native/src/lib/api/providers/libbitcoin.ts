@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { AddressQueriesDisabledError } from '@/lib/api/errors';
 import {
   AddressActivityItem,
-  AddressSummary,
   AddressOutputs,
   AddressUtxo,
   AdvertisedService,
@@ -955,15 +954,6 @@ async function buildAddressLedgerPage(
     }
   }
   return items;
-}
-
-function resolveAddressBalance(balanceRaw: unknown, utxos: AddressOutpoints) {
-  if (typeof balanceRaw === 'number' && Number.isFinite(balanceRaw)) return balanceRaw;
-  if (typeof balanceRaw === 'string' && balanceRaw.trim()) {
-    const parsed = Number(balanceRaw);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return utxos.total;
 }
 
 export function createLibbitcoinClient({
@@ -1955,21 +1945,6 @@ export function createLibbitcoinClient({
           return { outputIndex, status: 'unknown' };
         }
       });
-    },
-
-    async getAddressSummary(address: string, turbo: boolean): Promise<AddressSummary> {
-      const scriptInfo = await resolveAddressHash(address);
-      const [balanceRaw, utxos] = await Promise.all([
-        tryFetchJson<unknown>(baseUrl, `/v1/address/${scriptInfo.hash}/balance?format=json`, turbo),
-        getConfirmedUtxosCached(scriptInfo.hash, turbo),
-      ]);
-
-      return {
-        address,
-        addressType: scriptInfo.type,
-        balance: resolveAddressBalance(balanceRaw, utxos),
-        utxoCount: utxos.length,
-      };
     },
 
     async getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs> {

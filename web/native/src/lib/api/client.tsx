@@ -265,16 +265,6 @@ export interface AddressUtxo {
   timestamp?: number;
 }
 
-export interface AddressSummary {
-  address: string;
-  addressType?: string;
-  balance: number;
-  totalReceived?: number;
-  totalSent?: number;
-  txCount?: number;
-  utxoCount?: number;
-}
-
 // A new top is contiguous when it extends the last top seen. Any other
 // (reorganization, regression, missed notification) is to be reconciled.
 export type BlockchainEvent =
@@ -358,7 +348,6 @@ export interface BlockchainClient {
     txid: string,
     outputIndices: number[]
   ): Promise<TransactionOutputSpend[]>;
-  getAddressSummary(address: string, turbo: boolean): Promise<AddressSummary>;
   getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs>;
   /** Every output received by the address, spent or not. */
   getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs>;

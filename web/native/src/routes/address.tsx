@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useAddressOutputs,
-  useAddressSummary,
   useAddressTransactions,
   useAddressUtxos,
   useNetwork,
@@ -46,8 +45,8 @@ function ledgerStatusLabel(item: AddressActivityItem): string {
   return '—';
 }
 
-// Spend checks of every output, so loaded only on request and not kept current.
-const ON_REQUEST = new Set(['summary', 'utxos']);
+// Confirmed outputs change only by block, so not refetched on address change.
+const BY_BLOCK = new Set(['utxos']);
 
 // The address resources of a script hash, refetched on each change while open.
 function useAddressFeed(hash: string | null, address: string, turbo: boolean) {
@@ -63,7 +62,7 @@ function useAddressFeed(hash: string | null, address: string, turbo: boolean) {
         predicate: (query) =>
           query.queryKey[1] === 'address' &&
           query.queryKey[2] === address &&
-          !ON_REQUEST.has(String(query.queryKey[3])),
+          !BY_BLOCK.has(String(query.queryKey[3])),
       });
     };
     return openAddressFeed(client, hash, turbo, changed, setPhase);
@@ -102,11 +101,8 @@ export function AddressPage() {
   const descriptor = `addr(${encoded ?? canonicalHash ?? paramValue.toLowerCase()})`;
   const phase = useAddressFeed(canonicalHash, addressValue, turbo);
 
-  const [holdingsKey, setHoldingsKey] = useState('');
-  const holdings = holdingsKey === addressValue;
   const outputs = useAddressOutputs(addressValue, turbo);
-  const summary = useAddressSummary(addressValue, turbo, holdings);
-  const utxos = useAddressUtxos(addressValue, turbo, holdings);
+  const utxos = useAddressUtxos(addressValue, turbo);
   const transactions = useAddressTransactions(addressValue, turbo);
   const disabled = [outputs.error, transactions.error].some(
     (error) => error instanceof AddressQueriesDisabledError
@@ -219,27 +215,9 @@ export function AddressPage() {
             <InfoItem label="Address type" value={scriptInfo?.type ?? '—'} />
             <InfoItem
               label="Confirmed balance"
-              value={
-                !holdings ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setHoldingsKey(addressValue);
-                    }}
-                    className="text-accent hover:text-accentSecondary underline"
-                  >
-                    Load
-                  </button>
-                ) : summary.isFetching ? (
-                  <Spinner label="Checking spends…" />
-                ) : summary.isError ? (
-                  'Unavailable'
-                ) : (
-                  amount(summary.data?.balance)
-                )
-              }
+              value={utxos.isLoading ? <Spinner label="Checking spends…" /> : utxos.isError ? 'Unavailable' : amount(utxos.data?.total)}
             />
-            <InfoItem label="Confirmed unspent" value={holdings && !summary.isFetching ? (summary.data?.utxoCount?.toLocaleString() ?? '—') : '—'} />
+            <InfoItem label="Confirmed unspent" value={utxos.isLoading ? <Spinner label="Checking spends…" /> : (utxos.data?.length.toLocaleString() ?? '—')} />
           </div>
         )}
         <div className="place-self-start">
@@ -247,7 +225,7 @@ export function AddressPage() {
         </div>
       </section>
 
-      {!disabled && holdings && (
+      {!disabled && (
         <section aria-labelledby="address-utxos-heading">
           <header className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <h2 id="address-utxos-heading" className="text-accent text-lg font-semibold">

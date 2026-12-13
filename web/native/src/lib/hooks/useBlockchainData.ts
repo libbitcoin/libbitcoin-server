@@ -11,7 +11,6 @@ import {
 } from '@tanstack/react-query';
 import {
   AddressActivityItem,
-  AddressSummary,
   AddressOutputs,
   BlockchainClient,
   BlockchainClientConfiguration,
@@ -586,15 +585,6 @@ export function useTransactionInputScriptHex(
   });
 }
 
-export function useAddressSummary(address: string, turbo: boolean, enabled = true) {
-  return useBlockchainQuery<AddressSummary>({
-    queryKey: ['address', address, 'summary', turbo],
-    queryFn: (client) => client.getAddressSummary(address, turbo),
-    enabled: enabled && Boolean(address.trim()),
-    blockRefresh: 'always',
-  });
-}
-
 export function useAddressUtxos(address: string, turbo: boolean, enabled = true) {
   return useBlockchainQuery<AddressOutputs>({
     queryKey: ['address', address, 'utxos', turbo],
@@ -604,12 +594,12 @@ export function useAddressUtxos(address: string, turbo: boolean, enabled = true)
   });
 }
 
+// Refetched on notification of a change to the address, not by block.
 export function useAddressOutputs(address: string, turbo: boolean) {
   return useBlockchainQuery<AddressOutputs>({
     queryKey: ['address', address, 'outputs', turbo],
     queryFn: (client) => client.getAddressOutputs(address, turbo),
     enabled: Boolean(address.trim()),
-    blockRefresh: 'always',
   });
 }
 
