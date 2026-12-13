@@ -90,6 +90,9 @@ public:
     /// The node metrics collector.
     const node::chaser_metrics& metrics() const NOEXCEPT;
 
+    /// The claims of the faucet (thread safe).
+    server::faucet& faucet() const NOEXCEPT;
+
     /// The latest metrics snapshot, null if none.
     void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT;

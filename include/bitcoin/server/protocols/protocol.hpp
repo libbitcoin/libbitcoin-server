@@ -135,6 +135,12 @@ public:
         return session_->metrics();
     }
 
+    /// The claims of the faucet (thread safe).
+    inline server::faucet& faucet() const NOEXCEPT
+    {
+        return session_->faucet();
+    }
+
     /// The latest metrics snapshot, null if none.
     inline void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT

@@ -216,6 +216,9 @@
     <ClCompile Include="..\..\..\..\test\protocols\native\native_configuration.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\test\protocols\native\native_faucet.cpp">
+      <Filter>src\protocols\native</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\native\native_input.cpp">
       <Filter>src\protocols\native</Filter>
     </ClCompile>
@@ -277,6 +280,9 @@
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\utilities\electrum_version.cpp">
+      <Filter>src\utilities</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\test\utilities\faucet.cpp">
       <Filter>src\utilities</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\utilities\merkle.cpp">

@@ -287,6 +287,11 @@ protected:
         interface::txs_unconfirmed_details, uint8_t version,
         uint8_t media) NOEXCEPT;
 
+    void handle_post_faucet(const code& ec, interface::faucet,
+        uint8_t version, uint8_t media, const std::string& payee) NOEXCEPT;
+    void handle_get_faucet_balance(const code& ec, interface::faucet_balance,
+        uint8_t version, uint8_t media) NOEXCEPT;
+
 protected:
     using media_type = network::http::media_type;
 
@@ -601,11 +606,41 @@ private:
         const system::chain::transaction::cptr& tx, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
 
+    void do_faucet(uint8_t media, const system::chain::script& payee,
+        const server::faucet::claim::ptr& claim,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_faucet(const code& ec, const node::pool_states_cptr& states,
+        uint8_t media, const system::chain::script& payee,
+        const std::shared_ptr<database::unspent_outputs>& unspent,
+        const std::shared_ptr<database::pending_outputs>& pending,
+        const server::faucet::claim::ptr& claim,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_submit_faucet(const code& ec, size_t link,
+        const system::chain::transaction::cptr& tx, uint8_t media,
+        const server::faucet::claim::ptr& claim,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_faucet(const code& ec,
+        const system::chain::transaction::cptr& tx, uint8_t media,
+        const server::faucet::claim::ptr& claim,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void send_refused(const code& reason) NOEXCEPT;
+    uint64_t take_deposits(database::unspent_outputs& unspent) const NOEXCEPT;
+    void do_faucet_balance(uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
+    void finish_faucet_balance(const code& ec,
+        const node::pool_states_cptr& states, uint8_t media,
+        const std::shared_ptr<database::unspent_outputs>& unspent,
+        const std::shared_ptr<database::pending_outputs>& pending,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_faucet_balance(const code& ec,
+        const server::faucet::balance& balance, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+
     // Utilities.
     // ------------------------------------------------------------------------
 
     static media_type to_media(bool stop, uint8_t media) NOEXCEPT;
     static bool takes_body(const std::string& method) NOEXCEPT;
+    static bool is_post(const std::string& method) NOEXCEPT;
     code to_target(network::rpc::request_t& out,
         const std::string_view& path) const NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;

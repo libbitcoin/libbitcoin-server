@@ -56,6 +56,11 @@ const node::chaser_metrics& session::metrics() const NOEXCEPT
     return node_.metrics();
 }
 
+faucet& session::faucet() const NOEXCEPT
+{
+    return node_.faucet();
+}
+
 void session::get_snapshot(
     node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT
 {

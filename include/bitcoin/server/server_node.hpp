@@ -22,6 +22,7 @@
 #include <bitcoin/server/configuration.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/sessions/sessions.hpp>
+#include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {
 namespace server {
@@ -63,6 +64,9 @@ public:
     ////const network::settings& network_settings() const NOEXCEPT override;
     ////const node::settings& node_settings() const NOEXCEPT override;
     virtual const server::settings& server_settings() const NOEXCEPT;
+
+    /// The claims of the faucet (thread safe).
+    virtual server::faucet& faucet() NOEXCEPT;
 
     /// The number of connected channels of the service (thread safe).
     void set_connections(uint8_t service, size_t count) NOEXCEPT override;
@@ -113,6 +117,7 @@ private:
     // These are thread safe.
     const configuration& config_;
     service_counts connections_{};
+    server::faucet faucet_;
 };
 
 } // namespace server

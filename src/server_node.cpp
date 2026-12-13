@@ -37,7 +37,10 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 server_node::server_node(query& query, const configuration& configuration,
     const logger& log) NOEXCEPT
   : full_node(query, configuration, log),
-    config_(configuration)
+    config_(configuration),
+    faucet_(configuration.server.wallet.faucet_amount,
+        configuration.server.wallet.faucet_cooldown_minutes,
+        configuration.server.wallet.faucet_daily_limit)
 {
 }
 
@@ -70,6 +73,11 @@ const configuration& server_node::server_config() const NOEXCEPT
 const settings& server_node::server_settings() const NOEXCEPT
 {
     return config_.server;
+}
+
+faucet& server_node::faucet() NOEXCEPT
+{
+    return faucet_;
 }
 
 // Sequences.
