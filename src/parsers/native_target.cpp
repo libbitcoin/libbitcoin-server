@@ -584,6 +584,18 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
 
         method = name;
     }
+    else if (target == "faucet")
+    {
+        if (segment == segments.size())
+        {
+            method = "faucet_balance";
+        }
+        else
+        {
+            params["payee"] = std::string{ segments[segment++] };
+            method = "faucet";
+        }
+    }
     else
     {
         return error::invalid_target;

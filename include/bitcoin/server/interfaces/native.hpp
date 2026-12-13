@@ -99,7 +99,10 @@ struct native_methods
         method<"txs_confirmed", uint8_t, uint8_t>{ "version", "media" },
         method<"txs_confirmed_details", uint8_t, uint8_t>{ "version", "media" },
         method<"txs_unconfirmed", uint8_t, uint8_t>{ "version", "media" },
-        method<"txs_unconfirmed_details", uint8_t, uint8_t>{ "version", "media" }
+        method<"txs_unconfirmed_details", uint8_t, uint8_t>{ "version", "media" },
+
+        method<"faucet", uint8_t, uint8_t, string_t>{ "version", "media", "payee" },
+        method<"faucet_balance", uint8_t, uint8_t>{ "version", "media" }
     };
 
     template <typename... Args>
@@ -179,6 +182,9 @@ struct native_methods
     using txs_confirmed_details = at<56>;
     using txs_unconfirmed = at<57>;
     using txs_unconfirmed_details = at<58>;
+
+    using faucet = at<59>;
+    using faucet_balance = at<60>;
 };
 
 /// ?format=data|text|json (via query string).
@@ -296,6 +302,9 @@ struct native_methods
 /// /v1/txs[/details] {all txs, not implemented}
 /// /v1/txs/confirmed[/details] {not implemented}
 /// /v1/txs/unconfirmed[/details] {confirmable pooled txs}
+
+/// /v1/faucet {spendable and immature balance of the faucet}
+/// /v1/faucet/[address] {post, hash of the tx paying the address}
 
 } // namespace interface
 } // namespace server

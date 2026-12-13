@@ -31,6 +31,8 @@ import { WeakBranchBadge } from '@/components/branch-notice';
 import { Spinner } from '@/components/spinner';
 import QRCode from 'react-qr-code';
 import { CopyButton } from '@/components/copy-button';
+import { FaucetCard } from '@/components/faucet-card';
+import { coinUnit } from '@/lib/wallet';
 import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
   addressPath,
@@ -84,6 +86,7 @@ export function DashboardPage() {
     refetch: retryConfiguration,
   } = useServerConfiguration();
   const donateAddress = donateClosed ? undefined : configuration?.donateAddress;
+  const faucet = configuration?.faucet;
   const {
     data: blocks,
     isLoading: blocksLoading,
@@ -125,7 +128,9 @@ export function DashboardPage() {
         <SocketStatus />
       </header>
 
-      <section className={`grid gap-4 sm:grid-cols-2 ${donateAddress ? 'xl:grid-cols-4' : 'xl:grid-cols-6'}`}>
+      <section
+        className={`grid gap-4 sm:grid-cols-2 ${donateAddress || faucet ? 'xl:grid-cols-4' : 'xl:grid-cols-6'}`}
+      >
         {donateAddress && (
           <Donate
             address={donateAddress}
@@ -136,6 +141,9 @@ export function DashboardPage() {
               setDonateClosed(true);
             }}
           />
+        )}
+        {faucet && configuration && (
+          <FaucetCard faucet={faucet} unit={coinUnit(configuration.coin, configuration.network)} />
         )}
         <OverviewCard
           label="Top Block"

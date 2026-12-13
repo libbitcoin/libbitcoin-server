@@ -149,6 +149,10 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_txs_confirmed_details, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed_details, _1, _2, _3, _4);
+
+    // Faucet methods.
+    SUBSCRIBE_NATIVE(handle_post_faucet, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_get_faucet_balance, _1, _2, _3, _4);
     protocol_html::start();
 }
 
@@ -171,7 +175,7 @@ std::string protocol_native::allowed(
     if (to_target(model, request.target()))
         return protocol_html::allowed(request);
 
-    return takes_body(model.method) ? "POST" : "GET";
+    return is_post(model.method) ? "POST" : "GET";
 }
 
 // Handle post method.
@@ -216,7 +220,7 @@ void protocol_native::handle_receive_post(const code& ec,
         return;
     }
 
-    if (!takes_body(model.method))
+    if (!is_post(model.method))
     {
         send_method_not_allowed();
         return;
@@ -235,20 +239,23 @@ void protocol_native::handle_receive_post(const code& ec,
         return;
     }
 
-    const auto& body = post->body();
-    chain::transaction::cptr tx{};
-    if (body.contains<http::string_value>())
-        tx = to_transaction(body.get<http::string_value>());
-    else if (body.contains<http::data_value>())
-        tx = to_transaction(body.get<http::data_value>());
-
-    if (!tx)
+    if (takes_body(model.method))
     {
-        send_bad_request();
-        return;
-    }
+        const auto& body = post->body();
+        chain::transaction::cptr tx{};
+        if (body.contains<http::string_value>())
+            tx = to_transaction(body.get<http::string_value>());
+        else if (body.contains<http::data_value>())
+            tx = to_transaction(body.get<http::data_value>());
 
-    std::get<rpc::object_t>(model.params.value())["transaction"] = tx;
+        if (!tx)
+        {
+            send_bad_request();
+            return;
+        }
+
+        std::get<rpc::object_t>(model.params.value())["transaction"] = tx;
+    }
 
     // The credential may be restricted to a subset of interface methods.
     if (!permitted(model.method))
@@ -284,7 +291,7 @@ bool protocol_native::try_dispatch_object(const http::request& request) NOEXCEPT
         return true;
     }
 
-    if (takes_body(model.method))
+    if (is_post(model.method))
     {
         send_method_not_allowed();
         return true;
@@ -588,6 +595,11 @@ bool protocol_native::takes_body(const std::string& method) NOEXCEPT
     return
         method == interface::tx_broadcast::name ||
         method == interface::tx_test::name;
+}
+
+bool protocol_native::is_post(const std::string& method) NOEXCEPT
+{
+    return takes_body(method) || method == interface::faucet::name;
 }
 
 // An address of the target is resolved to its output script hash.
