@@ -636,9 +636,12 @@ export function useAddressTransactions(address: string, turbo: boolean) {
 }
 
 export function useTransactionOutputSpends(txid: string, outputIndices: number[]) {
+  const queryClient = useQueryClient();
   return useBlockchainQuery<TransactionOutputSpend[]>({
     queryKey: ['transaction', txid, 'outputSpends', outputIndices],
-    queryFn: (client) => client.getTransactionOutputSpends(txid, outputIndices),
+    // A reorg resets these, so a confirmed spend is kept until then.
+    queryFn: (client, { queryKey }) =>
+      client.getTransactionOutputSpends(txid, outputIndices, queryClient.getQueryData(queryKey)),
     enabled: Boolean(txid.trim()) && outputIndices.length > 0,
     blockRefresh: 'always',
   });
@@ -807,11 +810,12 @@ export function BlockchainEventCacheUpdater() {
       if (event.contiguous) {
         updateLatestBlocksCache(queryClient, queryScope, event.payload);
       } else {
-        // Discard both summaries before publishing the new height. A background
-        // invalidation would keep displaying the old confirmation on failure.
+        // Discard what a reorg changes before publishing the new height. A
+        // background invalidation would keep displaying the old state on failure.
         void queryClient.resetQueries({
           queryKey: [queryScope, 'transaction'],
-          predicate: (query) => query.meta?.blockRefresh === 'while-unconfirmed',
+          predicate: (query) =>
+            query.meta?.blockRefresh === 'while-unconfirmed' || query.queryKey[3] === 'outputSpends',
         });
         reconcileLatestBlocks(queryClient, queryScope, client, event.payload);
       }

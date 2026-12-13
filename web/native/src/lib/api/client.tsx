@@ -344,10 +344,12 @@ export interface BlockchainClient {
   getPrunedInputs(txid: string): Promise<TransactionInput[]>;
   getTransactionInputScriptHex(txid: string, inputIndex: number): Promise<string>;
   getTransactionOutputScriptHex(txid: string, outputIndex: number): Promise<string>;
-  /** Spend status for known outputs; failed lookups must never be reported as unspent. */
+  /** Spend status for known outputs; failed lookups must never be reported as unspent.
+   * Outputs known to be spent by a confirmed tx are not looked up again. */
   getTransactionOutputSpends(
     txid: string,
-    outputIndices: number[]
+    outputIndices: number[],
+    known?: TransactionOutputSpend[]
   ): Promise<TransactionOutputSpend[]>;
   getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs>;
   /** Every output received by the address, spent or not. */

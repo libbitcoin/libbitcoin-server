@@ -629,17 +629,24 @@ async function resolveBlockPath(baseUrl: string, hashOrHeight: string, turbo?: b
   return { path: `/v1/block/hash/${hashOrHeight}` };
 }
 
+const PREVOUT_CACHE_LIMIT = 10_000;
+
+// Outputs do not change, so those read are kept, up to a limit.
 function createPrevoutResolver(baseUrl: string, turbo?: boolean) {
   const cache = new Map<string, Promise<TxOutputResponse | null>>();
   return (hash: string, index: number) => {
     const key = `${hash}:${String(index)}`;
     const cached = cache.get(key);
     if (cached) return cached;
+    if (cache.size >= PREVOUT_CACHE_LIMIT) cache.clear();
     const promise = fetchJson<TxOutputResponse>(
       baseUrl,
       `/v1/output/${hash}/${String(index)}?format=json`,
       turbo
-    ).catch(() => null);
+    ).catch(() => {
+      cache.delete(key);
+      return null;
+    });
     cache.set(key, promise);
     return promise;
   };
@@ -915,6 +922,7 @@ export function createLibbitcoinClient({
   baseUrl,
   pollIntervalMs = 15000,
 }: LibbitcoinClientOptions): BlockchainClient {
+  const resolvePrevout = createPrevoutResolver(baseUrl);
   const listeners = new Set<BlockchainEventHandler>();
   const transactionListeners = new Set<(txid: string) => void>();
   let templateWatchers = 0;
@@ -1687,20 +1695,18 @@ export function createLibbitcoinClient({
 
     async getTransaction(txid: string): Promise<TransactionSummary> {
       const networkParams = await resolveNetworkParams();
-      const tx = await fetchJson<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`);
-      const resolvePrevout = createPrevoutResolver(baseUrl);
-      const prevoutsPromise = mapWithConcurrency(tx.inputs, REQUEST_CONCURRENCY, (input) => {
+      // Sent together, so the tx header query's same reads are shared.
+      const [tx, header, tip, details] = await Promise.all([
+        fetchJson<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`),
+        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
+        fetchTopHeightCached(baseUrl).catch(() => null),
+        tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
+      ]);
+      const prevouts = await mapWithConcurrency(tx.inputs, REQUEST_CONCURRENCY, (input) => {
         const isCoinbase = /^0{64}$/u.test(input.point.hash);
         if (isCoinbase) return Promise.resolve(null);
         return resolvePrevout(input.point.hash, input.point.index);
       });
-
-      const [header, tip, details, prevouts] = await Promise.all([
-        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
-        fetchTopHeightCached(baseUrl).catch(() => null),
-        tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
-        prevoutsPromise,
-      ]);
       if (typeof tip === 'number') {
         lastHeight = Math.max(lastHeight ?? 0, tip);
       }
@@ -1726,7 +1732,6 @@ export function createLibbitcoinClient({
         baseUrl,
         `/v1/input/${txid}?format=json`
       );
-      const resolvePrevout = createPrevoutResolver(baseUrl);
       const prevouts = await mapWithConcurrency(inputs, REQUEST_CONCURRENCY, (input) =>
         resolvePrevout(input.point.hash, input.point.index)
       );
@@ -1739,9 +1744,13 @@ export function createLibbitcoinClient({
     // its block, details and outputs. Its inputs are of the whole tx.
     async getTransactionHeader(txid: string): Promise<TransactionSummary> {
       const networkParams = await resolveNetworkParams();
+      // The outputs are of the tx where it is whole, shared with the tx query.
+      const outputsPromise = fetchJsonOrNullOnNotFound<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`).then(
+        (tx) => tx?.outputs ?? fetchJson<TxOutputResponse[]>(baseUrl, `/v1/output/${txid}?format=json`)
+      );
       const [details, outputs, header, tip] = await Promise.all([
         fetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
-        fetchJson<TxOutputResponse[]>(baseUrl, `/v1/output/${txid}?format=json`),
+        outputsPromise,
         fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
         fetchTopHeightCached(baseUrl).catch(() => null),
       ]);
@@ -1790,8 +1799,11 @@ export function createLibbitcoinClient({
       return raw.trim();
     },
 
-    getTransactionOutputSpends(txid, outputIndices): Promise<TransactionOutputSpend[]> {
+    getTransactionOutputSpends(txid, outputIndices, known): Promise<TransactionOutputSpend[]> {
+      const spent = new Map(known?.filter((spend) => spend.status === 'spent').map((spend) => [spend.outputIndex, spend]));
       return mapWithConcurrency(outputIndices, SPENDER_LOOKUP_CONCURRENCY, async (outputIndex) => {
+        const confirmed = spent.get(outputIndex);
+        if (confirmed) return confirmed;
         try {
           const spenders = await fetchOutputSpenders(baseUrl, txid, outputIndex);
           if (spenders.length === 0) return { outputIndex, status: 'unspent' };
