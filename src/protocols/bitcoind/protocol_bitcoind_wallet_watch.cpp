@@ -1553,7 +1553,11 @@ void protocol_bitcoind_wallet::scan_wallet(const std::string& name,
     scan->depth = depth;
     scan->complete = std::move(handler);
     for (const auto& entry: wallets_.at(name).descriptors)
-        scan->account.branches.emplace_back(entry.descriptor);
+        scan->account.branches.push_back(
+        {
+            .descriptor = entry.descriptor,
+            .next = entry.next
+        });
 
     PARALLEL(do_scan_wallet, scan, gate());
 }
@@ -1724,7 +1728,11 @@ void protocol_bitcoind_wallet::read_history(const std::string& name,
     scan->complete = BIND(send_scan_result, _1, _2);
 
     for (const auto& entry: wallets_.at(name).descriptors)
-        scan->account.branches.emplace_back(entry.descriptor);
+        scan->account.branches.push_back(
+        {
+            .descriptor = entry.descriptor,
+            .next = entry.next
+        });
 
     PARALLEL(do_scan_wallet, scan, gate());
 }
