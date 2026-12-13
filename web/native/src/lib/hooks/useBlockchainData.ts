@@ -200,10 +200,12 @@ function useBlockchainQuery<T>({
   });
 }
 
+// Kept current by block events, so never stale.
 export function useLatestBlocks(limit = 10) {
   return useBlockchainQuery<BlockSummary[]>({
     queryKey: ['blocks', 'latest', { limit }],
     queryFn: (client) => client.getLatestBlocks(limit),
+    staleTime: Infinity,
   });
 }
 
