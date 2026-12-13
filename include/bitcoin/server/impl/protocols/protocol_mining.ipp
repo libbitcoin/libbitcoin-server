@@ -53,6 +53,13 @@ void CLASS::stopping(const code& ec) NOEXCEPT
     base::stopping(ec);
 }
 
+TEMPLATE
+void CLASS::refuse_rig(rig&, const code& ec) NOEXCEPT
+{
+    BC_ASSERT(this->stranded());
+    this->stop(ec);
+}
+
 // Shares.
 // ----------------------------------------------------------------------------
 

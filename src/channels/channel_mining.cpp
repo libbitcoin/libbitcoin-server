@@ -63,13 +63,8 @@ void channel_mining::start_mining(notifier& sink) NOEXCEPT
 void channel_mining::stop_mining() NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
-    if (active_.exchange(false))
-        session_->demand_template(false);
-
     rigs_.clear();
-    decay_timer_->stop();
-    easy_timer_->stop();
-    sign_timer_->stop();
+    stop_jobs();
     session_->unsubscribe_chase(key_);
     key_ = {};
     sink_ = nullptr;
@@ -295,6 +290,8 @@ void channel_mining::remove_rig(uint32_t id) NOEXCEPT
     }
 
     rigs_.erase(it);
+    if (rigs_.empty())
+        stop_jobs();
 }
 
 rig::ptr channel_mining::find_rig(uint32_t id) const NOEXCEPT
@@ -323,8 +320,7 @@ bool channel_mining::handle_chase(const code&,
 
     if (node::to_chase(value) == node::chase::template_ &&
         active_.load(std::memory_order_relaxed))
-        session_->get_template(false,
-            std::bind(&channel_mining::handle_template, self(), _1, _2));
+        get_template({});
 
     return true;
 }
@@ -371,35 +367,79 @@ void channel_mining::start_jobs() NOEXCEPT
         start_signing();
     }
 
+    get_template(channel_.gate());
+}
+
+// private
+void channel_mining::stop_jobs() NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    if (active_.exchange(false))
+        session_->demand_template(false);
+
+    decay_timer_->stop();
+    easy_timer_->stop();
+    sign_timer_->stop();
+}
+
+// private
+// A rig without a job awaits its reply, which is the refusal.
+void channel_mining::refuse_rigs(const code& ec) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
+    const auto it = std::ranges::find_if(rigs_, [](const auto& entry) NOEXCEPT
+    {
+        return !entry.second->current();
+    });
+
+    if (it == rigs_.end())
+        channel_.stop(ec);
+    else
+        sink_->refuse_rig(*it->second, ec);
+}
+
+// private
+void channel_mining::get_template(const gate_ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(channel_.stranded());
     session_->get_template(false,
-        std::bind(&channel_mining::handle_template, self(), _1, _2));
+        std::bind(&channel_mining::handle_template, self(), _1, _2, gate));
 }
 
 // private
 void channel_mining::handle_template(const code& ec,
-    const node::block_template::cptr& held) NOEXCEPT
+    const node::block_template::cptr& held, const gate_ptr& gate) NOEXCEPT
 {
     if (channel_.stopped())
         return;
 
     network::io::post(channel_.strand(),
-        std::bind(&channel_mining::do_template, self(), ec, held));
+        std::bind(&channel_mining::do_template, self(), ec, held, gate));
 }
 
 // private
+// The node is not current, so rigs are stopped and new rigs are refused.
 void channel_mining::do_template(const code& ec,
-    const node::block_template::cptr& held) NOEXCEPT
+    const node::block_template::cptr& held, const gate_ptr& gate) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
     using namespace system::chain;
 
-    if (channel_.stopped() || ec)
+    if (channel_.stopped())
+        return;
+
+    if (ec == node::error::pooling_disabled)
+    {
+        refuse_rigs(ec);
+        return;
+    }
+
+    if (ec)
         return;
 
     if (held->previous != session_->archive().get_top_confirmed_hash())
     {
-        session_->get_template(false,
-            std::bind(&channel_mining::handle_template, self(), _1, _2));
+        get_template(gate);
         return;
     }
 

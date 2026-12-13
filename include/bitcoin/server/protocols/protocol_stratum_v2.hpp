@@ -73,6 +73,9 @@ protected:
     void send_job(rig& rig, const job::cptr& job,
         bool clean) NOEXCEPT override;
 
+    /// Fail the open, then drop the connection.
+    void refuse_rig(rig& rig, const code& ec) NOEXCEPT override;
+
     /// Handlers.
     virtual bool handle_receive_open_standard_mining_channel(const code& ec,
         const open_standard_mining_channel::cptr& message) NOEXCEPT;

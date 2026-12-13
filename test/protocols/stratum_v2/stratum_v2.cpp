@@ -1171,3 +1171,32 @@ BC_AUTO_TEST_CASE(stratum_v2__submit_shares_extended__prior_block_job__stale_sha
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(stratum_v2_not_current_tests, stratum_v2_not_current_setup_fixture)
+
+BC_AUTO_TEST_CASE(stratum_v2__open_standard_mining_channel__not_current__not_current_dropped)
+{
+    const auto ready = setup();
+    open_standard(user());
+    const auto error = receive_message<open_mining_channel_error>();
+    const auto dropped = receive();
+    BC_REQUIRE(ready);
+    BC_REQUIRE(error);
+    BC_REQUIRE_EQUAL(error->error_code, "not-current");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_AUTO_TEST_CASE(stratum_v2__open_extended_mining_channel__not_current__not_current_dropped)
+{
+    const auto ready = setup();
+    open_extended(user());
+    const auto error = receive_message<open_mining_channel_error>();
+    const auto dropped = receive();
+    BC_REQUIRE(ready);
+    BC_REQUIRE(error);
+    BC_REQUIRE_EQUAL(error->request_id, 7u);
+    BC_REQUIRE_EQUAL(error->error_code, "not-current");
+    BC_REQUIRE(dropped.empty());
+}
+
+BC_AUTO_TEST_SUITE_END()

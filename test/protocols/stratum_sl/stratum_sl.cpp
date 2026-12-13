@@ -814,4 +814,14 @@ BC_FIXTURE_TEST_CASE(stratum_sl__open__coinbase_tag__template_graffiti_confirmed
     BC_REQUIRE_EQUAL(hash, mined.second);
 }
 
+BC_FIXTURE_TEST_CASE(stratum_sl__register__not_current__rejected_dropped, stratum_sl_not_current_setup_fixture)
+{
+    const auto response = register_identity(address(0x01));
+    const auto dropped = receive();
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == register_status::rejected);
+    BC_REQUIRE_EQUAL(response->reject_reason, "not-current");
+    BC_REQUIRE(dropped.empty());
+}
+
 BC_AUTO_TEST_SUITE_END()

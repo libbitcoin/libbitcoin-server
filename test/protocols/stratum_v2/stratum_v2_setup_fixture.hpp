@@ -174,6 +174,22 @@ struct stratum_v2_ten_block_setup_fixture
     }
 };
 
+/// As ten block, with a currency window, so the node is not current.
+struct stratum_v2_not_current_setup_fixture
+  : stratum_v2_setup_fixture
+{
+    inline stratum_v2_not_current_setup_fixture()
+      : stratum_v2_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.node.currency_window_minutes = 1;
+        })
+    {
+    }
+};
+
 /// As ten block, signing signet solutions, so an extended rig rolls nothing.
 struct stratum_v2_signed_setup_fixture
   : stratum_v2_setup_fixture

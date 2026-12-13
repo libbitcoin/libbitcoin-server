@@ -99,6 +99,9 @@ protected:
     /// Retarget the rig for its accepted share (requires strand).
     void retarget(rig& rig) NOEXCEPT;
 
+    /// Stop the channel, as the miner has no refusal of the rig.
+    void refuse_rig(rig& rig, const code& ec) NOEXCEPT override;
+
 private:
     using work = channel_mining::work;
     static bool is_untimely(const code& ec) NOEXCEPT;

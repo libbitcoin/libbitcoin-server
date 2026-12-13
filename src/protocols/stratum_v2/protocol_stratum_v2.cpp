@@ -455,6 +455,25 @@ void protocol_stratum_v2::handle_dropped(const code& ec,
 // Jobs.
 // ----------------------------------------------------------------------------
 
+void protocol_stratum_v2::refuse_rig(rig& rig, const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    auto& state = static_cast<v2_rig&>(rig);
+    if (!state.opening.has_value())
+    {
+        stop(ec);
+        return;
+    }
+
+    const open_mining_channel_error error
+    {
+        state.opening.value(), "not-current"
+    };
+
+    state.opening.reset();
+    SEND(error, handle_dropped, _1, ec);
+}
+
 // A clean job is a future job, activated by its previous block.
 void protocol_stratum_v2::send_job(rig& rig,
     const job::cptr& job, bool clean) NOEXCEPT
