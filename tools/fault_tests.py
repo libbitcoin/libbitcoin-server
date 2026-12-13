@@ -54,6 +54,7 @@ DELIVERY_THREADS = 8
 
 # Interface ports, offset per node.
 ADMIN = 8080
+NATIVE = 8181
 BITCOIND = 8332
 SUBJECT = 20
 PEER = 30
@@ -81,6 +82,9 @@ connections = 16
 
 [admin]
 bind = 127.0.0.1:{admin}
+
+[native]
+bind = 127.0.0.1:{native}
 
 {network}"""
 
@@ -238,7 +242,8 @@ class Node:
         self.config = os.path.join(folder, "bs.cfg")
         with open(self.config, "w") as file:
             file.write(CONFIG.format(folder=folder, bitcoind=self.port,
-                admin=ADMIN + offset, network=network.format(peer=PEER_P2P)))
+                admin=ADMIN + offset, native=NATIVE + offset,
+                network=network.format(peer=PEER_P2P)))
 
     def rpc(self, method, *params, timeout=120):
         return rpc(self.port, method, *params, timeout=timeout)
