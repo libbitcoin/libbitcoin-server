@@ -503,6 +503,27 @@ public:
 
         /// The account descriptors (initialized).
         std::vector<system::wallet::descriptor> accounts{};
+
+        /// Key (wif) that spends the faucet address, empty disables the faucet.
+        std::string faucet_private_key_{};
+
+        /// The faucet key (initialized).
+        system::ec_secret faucet_private_key{};
+
+        /// The faucet payment address, paid by its change (initialized).
+        system::wallet::address faucet_address{};
+
+        /// Satoshis paid by a faucet claim.
+        uint64_t faucet_amount{ 100'000 };
+
+        /// Fee rate of a faucet payment (satoshis per virtual byte).
+        double faucet_fee_rate{ 1.0 };
+
+        /// Minutes between faucet claims of a client or address, zero disables.
+        uint32_t faucet_cooldown_minutes{ 10 };
+
+        /// Satoshis paid by the faucet within a day at most, zero is unlimited.
+        uint64_t faucet_daily_limit{ 10'000'000 };
     };
 
     /// Signet block signing by the mining services.

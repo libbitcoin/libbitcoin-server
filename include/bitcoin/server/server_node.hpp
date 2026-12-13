@@ -22,6 +22,7 @@
 #include <bitcoin/server/configuration.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/sessions/sessions.hpp>
+#include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {
 namespace server {
@@ -68,6 +69,23 @@ public:
     void set_connections(uint8_t service, size_t count) NOEXCEPT override;
     std::vector<size_t> service_connections() const NOEXCEPT override;
 
+    /// Faucet.
+    /// -----------------------------------------------------------------------
+
+    /// Open a claim of the client paying the payee (thread safe).
+    virtual void open_claim(const std::string& client,
+        const system::hash_digest& payee,
+        faucet::open_handler&& handler) NOEXCEPT;
+
+    /// Hold the unspent outputs that fund the open claim (thread safe).
+    virtual void fund_claim(size_t claim,
+        const std::shared_ptr<database::unspent_outputs>& unspent, size_t top,
+        const system::chain::script& payee,
+        faucet::fund_handler&& handler) NOEXCEPT;
+
+    /// Close the open claim, paid or not (thread safe).
+    virtual void close_claim(size_t claim, bool paid) NOEXCEPT;
+
 protected:
     /// Session attachments.
     /// -----------------------------------------------------------------------
@@ -110,9 +128,21 @@ private:
     void start_statsd(const code& ec, const result_handler& handler) NOEXCEPT;
     void start_accounting(const code& ec, const result_handler& handler) NOEXCEPT;
 
+    void do_open_claim(const std::string& client,
+        const system::hash_digest& payee,
+        const faucet::open_handler& handler) NOEXCEPT;
+    void do_fund_claim(size_t claim,
+        const std::shared_ptr<database::unspent_outputs>& unspent, size_t top,
+        const system::chain::script& payee,
+        const faucet::fund_handler& handler) NOEXCEPT;
+    void do_close_claim(size_t claim, bool paid) NOEXCEPT;
+
     // These are thread safe.
     const configuration& config_;
     service_counts connections_{};
+
+    // This is protected by strand.
+    faucet faucet_;
 };
 
 } // namespace server

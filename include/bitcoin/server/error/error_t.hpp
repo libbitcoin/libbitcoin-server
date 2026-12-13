@@ -69,7 +69,13 @@ enum error_t : uint8_t
     maximum_depth,
     wrong_version,
     server_error,
-    max_fee_exceeded
+    max_fee_exceeded,
+
+    /// server (faucet codes)
+    faucet_cooldown,
+    faucet_exhausted,
+    faucet_unfunded,
+    faucet_unsigned
 };
 
 // No current need for error_code equivalence mapping.

@@ -124,6 +124,13 @@ void executor::warn_storage(system::string_list& out) const
         out.emplace_back(BS_STORAGE_NOT_INTERNAL);
 }
 
+void executor::warn_wallet(system::string_list& out) const
+{
+    const auto& address = metadata_.configured.server.wallet.faucet_address;
+    if (address)
+        out.emplace_back(std::format(BS_WALLET_FAUCET_KEY, address.encoded()));
+}
+
 bool executor::prompt_warnings() const
 {
     system::string_list warnings{};
@@ -131,6 +138,7 @@ bool executor::prompt_warnings() const
     warn_memory(warnings);
     warn_space(warnings);
     warn_storage(warnings);
+    warn_wallet(warnings);
     if (warnings.empty())
         return true;
 

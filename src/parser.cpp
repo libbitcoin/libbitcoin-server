@@ -1469,6 +1469,31 @@ options_metadata parser::load_settings() THROWS
         setting<std::vector<std::string>>(&configured.server.wallet.accounts_),
         "An account descriptor of the admin wallet, multiple allowed."
     )
+    (
+        "wallet.faucet_private_key",
+        secret<std::string>(&configured.server.wallet.faucet_private_key_),
+        "The key (wif) of the faucet, paying claims from the unspent outputs of its witness key hash address (a hot wallet), optional."
+    )
+    (
+        "wallet.faucet_amount",
+        setting<uint64_t>(&configured.server.wallet.faucet_amount),
+        "The satoshis paid by a faucet claim, defaults to {}."
+    )
+    (
+        "wallet.faucet_fee_rate",
+        setting<double>(&configured.server.wallet.faucet_fee_rate),
+        "The fee rate of a faucet payment in satoshis per virtual byte, defaults to {}."
+    )
+    (
+        "wallet.faucet_cooldown_minutes",
+        setting<uint32_t>(&configured.server.wallet.faucet_cooldown_minutes),
+        "The minutes between faucet claims of a client or address, defaults to {} (0 disables)."
+    )
+    (
+        "wallet.faucet_daily_limit",
+        setting<uint64_t>(&configured.server.wallet.faucet_daily_limit),
+        "The satoshis paid by the faucet within a day at most, defaults to {} (0 is unlimited)."
+    )
 
     /* [signet] */
     (

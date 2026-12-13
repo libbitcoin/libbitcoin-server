@@ -494,6 +494,8 @@
     "Free disk space: {} GiB."
 #define BS_STORAGE_NOT_INTERNAL \
     "The database is not on an internal solid state drive."
+#define BS_WALLET_FAUCET_KEY \
+    "The node holds the key of the faucet {} (a hot wallet)."
 
 #define BS_LOG_TABLE_HEADER \
     "Log system configuration..."

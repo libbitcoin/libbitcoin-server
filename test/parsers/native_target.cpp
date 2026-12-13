@@ -2104,6 +2104,35 @@ BC_AUTO_TEST_CASE(parsers__native_target__txs_unconfirmed_details_extra__extra_s
     BC_REQUIRE_EQUAL(native_target(out, "/v3/txs/unconfirmed/details/extra"), server::error::extra_segment);
 }
 
+BC_AUTO_TEST_CASE(parsers__native_target__faucet_valid__expected)
+{
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v1/faucet/bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"));
+    BC_REQUIRE_EQUAL(request.method, "faucet");
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(object.size(), 2u);
+    BC_REQUIRE_EQUAL(std::get<uint8_t>(object.at("version").value()), 1u);
+    BC_REQUIRE_EQUAL(std::get<string_t>(object.at("payee").value()), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4");
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__faucet_balance_valid__expected)
+{
+    request_t request{};
+    BC_REQUIRE(!native_target(request, "/v1/faucet"));
+    BC_REQUIRE_EQUAL(request.method, "faucet_balance");
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(object.size(), 1u);
+    BC_REQUIRE_EQUAL(std::get<uint8_t>(object.at("version").value()), 1u);
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__faucet_extra_segment__extra_segment)
+{
+    request_t out{};
+    BC_REQUIRE_EQUAL(native_target(out, "/v1/faucet/address/extra"), server::error::extra_segment);
+}
+
 BC_AUTO_TEST_CASE(parsers__native_target__template_missing_height__missing_height)
 {
     request_t out{};

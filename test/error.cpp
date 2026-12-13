@@ -290,6 +290,44 @@ BC_AUTO_TEST_CASE(error_t__code__max_fee_exceeded__true_expected_message)
     BC_REQUIRE_EQUAL(ec.message(), "max_fee_exceeded");
 }
 
+// server (faucet codes)
+
+BC_AUTO_TEST_CASE(error_t__code__faucet_cooldown__true_expected_message)
+{
+    constexpr auto value = error::faucet_cooldown;
+    const auto ec = code(value);
+    BC_REQUIRE(ec);
+    BC_REQUIRE(ec == value);
+    BC_REQUIRE_EQUAL(ec.message(), "faucet_cooldown");
+}
+
+BC_AUTO_TEST_CASE(error_t__code__faucet_exhausted__true_expected_message)
+{
+    constexpr auto value = error::faucet_exhausted;
+    const auto ec = code(value);
+    BC_REQUIRE(ec);
+    BC_REQUIRE(ec == value);
+    BC_REQUIRE_EQUAL(ec.message(), "faucet_exhausted");
+}
+
+BC_AUTO_TEST_CASE(error_t__code__faucet_unfunded__true_expected_message)
+{
+    constexpr auto value = error::faucet_unfunded;
+    const auto ec = code(value);
+    BC_REQUIRE(ec);
+    BC_REQUIRE(ec == value);
+    BC_REQUIRE_EQUAL(ec.message(), "faucet_unfunded");
+}
+
+BC_AUTO_TEST_CASE(error_t__code__faucet_unsigned__true_expected_message)
+{
+    constexpr auto value = error::faucet_unsigned;
+    const auto ec = code(value);
+    BC_REQUIRE(ec);
+    BC_REQUIRE(ec == value);
+    BC_REQUIRE_EQUAL(ec.message(), "faucet_unsigned");
+}
+
 // bitcoind::parameter_error
 
 BC_AUTO_TEST_CASE(error_t__bitcoind_parameter_error__mistyped__type_error)

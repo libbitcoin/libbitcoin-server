@@ -18,6 +18,7 @@
  */
 #include <bitcoin/server/configuration.hpp>
 
+#include <cmath>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/settings.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
@@ -130,6 +131,35 @@ code configuration::initialize_wallet() NOEXCEPT
             return failed();
 
         wallet.accounts.push_back(watched);
+    }
+
+    // The faucet pays from and to the witness key hash address of its key.
+    wallet.faucet_private_key = {};
+    wallet.faucet_address = {};
+    if (!wallet.faucet_private_key_.empty())
+    {
+        const system::wallet::ec_private key
+        {
+            wallet.faucet_private_key_, prefix.versions()
+        };
+
+        if (!key || !key.compressed() || is_zero(wallet.faucet_amount) ||
+            !std::isfinite(wallet.faucet_fee_rate) ||
+            std::signbit(wallet.faucet_fee_rate))
+            return failed();
+
+        using script = system::chain::script;
+        const auto hash = system::bitcoin_short_hash(key.to_public().point());
+        const auto output = script::to_pay_witness_key_hash_pattern(hash);
+        wallet.faucet_address = system::wallet::address
+        {
+            to_address(output, prefix.p2kh, prefix.p2sh, prefix.p2w)
+        };
+
+        if (!wallet.faucet_address)
+            return failed();
+
+        wallet.faucet_private_key = key.secret();
     }
 
     return error::success;

@@ -56,6 +56,26 @@ const node::chaser_metrics& session::metrics() const NOEXCEPT
     return node_.metrics();
 }
 
+void session::open_claim(const std::string& client,
+    const system::hash_digest& payee,
+    faucet::open_handler&& handler) const NOEXCEPT
+{
+    node_.open_claim(client, payee, std::move(handler));
+}
+
+void session::fund_claim(size_t claim,
+    const std::shared_ptr<database::unspent_outputs>& unspent, size_t top,
+    const system::chain::script& payee,
+    faucet::fund_handler&& handler) const NOEXCEPT
+{
+    node_.fund_claim(claim, unspent, top, payee, std::move(handler));
+}
+
+void session::close_claim(size_t claim, bool paid) const NOEXCEPT
+{
+    node_.close_claim(claim, paid);
+}
+
 void session::get_snapshot(
     node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT
 {

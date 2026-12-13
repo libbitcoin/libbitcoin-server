@@ -141,6 +141,7 @@
 #include <bitcoin/server/utilities/chain.hpp>
 #include <bitcoin/server/utilities/coinbase.hpp>
 #include <bitcoin/server/utilities/electrum_version.hpp>
+#include <bitcoin/server/utilities/faucet.hpp>
 #include <bitcoin/server/utilities/merkle.hpp>
 #include <bitcoin/server/utilities/mining_view.hpp>
 #include <bitcoin/server/utilities/native_watcher.hpp>
