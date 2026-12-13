@@ -323,7 +323,7 @@ void protocol_admin::handle_get_metrics(const code& ec,
         return;
     }
 
-    get_snapshot(BIND(handle_snapshot, _1, _2, media));
+    get_snapshot(BIND(handle_snapshot, _1, _2, media, gate()));
 }
 
 // Event handlers.
@@ -453,14 +453,15 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
 }
 
 void protocol_admin::handle_snapshot(const code& ec,
-    const snapshot_cptr& snapshot, uint8_t media) NOEXCEPT
+    const snapshot_cptr& snapshot, uint8_t media,
+    const gate_t::ptr& gate) NOEXCEPT
 {
-    POST(do_snapshot, ec, snapshot, media);
+    POST(do_snapshot, ec, snapshot, media, gate);
 }
 
 // There is no snapshot until the first collection completes.
 void protocol_admin::do_snapshot(const code& ec,
-    const snapshot_cptr& snapshot, uint8_t media) NOEXCEPT
+    const snapshot_cptr& snapshot, uint8_t media, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 

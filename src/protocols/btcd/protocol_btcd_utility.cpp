@@ -377,12 +377,12 @@ void protocol_btcd::handle_node(const code& ec, btcd_interface::node,
         const auto reason = drop ? network::error::channel_dropped :
             network::error::channel_stopped;
 
-        const auto complete = emplace_shared<terminator::race>(
-            BIND(handle_stopped, _1, gate()));
-
         using endpoint = network::config::endpoint;
         const auto channel_id = numeric ? identifier : zero;
         const auto peer = numeric ? endpoint{} : endpoint{ target };
+        const auto complete = emplace_shared<terminator::race>(
+            BIND(handle_stopped, _1, gate()));
+
         BROADCAST(terminator, to_shared<terminator>(complete, reason,
             channel_id, peer));
     }

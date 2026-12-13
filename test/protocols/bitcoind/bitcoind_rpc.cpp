@@ -3387,6 +3387,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__addnode__remove_no_channels__node_not_added)
     BC_REQUIRE(has_code(rpc("addnode", R"(["127.0.0.1:8333","remove"])"), -24));
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__addnode__remove_malformed__one_invalid_parameter)
+{
+    const auto removed = rpc("addnode", R"(["foo.bar:foobar:42","remove"])");
+    const auto next = rpc("getblockcount");
+    BC_REQUIRE(has_code(removed, -8));
+    BC_REQUIRE(!has_error(next));
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__addnode__bad_command__invalid)
 {
     const auto response = rpc("addnode", "[\"127.0.0.1:8333\", \"nonsense\"]");

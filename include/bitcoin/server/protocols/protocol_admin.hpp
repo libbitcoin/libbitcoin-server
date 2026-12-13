@@ -120,9 +120,9 @@ private:
     static system::json::value to_json(
         const metric_families& families) NOEXCEPT;
     void handle_snapshot(const code& ec, const snapshot_cptr& snapshot,
-        uint8_t media) NOEXCEPT;
+        uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
     void do_snapshot(const code& ec, const snapshot_cptr& snapshot,
-        uint8_t media) NOEXCEPT;
+        uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
     void send_metrics(const snapshot_t& values, uint8_t media) NOEXCEPT;
 
     // These are thread safe.
