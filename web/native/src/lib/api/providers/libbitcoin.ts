@@ -50,7 +50,6 @@ interface LibbitcoinClientOptions {
   pollIntervalMs?: number;
 }
 
-const TRANSACTION_PAGE_SIZE = 25;
 // Bounds parallel node requests for multi-item fetches (block lists, tx pages,
 // prevout resolution) so bursts don't overwhelm the embedded node.
 const REQUEST_CONCURRENCY = 8;
@@ -215,20 +214,6 @@ const feesSchema = z.object({
     .optional()
     .transform((value) => value ?? null),
 });
-
-const templateSchema = z.array(
-  z.object({
-    segregated: z.boolean(),
-    nominal: z.number(),
-    maximal: z.number(),
-    weight: z.number(),
-    virtual: z.number(),
-    value: z.number(),
-    spend: z.number(),
-    fee: z.number(),
-    cluster: z.number(),
-  })
-);
 
 const hashesSchema = z.array(z.string());
 
@@ -667,36 +652,6 @@ async function fetchBlockTx(baseUrl: string, path: string, index: number, turbo?
 function feeRate(details: TxDetailsResponse): number | null {
   if (typeof details.fee !== 'number' || details.virtual === 0) return null;
   return details.fee / details.virtual;
-}
-
-interface PrunedBlockTransactions {
-  hashes: string[];
-  details: TemplateTransaction[];
-}
-
-// A pruned tx is not provided whole, so its row is of its block's txs and their
-// details, all but its input scripts and witnesses being provided.
-function toPrunedSummary(
-  hash: string,
-  detail: TemplateTransaction,
-  block: { height: number; hash: string; tip: number }
-): TransactionSummary {
-  return {
-    txid: hash,
-    hash,
-    status: 'confirmed',
-    confirmations: block.tip - block.height + 1,
-    blockHeight: block.height,
-    blockHash: block.hash,
-    feeSats: detail.fee,
-    feeRate: detail.virtual === 0 ? null : detail.fee / detail.virtual,
-    size: detail.maximal,
-    weight: detail.weight,
-    totalInput: detail.value,
-    totalOutput: detail.spend,
-    inputs: [],
-    outputs: [],
-  };
 }
 
 async function fetchBlockTransactionPositions(
@@ -1470,29 +1425,6 @@ export function createLibbitcoinClient({
   }
 
 
-  // The txs and details of the last pruned block listed, for its pages.
-  const prunedBlocks = new Map<string, Promise<PrunedBlockTransactions>>();
-  function fetchPrunedBlock(hash: string): Promise<PrunedBlockTransactions> {
-    const cached = prunedBlocks.get(hash);
-    if (cached) return cached;
-
-    const path = `/v1/block/hash/${hash}`;
-    const promise = Promise.all([
-      fetchJson<unknown>(baseUrl, `${path}/txs?format=json`),
-      fetchJson<unknown>(baseUrl, `${path}/txs/details?format=json`),
-    ]).then(([hashes, details]) => ({
-      hashes: hashesSchema.parse(hashes),
-      details: templateSchema.parse(details),
-    }));
-
-    prunedBlocks.clear();
-    prunedBlocks.set(hash, promise);
-    promise.catch(() => {
-      prunedBlocks.delete(hash);
-    });
-
-    return promise;
-  }
   return {
     metadata: {
       label: 'Server',
@@ -1668,80 +1600,22 @@ export function createLibbitcoinClient({
       };
     },
 
-    async getBlockTransactions(
-      hashOrHeight: string,
-      startIndex = 0
-    ): Promise<TransactionSummary[]> {
+    async getBlockCoinbase(hashOrHeight: string): Promise<TransactionSummary | null> {
       const networkParams = await resolveNetworkParams();
       const { path } = await resolveBlockPath(baseUrl, hashOrHeight);
-      const [header, tip, context] = await Promise.all([
+      const [header, tip, [coinbase]] = await Promise.all([
         fetchJson<BlockHeaderResponse>(baseUrl, `${path}/header?format=json`),
         fetchTopHeightCached(baseUrl),
-        tryFetchJson<unknown>(baseUrl, `${path}/header/context?format=json`),
+        fetchBlockTransactionPositions(baseUrl, path, [0], true),
       ]);
       lastHeight = Math.max(lastHeight ?? 0, tip);
-
-      const count = extractHeaderContextState(context)?.count;
-      if (typeof count === 'number' && startIndex >= count) return [];
-
-      const toRow = (tx: TxResponse, detail: TxDetailsResponse | null) => {
-        const mapped = mapTransaction(
-          tx,
-          [], // No prevouts
-          networkParams,
-          {
-            blockHeight: header.height,
-            blockHash: header.hash,
-            tipHeight: tip,
-            timestamp: header.timestamp,
-          },
-          typeof detail?.fee === 'number' ? detail.fee : undefined
-        );
-        return applyTxDetails(mapped, detail);
-      };
-
-      // The txs of a pruned block are not provided whole, other than its coinbase.
-      const { pruned } = await ensureConfiguration();
-      if (pruned !== undefined && header.height <= pruned) {
-        const block = { height: header.height, hash: header.hash, tip };
-        const { hashes, details } = await fetchPrunedBlock(header.hash);
-        const end = Math.min(startIndex + TRANSACTION_PAGE_SIZE, hashes.length);
-        const rows = hashes
-          .slice(startIndex, end)
-          .map((hash, idx) => toPrunedSummary(hash, details[startIndex + idx], block));
-        if (startIndex > 0 || rows.length === 0) return rows;
-
-        const [coinbase] = await fetchBlockTransactionPositions(baseUrl, path, [0], true);
-        if (coinbase === undefined) return rows;
-        const detail = await tryFetchJson<TxDetailsResponse>(
-          baseUrl,
-          `/v1/tx/${coinbase.hash}/details?format=json`
-        );
-        return [toRow(coinbase, detail), ...rows.slice(1)];
-      }
-
-      const endExclusive =
-        typeof count === 'number'
-          ? Math.min(startIndex + TRANSACTION_PAGE_SIZE, count)
-          : startIndex + TRANSACTION_PAGE_SIZE;
-      const positions = Array.from(
-        { length: Math.max(0, endExclusive - startIndex) },
-        (_, idx) => startIndex + idx
-      );
-
-      const rawTxs = await fetchBlockTransactionPositions(
-        baseUrl,
-        path,
-        positions,
-        typeof count !== 'number'
-      );
-      if (rawTxs.length === 0) return [];
-
-      const details = await mapWithConcurrency(rawTxs, REQUEST_CONCURRENCY, (tx) =>
-        tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${tx.hash}/details?format=json`)
-      );
-
-      return rawTxs.map((tx, idx) => toRow(tx, details[idx]));
+      if (coinbase === undefined) return null;
+      return mapTransaction(coinbase, [], networkParams, {
+        blockHeight: header.height,
+        blockHash: header.hash,
+        tipHeight: tip,
+        timestamp: header.timestamp,
+      });
     },
 
     async getBlockTransactionDetails(

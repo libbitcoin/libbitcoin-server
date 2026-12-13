@@ -14,6 +14,7 @@ import {
   AddressOutputs,
   BlockchainClient,
   BlockchainClientConfiguration,
+  BlockReference,
   BlockchainEventStatus,
   BlockHeaderDetail,
   BlockValidation,
@@ -411,6 +412,25 @@ export function useBlockTransactionHashes(hash: string, options?: { enabled?: bo
   return useBlockchainQuery<string[]>({ ...blockTransactionHashes(hash), enabled: options?.enabled });
 }
 
+// The tx hash at a position of a block, from its cached tx hashes where by hash.
+export function useBlockTransactionHashAt() {
+  const client = useBlockchainClient();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (block: BlockReference, position: number) => {
+      if (block.chain !== 'hash') return client.getBlockTransactionHash(block, position);
+      const { queryKey, queryFn, staleTime } = blockTransactionHashes(block.id);
+      const hashes = await queryClient.fetchQuery({
+        queryKey: [getBlockchainQueryScope(client), ...queryKey],
+        queryFn: () => queryFn(client),
+        staleTime,
+      });
+      return hashes.at(position) ?? client.getBlockTransactionHash(block, position);
+    },
+    [client, queryClient]
+  );
+}
+
 const queryData = (results: UseQueryResult<string[]>[]) => results.map((result) => result.data);
 
 // The tx hashes of each block, in the order of the block hashes, where read.
@@ -520,10 +540,11 @@ export function useBlockValidation(hash: string, options?: { enabled?: boolean }
   });
 }
 
-export function useBlockTransactions(hashOrHeight: string, startIndex = 0) {
-  return useBlockchainQuery<TransactionSummary[]>({
-    queryKey: ['block', hashOrHeight, 'transactions', { startIndex }],
-    queryFn: (client) => client.getBlockTransactions(hashOrHeight, startIndex),
+export function useBlockCoinbase(hashOrHeight: string) {
+  return useBlockchainQuery<TransactionSummary | null>({
+    queryKey: ['block', hashOrHeight, 'coinbase'],
+    queryFn: (client) => client.getBlockCoinbase(hashOrHeight),
+    enabled: Boolean(hashOrHeight.trim()),
   });
 }
 

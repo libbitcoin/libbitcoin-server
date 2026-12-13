@@ -318,7 +318,8 @@ export interface BlockchainClient {
   /** Query a specific block hash so a height lookup cannot switch blocks mid-request. */
   getBlockValidation(hash: string): Promise<BlockValidation>;
   getBlockStats(hashOrHeight: string): Promise<BlockStats>;
-  getBlockTransactions(hashOrHeight: string, startIndex?: number): Promise<TransactionSummary[]>;
+  /** The coinbase of a block, without its prevouts or details. */
+  getBlockCoinbase(hashOrHeight: string): Promise<TransactionSummary | null>;
   /** Txs of the block in block order, with their clusters within the block. */
   /** A read no longer wanted is ended by the signal. */
   getBlockTransactionDetails(
