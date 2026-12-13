@@ -204,15 +204,15 @@ code faucet::reserve(claim::ptr& out, const std::string& client,
         return error::faucet_cooldown;
     }
 
-    // The day starts with its first payment.
-    if (is_zero(paid_) || at - day_ >= day)
+    // The day starts with its first payment, paid reset before the day.
+    if (is_zero(paid_.load()) || at - day_.load() >= day)
     {
-        day_ = at;
-        paid_ = zero;
+        paid_.store(zero);
+        day_.store(at);
     }
 
     if (!is_zero(daily_limit_) &&
-        ceilinged_add(paid_, amount_) > daily_limit_)
+        ceilinged_add(paid_.load(), amount_) > daily_limit_)
     {
         release();
         return error::faucet_exhausted;
@@ -221,6 +221,14 @@ code faucet::reserve(claim::ptr& out, const std::string& client,
     // The claim holds the faucet until destructed.
     out = std::make_shared<claim>(*this, client, payee, at);
     return error::success;
+}
+
+uint64_t faucet::paid(time at) const NOEXCEPT
+{
+    // The day is read before paid, as paid is reset before the day.
+    const auto elapsed = at - day_.load() >= day;
+    const auto paid = paid_.load();
+    return elapsed ? zero : paid;
 }
 
 // private
@@ -236,7 +244,7 @@ void faucet::pay(const std::string& client, const hash_digest& payee,
     BC_ASSERT(busy_.load());
     clients_[client] = at;
     payees_[payee] = at;
-    paid_ = ceilinged_add(paid_, amount_);
+    paid_.store(ceilinged_add(paid_.load(), amount_));
 }
 
 } // namespace server

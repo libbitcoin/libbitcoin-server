@@ -103,6 +103,7 @@ BC_AUTO_TEST_CASE(native__configuration__no_faucet_key__null_faucet_address)
     BC_REQUIRE(wallet.at("faucet_address").is_null());
     BC_REQUIRE_EQUAL(wallet.at("faucet_amount").as_int64(), 100'000);
     BC_REQUIRE_EQUAL(wallet.at("faucet_cooldown_minutes").as_int64(), 10);
+    BC_REQUIRE_EQUAL(wallet.at("faucet_daily_limit").as_int64(), 10'000'000);
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -140,6 +141,7 @@ BC_AUTO_TEST_CASE(native__faucet_balance__unfunded__zero)
     BC_REQUIRE_EQUAL(balance.at("spendable").as_int64(), 0);
     BC_REQUIRE_EQUAL(balance.at("immature").as_int64(), 0);
     BC_REQUIRE_EQUAL(balance.at("unconfirmed").as_int64(), 0);
+    BC_REQUIRE_EQUAL(balance.at("daily_paid").as_int64(), 0);
 }
 
 BC_AUTO_TEST_CASE(native__faucet_balance__text__zero)

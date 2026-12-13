@@ -328,4 +328,44 @@ BC_AUTO_TEST_CASE(faucet__reserve__day_elapsed__held)
     BC_REQUIRE(!instance.reserve(claim, "client2", payee2, faucet::time{ 24h }));
 }
 
+// paid
+
+BC_AUTO_TEST_CASE(faucet__paid__none__zero)
+{
+    const faucet instance{ amount, 0, 0 };
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{}), 0u);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__unpaid_claim__zero)
+{
+    faucet instance{ amount, 0, 0 };
+    faucet::claim::ptr claim{};
+    BC_REQUIRE(!instance.reserve(claim, "client1", payee1, faucet::time{}));
+    claim.reset();
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{}), 0u);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__two_within_day__twice_amount)
+{
+    faucet instance{ amount, 0, 0 };
+    faucet::claim::ptr claim{};
+    BC_REQUIRE(!instance.reserve(claim, "client1", payee1, faucet::time{}));
+    claim->paid();
+    claim.reset();
+    BC_REQUIRE(!instance.reserve(claim, "client2", payee2, faucet::time{ 1h }));
+    claim->paid();
+    claim.reset();
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{ 23h }), amount + amount);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__day_elapsed__zero)
+{
+    faucet instance{ amount, 0, 0 };
+    faucet::claim::ptr claim{};
+    BC_REQUIRE(!instance.reserve(claim, "client1", payee1, faucet::time{}));
+    claim->paid();
+    claim.reset();
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{ 24h }), 0u);
+}
+
 BC_AUTO_TEST_SUITE_END()

@@ -306,7 +306,8 @@ void protocol_native::complete_faucet_balance(const code& ec,
                 { "address", options.faucet_address.encoded() },
                 { "spendable", balance.spendable },
                 { "immature", balance.immature },
-                { "unconfirmed", balance.unconfirmed }
+                { "unconfirmed", balance.unconfirmed },
+                { "daily_paid", faucet().paid() }
             });
             return;
     }

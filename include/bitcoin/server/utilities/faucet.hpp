@@ -96,6 +96,9 @@ public:
     code reserve(claim::ptr& out, const std::string& client,
         const system::hash_digest& payee, time at=clock::now()) NOEXCEPT;
 
+    /// The satoshis paid within the day of the time.
+    uint64_t paid(time at=clock::now()) const NOEXCEPT;
+
 private:
     using clients = std::unordered_map<std::string, time>;
     using payees = std::unordered_map<system::hash_digest, time>;
@@ -117,9 +120,11 @@ private:
     // This is thread safe.
     std::atomic_bool busy_{};
 
+    // These are thread safe, written only while busy is held.
+    std::atomic<time> day_{};
+    std::atomic<uint64_t> paid_{};
+
     // These are accessed only while busy is held.
-    time day_{};
-    uint64_t paid_{};
     clients clients_{};
     payees payees_{};
 };
