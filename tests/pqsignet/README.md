@@ -8,7 +8,7 @@ bots creates transactions of every output type in every block.
 ```
  miner.py ──stratum v1 :38880──┐
                                ▼
- bots (bot.sh, bx) ──native──▶ bs node ◀── browsers: explorer and web miner
+ bots (bot.py, bx) ──native──▶ bs node ◀── browsers: explorer and web miner
                     :38180     signs       (:38180), stratum (:38880, :38980),
                                blocks      admin (:38080); p2p :38333
 ```
@@ -16,41 +16,29 @@ bots creates transactions of every output type in every block.
 ## Requirements
 
 - `bs` and `bx` built from master (libbitcoin-server and libbitcoin-explorer).
-- bash, python3 (standard library only).
+- python3 (3.10 or later, standard library only).
 
 ## Files
 
 | File | Purpose |
 |---|---|
-| `setup.sh` | creates the signet root: challenge key, miner key, `node.cfg` |
+| `setup.py` | creates the signet root: challenge key, miner key, `node.cfg`, `bx.cfg` |
 | `node.cfg.in` | template of the node configuration |
 | `miner.py` | stratum v1 CPU miner for a signed signet |
-| `lib.sh` | shared functions: output scripts and witnesses of each type |
-| `fund.sh` | creates bots and funds them from one matured block reward |
-| `bot.sh` | one bot: holds a coin and spends it to itself once per block |
-| `start-bots.sh` | funds the bots once the first reward matures, then runs them |
+| `lib.py` | shared functions: output scripts and witnesses of each type |
+| `fund.py` | creates bots and funds them from one matured block reward |
+| `bot.py` | one bot: holds a coin and spends it to itself once per block |
+| `start_bots.py` | funds the bots once the first reward matures, then runs them |
 
 ## Setup
 
 ```sh
-./setup.sh ~/pqsignet/node <host>     # prints the miner address
-cat > ~/pqsignet/node/bx.cfg <<EOF
-[bitcoin]
-network = signet
-
-[forks]
-bip360 = true
-bip_csmux = true
-bip_panic = true
-bip_hashcover = true
-
-[server]
-url = http://127.0.0.1:38180
-EOF
+./setup.py ~/pqsignet/node <host>     # prints the miner address
 ```
 
-`setup.sh` needs `bx` in `PATH` and refuses to overwrite an existing root. The
-secrets are in `<root>/keys` and in `node.cfg` (the signing key as WIF).
+`setup.py` needs `bx` in `PATH` (or named by `BX`) and refuses to overwrite an
+existing root. The secrets are in `<root>/keys` and in `node.cfg` (the signing
+key as WIF). `bx.cfg` is the configuration the bots pass to `bx`.
 
 ## Run
 
@@ -64,12 +52,12 @@ cd ~/pqsignet/node && bs -c node.cfg
     --interval 0 --workers 4
 
 BX=$(command -v bx) CFG=~/pqsignet/node/bx.cfg \
-    ./start-bots.sh ~/pqsignet/node ~/pqsignet/bots 12
+    ./start_bots.py ~/pqsignet/node ~/pqsignet/bots 12
 ```
 
 - `--interval 0` mines without pause; `--interval 60` mines one block, then
   idles until 60 seconds have passed.
-- `start-bots.sh` waits for height 102, funds the bots from the reward of
+- `start_bots.py` waits for height 102, funds the bots from the reward of
   block 1, then steps every bot once after each new block.
 - The web miner is at `http://<host>:38180/v1/miner`.
 
