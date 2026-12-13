@@ -10,6 +10,7 @@ import {
   useBlockchainEventStatus,
   useFees,
   useLatestBlocks,
+  useRecentMiners,
   useRecentTransactions,
   useTransactionSizes,
   useServerConfiguration,
@@ -91,6 +92,14 @@ export function DashboardPage() {
   } = useLatestBlocks(DASHBOARD_BLOCK_SAMPLE_SIZE);
   const latestBlock = blocks?.[0];
   const visibleBlocks = blocks?.slice(0, LATEST_BLOCK_TABLE_LIMIT);
+  // The miners of the share card, read by height, name those of the strong chain.
+  const recentMiners = useRecentMiners(DASHBOARD_BLOCK_SAMPLE_SIZE);
+  const knownMiner = (block?: { height: number; weak?: boolean }) => {
+    if (!block || block.weak || recentMiners.isError) return undefined;
+    if (!recentMiners.data) return 'pending' as const;
+    const { top, miners } = recentMiners.data;
+    return block.height <= top ? miners.at(top - block.height) : undefined;
+  };
   const statsTarget = latestBlock?.hash ?? '';
   const { data: latestStats, isLoading: latestStatsLoading } = useBlockStats(statsTarget, {
     enabled: latestBlock !== undefined,
@@ -257,7 +266,7 @@ export function DashboardPage() {
                     : '—'
               }
             />
-            <PanelStat label="Miner" value={<BlockMinerValue hash={latestBlock?.hash} />} />
+            <PanelStat label="Miner" value={<BlockMinerValue hash={latestBlock?.hash} known={knownMiner(latestBlock)} />} />
           </div>
         </div>
 
@@ -415,7 +424,7 @@ export function DashboardPage() {
                       <RelativeTime timestamp={block.timestamp} />
                     </td>
                     <td className="text-textPrimary px-4 py-3">
-                      <BlockMinerValue hash={block.hash} />
+                      <BlockMinerValue hash={block.hash} known={knownMiner(block)} />
                     </td>
                     <td className="text-textPrimary px-4 py-3 text-right">
                       {formatNumber(block.txCount, { maximumFractionDigits: 0 })}
