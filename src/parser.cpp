@@ -1778,6 +1778,11 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.native.maximum_subscriptions),
         "The maximum address subscriptions per connection, defaults to {}."
     )
+    (
+        "native.maximum_gap",
+        setting<uint32_t>(&configured.server.native.maximum_gap),
+        "The maximum account gap limit, defaults to {}."
+    )
 
     /* [bitcoind] */
     (

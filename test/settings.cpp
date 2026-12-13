@@ -206,6 +206,7 @@ BC_AUTO_TEST_CASE(server__native_server__defaults__expected)
     // native_server
     BC_REQUIRE_EQUAL(server.maximum_history, 0u);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);
+    BC_REQUIRE_EQUAL(server.maximum_gap, 1'000u);
 }
 
 // TODO: could add websocket under bitcoind as a custom property.

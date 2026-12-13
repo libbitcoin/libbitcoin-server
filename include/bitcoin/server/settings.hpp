@@ -528,6 +528,9 @@ public:
 
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
+
+        /// Maximum account gap limit.
+        uint32_t maximum_gap{ 1'000 };
     };
 
     struct BCS_API bitcoind_server
