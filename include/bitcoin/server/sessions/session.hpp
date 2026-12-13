@@ -104,6 +104,9 @@ public:
     /// Close the open claim, paid or not.
     void close_claim(size_t claim, bool paid) const NOEXCEPT;
 
+    /// The satoshis of the claims of the day, paid or open.
+    void fetch_claimed(faucet::paid_handler&& handler) const NOEXCEPT;
+
     /// The latest metrics snapshot, null if none.
     void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT;

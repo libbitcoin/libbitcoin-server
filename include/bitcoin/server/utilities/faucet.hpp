@@ -41,6 +41,7 @@ public:
     using open_handler = std::function<void(const code&, size_t)>;
     using fund_handler = std::function<void(const code&,
         const database::outpoints&)>;
+    using paid_handler = std::function<void(const code&, uint64_t)>;
 
     /// Unspent outputs spent by a payment at most.
     static constexpr size_t maximum_inputs = 100;
@@ -95,6 +96,9 @@ public:
     /// Close the open claim. If not paid its limits and outputs are released,
     /// otherwise its outputs once each claim opened before the payment closes.
     void close(size_t claim, bool paid) NOEXCEPT;
+
+    /// The satoshis of the claims of the day of the time, paid or open.
+    uint64_t paid(time at) const NOEXCEPT;
 
 private:
     struct claim

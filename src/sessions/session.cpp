@@ -76,6 +76,11 @@ void session::close_claim(size_t claim, bool paid) const NOEXCEPT
     node_.close_claim(claim, paid);
 }
 
+void session::fetch_claimed(faucet::paid_handler&& handler) const NOEXCEPT
+{
+    node_.fetch_claimed(std::move(handler));
+}
+
 void session::get_snapshot(
     node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT
 {

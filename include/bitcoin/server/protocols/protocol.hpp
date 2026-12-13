@@ -158,6 +158,12 @@ public:
         session_->close_claim(claim, paid);
     }
 
+    /// The satoshis of the claims of the day, paid or open.
+    inline void fetch_claimed(faucet::paid_handler&& handler) const NOEXCEPT
+    {
+        session_->fetch_claimed(std::move(handler));
+    }
+
     /// The latest metrics snapshot, null if none.
     inline void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT

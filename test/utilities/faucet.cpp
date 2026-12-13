@@ -507,4 +507,60 @@ BC_AUTO_TEST_CASE(faucet__fund__output_paid_and_earlier_claims_closed__spent)
     BC_REQUIRE(!instance.fund(spent, claim3, outputs, top, payee));
 }
 
+// paid
+
+BC_AUTO_TEST_CASE(faucet__paid__none__zero)
+{
+    const faucet instance{ amount, 1.0, 0, 0 };
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{}), 0u);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__open_claim__amount)
+{
+    size_t claim{};
+    faucet instance{ amount, 1.0, 0, 0 };
+    BC_REQUIRE(!instance.open(claim, "client1", payee1, faucet::time{}));
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{}), amount);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__unpaid_claim__zero)
+{
+    size_t claim{};
+    faucet instance{ amount, 1.0, 0, 0 };
+    BC_REQUIRE(!instance.open(claim, "client1", payee1, faucet::time{}));
+    instance.close(claim, false);
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{}), 0u);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__two_paid_within_day__twice_amount)
+{
+    size_t claim{};
+    faucet instance{ amount, 1.0, 0, 0 };
+    BC_REQUIRE(!instance.open(claim, "client1", payee1, faucet::time{}));
+    instance.close(claim, true);
+    BC_REQUIRE(!instance.open(claim, "client2", payee2, faucet::time{ 1h }));
+    instance.close(claim, true);
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{ 23h }), amount + amount);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__unpaid_claim_of_previous_day__amount_of_day)
+{
+    size_t claim1{};
+    size_t claim2{};
+    faucet instance{ amount, 1.0, 0, 0 };
+    BC_REQUIRE(!instance.open(claim1, "client1", payee1, faucet::time{}));
+    BC_REQUIRE(!instance.open(claim2, "client2", payee2, faucet::time{ 24h }));
+    instance.close(claim1, false);
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{ 24h }), amount);
+}
+
+BC_AUTO_TEST_CASE(faucet__paid__day_elapsed__zero)
+{
+    size_t claim{};
+    faucet instance{ amount, 1.0, 0, 0 };
+    BC_REQUIRE(!instance.open(claim, "client1", payee1, faucet::time{}));
+    instance.close(claim, true);
+    BC_REQUIRE_EQUAL(instance.paid(faucet::time{ 24h }), 0u);
+}
+
 BC_AUTO_TEST_SUITE_END()

@@ -304,17 +304,25 @@ void protocol_native::handle_balance_unspent(const code& ec,
 
     if (ec)
     {
-        POST(complete_faucet_balance, ec, faucet::balance{}, media, gate);
+        POST(complete_faucet_balance, ec, zero, faucet::balance{}, media, gate);
         return;
     }
 
     auto balance = faucet::to_balance(*unspent, archive().get_top_confirmed());
     balance.unconfirmed = deposits;
-    POST(complete_faucet_balance, error::success, balance, media, gate);
+    fetch_claimed(BIND(handle_fetch_claimed, _1, _2, balance, media, gate));
 }
 
 // private
-void protocol_native::complete_faucet_balance(const code& ec,
+void protocol_native::handle_fetch_claimed(const code& ec, uint64_t paid,
+    const faucet::balance& balance, uint8_t media,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_faucet_balance, ec, paid, balance, media, gate);
+}
+
+// private
+void protocol_native::complete_faucet_balance(const code& ec, uint64_t paid,
     const faucet::balance& balance, uint8_t media, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -343,7 +351,8 @@ void protocol_native::complete_faucet_balance(const code& ec,
                 { "address", options.faucet_address.encoded() },
                 { "spendable", balance.spendable },
                 { "immature", balance.immature },
-                { "unconfirmed", balance.unconfirmed }
+                { "unconfirmed", balance.unconfirmed },
+                { "daily_paid", paid }
             });
             return;
     }

@@ -143,6 +143,25 @@ void server_node::do_close_claim(size_t claim, bool paid) NOEXCEPT
     faucet_.close(claim, paid);
 }
 
+void server_node::fetch_claimed(faucet::paid_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    io::post(strand(),
+        std::bind(&server_node::do_fetch_claimed, this, std::move(handler)));
+}
+
+void server_node::do_fetch_claimed(
+    const faucet::paid_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handler(error::success, faucet_.paid(faucet::clock::now()));
+}
+
 // Sequences.
 // ----------------------------------------------------------------------------
 

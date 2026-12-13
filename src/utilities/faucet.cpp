@@ -278,5 +278,10 @@ void faucet::close(size_t claim, bool paid) NOEXCEPT
     });
 }
 
+uint64_t faucet::paid(time at) const NOEXCEPT
+{
+    return at - day_ >= day ? zero : paid_;
+}
+
 } // namespace server
 } // namespace libbitcoin

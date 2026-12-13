@@ -652,7 +652,10 @@ private:
     uint64_t take_deposits(database::unspent_outputs& unspent) const NOEXCEPT;
     void handle_balance_unspent(const code& ec, const unspent_ptr& unspent,
         uint64_t deposits, uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
-    void complete_faucet_balance(const code& ec,
+    void handle_fetch_claimed(const code& ec, uint64_t paid,
+        const server::faucet::balance& balance, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_faucet_balance(const code& ec, uint64_t paid,
         const server::faucet::balance& balance, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
     void send_refused(const code& reason) NOEXCEPT;
