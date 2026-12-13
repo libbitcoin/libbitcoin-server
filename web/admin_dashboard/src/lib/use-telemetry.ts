@@ -91,11 +91,13 @@ export function useNativeTelemetry(
     metrics.getNativeLive
   );
   const liveIsFresh = hasFreshNativeLiveState(status, live, now);
+  // Requests stand in for the socket only once it has failed to connect.
+  const fallback = canUseRestFallback && status.phase === 'reconnecting';
 
   const rest = useQuery({
     queryKey: ['native-snapshot', endpoint],
     queryFn: ({ signal }) => fetchNativeSnapshot(endpoint, signal),
-    enabled: canUseRestFallback && !liveIsFresh,
+    enabled: fallback && !liveIsFresh,
     refetchInterval: NATIVE_POLL_INTERVAL_MS,
     retry: false,
   });
@@ -105,7 +107,7 @@ export function useNativeTelemetry(
   const restFees = useQuery({
     queryKey: ['native-fees', endpoint],
     queryFn: ({ signal }) => fetchNativeFees(endpoint, signal),
-    enabled: canUseRestFallback && liveFees === null && isRelaying(selection.configuration),
+    enabled: fallback && liveFees === null && isRelaying(selection.configuration),
     refetchInterval: POOL_POLL_INTERVAL_MS,
     retry: false,
   });

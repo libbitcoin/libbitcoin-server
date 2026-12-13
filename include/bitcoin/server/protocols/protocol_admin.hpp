@@ -80,6 +80,8 @@ protected:
     bool handle_event(const code& ec, uint8_t event_,
         const network::logger::event_value& value,
         const network::logger::time& point) NOEXCEPT;
+    bool handle_chase(const code& ec,
+        node::event_value value) NOEXCEPT override;
 
     /// Interface handlers.
     /// -----------------------------------------------------------------------
@@ -97,6 +99,9 @@ protected:
         bool stop) NOEXCEPT;
     void handle_get_metrics(const code& ec,
         admin_interface::metrics, uint8_t version, uint8_t media) NOEXCEPT;
+    void handle_get_metrics_subscribe(const code& ec,
+        admin_interface::metrics_subscribe, uint8_t version,
+        bool stop) NOEXCEPT;
 
 protected:
     /// Notification event handlers (protocol strand).
@@ -104,6 +109,7 @@ protected:
     void do_event(uint8_t event_, uint64_t zulu, uint64_t value) NOEXCEPT;
     void do_log(uint8_t level, uint64_t zulu,
         const std::string& message) NOEXCEPT;
+    void do_metrics() NOEXCEPT;
 
 private:
     using interest_t = network::logger::interest;
@@ -124,11 +130,16 @@ private:
     void do_snapshot(const code& ec, const snapshot_cptr& snapshot,
         uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
     void send_metrics(const snapshot_t& values, uint8_t media) NOEXCEPT;
+    void handle_metrics(const code& ec,
+        const snapshot_cptr& snapshot) NOEXCEPT;
+    void do_notify_metrics(const code& ec,
+        const snapshot_cptr& snapshot) NOEXCEPT;
 
     // These are thread safe.
     const interest_t::ptr log_interest_;
     const interest_t::ptr event_interest_;
     const channel_t::ptr channel_;
+    std::atomic_bool metrics_subscribe_{};
 
     // These are protected by strand.
     admin_dispatcher admin_dispatcher_{};

@@ -36,7 +36,9 @@ export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
           signal
         ),
       staleTime: GRAPH_REFRESH_MS,
-      refetchInterval: workspace.view.live ? GRAPH_REFRESH_MS : false,
+      // A confirmed tx changes only with the chain, which is refreshed by event.
+      refetchInterval: (query: { state: { data?: GraphTransaction } }) =>
+        workspace.view.live && query.state.data?.status !== 'confirmed' ? GRAPH_REFRESH_MS : false,
       refetchOnWindowFocus: workspace.view.live,
       refetchOnReconnect: workspace.view.live,
       retry: false,
@@ -143,9 +145,15 @@ export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
         .flatMap((item) => item.spenders?.map((point) => point.hash) ?? [])
     ),
   ].filter((id) => id !== workspace.view.selected);
-  const refresh = () => {
+  // All txs, or only those not confirmed where the chain only advanced.
+  const refresh = (options?: { confirmed?: boolean }) => {
     void queryClient.invalidateQueries(
-      { queryKey: [endpoint, 'transaction-graph'] },
+      {
+        queryKey: [endpoint, 'transaction-graph'],
+        predicate: (query) =>
+          options?.confirmed !== false ||
+          (query.state.data as GraphTransaction | undefined)?.status !== 'confirmed',
+      },
       { cancelRefetch: false }
     );
     void queryClient.invalidateQueries(

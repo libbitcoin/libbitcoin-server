@@ -37,6 +37,8 @@ using namespace std::placeholders;
 #define SUBSCRIBE_ADMIN(method, ...) \
     subscribe<CLASS>(&CLASS::method, __VA_ARGS__)
 
+constexpr auto relaxed = std::memory_order_relaxed;
+
 // Limited by json number domain and sentinel bit.
 static_assert(node::events::unknown < 53u);
 static_assert(network::levels::verbose < 53u);
@@ -88,6 +90,7 @@ void protocol_admin::start() NOEXCEPT
     SUBSCRIBE_ADMIN(handle_get_mining, _1, _2, _3);
     SUBSCRIBE_ADMIN(handle_get_mining_subscribe, _1, _2, _3, _4);
     SUBSCRIBE_ADMIN(handle_get_metrics, _1, _2, _3, _4);
+    SUBSCRIBE_ADMIN(handle_get_metrics_subscribe, _1, _2, _3, _4);
     protocol_native::start();
 }
 
@@ -326,8 +329,53 @@ void protocol_admin::handle_get_metrics(const code& ec,
     get_snapshot(BIND(handle_snapshot, _1, _2, media, gate()));
 }
 
+// The snapshot is followed by each as it is taken.
+void protocol_admin::handle_get_metrics_subscribe(const code& ec,
+    admin_interface::metrics_subscribe, uint8_t /*version*/,
+    bool stop) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped(ec))
+        return;
+
+    if (!websocket())
+    {
+        send_not_acceptable();
+        return;
+    }
+
+    if (!metrics().get_meters()->enabled())
+    {
+        send_not_found();
+        return;
+    }
+
+    metrics_subscribe_.store(!stop, relaxed);
+    if (stop)
+    {
+        send_empty();
+        return;
+    }
+
+    get_snapshot(BIND(handle_snapshot, _1, _2,
+        to_value(media_type::application_json), gate()));
+}
+
 // Event handlers.
 // ----------------------------------------------------------------------------
+
+bool protocol_admin::handle_chase(const code& ec,
+    node::event_value value) NOEXCEPT
+{
+    if (node::to_chase(value) == node::chase::metrics &&
+        metrics_subscribe_.load(relaxed) && !stopped())
+    {
+        POST(do_metrics);
+    }
+
+    return protocol_native::handle_chase(ec, value);
+}
 
 bool protocol_admin::handle_log(const code& ec, uint8_t level, time_t zulu,
     const std::string& message) NOEXCEPT
@@ -450,6 +498,40 @@ system::json::value protocol_admin::mining_snapshot() const NOEXCEPT
         { "rigs", std::move(rigs) },
         { "blocks", std::move(blocks) }
     };
+}
+
+void protocol_admin::do_metrics() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped() || !metrics_subscribe_.load(relaxed))
+        return;
+
+    get_snapshot(BIND(handle_metrics, _1, _2));
+}
+
+void protocol_admin::handle_metrics(const code& ec,
+    const snapshot_cptr& snapshot) NOEXCEPT
+{
+    POST(do_notify_metrics, ec, snapshot);
+}
+
+void protocol_admin::do_notify_metrics(const code& ec,
+    const snapshot_cptr& snapshot) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped() || !metrics_subscribe_.load(relaxed))
+        return;
+
+    if (ec)
+    {
+        stop(ec);
+        return;
+    }
+
+    if (snapshot)
+        notify_json("metrics", to_json(to_families(*snapshot)));
 }
 
 void protocol_admin::handle_snapshot(const code& ec,

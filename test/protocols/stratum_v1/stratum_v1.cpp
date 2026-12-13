@@ -835,6 +835,7 @@ BC_FIXTURE_TEST_SUITE(stratum_v1_not_current_tests, stratum_v1_not_current_setup
 
 BC_AUTO_TEST_CASE(stratum_v1__mining_authorize__not_current__true_dropped)
 {
+    subscribe();
     const auto response = authorize(address(0x01) + ".rig");
     const auto dropped = receive();
     BC_REQUIRE(response.at("result").as_bool());

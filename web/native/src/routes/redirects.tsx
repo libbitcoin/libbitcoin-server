@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Spinner } from '@/components/spinner';
 import { useBlockchainClient, type BlockReference } from '@/lib/api/client';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
+import { useBlockTransactionHashAt } from '@/lib/hooks/useBlockchainData';
 import {
   blockByHashPath,
   transactionInputPath,
@@ -69,7 +70,7 @@ export function BlockTransactionRedirect() {
   const { hash, height, position = '', index } = useParams();
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const client = useBlockchainClient();
+  const transactionHashAt = useBlockTransactionHashAt();
   const [error, setError] = useState<unknown>(null);
   const block = blockReference(pathname, hash ?? height ?? '');
   const chain = block.chain;
@@ -77,8 +78,7 @@ export function BlockTransactionRedirect() {
 
   useEffect(() => {
     let active = true;
-    client
-      .getBlockTransactionHash({ chain, id }, Number(position))
+    transactionHashAt({ chain, id }, Number(position))
       .then((txid) => {
         if (active) void navigate(transactionTarget(pathname, txid, index), { replace: true });
       })
@@ -89,7 +89,7 @@ export function BlockTransactionRedirect() {
     return () => {
       active = false;
     };
-  }, [chain, client, id, index, navigate, pathname, position]);
+  }, [chain, id, index, navigate, pathname, position, transactionHashAt]);
 
   if (error) return <Unresolved title="Could not load block transaction" error={error} />;
   return (

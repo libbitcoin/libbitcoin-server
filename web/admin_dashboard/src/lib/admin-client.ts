@@ -7,6 +7,7 @@ import {
   isAdminLogFrame,
   parseAdminFrame,
 } from './admin-contract';
+import { toFamilies, type MetricFamily } from './metric-families';
 import {
   type ConnectionStatus,
   type ReconnectingWebSocket,
@@ -15,6 +16,23 @@ import {
 
 type FrameListener = (frame: AdminFrame) => void;
 type InvalidFrameListener = (text: string) => void;
+type MetricsListener = (families: MetricFamily[]) => void;
+
+// The families of a metrics notification, null for a subscription reply,
+// undefined for any other frame.
+function parseMetricsFrame(text: string): MetricFamily[] | null | undefined {
+  try {
+    if (text.startsWith('[')) {
+      toFamilies(JSON.parse(text));
+      return null;
+    }
+    if (!text.includes('"metrics"')) return undefined;
+    const parsed = JSON.parse(text) as { notify?: unknown; data?: unknown };
+    return parsed.notify === 'metrics' ? toFamilies(parsed.data) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 interface AdminClientOptions {
   logFilter?: number;
@@ -28,6 +46,7 @@ export class AdminClient {
   #eventsPaused = false;
   #frameListeners = new Set<FrameListener>();
   #invalidFrameListeners = new Set<InvalidFrameListener>();
+  #metricsListeners = new Set<MetricsListener>();
   #socket: ReconnectingWebSocket;
   #channel: SocketChannel;
   #detach: (() => void) | null = null;
@@ -38,16 +57,24 @@ export class AdminClient {
     this.#socket = socket;
     this.#channel = {
       onOpen: (socket) => {
-        this.#sendSubscriptions(socket);
+        this.#sendFilters(socket);
+        socket.send('/v1/mining/subscribe');
+        if (this.#metricsListeners.size > 0) socket.send('/v1/metrics/subscribe');
       },
+      // The mining feed follows its snapshot, which is not read again.
       onHeartbeat: (socket) => {
-        this.#sendSubscriptions(socket);
+        this.#sendFilters(socket);
       },
       onBeforeStop: (socket) => {
         socket.send('/v1/log/subscribe?filter=0');
         socket.send('/v1/event/subscribe?filter=0');
       },
       onMessage: (text) => {
+        const families = parseMetricsFrame(text);
+        if (families !== undefined) {
+          if (families) for (const listener of this.#metricsListeners) listener(families);
+          return true;
+        }
         const frame = parseAdminFrame(text);
         if (!frame) return false;
         // A few old frames may already be in flight after reducing the server mask.
@@ -83,6 +110,16 @@ export class AdminClient {
     this.#frameListeners.add(listener);
     return () => {
       this.#frameListeners.delete(listener);
+    };
+  }
+
+  // Metrics are pushed as each snapshot is taken, while any listener remains.
+  subscribeMetrics(listener: MetricsListener): () => void {
+    if (this.#metricsListeners.size === 0) this.#socket.send('/v1/metrics/subscribe');
+    this.#metricsListeners.add(listener);
+    return () => {
+      this.#metricsListeners.delete(listener);
+      if (this.#metricsListeners.size === 0) this.#socket.send('/v1/metrics/subscribe?stop=true');
     };
   }
 
@@ -125,9 +162,8 @@ export class AdminClient {
     }
   }
 
-  #sendSubscriptions(socket: WebSocket): void {
+  #sendFilters(socket: WebSocket): void {
     socket.send(`/v1/log/subscribe?filter=${String(this.#activeLogFilter())}`);
     socket.send(`/v1/event/subscribe?filter=${String(this.#activeEventFilter())}`);
-    socket.send('/v1/mining/subscribe');
   }
 }

@@ -145,7 +145,6 @@ export interface BlockStats {
   nominal?: number;
   feesSats?: number;
   subsidySats?: number;
-  sigops?: number;
 }
 
 interface ScriptData {
@@ -255,6 +254,15 @@ export interface AddressOutputs {
   slice(start: number, end?: number): AddressUtxo[];
 }
 
+/** Outputs of an address, set by a subscription reply and changed by notices. */
+export interface AddressOutputsHold {
+  /** Sets the outputs from a subscription reply. */
+  reply(text: string): void;
+  /** Changes the outputs by a notice, true if it is of the address. */
+  notice(text: string): boolean;
+  release(): void;
+}
+
 export interface AddressUtxo {
   txid: string;
   outputIndex: number;
@@ -263,16 +271,6 @@ export interface AddressUtxo {
   blockHeight?: number;
   blockHash?: string;
   timestamp?: number;
-}
-
-export interface AddressSummary {
-  address: string;
-  addressType?: string;
-  balance: number;
-  totalReceived?: number;
-  totalSent?: number;
-  txCount?: number;
-  utxoCount?: number;
 }
 
 // A new top is contiguous when it extends the last top seen. Any other
@@ -328,7 +326,8 @@ export interface BlockchainClient {
   /** Query a specific block hash so a height lookup cannot switch blocks mid-request. */
   getBlockValidation(hash: string): Promise<BlockValidation>;
   getBlockStats(hashOrHeight: string): Promise<BlockStats>;
-  getBlockTransactions(hashOrHeight: string, startIndex?: number): Promise<TransactionSummary[]>;
+  /** The coinbase of a block, without its prevouts or details. */
+  getBlockCoinbase(hashOrHeight: string): Promise<TransactionSummary | null>;
   /** Txs of the block in block order, with their clusters within the block. */
   /** A read no longer wanted is ended by the signal. */
   getBlockTransactionDetails(
@@ -353,18 +352,19 @@ export interface BlockchainClient {
   getPrunedInputs(txid: string): Promise<TransactionInput[]>;
   getTransactionInputScriptHex(txid: string, inputIndex: number): Promise<string>;
   getTransactionOutputScriptHex(txid: string, outputIndex: number): Promise<string>;
-  /** Spend status for known outputs; failed lookups must never be reported as unspent. */
+  /** Spend status for known outputs; failed lookups must never be reported as unspent.
+   * Outputs known to be spent by a confirmed tx are not looked up again. */
   getTransactionOutputSpends(
     txid: string,
-    outputIndices: number[]
+    outputIndices: number[],
+    known?: TransactionOutputSpend[]
   ): Promise<TransactionOutputSpend[]>;
-  getAddressSummary(address: string, turbo: boolean): Promise<AddressSummary>;
   getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs>;
   /** Every output received by the address, spent or not. */
   getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs>;
   getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]>;
-  /** Drops cached data of an address (script hash) so the next read is current. */
-  forgetAddress?(hash: string): void;
+  /** The outputs of an address (script hash) held by its subscription. */
+  holdAddressOutputs?(hash: string, turbo: boolean): AddressOutputsHold;
   subscribeToEvents(handler: BlockchainEventHandler): () => void;
   /** Template events are carried only while watched. */
   watchTemplates?(): () => void;

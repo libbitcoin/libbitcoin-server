@@ -1,7 +1,7 @@
 import type uPlot from 'uplot';
 import { POOL_STALE_AFTER_MS } from './native-contract';
 import { MINING_STALE_AFTER_MS } from './mining-metrics';
-import { ADMIN_METRICS_STALE_MS, adminMetricLimit } from './admin-metrics';
+import { adminMetricLimit } from './admin-metrics';
 import type { ChartDefinition, ChartSeriesDefinition } from './chart-config';
 import type { MetricsSnapshot, SignalBucketSnapshot, TelemetryBucket } from './live-metrics';
 import {
@@ -142,8 +142,9 @@ function selectSeriesValues(
         }
         if (signal.source === 'pool' || signal.source === 'mining' || signal.source === 'metrics') {
           const at = Math.min(bucket.time + 1_000, snapshot.now);
+          // A metrics snapshot holds until the next, or a disconnect records none.
           const staleAfter = signal.source === 'pool' ? POOL_STALE_AFTER_MS
-            : signal.source === 'metrics' ? ADMIN_METRICS_STALE_MS : MINING_STALE_AFTER_MS;
+            : signal.source === 'metrics' ? Infinity : MINING_STALE_AFTER_MS;
           return previous && at - previous.time < staleAfter ? previous.value : null;
         }
         return previous?.value ?? null;

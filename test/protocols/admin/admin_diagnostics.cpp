@@ -722,7 +722,24 @@ BC_AUTO_TEST_CASE(admin__metrics__websocket_text__exposition)
 
 BC_AUTO_TEST_CASE(admin__metrics__extra_segment__bad_target)
 {
-    BC_REQUIRE(get_status("/v1/metrics/subscribe?format=text") == status::bad_request);
+    BC_REQUIRE(get_status("/v1/metrics/subscribe/extra?format=json") == status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(admin__metrics_subscribe__http__not_acceptable)
+{
+    BC_REQUIRE(get_status("/v1/metrics/subscribe?format=json") == status::not_acceptable);
+}
+
+BC_AUTO_TEST_CASE(admin__ws_metrics_subscribe__collected__snapshot_then_notification)
+{
+    BC_REQUIRE(collect());
+    BC_REQUIRE(!ws_upgrade());
+    const auto snapshot = ws_get_json("/v1/metrics/subscribe");
+    BC_REQUIRE(collect_metrics());
+    const auto notification = ws_receive_json();
+    BC_REQUIRE_EQUAL(family_of(snapshot, "bs_confirmed_height").at("samples").as_array().front().at("value").as_int64(), 9);
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "metrics");
+    BC_REQUIRE_EQUAL(family_of(notification.at("data"), "bs_confirmed_height").at("samples").as_array().front().at("value").as_int64(), 9);
 }
 
 BC_AUTO_TEST_SUITE_END()

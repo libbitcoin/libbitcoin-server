@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { AddressQueriesDisabledError } from '@/lib/api/errors';
 import {
   AddressActivityItem,
-  AddressSummary,
   AddressOutputs,
+  AddressOutputsHold,
   AddressUtxo,
   AdvertisedService,
   BlockchainClientConfiguration,
@@ -51,7 +51,6 @@ interface LibbitcoinClientOptions {
   pollIntervalMs?: number;
 }
 
-const TRANSACTION_PAGE_SIZE = 25;
 // Bounds parallel node requests for multi-item fetches (block lists, tx pages,
 // prevout resolution) so bursts don't overwhelm the embedded node.
 const REQUEST_CONCURRENCY = 8;
@@ -80,6 +79,7 @@ interface BlockHeaderContextResponse {
   hash: string;
   height: number;
   mtp: number;
+  subsidy?: number;
   state: {
     size: number;
     weight: number;
@@ -107,23 +107,6 @@ const blockValidationSchema = z.object({
     .optional(),
   forks: z.record(z.string(), z.boolean()).optional(),
 });
-
-interface BlockDetailsResponse {
-  hash: string;
-  height: number;
-  count: number;
-  sigops?: number;
-  segregated: boolean;
-  nominal: number;
-  maximal: number;
-  weight: number;
-  virtual: number;
-  value: number;
-  fees: number;
-  subsidy: number;
-  reward: number;
-  claim: number;
-}
 
 interface TxDetailsConfirmedResponse {
   height: number;
@@ -216,20 +199,6 @@ const feesSchema = z.object({
     .optional()
     .transform((value) => value ?? null),
 });
-
-const templateSchema = z.array(
-  z.object({
-    segregated: z.boolean(),
-    nominal: z.number(),
-    maximal: z.number(),
-    weight: z.number(),
-    virtual: z.number(),
-    value: z.number(),
-    spend: z.number(),
-    fee: z.number(),
-    cluster: z.number(),
-  })
-);
 
 const hashesSchema = z.array(z.string());
 
@@ -645,17 +614,24 @@ async function resolveBlockPath(baseUrl: string, hashOrHeight: string, turbo?: b
   return { path: `/v1/block/hash/${hashOrHeight}` };
 }
 
+const PREVOUT_CACHE_LIMIT = 10_000;
+
+// Outputs do not change, so those read are kept, up to a limit.
 function createPrevoutResolver(baseUrl: string, turbo?: boolean) {
   const cache = new Map<string, Promise<TxOutputResponse | null>>();
   return (hash: string, index: number) => {
     const key = `${hash}:${String(index)}`;
     const cached = cache.get(key);
     if (cached) return cached;
+    if (cache.size >= PREVOUT_CACHE_LIMIT) cache.clear();
     const promise = fetchJson<TxOutputResponse>(
       baseUrl,
       `/v1/output/${hash}/${String(index)}?format=json`,
       turbo
-    ).catch(() => null);
+    ).catch(() => {
+      cache.delete(key);
+      return null;
+    });
     cache.set(key, promise);
     return promise;
   };
@@ -668,36 +644,6 @@ async function fetchBlockTx(baseUrl: string, path: string, index: number, turbo?
 function feeRate(details: TxDetailsResponse): number | null {
   if (typeof details.fee !== 'number' || details.virtual === 0) return null;
   return details.fee / details.virtual;
-}
-
-interface PrunedBlockTransactions {
-  hashes: string[];
-  details: TemplateTransaction[];
-}
-
-// A pruned tx is not provided whole, so its row is of its block's txs and their
-// details, all but its input scripts and witnesses being provided.
-function toPrunedSummary(
-  hash: string,
-  detail: TemplateTransaction,
-  block: { height: number; hash: string; tip: number }
-): TransactionSummary {
-  return {
-    txid: hash,
-    hash,
-    status: 'confirmed',
-    confirmations: block.tip - block.height + 1,
-    blockHeight: block.height,
-    blockHash: block.hash,
-    feeSats: detail.fee,
-    feeRate: detail.virtual === 0 ? null : detail.fee / detail.virtual,
-    size: detail.maximal,
-    weight: detail.weight,
-    totalInput: detail.value,
-    totalOutput: detail.spend,
-    inputs: [],
-    outputs: [],
-  };
 }
 
 async function fetchBlockTransactionPositions(
@@ -777,6 +723,55 @@ type AddressOutpoint = { point: TxPoint; value: number };
 
 const OUTPOINT_SIZE = 44;
 
+// Outpoints as data, each hash in internal byte order.
+function encodeOutpoints(outputs: AddressOutpoint[]): Uint8Array {
+  const bytes = new Uint8Array(outputs.length * OUTPOINT_SIZE);
+  const view = new DataView(bytes.buffer);
+  outputs.forEach(({ point, value }, index) => {
+    const start = index * OUTPOINT_SIZE;
+    for (let at = 0; at < HASH_SIZE; at++)
+      bytes[start + at] = Number.parseInt(point.hash.slice((HASH_SIZE - 1 - at) * 2, (HASH_SIZE - at) * 2), 16);
+    view.setUint32(start + HASH_SIZE, point.index, true);
+    view.setUint32(start + HASH_SIZE + 4, value % 2 ** 32, true);
+    view.setUint32(start + HASH_SIZE + 8, Math.floor(value / 2 ** 32), true);
+  });
+  return bytes;
+}
+
+// The order of the node's outpoint sets: by index, then by hash bytes.
+function compareOutpoints(left: Uint8Array, right: Uint8Array): number {
+  const view = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const index = view(left).getUint32(HASH_SIZE, true) - view(right).getUint32(HASH_SIZE, true);
+  if (index !== 0) return index;
+  for (let at = 0; at < HASH_SIZE; at++) if (left[at] !== right[at]) return left[at] - right[at];
+  return 0;
+}
+
+const outpointSchema = z.object({
+  point: z.object({ hash: z.string().regex(/^[0-9a-f]{64}$/iu), index: z.number().int().nonnegative() }),
+  value: z.number().int().nonnegative(),
+});
+
+const addressNoticeSchema = z.object({
+  notify: z.literal('address'),
+  data: z.object({
+    address: z.string(),
+    outpoints: z.array(outpointSchema),
+    removed: z.array(outpointSchema.pick({ point: true })),
+  }),
+});
+
+// The outpoints of a json subscription reply, empty where none (404), else
+// undefined.
+function parseOutpointsReply(text: string): AddressOutpoints | undefined {
+  if (replyStatus(text) === 404) return new AddressOutpoints(new Uint8Array());
+  try {
+    return new AddressOutpoints(encodeOutpoints(z.array(outpointSchema).parse(JSON.parse(text))));
+  } catch {
+    return undefined;
+  }
+}
+
 // Outpoints as data: each a tx hash, a 32 bit index and a 64 bit value, kept
 // as received and decoded only as read.
 class AddressOutpoints implements AddressOutputs {
@@ -795,6 +790,30 @@ class AddressOutpoints implements AddressOutputs {
   private value(index: number): number {
     const start = index * OUTPOINT_SIZE + HASH_SIZE + 4;
     return this.view.getUint32(start + 4, true) * 2 ** 32 + this.view.getUint32(start, true);
+  }
+
+  // The outpoints less those removed and plus those added, in point order.
+  changed(added: AddressOutpoint[], removed: TxPoint[]): AddressOutpoints {
+    const key = (point: TxPoint) => `${point.hash}:${String(point.index)}`;
+    const gone = new Set(removed.map(key));
+    const records: Uint8Array[] = [];
+    for (let index = 0; index < this.length; index++) {
+      const point = this.at(index).point;
+      if (gone.has(key(point))) continue;
+      gone.add(key(point));
+      records.push(this.bytes.subarray(index * OUTPOINT_SIZE, (index + 1) * OUTPOINT_SIZE));
+    }
+    for (const output of added)
+      if (!gone.has(key(output.point))) {
+        gone.add(key(output.point));
+        records.push(encodeOutpoints([output]));
+      }
+    records.sort(compareOutpoints);
+    const bytes = new Uint8Array(records.length * OUTPOINT_SIZE);
+    records.forEach((record, index) => {
+      bytes.set(record, index * OUTPOINT_SIZE);
+    });
+    return new AddressOutpoints(bytes);
   }
 
   at(index: number): AddressOutpoint {
@@ -957,19 +976,11 @@ async function buildAddressLedgerPage(
   return items;
 }
 
-function resolveAddressBalance(balanceRaw: unknown, utxos: AddressOutpoints) {
-  if (typeof balanceRaw === 'number' && Number.isFinite(balanceRaw)) return balanceRaw;
-  if (typeof balanceRaw === 'string' && balanceRaw.trim()) {
-    const parsed = Number(balanceRaw);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return utxos.total;
-}
-
 export function createLibbitcoinClient({
   baseUrl,
   pollIntervalMs = 15000,
 }: LibbitcoinClientOptions): BlockchainClient {
+  const resolvePrevout = createPrevoutResolver(baseUrl);
   const listeners = new Set<BlockchainEventHandler>();
   const transactionListeners = new Set<(txid: string) => void>();
   let templateWatchers = 0;
@@ -1033,32 +1044,33 @@ export function createLibbitcoinClient({
     return config.wallet;
   }
 
-  const addressOutputsCache = new Map<string, { outputs: AddressOutpoints; expiresAt: number }>();
-  const confirmedUtxosCache = new Map<string, { request: Promise<AddressOutpoints>; expiresAt: number }>();
+  type OutpointsCache = Map<string, { request: Promise<AddressOutpoints>; expiresAt: number }>;
+  const addressOutputsCache: OutpointsCache = new Map();
+  const confirmedUtxosCache: OutpointsCache = new Map();
 
-  // The received outputs, kept briefly so paging does not refetch them.
-  async function getAddressOutputsCached(hash: string, turbo: boolean) {
+  // A request shared by concurrent and later callers until it expires or fails.
+  async function cachedOutpoints(cache: OutpointsCache, hash: string, fetch: () => Promise<AddressOutpoints>) {
     const now = Date.now();
-    const cached = addressOutputsCache.get(hash);
-    if (cached && cached.expiresAt > now) return cached.outputs;
-    const outputs = await fetchAddressOutputs(baseUrl, hash, turbo);
-    addressOutputsCache.set(hash, { outputs, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
-    return outputs;
-  }
-
-  async function getConfirmedUtxosCached(hash: string, turbo: boolean) {
-    const now = Date.now();
-    const cached = confirmedUtxosCache.get(hash);
+    const cached = cache.get(hash);
     if (cached && cached.expiresAt > now) return cached.request;
 
-    const request = fetchConfirmedUtxos(baseUrl, hash, turbo);
-    confirmedUtxosCache.set(hash, { request, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
+    const request = fetch();
+    cache.set(hash, { request, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
     try {
       return await request;
     } catch (error) {
-      if (confirmedUtxosCache.get(hash)?.request === request) confirmedUtxosCache.delete(hash);
+      if (cache.get(hash)?.request === request) cache.delete(hash);
       throw error;
     }
+  }
+
+  // The received outputs, kept briefly so paging does not refetch them.
+  function getAddressOutputsCached(hash: string, turbo: boolean) {
+    return cachedOutpoints(addressOutputsCache, hash, () => fetchAddressOutputs(baseUrl, hash, turbo));
+  }
+
+  function getConfirmedUtxosCached(hash: string, turbo: boolean) {
+    return cachedOutpoints(confirmedUtxosCache, hash, () => fetchConfirmedUtxos(baseUrl, hash, turbo));
   }
 
   // The address of the page, its script hash, or a refusal where disabled.
@@ -1479,29 +1491,6 @@ export function createLibbitcoinClient({
   }
 
 
-  // The txs and details of the last pruned block listed, for its pages.
-  const prunedBlocks = new Map<string, Promise<PrunedBlockTransactions>>();
-  function fetchPrunedBlock(hash: string): Promise<PrunedBlockTransactions> {
-    const cached = prunedBlocks.get(hash);
-    if (cached) return cached;
-
-    const path = `/v1/block/hash/${hash}`;
-    const promise = Promise.all([
-      fetchJson<unknown>(baseUrl, `${path}/txs?format=json`),
-      fetchJson<unknown>(baseUrl, `${path}/txs/details?format=json`),
-    ]).then(([hashes, details]) => ({
-      hashes: hashesSchema.parse(hashes),
-      details: templateSchema.parse(details),
-    }));
-
-    prunedBlocks.clear();
-    prunedBlocks.set(hash, promise);
-    promise.catch(() => {
-      prunedBlocks.delete(hash);
-    });
-
-    return promise;
-  }
   return {
     metadata: {
       label: 'Server',
@@ -1663,94 +1652,39 @@ export function createLibbitcoinClient({
 
     async getBlockStats(hashOrHeight: string): Promise<BlockStats> {
       const { path } = await resolveBlockPath(baseUrl, hashOrHeight);
-      const details = await tryFetchJson<BlockDetailsResponse>(
-        baseUrl,
-        `${path}/details?format=json`
-      );
+      const [context, [coinbase]] = await Promise.all([
+        tryFetchJson<BlockHeaderContextResponse>(baseUrl, `${path}/header/context?format=json`),
+        fetchBlockTransactionPositions(baseUrl, path, [0], true),
+      ]);
+      const state = context?.state;
+      const subsidy = context?.subsidy;
+      const claim = coinbase?.outputs.reduce((total, output) => total + output.value, 0);
       return {
-        weight: details?.weight,
-        size: details?.maximal,
-        nominal: details?.nominal,
-        feesSats: details?.fees,
-        subsidySats: details?.subsidy,
-        sigops: details?.sigops,
+        weight: state?.weight,
+        size: state === undefined ? undefined : state.weight - 3 * state.size,
+        nominal: state?.size,
+        // Fees as claimed by the coinbase, short of the reward where it underclaims.
+        feesSats: claim === undefined || subsidy === undefined ? undefined : Math.max(0, claim - subsidy),
+        subsidySats: subsidy,
       };
     },
 
-    async getBlockTransactions(
-      hashOrHeight: string,
-      startIndex = 0
-    ): Promise<TransactionSummary[]> {
+    async getBlockCoinbase(hashOrHeight: string): Promise<TransactionSummary | null> {
       const networkParams = await resolveNetworkParams();
       const { path } = await resolveBlockPath(baseUrl, hashOrHeight);
-      const [header, tip, context] = await Promise.all([
+      const [header, tip, [coinbase]] = await Promise.all([
         fetchJson<BlockHeaderResponse>(baseUrl, `${path}/header?format=json`),
         fetchTopHeightCached(baseUrl),
-        tryFetchJson<unknown>(baseUrl, `${path}/header/context?format=json`),
+        fetchBlockTransactionPositions(baseUrl, path, [0], true),
       ]);
       lastHeight = Math.max(lastHeight ?? 0, tip);
-
-      const count = extractHeaderContextState(context)?.count;
-      if (typeof count === 'number' && startIndex >= count) return [];
-
-      const toRow = (tx: TxResponse, detail: TxDetailsResponse | null) => {
-        const mapped = mapTransaction(
-          tx,
-          [], // No prevouts
-          networkParams,
-          {
-            blockHeight: header.height,
-            blockHash: header.hash,
-            tipHeight: tip,
-            timestamp: header.timestamp,
-          },
-          typeof detail?.fee === 'number' ? detail.fee : undefined
-        );
-        return applyTxDetails(mapped, detail);
-      };
-
-      // The txs of a pruned block are not provided whole, other than its coinbase.
-      const { pruned } = await ensureConfiguration();
-      if (pruned !== undefined && header.height <= pruned) {
-        const block = { height: header.height, hash: header.hash, tip };
-        const { hashes, details } = await fetchPrunedBlock(header.hash);
-        const end = Math.min(startIndex + TRANSACTION_PAGE_SIZE, hashes.length);
-        const rows = hashes
-          .slice(startIndex, end)
-          .map((hash, idx) => toPrunedSummary(hash, details[startIndex + idx], block));
-        if (startIndex > 0 || rows.length === 0) return rows;
-
-        const [coinbase] = await fetchBlockTransactionPositions(baseUrl, path, [0], true);
-        if (coinbase === undefined) return rows;
-        const detail = await tryFetchJson<TxDetailsResponse>(
-          baseUrl,
-          `/v1/tx/${coinbase.hash}/details?format=json`
-        );
-        return [toRow(coinbase, detail), ...rows.slice(1)];
-      }
-
-      const endExclusive =
-        typeof count === 'number'
-          ? Math.min(startIndex + TRANSACTION_PAGE_SIZE, count)
-          : startIndex + TRANSACTION_PAGE_SIZE;
-      const positions = Array.from(
-        { length: Math.max(0, endExclusive - startIndex) },
-        (_, idx) => startIndex + idx
-      );
-
-      const rawTxs = await fetchBlockTransactionPositions(
-        baseUrl,
-        path,
-        positions,
-        typeof count !== 'number'
-      );
-      if (rawTxs.length === 0) return [];
-
-      const details = await mapWithConcurrency(rawTxs, REQUEST_CONCURRENCY, (tx) =>
-        tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${tx.hash}/details?format=json`)
-      );
-
-      return rawTxs.map((tx, idx) => toRow(tx, details[idx]));
+      if (coinbase === undefined) return null;
+      return mapTransaction(coinbase, [], networkParams, {
+        blockHeight: header.height,
+        blockHash: header.hash,
+        tipHeight: tip,
+        timestamp: header.timestamp,
+      });
     },
 
     async getBlockTransactionDetails(
@@ -1822,20 +1756,18 @@ export function createLibbitcoinClient({
 
     async getTransaction(txid: string): Promise<TransactionSummary> {
       const networkParams = await resolveNetworkParams();
-      const tx = await fetchJson<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`);
-      const resolvePrevout = createPrevoutResolver(baseUrl);
-      const prevoutsPromise = mapWithConcurrency(tx.inputs, REQUEST_CONCURRENCY, (input) => {
+      // Sent together, so the tx header query's same reads are shared.
+      const [tx, header, tip, details] = await Promise.all([
+        fetchJson<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`),
+        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
+        fetchTopHeightCached(baseUrl).catch(() => null),
+        tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
+      ]);
+      const prevouts = await mapWithConcurrency(tx.inputs, REQUEST_CONCURRENCY, (input) => {
         const isCoinbase = /^0{64}$/u.test(input.point.hash);
         if (isCoinbase) return Promise.resolve(null);
         return resolvePrevout(input.point.hash, input.point.index);
       });
-
-      const [header, tip, details, prevouts] = await Promise.all([
-        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
-        fetchTopHeightCached(baseUrl).catch(() => null),
-        tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
-        prevoutsPromise,
-      ]);
       if (typeof tip === 'number') {
         lastHeight = Math.max(lastHeight ?? 0, tip);
       }
@@ -1861,7 +1793,6 @@ export function createLibbitcoinClient({
         baseUrl,
         `/v1/input/${txid}?format=json`
       );
-      const resolvePrevout = createPrevoutResolver(baseUrl);
       const prevouts = await mapWithConcurrency(inputs, REQUEST_CONCURRENCY, (input) =>
         resolvePrevout(input.point.hash, input.point.index)
       );
@@ -1874,9 +1805,13 @@ export function createLibbitcoinClient({
     // its block, details and outputs. Its inputs are of the whole tx.
     async getTransactionHeader(txid: string): Promise<TransactionSummary> {
       const networkParams = await resolveNetworkParams();
+      // The outputs are of the tx where it is whole, shared with the tx query.
+      const outputsPromise = fetchJsonOrNullOnNotFound<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`).then(
+        (tx) => tx?.outputs ?? fetchJson<TxOutputResponse[]>(baseUrl, `/v1/output/${txid}?format=json`)
+      );
       const [details, outputs, header, tip] = await Promise.all([
         fetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
-        fetchJson<TxOutputResponse[]>(baseUrl, `/v1/output/${txid}?format=json`),
+        outputsPromise,
         fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
         fetchTopHeightCached(baseUrl).catch(() => null),
       ]);
@@ -1925,8 +1860,11 @@ export function createLibbitcoinClient({
       return raw.trim();
     },
 
-    getTransactionOutputSpends(txid, outputIndices): Promise<TransactionOutputSpend[]> {
+    getTransactionOutputSpends(txid, outputIndices, known): Promise<TransactionOutputSpend[]> {
+      const spent = new Map(known?.filter((spend) => spend.status === 'spent').map((spend) => [spend.outputIndex, spend]));
       return mapWithConcurrency(outputIndices, SPENDER_LOOKUP_CONCURRENCY, async (outputIndex) => {
+        const confirmed = spent.get(outputIndex);
+        if (confirmed) return confirmed;
         try {
           const spenders = await fetchOutputSpenders(baseUrl, txid, outputIndex);
           if (spenders.length === 0) return { outputIndex, status: 'unspent' };
@@ -1957,21 +1895,6 @@ export function createLibbitcoinClient({
       });
     },
 
-    async getAddressSummary(address: string, turbo: boolean): Promise<AddressSummary> {
-      const scriptInfo = await resolveAddressHash(address);
-      const [balanceRaw, utxos] = await Promise.all([
-        tryFetchJson<unknown>(baseUrl, `/v1/address/${scriptInfo.hash}/balance?format=json`, turbo),
-        getConfirmedUtxosCached(scriptInfo.hash, turbo),
-      ]);
-
-      return {
-        address,
-        addressType: scriptInfo.type,
-        balance: resolveAddressBalance(balanceRaw, utxos),
-        utxoCount: utxos.length,
-      };
-    },
-
     async getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs> {
       const scriptInfo = await resolveAddressHash(address);
       return getConfirmedUtxosCached(scriptInfo.hash, turbo);
@@ -1991,9 +1914,48 @@ export function createLibbitcoinClient({
       return buildAddressLedgerPage(baseUrl, outputs.outpoints(offset, nextOffset), nextCursor);
     },
 
-    forgetAddress(hash: string) {
-      addressOutputsCache.delete(hash);
-      confirmedUtxosCache.delete(hash);
+    holdAddressOutputs(hash: string, turbo: boolean): AddressOutputsHold {
+      let settle!: (outputs: Promise<AddressOutpoints>) => void;
+      let current = new Promise<AddressOutpoints>((resolve) => {
+        settle = resolve;
+      });
+      let pending = true;
+      // A failed read is not held, so the next is made anew.
+      const hold = (request: Promise<AddressOutpoints>) => {
+        current = request;
+        addressOutputsCache.set(hash, { request, expiresAt: Infinity });
+        request.catch(() => {
+          if (addressOutputsCache.get(hash)?.request === request) addressOutputsCache.delete(hash);
+        });
+      };
+      hold(current);
+      return {
+        reply(text: string) {
+          const outputs = parseOutpointsReply(text);
+          const request = outputs ? Promise.resolve(outputs) : fetchAddressOutputs(baseUrl, hash, turbo);
+          if (pending) settle(request);
+          else hold(request);
+          pending = false;
+        },
+        notice(text: string) {
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            return false;
+          }
+          const notice = addressNoticeSchema.safeParse(parsed);
+          if (!notice.success || notice.data.data.address.toLowerCase() !== hash.toLowerCase()) return false;
+          const { outpoints, removed } = notice.data.data;
+          hold(current.then((outputs) => outputs.changed(outpoints, removed.map((item) => item.point))));
+          return true;
+        },
+        release() {
+          if (addressOutputsCache.get(hash)?.request === current) addressOutputsCache.delete(hash);
+          if (pending) settle(Promise.reject(new Error('Address subscription released')));
+          pending = false;
+        },
+      };
     },
 
     subscribeToEvents(handler: BlockchainEventHandler): () => void {

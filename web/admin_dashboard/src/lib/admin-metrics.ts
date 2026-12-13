@@ -3,8 +3,7 @@ import { z } from 'zod';
 import { parseMetrics, sampleKey, type MetricFamily } from './metric-families';
 import { SocketQueryError, socketQuery } from './socket-query';
 
-export const ADMIN_METRICS_POLL_MS = 5_000;
-export const ADMIN_METRICS_STALE_MS = 15_000;
+export const ADMIN_METRICS_RETRY_MS = 10_000;
 
 /** The notice shown where metrics are disabled by the server. */
 export const METRICS_DISABLED = 'Metrics are disabled; set enable = true under [metrics] in the node configuration.';
@@ -447,8 +446,8 @@ function read(families: readonly MetricFamily[], selector: MetricSelector): numb
 
 const PROCESS_START: MetricSelector = { metric: 'process_start_time_seconds' };
 
-// Counters are cumulative. Reset their baseline after a restart, missing
-// sample, failed poll or stale interval, rather than drawing a spike.
+// Counters are cumulative. Reset their baseline after a restart, failed read
+// or disconnect, rather than drawing a spike.
 export class AdminMetricsTracker {
   #previous: { counters: ReadonlyMap<string, number>; start: number | null; time: number } | null =
     null;
@@ -466,8 +465,7 @@ export class AdminMetricsTracker {
     const elapsed =
       previous !== null &&
       previous.start === start &&
-      time > previous.time &&
-      time - previous.time < ADMIN_METRICS_STALE_MS
+      time > previous.time
         ? time - previous.time
         : null;
     const counters = new Map<string, number>();
@@ -491,20 +489,30 @@ export class AdminMetricsTracker {
   }
 }
 
-// One poll serves both chart history and the raw Metrics view. Requests
-// never overlap, include a body-read deadline, and cannot publish after stop.
-export function pollAdminMetrics(
+// The metrics are read until available, then pushed as each snapshot is taken.
+// Reads never overlap, include a body-read deadline, and cannot publish after
+// stop.
+export function watchAdminMetrics(
   endpoint: string,
   receive: (state: Exclude<AdminMetricsState, { status: 'loading' }>) => void,
+  subscribe: (listener: (families: MetricFamily[]) => void) => () => void,
   now: () => number = Date.now
 ): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let controller: AbortController | undefined;
   let deadline: ReturnType<typeof setTimeout> | undefined;
+  let leave: (() => void) | undefined;
   let previous: ReadonlyMap<string, number> = new Map();
   let host: AdminHost | null = null;
-  const poll = async () => {
+  const ready = (families: MetricFamily[]) => {
+    if (stopped) return;
+    receive({ status: 'ready', families, previous, host, time: now() });
+    previous = new Map(
+      families.flatMap((family) => family.samples.map((entry) => [sampleKey(entry), entry.value]))
+    );
+  };
+  const read = async () => {
     const request = new AbortController();
     controller = request;
     deadline = setTimeout(() => {
@@ -518,16 +526,9 @@ export function pollAdminMetrics(
       });
       if (text === null) {
         if (!stopped) receive({ status: 'disabled', time: now() });
-      } else {
-        const families = parseMetrics(text);
-        if (!stopped && !request.signal.aborted) {
-          receive({ status: 'ready', families, previous, host, time: now() });
-          previous = new Map(
-            families.flatMap((family) =>
-              family.samples.map((entry) => [sampleKey(entry), entry.value])
-            )
-          );
-        }
+      } else if (!stopped && !request.signal.aborted) {
+        ready(parseMetrics(text));
+        leave = subscribe(ready);
       }
     } catch (error) {
       if (!stopped)
@@ -540,18 +541,19 @@ export function pollAdminMetrics(
         });
     } finally {
       clearTimeout(deadline);
-      if (!stopped)
+      if (!stopped && !leave)
         timer = setTimeout(() => {
-          void poll();
-        }, ADMIN_METRICS_POLL_MS);
+          void read();
+        }, ADMIN_METRICS_RETRY_MS);
     }
   };
-  void poll();
+  void read();
   return () => {
     stopped = true;
     clearTimeout(timer);
     clearTimeout(deadline);
     controller?.abort();
+    leave?.();
   };
 }
 

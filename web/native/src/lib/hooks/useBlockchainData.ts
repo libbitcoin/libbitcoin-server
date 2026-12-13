@@ -11,10 +11,10 @@ import {
 } from '@tanstack/react-query';
 import {
   AddressActivityItem,
-  AddressSummary,
   AddressOutputs,
   BlockchainClient,
   BlockchainClientConfiguration,
+  BlockReference,
   BlockchainEventStatus,
   BlockHeaderDetail,
   BlockValidation,
@@ -201,10 +201,12 @@ function useBlockchainQuery<T>({
   });
 }
 
+// Kept current by block events, so never stale.
 export function useLatestBlocks(limit = 10) {
   return useBlockchainQuery<BlockSummary[]>({
     queryKey: ['blocks', 'latest', { limit }],
     queryFn: (client) => client.getLatestBlocks(limit),
+    staleTime: Infinity,
   });
 }
 
@@ -332,9 +334,9 @@ export function useTemplates(next: number, options?: { enabled?: boolean }) {
 }
 
 // Template notifications arrive while this is mounted.
-export function useTemplateNotifications() {
+export function useTemplateNotifications(enabled = true) {
   const client = useBlockchainClient();
-  useEffect(() => client.watchTemplates?.(), [client]);
+  useEffect(() => (enabled ? client.watchTemplates?.() : undefined), [client, enabled]);
 }
 
 // The height of the latest template notified, if any.
@@ -408,6 +410,25 @@ const blockTransactionHashes = (hash: string) => ({
 
 export function useBlockTransactionHashes(hash: string, options?: { enabled?: boolean }) {
   return useBlockchainQuery<string[]>({ ...blockTransactionHashes(hash), enabled: options?.enabled });
+}
+
+// The tx hash at a position of a block, from its cached tx hashes where by hash.
+export function useBlockTransactionHashAt() {
+  const client = useBlockchainClient();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (block: BlockReference, position: number) => {
+      if (block.chain !== 'hash') return client.getBlockTransactionHash(block, position);
+      const { queryKey, queryFn, staleTime } = blockTransactionHashes(block.id);
+      const hashes = await queryClient.fetchQuery({
+        queryKey: [getBlockchainQueryScope(client), ...queryKey],
+        queryFn: () => queryFn(client),
+        staleTime,
+      });
+      return hashes.at(position) ?? client.getBlockTransactionHash(block, position);
+    },
+    [client, queryClient]
+  );
 }
 
 const queryData = (results: UseQueryResult<string[]>[]) => results.map((result) => result.data);
@@ -519,10 +540,11 @@ export function useBlockValidation(hash: string, options?: { enabled?: boolean }
   });
 }
 
-export function useBlockTransactions(hashOrHeight: string, startIndex = 0) {
-  return useBlockchainQuery<TransactionSummary[]>({
-    queryKey: ['block', hashOrHeight, 'transactions', { startIndex }],
-    queryFn: (client) => client.getBlockTransactions(hashOrHeight, startIndex),
+export function useBlockCoinbase(hashOrHeight: string) {
+  return useBlockchainQuery<TransactionSummary | null>({
+    queryKey: ['block', hashOrHeight, 'coinbase'],
+    queryFn: (client) => client.getBlockCoinbase(hashOrHeight),
+    enabled: Boolean(hashOrHeight.trim()),
   });
 }
 
@@ -586,15 +608,6 @@ export function useTransactionInputScriptHex(
   });
 }
 
-export function useAddressSummary(address: string, turbo: boolean, enabled = true) {
-  return useBlockchainQuery<AddressSummary>({
-    queryKey: ['address', address, 'summary', turbo],
-    queryFn: (client) => client.getAddressSummary(address, turbo),
-    enabled: enabled && Boolean(address.trim()),
-    blockRefresh: 'always',
-  });
-}
-
 export function useAddressUtxos(address: string, turbo: boolean, enabled = true) {
   return useBlockchainQuery<AddressOutputs>({
     queryKey: ['address', address, 'utxos', turbo],
@@ -604,12 +617,12 @@ export function useAddressUtxos(address: string, turbo: boolean, enabled = true)
   });
 }
 
+// Refetched on notification of a change to the address, not by block.
 export function useAddressOutputs(address: string, turbo: boolean) {
   return useBlockchainQuery<AddressOutputs>({
     queryKey: ['address', address, 'outputs', turbo],
     queryFn: (client) => client.getAddressOutputs(address, turbo),
     enabled: Boolean(address.trim()),
-    blockRefresh: 'always',
   });
 }
 
@@ -623,9 +636,12 @@ export function useAddressTransactions(address: string, turbo: boolean) {
 }
 
 export function useTransactionOutputSpends(txid: string, outputIndices: number[]) {
+  const queryClient = useQueryClient();
   return useBlockchainQuery<TransactionOutputSpend[]>({
     queryKey: ['transaction', txid, 'outputSpends', outputIndices],
-    queryFn: (client) => client.getTransactionOutputSpends(txid, outputIndices),
+    // A reorg resets these, so a confirmed spend is kept until then.
+    queryFn: (client, { queryKey }) =>
+      client.getTransactionOutputSpends(txid, outputIndices, queryClient.getQueryData(queryKey)),
     enabled: Boolean(txid.trim()) && outputIndices.length > 0,
     blockRefresh: 'always',
   });
@@ -794,11 +810,12 @@ export function BlockchainEventCacheUpdater() {
       if (event.contiguous) {
         updateLatestBlocksCache(queryClient, queryScope, event.payload);
       } else {
-        // Discard both summaries before publishing the new height. A background
-        // invalidation would keep displaying the old confirmation on failure.
+        // Discard what a reorg changes before publishing the new height. A
+        // background invalidation would keep displaying the old state on failure.
         void queryClient.resetQueries({
           queryKey: [queryScope, 'transaction'],
-          predicate: (query) => query.meta?.blockRefresh === 'while-unconfirmed',
+          predicate: (query) =>
+            query.meta?.blockRefresh === 'while-unconfirmed' || query.queryKey[3] === 'outputSpends',
         });
         reconcileLatestBlocks(queryClient, queryScope, client, event.payload);
       }

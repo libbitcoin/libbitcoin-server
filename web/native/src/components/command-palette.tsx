@@ -5,15 +5,15 @@ import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { formatHash } from '@/lib/utils/format';
 import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import { useNetwork, useServerConfiguration } from '@/lib/hooks/useBlockchainData';
-import { useBlockchainClient, useServerInfo, useTurbo } from '@/lib/api/client';
+import { useServerInfo, useTurbo } from '@/lib/api/client';
 import {
   addressPath,
-  blockByHashPath,
   blockByHeightPath,
   blocksPath,
   dashboardPath,
   investigationsPath,
   searchPath,
+  topPath,
   transactionOutputPath,
 } from '@/lib/utils/routes';
 import { rememberLibbitcoinAddressAlias } from '@/lib/utils/libbitcoin-address-alias';
@@ -175,7 +175,6 @@ function normalizeRecentKind(token: string): RecentKind | null {
 export function CommandPalette() {
   const navigate = useNavigate();
   const location = useLocation();
-  const client = useBlockchainClient();
   const serverInfo = useServerInfo();
   const { network, params: networkParams } = useNetwork();
   const { data: configuration } = useServerConfiguration();
@@ -522,15 +521,9 @@ export function CommandPalette() {
             section: 'Navigation',
             label: 'Go to Latest Block',
             keywords: ['latest', 'top'],
-            onSelect: async () => {
+            onSelect: () => {
               dismissPalette();
-              try {
-                const header = await client.getBlockHeader('latest');
-                void navigate(blockByHashPath(header.hash));
-              } catch (error) {
-                console.warn('Failed to load latest block', error);
-                showStatus('Failed to load latest block');
-              }
+              void navigate(topPath());
             },
           },
         ];
@@ -654,15 +647,9 @@ export function CommandPalette() {
         section: 'Navigation',
         label: 'Go to Latest Block',
         keywords: ['latest', 'top'],
-        onSelect: async () => {
+        onSelect: () => {
           dismissPalette();
-          try {
-            const header = await client.getBlockHeader('latest');
-            void navigate(blockByHashPath(header.hash));
-          } catch (error) {
-            console.warn('Failed to load latest block', error);
-            showStatus('Failed to load latest block');
-          }
+          void navigate(topPath());
         },
       },
       {

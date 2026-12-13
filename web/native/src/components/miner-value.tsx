@@ -58,10 +58,12 @@ export function CoinbaseTextValue({
   );
 }
 
-export function BlockMinerValue({ hash }: { hash?: string }) {
-  const { data: miner, isError } = useBlockMiner(hash ?? '');
-  if (!hash || isError) return '—';
-  return <MinerName miner={miner} />;
+// The miner of a block, as known by the caller where given, else fetched.
+export function BlockMinerValue({ hash, known }: { hash?: string; known?: Miner | null | 'pending' }) {
+  const { data, isError } = useBlockMiner(hash ?? '', { enabled: known === undefined });
+  if (!hash || (known === undefined && isError)) return '—';
+  if (known === 'pending') return '…';
+  return <MinerName miner={known === undefined ? data : known} />;
 }
 
 function MinerName({ miner }: { miner?: Miner | null }) {

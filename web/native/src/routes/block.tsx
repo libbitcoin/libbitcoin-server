@@ -8,7 +8,7 @@ import {
   useBlockStats,
   useBlockTransactionDetails,
   useBlockTransactionHashes,
-  useBlockTransactions,
+  useBlockCoinbase,
 } from '@/lib/hooks/useBlockchainData';
 import {
   useBlockchainClient,
@@ -70,7 +70,7 @@ export function BlockPage() {
   const { data: stats, isLoading: statsLoading } = useBlockStats(statsTarget, {
     enabled: Boolean(block?.hash),
   });
-  const { data: initialTransactions } = useBlockTransactions(identifier, 0);
+  const { data: coinbase } = useBlockCoinbase(block?.hash ?? '');
   const {
     data: details,
     isLoading: detailsLoading,
@@ -290,10 +290,10 @@ export function BlockPage() {
             </span>
           }
         />
-        <InfoItem label="Miner" value={<MinerValue coinbase={initialTransactions?.[0]} />} />
+        <InfoItem label="Miner" value={<MinerValue coinbase={coinbase ?? undefined} />} />
         <InfoItem
           label="Coinbase"
-          value={<CoinbaseTextValue coinbase={initialTransactions?.[0]} hash={block?.hash} />}
+          value={<CoinbaseTextValue coinbase={coinbase ?? undefined} hash={block?.hash} />}
         />
       </RollupCard>
 

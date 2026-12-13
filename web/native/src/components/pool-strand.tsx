@@ -58,7 +58,9 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
   const [color, setColor] = useState<StrandColor>('age');
   const [only, setOnly] = useState(false);
   const { data: tops } = useLatestBlocks(STRAND_BLOCKS);
-  const mined = useBlocksTransactionHashes(useMemo(() => (tops ?? []).map((top) => top.hash), [tops]));
+  const mined = useBlocksTransactionHashes(
+    useMemo(() => (expanded ? (tops ?? []).map((top) => top.hash) : []), [expanded, tops])
+  );
   // The latest blocks whose txs are read.
   const blocks = useMemo(
     () =>
@@ -70,14 +72,16 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
   );
 
   // The template of the next block, read again as the node renews it.
-  useTemplateNotifications();
+  useTemplateNotifications(expanded);
   const top = tops?.at(0);
-  const { data: template } = useTemplateTransactionHashes((top?.height ?? 0) + 1, { enabled: top !== undefined });
+  const { data: template } = useTemplateTransactionHashes((top?.height ?? 0) + 1, {
+    enabled: expanded && top !== undefined,
+  });
 
   // The selection follows its hash as the pool changes.
   const index = picked && matched ? matched.indexOf(picked) : -1;
   const hash = index >= 0 ? picked : null;
-  const { data: tx } = useTransaction(hash ?? '', { enabled: hash !== null });
+  const { data: tx } = useTransaction(hash ?? '', { enabled: expanded && hash !== null });
   const focus = useMemo<StrandFocus | null>(
     () =>
       index < 0

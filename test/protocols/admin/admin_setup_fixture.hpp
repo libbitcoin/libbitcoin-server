@@ -74,6 +74,9 @@ struct admin_setup_fixture
     // collected.
     bool collect();
 
+    // Collect a metrics snapshot, true if collected.
+    bool collect_metrics();
+
 protected:
     server::configuration config_;
     test::store_t store_;

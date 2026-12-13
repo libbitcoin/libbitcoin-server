@@ -10,7 +10,7 @@ import {
   isAdminLogFrame,
 } from './admin-contract';
 import { POOL_STALE_AFTER_MS, type NativeFees, type NativeFeesSnapshot } from './native-contract';
-import { AdminMetricsTracker, ADMIN_METRICS_STALE_MS, type AdminHost } from './admin-metrics';
+import { AdminMetricsTracker, type AdminHost } from './admin-metrics';
 import type { MetricFamily } from './metric-families';
 import { SyncFillTracker, type SyncFill } from './sync-fill';
 import {
@@ -394,7 +394,6 @@ export class LiveMetricsStore {
     host: AdminHost | null = null
   ): void {
     if (!Number.isFinite(receivedAt) || receivedAt < this.#sessionStartedAt ||
-        this.#now() - receivedAt >= ADMIN_METRICS_STALE_MS ||
         (this.#adminMetricsAt !== null && receivedAt <= this.#adminMetricsAt)) return;
     this.#adminMetricsAt = receivedAt;
     this.#recordPoints(this.#adminMetrics.record(families, receivedAt, host), receivedAt);
