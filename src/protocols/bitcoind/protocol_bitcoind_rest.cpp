@@ -190,7 +190,7 @@ void protocol_bitcoind_rest::handle_get_block(const code& ec,
     const auto link = query.to_header(*hash);
     const auto turbo = database_settings().turbo;
     size_t size{};
-    if (query.is_pruned(link) || !query.get_block_size(size, link, witness))
+    if (query.is_pruned_block(link) || !query.get_block_size(size, link, witness))
     {
         send_not_found();
         return;
@@ -250,7 +250,7 @@ void protocol_bitcoind_rest::handle_get_tx(const code& ec,
 
     const auto& query = archive();
     const auto link = query.to_tx(*hash);
-    if (link.is_terminal() || query.is_pruned(link))
+    if (link.is_terminal() || query.is_pruned_tx(link))
     {
         send_not_found();
         return;
@@ -373,7 +373,7 @@ void protocol_bitcoind_rest::handle_get_block_txs(const code& ec,
     constexpr auto witness = true;
     const auto& query = archive();
     const auto link = query.to_header(*hash);
-    const auto block = query.is_pruned(link) ? nullptr :
+    const auto block = query.is_pruned_block(link) ? nullptr :
         query.get_block(link, witness);
 
     if (!block)
@@ -514,7 +514,7 @@ void protocol_bitcoind_rest::handle_get_block_part(const code& ec,
     constexpr auto witness = true;
     const auto& query = archive();
     const auto link = query.to_header(*hash);
-    const auto block = query.is_pruned(link) ? nullptr :
+    const auto block = query.is_pruned_block(link) ? nullptr :
         query.get_block(link, witness);
 
     if (!block)

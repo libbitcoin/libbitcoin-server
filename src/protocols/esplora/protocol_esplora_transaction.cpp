@@ -193,7 +193,7 @@ void protocol_esplora::handle_get_tx(const code& ec, interface::tx,
 
     const auto& query = archive();
     const auto link = query.to_tx(*hash);
-    if (link.is_terminal() || query.is_pruned(link))
+    if (link.is_terminal() || query.is_pruned_tx(link))
     {
         send_not_found();
         return;

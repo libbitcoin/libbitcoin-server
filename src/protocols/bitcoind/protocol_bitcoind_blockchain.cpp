@@ -210,7 +210,7 @@ void protocol_bitcoind_blockchain::handle_get_block(const code& ec,
     constexpr auto witness = true;
     const auto& query = archive();
     const auto link = query.to_header(hash);
-    if (query.is_pruned(link))
+    if (query.is_pruned_block(link))
     {
         send_error_message(error::bitcoind::misc_error, block_pruned);
         return;
@@ -448,7 +448,7 @@ void protocol_bitcoind_blockchain::handle_get_block_stats(const code& ec,
         return;
     }
 
-    if (query.is_pruned(link))
+    if (query.is_pruned_block(link))
     {
         send_error_message(error::bitcoind::misc_error, block_pruned);
         return;
@@ -1444,7 +1444,7 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
 
         constexpr auto witness = true;
         const auto link = query.to_header(hash);
-        if (query.is_pruned(link))
+        if (query.is_pruned_block(link))
         {
             POST(fail, error::bitcoind::misc_error, gate);
             return;
@@ -2170,7 +2170,7 @@ void protocol_bitcoind_blockchain::complete_get_tx_spending_prevout(
 
             if (return_tx)
             {
-                if (query.is_pruned(tx))
+                if (query.is_pruned_tx(tx))
                 {
                     send_error(error::bitcoind::invalid_address_or_key);
                     return;

@@ -706,7 +706,7 @@ bool protocol_native::to_tx_details(tx_details& out,
             return false;
 
         // Zero maximal marks a pruned tx, whose witness is not archived.
-        if (query.is_pruned(database::tx_link{ link }))
+        if (query.is_pruned_tx(link))
             maximal = zero;
 
         auto& label = labels.at(to_root(roots, index));

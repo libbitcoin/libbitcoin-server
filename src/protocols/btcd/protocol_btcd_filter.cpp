@@ -511,7 +511,7 @@ void protocol_btcd::do_rescan(const hashes& keys, const chain::points& points,
             height = touch.height;
             const auto link = query.to_confirmed(height);
             header = query.get_header(link);
-            if (!header || query.is_pruned(link))
+            if (!header || query.is_pruned_block(link))
             {
                 constexpr auto code = error::btcd::invalid_address_or_key;
                 POST_BTCD(complete_rescan, code, nullptr, nullptr, gate);
@@ -734,7 +734,7 @@ void protocol_btcd::do_rescan_watches(const hashes_ptr& block_hashes,
     // Matches are by height, so each named block must still be confirmed.
     for (const auto& link: links)
     {
-        if (!query.is_confirmed_block(link) || query.is_pruned(link))
+        if (!query.is_confirmed_block(link) || query.is_pruned_block(link))
         {
             constexpr auto code = error::btcd::invalid_address_or_key;
             POST_BTCD(complete_rescan_blocks, code, nullptr, gate);
@@ -895,7 +895,7 @@ void protocol_btcd::do_search_raw_transactions(const hashes& keys,
             break;
 
         const auto& link = touch.link;
-        if (query.is_pruned(link))
+        if (query.is_pruned_tx(link))
         {
             constexpr auto code = error::btcd::invalid_address_or_key;
             POST_BTCD(complete_search_raw_transactions, code,

@@ -42,7 +42,7 @@ void protocol_native::handle_get_inputs(const code& ec, interface::inputs,
         return;
     }
 
-    if (query.is_pruned(tx))
+    if (query.is_pruned_tx(tx))
     {
         if (media != json)
         {
@@ -99,7 +99,7 @@ void protocol_native::handle_get_input(const code& ec, interface::input,
 
     const auto& query = archive();
     const auto link = query.to_tx(*hash);
-    if (query.is_pruned(link))
+    if (query.is_pruned_tx(link))
     {
         const auto point = query.to_point(link, index);
         system::json::value out{};
@@ -145,7 +145,7 @@ void protocol_native::handle_get_input_script(const code& ec,
 
     const auto& query = archive();
     const auto link = query.to_tx(*hash);
-    if (query.is_pruned(link))
+    if (query.is_pruned_tx(link))
     {
         send_not_found();
         return;
@@ -180,7 +180,7 @@ void protocol_native::handle_get_input_witness(const code& ec,
 
     const auto& query = archive();
     const auto link = query.to_tx(*hash);
-    if (query.is_pruned(link))
+    if (query.is_pruned_tx(link))
     {
         send_not_found();
         return;
