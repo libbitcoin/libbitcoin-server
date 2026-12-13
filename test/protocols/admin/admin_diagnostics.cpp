@@ -735,7 +735,7 @@ BC_AUTO_TEST_CASE(admin__ws_metrics_subscribe__collected__snapshot_then_notifica
     BC_REQUIRE(collect());
     BC_REQUIRE(!ws_upgrade());
     const auto snapshot = ws_get_json("/v1/metrics/subscribe");
-    BC_REQUIRE(collect());
+    BC_REQUIRE(collect_metrics());
     const auto notification = ws_receive_json();
     BC_REQUIRE_EQUAL(family_of(snapshot, "bs_confirmed_height").at("samples").as_array().front().at("value").as_int64(), 9);
     BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "metrics");
