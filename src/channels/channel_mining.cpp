@@ -320,7 +320,8 @@ bool channel_mining::handle_chase(const code&,
 
     if (node::to_chase(value) == node::chase::template_ &&
         active_.load(std::memory_order_relaxed))
-        get_template({});
+        network::io::post(channel_.strand(),
+            std::bind(&channel_mining::get_template, self(), gate_ptr{}));
 
     return true;
 }
