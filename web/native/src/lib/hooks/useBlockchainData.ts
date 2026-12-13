@@ -334,9 +334,9 @@ export function useTemplates(next: number, options?: { enabled?: boolean }) {
 }
 
 // Template notifications arrive while this is mounted.
-export function useTemplateNotifications() {
+export function useTemplateNotifications(enabled = true) {
   const client = useBlockchainClient();
-  useEffect(() => client.watchTemplates?.(), [client]);
+  useEffect(() => (enabled ? client.watchTemplates?.() : undefined), [client, enabled]);
 }
 
 // The height of the latest template notified, if any.
