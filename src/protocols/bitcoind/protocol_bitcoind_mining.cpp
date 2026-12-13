@@ -694,7 +694,7 @@ void protocol_bitcoind_mining::handle_get_block_template(const code& ec,
     if (longpollid != template_request.end() &&
         is_current(sequence, longpollid->second))
     {
-        arm_longpoll(sequence, declared);
+        arm_longpoll(sequence, declared, gate());
         return;
     }
 
@@ -711,7 +711,7 @@ void protocol_bitcoind_mining::handle_template(const code& ec,
     POST(do_template, ec, held, declared, gate);
 }
 
-// A template not over the confirmed top is requested again.
+// A template not over the confirmed top is awaited as a long poll.
 void protocol_bitcoind_mining::do_template(const code& ec,
     const node::block_template::cptr& held, uint32_t declared,
     const gate_t::ptr& gate) NOEXCEPT
@@ -737,7 +737,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
     const auto& query = archive();
     if (held->previous != query.get_top_confirmed_hash())
     {
-        get_template(true, BIND(handle_template, _1, _2, declared, gate));
+        arm_longpoll(held->sequence, declared, gate);
         return;
     }
 
@@ -926,13 +926,13 @@ bool protocol_bitcoind_mining::is_current(uint64_t& sequence,
 }
 
 void protocol_bitcoind_mining::arm_longpoll(uint64_t sequence,
-    uint32_t declared) NOEXCEPT
+    uint32_t declared, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     const auto poll = emplace_shared<longpoll>(longpoll
     {
-        sequence, declared, gate()
+        sequence, declared, gate
     });
     const auto race = emplace_shared<longpoll_race>(
         BIND(handle_longpoll_complete, _1, poll));
