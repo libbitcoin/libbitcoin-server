@@ -118,6 +118,22 @@ struct stratum_v1_ten_block_setup_fixture
     }
 };
 
+/// As ten block, with a currency window, so the node is not current.
+struct stratum_v1_not_current_setup_fixture
+  : stratum_v1_setup_fixture
+{
+    inline stratum_v1_not_current_setup_fixture()
+      : stratum_v1_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.node.currency_window_minutes = 1;
+        })
+    {
+    }
+};
+
 /// As ten block, with a configured payout address.
 struct stratum_v1_payout_setup_fixture
   : stratum_v1_setup_fixture

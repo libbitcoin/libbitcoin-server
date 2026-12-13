@@ -104,20 +104,11 @@ const std::vector<method_params> scope_methods
     { "derivehdkey", R"([""])" },
     { "encryptwallet", R"([""])" },
     { "exportwatchonlywallet", R"([""])" },
-    { "getaddressesbylabel", R"([""])" },
     { "gethdkeys", "[]" },
-    { "getreceivedbyaddress", R"([""])" },
-    { "getreceivedbylabel", R"([""])" },
-    { "gettransaction", R"([""])" },
     { "importprunedfunds", R"(["",""])" },
     { "keypoolrefill", "[]" },
     { "listaddressgroupings", "[]" },
-    { "listlabels", "[]" },
     { "listlockunspent", "[]" },
-    { "listreceivedbyaddress", "[]" },
-    { "listreceivedbylabel", "[]" },
-    { "listsinceblock", "[]" },
-    { "listtransactions", "[]" },
     { "lockunspent", R"([false])" },
     { "migratewallet", "[]" },
     { "psbtbumpfee", R"([""])" },
@@ -127,7 +118,6 @@ const std::vector<method_params> scope_methods
     { "sendall", R"([[]])" },
     { "sendmany", "[]" },
     { "sendtoaddress", R"(["",0])" },
-    { "setlabel", R"(["",""])" },
     { "setwalletflag", R"([""])" },
     { "signmessage", R"(["",""])" },
     { "signrawtransactionwithwallet", R"([""])" },
@@ -3395,6 +3385,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__addnode__remove_no_channels__node_not_added)
 {
     // The fixture runs no peer sessions, so the terminator identifies none.
     BC_REQUIRE(has_code(rpc("addnode", R"(["127.0.0.1:8333","remove"])"), -24));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__addnode__remove_malformed__one_invalid_parameter)
+{
+    const auto removed = rpc("addnode", R"(["foo.bar:foobar:42","remove"])");
+    const auto next = rpc("getblockcount");
+    BC_REQUIRE(has_code(removed, -8));
+    BC_REQUIRE(!has_error(next));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__addnode__bad_command__invalid)

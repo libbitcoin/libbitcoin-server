@@ -67,6 +67,22 @@ std::string import(const std::string& desc, bool active=false,
         (internal ? "true" : "false") + "}]]";
 }
 
+std::string param(const std::string& text) NOEXCEPT
+{
+    return R"([")" + text + R"("])";
+}
+
+std::string coinbase_txid(const chain::block& block) NOEXCEPT
+{
+    return encode_hash(block.transactions_ptr()->front()->hash(false));
+}
+
+std::string rival_raw() NOEXCEPT
+{
+    const auto& coinbase = *test::block5.transactions_ptr()->front();
+    const auto& script = coinbase.outputs_ptr()->front()->script();
+    return checked("raw(" + encode_base16(script.to_data(false)) + ")");
+}
 } // namespace
 
 BC_FIXTURE_TEST_SUITE(bitcoind_wallet_tests, bitcoind_ten_block_setup_fixture)
@@ -245,6 +261,200 @@ BC_AUTO_TEST_CASE(bitcoind_wallet__rescanblockchain__default__zero_to_top)
     const auto response = rpc("rescanblockchain");
     BC_REQUIRE_EQUAL(response.at("result").at("start_height").as_int64(), 0);
     BC_REQUIRE_EQUAL(response.at("result").at("stop_height").as_int64(), 9);
+}
+
+// gettransaction, listtransactions, listsinceblock
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__gettransaction__immature_coinbase__details)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(checked("pk(" BLOCK1_KEY ")")));
+    const auto response = rpc("gettransaction", param(coinbase_txid(test::block1)));
+    const auto& result = response.at("result");
+    const auto& detail = result.at("details").at(0);
+    BC_REQUIRE_EQUAL(result.at("confirmations").as_int64(), 9);
+    BC_REQUIRE(result.at("generated").as_bool());
+    BC_REQUIRE_EQUAL(result.at("blockheight").as_int64(), 1);
+    BC_REQUIRE_EQUAL(result.at("amount").to_number<double>(), 0.0);
+    BC_REQUIRE(result.at("walletconflicts").as_array().empty());
+    BC_REQUIRE_EQUAL(result.at("details").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(detail.at("category").as_string(), "immature");
+    BC_REQUIRE_EQUAL(detail.at("amount").to_number<double>(), 50.0);
+    BC_REQUIRE_EQUAL(detail.at("vout").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__gettransaction__non_wallet__invalid_address_or_key)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(checked("pk(" BLOCK1_KEY ")")));
+    BC_REQUIRE_EQUAL(code_of(rpc("gettransaction", param(coinbase_txid(test::block2)))), -5);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listtransactions__immature_coinbase__one_entry)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(checked("pk(" BLOCK1_KEY ")")));
+    const auto response = rpc("listtransactions");
+    const auto& entry = response.at("result").at(0);
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(entry.at("category").as_string(), "immature");
+    BC_REQUIRE_EQUAL(entry.at("confirmations").as_int64(), 9);
+    BC_REQUIRE_EQUAL(entry.at("txid").as_string(), coinbase_txid(test::block1));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listtransactions__negative_count__invalid_parameter)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("listtransactions", R"(["*", -1])")), -8);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listsinceblock__default__all_to_top)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(checked("pk(" BLOCK1_KEY ")")));
+    const auto response = rpc("listsinceblock");
+    const auto best = rpc("getbestblockhash");
+    const auto& result = response.at("result");
+    BC_REQUIRE_EQUAL(result.at("transactions").as_array().size(), 1u);
+    BC_REQUIRE(result.at("removed").as_array().empty());
+    BC_REQUIRE_EQUAL(result.at("lastblock").as_string(), best.at("result").as_string());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listsinceblock__containing_block__excluded)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(checked("pk(" BLOCK1_KEY ")")));
+    const auto response = rpc("listsinceblock", param(encode_hash(test::block1.hash())));
+    BC_REQUIRE(response.at("result").at("transactions").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listsinceblock__unknown_block__invalid_address_or_key)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("listsinceblock", param(encode_hash(null_hash)))), -5);
+}
+
+// getreceivedbyaddress, getreceivedbylabel, listreceivedbyaddress, listreceivedbylabel
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__getreceivedbyaddress__unused__zero)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    const auto response = rpc("getreceivedbyaddress", param(ABANDON_84_RECEIVE0));
+    BC_REQUIRE_EQUAL(response.at("result").to_number<double>(), 0.0);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__getreceivedbyaddress__not_mine__wallet_error)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getreceivedbyaddress", param(ABANDON_84_CHANGE0))), -4);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__getreceivedbylabel__star__invalid_label_name)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("getreceivedbylabel", param("*"))), -11);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listreceivedbyaddress__labeled_empty__listed)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    rpc("getnewaddress", param("x"));
+    const auto empty = rpc("listreceivedbyaddress", "[0, false]");
+    const auto response = rpc("listreceivedbyaddress", "[0, true]");
+    const auto& entry = response.at("result").at(0);
+    BC_REQUIRE(empty.at("result").as_array().empty());
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(entry.at("address").as_string(), ABANDON_84_RECEIVE0);
+    BC_REQUIRE_EQUAL(entry.at("label").as_string(), "x");
+    BC_REQUIRE_EQUAL(entry.at("amount").to_number<double>(), 0.0);
+    BC_REQUIRE_EQUAL(entry.at("confirmations").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listreceivedbylabel__labeled_empty__listed)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    rpc("getnewaddress", param("x"));
+    const auto response = rpc("listreceivedbylabel", "[0, true]");
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(response.at("result").at(0).at("label").as_string(), "x");
+}
+
+// setlabel, listlabels, getaddressesbylabel
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__setlabel__not_mine__send_purpose)
+{
+    rpc("createwallet", R"(["w", true])");
+    const auto set = rpc("setlabel", R"([")" ABANDON_84_CHANGE0 R"(", "y"])");
+    const auto addresses = rpc("getaddressesbylabel", param("y"));
+    const auto labels = rpc("listlabels");
+    const auto receives = rpc("listlabels", param("receive"));
+    BC_REQUIRE(set.at("result").is_null());
+    BC_REQUIRE_EQUAL(addresses.at("result").at(ABANDON_84_CHANGE0).at("purpose").as_string(), "send");
+    BC_REQUIRE_EQUAL(labels.at("result").at(0).as_string(), "y");
+    BC_REQUIRE(receives.at("result").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__setlabel__star__invalid_label_name)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("setlabel", R"([")" ABANDON_84_CHANGE0 R"(", "*"])")), -11);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__getaddressesbylabel__missing__invalid_label_name)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("getaddressesbylabel", param("z"))), -11);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listlabels__invalid_purpose__invalid_address_or_key)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("listlabels", param("bogus"))), -5);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__getaddressinfo__labeled__labels)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    rpc("getnewaddress", param("x"));
+    const auto response = rpc("getaddressinfo", param(ABANDON_84_RECEIVE0));
+    BC_REQUIRE_EQUAL(response.at("result").at("labels").at(0).as_string(), "x");
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__importdescriptors__ranged_label__invalid_parameter)
+{
+    rpc("createwallet", R"(["w", true])");
+    const auto response = rpc("importdescriptors", R"([[{"desc":")" + receive() + R"(","timestamp":"now","label":"x"}]])");
+    BC_REQUIRE(!response.at("result").at(0).at("success").as_bool());
+    BC_REQUIRE_EQUAL(response.at("result").at(0).at("error").at("code").as_int64(), -8);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(bitcoind_wallet_rival_tests, bitcoind_rival_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__gettransaction__rival__walletconflicts)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(rival_raw()));
+    const auto response = rpc("gettransaction", param(encode_hash(test::rival_low.hash(false))));
+    const auto& result = response.at("result");
+    BC_REQUIRE_EQUAL(result.at("confirmations").as_int64(), 0);
+    BC_REQUIRE_EQUAL(result.at("walletconflicts").as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(result.at("walletconflicts").at(0).as_string(), encode_hash(test::rival_high.hash(false)));
+    BC_REQUIRE(result.at("mempoolconflicts").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__listtransactions__rivals__both_listed)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(rival_raw()));
+    const auto response = rpc("listtransactions");
+    BC_REQUIRE_EQUAL(response.at("result").as_array().size(), 3u);
 }
 
 BC_AUTO_TEST_SUITE_END()

@@ -178,6 +178,39 @@ test.each([
   }
 );
 
+// The socket whose last read is the target.
+const reading = (target: string) => {
+  const socket = FakeSocket.made.find((item) => item.sent.at(-1) === target);
+  if (!socket) throw new Error(`no socket reads ${target}`);
+  return socket;
+};
+
+// Answers each socket's last read of the block with the block or its context.
+const answerBlock = async (block: { hash: string }) => {
+  await vi.advanceTimersByTimeAsync(0);
+  for (const socket of FakeSocket.made) {
+    const target = socket.sent.at(-1);
+    if (target?.includes(block.hash)) {
+      socket.message(JSON.stringify(target.includes('/context') ? {} : block));
+    }
+  }
+  await vi.advanceTimersByTimeAsync(0);
+};
+
+test('createLibbitcoinClient__first_top__contiguous', async () => {
+  vi.useFakeTimers();
+  await opened();
+  const client = createLibbitcoinClient({ baseUrl: 'http://first.test' });
+  const event = vi.fn();
+  const stop = client.subscribeToEvents(event);
+  const first = { height: 100, hash: 'd'.repeat(64), previous: 'e'.repeat(64), timestamp: 1_700_000_000, bits: 486604799 };
+  await settle();
+  FakeSocket.made[0].message(JSON.stringify([first]));
+  await answerBlock(first);
+  expect(event).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ contiguous: true }));
+  stop();
+});
+
 test('fetchJson__branch_change__fresh_height_and_transaction_reads', async () => {
   vi.useFakeTimers();
   await opened();
@@ -186,18 +219,19 @@ test('fetchJson__branch_change__fresh_height_and_transaction_reads', async () =>
   const event = vi.fn();
   const stop = client.subscribeToEvents(event);
   const path = `/v1/tx/${'a'.repeat(64)}/header?format=json`;
-  const pending = fetchJson(baseUrl, path);
+  const first = { height: 100, hash: 'd'.repeat(64), previous: 'e'.repeat(64), timestamp: 1_700_000_000, bits: 486604799 };
   const hash = 'b'.repeat(64);
   const header = { height: 99, hash, previous: 'c'.repeat(64), timestamp: 1_700_000_000, bits: 486604799 };
   await settle();
-  const [stream, old] = FakeSocket.made;
-  stream.message(JSON.stringify([header]));
+  const [stream] = FakeSocket.made;
+  stream.message(JSON.stringify([first]));
+  await answerBlock(first);
+  const pending = fetchJson(baseUrl, path);
   await vi.advanceTimersByTimeAsync(0);
-  for (const socket of FakeSocket.made.slice(2)) {
-    socket.message(JSON.stringify(socket.sent[0].includes('/context') ? {} : header));
-  }
-  await vi.advanceTimersByTimeAsync(0);
-  expect(event).toHaveBeenCalledWith(expect.objectContaining({ contiguous: false }));
+  const old = reading(path);
+  stream.message(JSON.stringify({ notify: 'top', data: [header] }));
+  await answerBlock(header);
+  expect(event).toHaveBeenLastCalledWith(expect.objectContaining({ contiguous: false }));
 
   const current = fetchJson(baseUrl, path);
   const latest = client.getLatestBlocks(1);
@@ -209,7 +243,7 @@ test('fetchJson__branch_change__fresh_height_and_transaction_reads', async () =>
   const sent = FakeSocket.made.flatMap((socket) => socket.sent);
   expect(sent.filter((target) => target === path)).toHaveLength(2);
   expect(sent).toContain('/v1/block/confirmed/99/header?format=json');
-  for (const socket of FakeSocket.made.slice(2)) {
+  for (const socket of FakeSocket.made.filter((socket) => socket !== stream && socket !== old)) {
     const target = socket.sent.at(-1);
     socket.message(JSON.stringify(target === path ? { height: 98 } : target?.includes('/context') ? {} : header));
   }

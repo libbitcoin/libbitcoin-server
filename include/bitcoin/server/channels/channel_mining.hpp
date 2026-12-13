@@ -48,6 +48,9 @@ public:
         /// Issue the job to the rig, notifying the miner.
         virtual void send_job(rig& rig, const job::cptr& job,
             bool clean) NOEXCEPT = 0;
+
+        /// Refuse the rig, which has no job, and stop the channel.
+        virtual void refuse_rig(rig& rig, const code& ec) NOEXCEPT = 0;
     };
 
     DELETE_COPY_MOVE_DESTRUCT(channel_mining);
@@ -97,7 +100,7 @@ public:
     /// The difficulty of a new rig, of the hash rate if automatic.
     double start_difficulty(double hash_rate) const NOEXCEPT;
 
-    /// Demand templates and issue jobs to new rigs.
+    /// Demand templates and issue jobs to new rigs, holding the dispatch.
     void start_jobs() NOEXCEPT;
 
     /// Set the difficulty of the rig, at or above its floor.
@@ -154,10 +157,15 @@ private:
     bool handle_chase(const code& ec, node::event_value value) NOEXCEPT;
     void handle_subscribe(const code& ec, node::object_key key) NOEXCEPT;
     void do_subscribe(const code& ec, node::object_key key) NOEXCEPT;
+    void stop_jobs() NOEXCEPT;
+    void refuse_rigs(const code& ec) NOEXCEPT;
+    void get_template(const gate_ptr& gate) NOEXCEPT;
     void handle_template(const code& ec,
-        const node::block_template::cptr& held) NOEXCEPT;
+        const node::block_template::cptr& held,
+        const gate_ptr& gate) NOEXCEPT;
     void do_template(const code& ec,
-        const node::block_template::cptr& held) NOEXCEPT;
+        const node::block_template::cptr& held,
+        const gate_ptr& gate) NOEXCEPT;
     double floor(const rig& rig) const NOEXCEPT;
     void start_decay() NOEXCEPT;
     void handle_decay(const code& ec) NOEXCEPT;

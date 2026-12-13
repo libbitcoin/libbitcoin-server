@@ -153,7 +153,9 @@ static_assert(bitcoind_utility_methods::names ==
     "decodescript validateaddress createmultisig deriveaddresses "
     "getdescriptorinfo verifymessage getindexinfo estimatesmartfee");
 static_assert(bitcoind_wallet_methods::names ==
-    "createwallet getaddressinfo getbalance getbalances getnewaddress "
-    "getrawchangeaddress getwalletinfo importdescriptors listdescriptors "
-    "listunspent listwalletdir listwallets loadwallet rescanblockchain "
-    "unloadwallet");
+    "createwallet getaddressesbylabel getaddressinfo getbalance getbalances "
+    "getnewaddress getrawchangeaddress getreceivedbyaddress "
+    "getreceivedbylabel gettransaction getwalletinfo importdescriptors "
+    "listdescriptors listlabels listreceivedbyaddress listreceivedbylabel "
+    "listsinceblock listtransactions listunspent listwalletdir listwallets "
+    "loadwallet rescanblockchain setlabel unloadwallet");

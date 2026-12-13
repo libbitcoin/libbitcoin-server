@@ -157,6 +157,22 @@ struct stratum_sl_ten_block_setup_fixture
     }
 };
 
+/// As ten block, with a currency window, so the node is not current.
+struct stratum_sl_not_current_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_not_current_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.node.currency_window_minutes = 1;
+        })
+    {
+    }
+};
+
 /// As ten block, with a one second share interval, so difficulty decays from
 /// a start target below the maximum to the maximum.
 struct stratum_sl_decay_setup_fixture

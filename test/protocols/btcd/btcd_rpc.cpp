@@ -214,6 +214,14 @@ BC_AUTO_TEST_CASE(btcd_rpc__node__disconnect_no_channels__peer_not_found)
     BC_REQUIRE_EQUAL(response.at("error").at("message").as_string(), "peer not found");
 }
 
+BC_AUTO_TEST_CASE(btcd_rpc__node__remove_malformed__one_invalid_parameter)
+{
+    const auto removed = rpc("node", R"(["remove","foo.bar:foobar:42"])");
+    const auto next = rpc("getblockcount");
+    BC_REQUIRE_EQUAL(removed.at("error").at("code").as_int64(), invalid_parameter.value());
+    BC_REQUIRE(next.as_object().contains("result"));
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__node__remove_no_channels__peer_not_found)
 {
     const auto response = rpc("node", R"(["remove","42"])");

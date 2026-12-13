@@ -2258,18 +2258,19 @@ void protocol_bitcoind_blockchain::arm_wait(waiter&& waiting,
 }
 
 // Invoked on the node strand.
-bool protocol_bitcoind_blockchain::handle_wait_event(const code& ec,
+// The event code is not a call status.
+bool protocol_bitcoind_blockchain::handle_wait_event(const code&,
     node::event_value value, const waiter::ptr& waiting,
     const wait_race::ptr& race) NOEXCEPT
 {
-    if (ec)
+    const auto chase = node::to_chase(value);
+    if (chase == node::chase::stop)
     {
-        race->finish(ec);
+        race->finish(network::error::service_stopped);
         return false;
     }
 
-    if (node::to_chase(value) == node::chase::organized &&
-        wait_done(*waiting))
+    if (chase == node::chase::organized && wait_done(*waiting))
     {
         race->finish(error::success);
         return false;

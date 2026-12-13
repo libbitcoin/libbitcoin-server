@@ -222,13 +222,13 @@ void protocol_bitcoind_network::handle_add_node(const code& ec,
         // The drop code stops the channel and ends its reconnect cycle.
         if (command == "remove")
         {
+            const network::config::endpoint peer{ node };
             const auto complete = emplace_shared<terminator::race>(
                 BIND(handle_stopped, _1,
                     error::bitcoind::client_node_not_added, gate()));
 
             BROADCAST(terminator, to_shared<terminator>(complete,
-                network::error::channel_dropped, zero,
-                network::config::endpoint{ node }));
+                network::error::channel_dropped, zero, peer));
 
             return;
         }

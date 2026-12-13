@@ -65,6 +65,9 @@ protected:
     void send_job(rig& rig, const job::cptr& job,
         bool clean) NOEXCEPT override;
 
+    /// Reject the registration, then drop the connection.
+    void refuse_rig(rig& rig, const code& ec) NOEXCEPT override;
+
     /// Handlers.
     virtual bool handle_receive_register_request(const code& ec,
         const register_request::cptr& message) NOEXCEPT;
@@ -111,8 +114,8 @@ private:
         size_t sigops{};
     };
 
-    void register_failed(register_status status,
-        const std::string& reason) NOEXCEPT;
+    void register_failed(register_status status, const std::string& reason,
+        const code& ec) NOEXCEPT;
     void send_registered() NOEXCEPT;
     bool open() const NOEXCEPT;
     bool to_template(coinbase_template& out, const job& job) const NOEXCEPT;

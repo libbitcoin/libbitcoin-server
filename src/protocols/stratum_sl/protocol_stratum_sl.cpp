@@ -104,7 +104,8 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
 
     if (message->user_identity.size() > maximum_identity)
     {
-        register_failed(register_status::rejected, "invalid-identity");
+        register_failed(register_status::rejected, "invalid-identity",
+            network::error::unauthorized);
         return true;
     }
 
@@ -134,7 +135,7 @@ bool protocol_stratum_sl::handle_receive_register_request(const code& ec,
 }
 
 void protocol_stratum_sl::register_failed(register_status status,
-    const std::string& reason) NOEXCEPT
+    const std::string& reason, const code& ec) NOEXCEPT
 {
     BC_ASSERT(stranded());
     const register_response response
@@ -144,7 +145,7 @@ void protocol_stratum_sl::register_failed(register_status status,
         .reject_reason = reason
     };
 
-    SEND(response, handle_dropped, _1, network::error::unauthorized);
+    SEND(response, handle_dropped, _1, ec);
 }
 
 void protocol_stratum_sl::send_registered() NOEXCEPT
@@ -544,6 +545,20 @@ void protocol_stratum_sl::handle_dropped(const code& ec,
 bool protocol_stratum_sl::open() const NOEXCEPT
 {
     return options_.open() && !channel_->is_signed();
+}
+
+void protocol_stratum_sl::refuse_rig(rig& rig, const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    auto& state = static_cast<sl_rig&>(rig);
+    if (!state.registering)
+    {
+        stop(ec);
+        return;
+    }
+
+    state.registering = false;
+    register_failed(register_status::rejected, "not-current", ec);
 }
 
 // The registration is answered with the first job, then the target if changed.
