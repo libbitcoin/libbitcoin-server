@@ -1023,32 +1023,33 @@ export function createLibbitcoinClient({
     return config.wallet;
   }
 
-  const addressOutputsCache = new Map<string, { outputs: AddressOutpoints; expiresAt: number }>();
-  const confirmedUtxosCache = new Map<string, { request: Promise<AddressOutpoints>; expiresAt: number }>();
+  type OutpointsCache = Map<string, { request: Promise<AddressOutpoints>; expiresAt: number }>;
+  const addressOutputsCache: OutpointsCache = new Map();
+  const confirmedUtxosCache: OutpointsCache = new Map();
 
-  // The received outputs, kept briefly so paging does not refetch them.
-  async function getAddressOutputsCached(hash: string, turbo: boolean) {
+  // A request shared by concurrent and later callers until it expires or fails.
+  async function cachedOutpoints(cache: OutpointsCache, hash: string, fetch: () => Promise<AddressOutpoints>) {
     const now = Date.now();
-    const cached = addressOutputsCache.get(hash);
-    if (cached && cached.expiresAt > now) return cached.outputs;
-    const outputs = await fetchAddressOutputs(baseUrl, hash, turbo);
-    addressOutputsCache.set(hash, { outputs, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
-    return outputs;
-  }
-
-  async function getConfirmedUtxosCached(hash: string, turbo: boolean) {
-    const now = Date.now();
-    const cached = confirmedUtxosCache.get(hash);
+    const cached = cache.get(hash);
     if (cached && cached.expiresAt > now) return cached.request;
 
-    const request = fetchConfirmedUtxos(baseUrl, hash, turbo);
-    confirmedUtxosCache.set(hash, { request, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
+    const request = fetch();
+    cache.set(hash, { request, expiresAt: now + ADDRESS_OUTPUTS_TTL_MS });
     try {
       return await request;
     } catch (error) {
-      if (confirmedUtxosCache.get(hash)?.request === request) confirmedUtxosCache.delete(hash);
+      if (cache.get(hash)?.request === request) cache.delete(hash);
       throw error;
     }
+  }
+
+  // The received outputs, kept briefly so paging does not refetch them.
+  function getAddressOutputsCached(hash: string, turbo: boolean) {
+    return cachedOutpoints(addressOutputsCache, hash, () => fetchAddressOutputs(baseUrl, hash, turbo));
+  }
+
+  function getConfirmedUtxosCached(hash: string, turbo: boolean) {
+    return cachedOutpoints(confirmedUtxosCache, hash, () => fetchConfirmedUtxos(baseUrl, hash, turbo));
   }
 
   // The address of the page, its script hash, or a refusal where disabled.
