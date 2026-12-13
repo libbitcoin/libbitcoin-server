@@ -161,6 +161,9 @@ void executor::dump_body_sizes() const
         query_.pool_body_size(),
         query_.wtxid_body_size(),
         query_.spends_body_size(),
+        query_.rig_body_size(),
+        query_.worker_body_size(),
+        query_.share_body_size(),
         query_.filter_bk_body_size(),
         query_.filter_tx_body_size()));
 }
@@ -190,6 +193,9 @@ void executor::dump_records() const
         query_.pool_records(),
         query_.wtxid_records(),
         query_.spends_records(),
+        query_.rig_records(),
+        query_.worker_records(),
+        query_.share_records(),
         query_.filter_bk_records()));
 }
 
@@ -210,6 +216,8 @@ void executor::dump_buckets() const
         query_.state_buckets(),
         query_.pool_buckets(),
         query_.wtxid_buckets(),
+        query_.rig_buckets(),
+        query_.worker_buckets(),
         query_.filter_bk_buckets(),
         query_.filter_tx_buckets()));
 }
@@ -226,17 +234,19 @@ void executor::dump_load_factors() const
     const auto ins    = load(query_.ins_records(), query_.ins_buckets());
     const auto pool   = load(query_.pool_records(), query_.pool_buckets());
     const auto wtxid  = load(query_.wtxid_records(), query_.wtxid_buckets());
+    const auto rig    = load(query_.rig_records(), query_.rig_buckets());
+    const auto worker = load(query_.worker_records(), query_.worker_buckets());
 
     if (query_.address_enabled())
     {
         const auto outs = load(query_.outs_records(), query_.outs_buckets());
         logger(std::format(BS_INFORMATION_LOAD_FACTORS_OUTS,
-            header, tx, ins, outs, pool, wtxid));
+            header, tx, ins, outs, pool, wtxid, rig, worker));
         return;
     }
 
     logger(std::format(BS_INFORMATION_LOAD_FACTORS,
-        header, tx, ins, pool, wtxid));
+        header, tx, ins, pool, wtxid, rig, worker));
 }
 
 void executor::dump_progress() const
