@@ -184,6 +184,9 @@
     "   pool          :{}\n" \
     "   wtxid         :{}\n" \
     "   spends        :{}\n" \
+    "   rig           :{}\n" \
+    "   worker        :{}\n" \
+    "   share         :{}\n" \
     "   filter_bk     :{}\n" \
     "   filter_tx     :{}"
 #define BS_INFORMATION_RECORDS \
@@ -210,6 +213,9 @@
     "   pool          :{}\n" \
     "   wtxid         :{}\n" \
     "   spends        :{}\n" \
+    "   rig           :{}\n" \
+    "   worker        :{}\n" \
+    "   share         :{}\n" \
     "   filter_bk     :{}"
 #define BS_INFORMATION_BUCKETS \
     "Head buckets...\n" \
@@ -227,6 +233,8 @@
     "   state         :{}\n" \
     "   pool          :{}\n" \
     "   wtxid         :{}\n" \
+    "   rig           :{}\n" \
+    "   worker        :{}\n" \
     "   filter_bk     :{}\n" \
     "   filter_tx     :{}"
 #define BS_INFORMATION_LOAD_FACTORS \
@@ -235,7 +243,9 @@
     "   tx            :{}\n" \
     "   ins           :{}\n" \
     "   pool          :{}\n" \
-    "   wtxid         :{}"
+    "   wtxid         :{}\n" \
+    "   rig           :{}\n" \
+    "   worker        :{}"
 #define BS_INFORMATION_LOAD_FACTORS_OUTS \
     "Load factors...\n" \
     "   header        :{}\n" \
@@ -243,7 +253,9 @@
     "   ins           :{}\n" \
     "   outs          :{}\n" \
     "   pool          :{}\n" \
-    "   wtxid         :{}"
+    "   wtxid         :{}\n" \
+    "   rig           :{}\n" \
+    "   worker        :{}"
 #define BS_INFORMATION_PROGRESS_START \
     "Thinking..."
 #define BS_INFORMATION_INCOMPLETE \
