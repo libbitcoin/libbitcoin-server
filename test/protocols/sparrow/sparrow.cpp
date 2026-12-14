@@ -52,21 +52,14 @@ BC_AUTO_TEST_CASE(sparrow__unknown_method__electrum_terminal__method_not_found)
 
 // server.features
 
-BC_AUTO_TEST_CASE(sparrow__server_features__silent_payments__advertised)
+BC_AUTO_TEST_CASE(sparrow__server_features__not_indexed__no_silent_payments)
 {
     BC_REQUIRE(handshake(electrum::version::v1_4));
 
     const auto response = get(R"({"id":902,"method":"server.features","params":[]})" "\n");
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
     REQUIRE_NO_THROW_TRUE(response.at("result").is_object());
-
-    const auto& result = response.at("result").as_object();
-    REQUIRE_NO_THROW_TRUE(result.at("silent_payments").is_array());
-
-    const auto& versions = result.at("silent_payments").as_array();
-    BC_REQUIRE_EQUAL(versions.size(), one);
-    BC_REQUIRE_EQUAL(versions.at(0).as_int64(), server::protocol_sparrow::silent_payments_version);
-    BC_REQUIRE_EQUAL(result.at("server_version").as_string(), "server_name");
+    BC_REQUIRE(!response.at("result").as_object().contains("silent_payments"));
 }
 
 // sparrow interface
@@ -199,6 +192,23 @@ struct sparrow_silent_setup_fixture
 };
 
 BC_FIXTURE_TEST_SUITE(sparrow_silent_tests, sparrow_silent_setup_fixture)
+
+BC_AUTO_TEST_CASE(sparrow__server_features__indexed__silent_payments)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    const auto response = get(R"({"id":902,"method":"server.features","params":[]})" "\n");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_object());
+
+    const auto& result = response.at("result").as_object();
+    REQUIRE_NO_THROW_TRUE(result.at("silent_payments").is_array());
+
+    const auto& versions = result.at("silent_payments").as_array();
+    BC_REQUIRE_EQUAL(versions.size(), one);
+    BC_REQUIRE_EQUAL(versions.at(0).as_int64(), server::protocol_sparrow::silent_payments_version);
+    BC_REQUIRE_EQUAL(result.at("server_version").as_string(), "server_name");
+}
 
 BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__indexed__result_then_history)
 {
