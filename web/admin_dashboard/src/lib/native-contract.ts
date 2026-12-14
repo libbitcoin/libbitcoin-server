@@ -175,14 +175,16 @@ export async function fetchNativeSnapshot(
   baseUrl: string,
   signal?: AbortSignal
 ): Promise<NativeSnapshot> {
-  const [configurationValue, topValue] = await Promise.all([
+  const [configurationValue, { tops, receivedAt }] = await Promise.all([
     fetchJson(baseUrl, '/v1/configuration?format=json', signal),
-    fetchJson(baseUrl, '/v1/top?format=json', signal),
+    // A slow configuration or branch response must not extend the top's lifetime.
+    fetchJson(baseUrl, '/v1/top?format=json', signal).then((value) => ({
+      tops: nativeTopsSchema.parse(value),
+      receivedAt: Date.now(),
+    })),
   ]);
 
   const configuration = nativeConfigurationSchema.parse(configurationValue);
-  const tops = nativeTopsSchema.parse(topValue);
-  const receivedAt = Date.now();
   let branch: NativeHeader | null = null;
   if (tops.candidate.height > tops.confirmed.height) {
     try {

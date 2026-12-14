@@ -90,14 +90,10 @@ export function useNativeTelemetry(
     metrics.getNativeLive,
     metrics.getNativeLive
   );
-  const liveIsFresh = hasFreshNativeLiveState(status, live, now);
-  // Requests stand in for the socket only once it has failed to connect.
-  const fallback = canUseRestFallback && status.phase === 'reconnecting';
-
   const rest = useQuery({
     queryKey: ['native-snapshot', endpoint],
     queryFn: ({ signal }) => fetchNativeSnapshot(endpoint, signal),
-    enabled: fallback && !liveIsFresh,
+    enabled: canUseRestFallback && shouldPollNativeSnapshot(status, live, now),
     refetchInterval: NATIVE_POLL_INTERVAL_MS,
     retry: false,
   });
@@ -107,7 +103,11 @@ export function useNativeTelemetry(
   const restFees = useQuery({
     queryKey: ['native-fees', endpoint],
     queryFn: ({ signal }) => fetchNativeFees(endpoint, signal),
-    enabled: fallback && liveFees === null && isRelaying(selection.configuration),
+    enabled:
+      canUseRestFallback &&
+      status.phase === 'reconnecting' &&
+      liveFees === null &&
+      isRelaying(selection.configuration),
     refetchInterval: POOL_POLL_INTERVAL_MS,
     retry: false,
   });
@@ -137,6 +137,22 @@ export function useNativeTelemetry(
   };
 }
 
+// A busy shared socket can still be missing tops. Give the first response a
+// full polling window before querying on a separate socket.
+export function shouldPollNativeSnapshot(
+  status: ConnectionStatus,
+  live: NativeLiveState,
+  now: number
+): boolean {
+  if (status.phase === 'reconnecting') return true;
+  return (
+    status.phase === 'connected' &&
+    status.connectedAt !== null &&
+    !isNativeStateFresh(status.connectedAt, now) &&
+    !hasFreshNativeLiveState(status, live, now)
+  );
+}
+
 export function hasFreshNativeLiveState(
   status: ConnectionStatus,
   live: NativeLiveState,
@@ -148,7 +164,7 @@ export function hasFreshNativeLiveState(
     live.topReceivedAt !== null &&
     live.configuration !== null &&
     live.configurationReceivedAt !== null &&
-    isNativeStateFresh(Math.max(live.topReceivedAt, status.lastMessageAt ?? 0), now)
+    isNativeStateFresh(live.topReceivedAt, now)
   );
 }
 
@@ -212,5 +228,5 @@ export function selectNativeFeesSource(
 }
 
 function isNativeStateFresh(receivedAt: number, now: number): boolean {
-  return now - receivedAt <= NATIVE_STATE_STALE_AFTER_MS;
+  return now - receivedAt < NATIVE_STATE_STALE_AFTER_MS;
 }

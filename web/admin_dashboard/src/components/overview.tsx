@@ -86,7 +86,7 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
     native.status.error && !shared ? `Native: ${native.status.error}` : null,
     adminStatus.refused ? refusal(shared ? 'Server' : 'Admin', adminStatus.refused) : null,
     native.status.refused && !shared ? refusal('Native', native.status.refused) : null,
-    native.transport === 'none' && native.restError ? `Native REST: ${native.restError}` : null,
+    native.transport === 'none' && native.restError ? `Native query: ${native.restError}` : null,
     metrics.invalidFrames > 0
       ? `${String(metrics.invalidFrames)} malformed admin frame${metrics.invalidFrames === 1 ? '' : 's'} ignored`
       : null,
@@ -129,7 +129,7 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
             native.transport === 'none'
               ? 'Waiting for native API'
               : `${nativeSyncDescription(sync)} · via ${
-                  native.transport === 'websocket' ? 'native WebSocket' : 'REST fallback'
+                  native.transport === 'websocket' ? 'native WebSocket' : 'fallback query'
                 }`
           }
         />
