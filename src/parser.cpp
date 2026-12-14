@@ -1562,6 +1562,11 @@ options_metadata parser::load_settings() THROWS
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
     )
     (
+        "admin.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.admin.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
         "admin.connections",
         setting<uint16_t>(&configured.server.admin.connections),
         "The required maximum number of connections, defaults to {}."
@@ -1687,6 +1692,11 @@ options_metadata parser::load_settings() THROWS
         "native.credential",
         secret<network::config::credentials>(&configured.server.native.credentials),
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "native.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.native.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
     )
     (
         "native.connections",
@@ -1824,6 +1834,11 @@ options_metadata parser::load_settings() THROWS
         "bitcoind.credential",
         secret<network::config::credentials>(&configured.server.bitcoind.credentials),
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "bitcoind.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.bitcoind.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
     )
     (
         "bitcoind.connections",
@@ -2053,6 +2068,11 @@ options_metadata parser::load_settings() THROWS
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
     )
     (
+        "btcd.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.btcd.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
         "btcd.connections",
         setting<uint16_t>(&configured.server.btcd.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2209,6 +2229,11 @@ options_metadata parser::load_settings() THROWS
         "electrum.compression",
         setting<bool>(&configured.server.electrum.compression),
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
+    )
+    (
+        "electrum.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.electrum.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
     )
     (
         "electrum.connections",
@@ -2399,6 +2424,11 @@ options_metadata parser::load_settings() THROWS
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
     )
     (
+        "sparrow.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.sparrow.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
         "sparrow.connections",
         setting<uint16_t>(&configured.server.sparrow.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2569,6 +2599,11 @@ options_metadata parser::load_settings() THROWS
         "esplora.credential",
         secret<network::config::credentials>(&configured.server.esplora.credentials),
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "esplora.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.esplora.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
     )
     (
         "esplora.connections",

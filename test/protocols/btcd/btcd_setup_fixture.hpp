@@ -167,6 +167,26 @@ struct btcd_credentialed_setup_fixture
     }
 };
 
+// As credentialed, with a one second authorize timeout.
+struct btcd_authorize_timeout_setup_fixture
+  : btcd_setup_fixture
+{
+    inline btcd_authorize_timeout_setup_fixture()
+      : btcd_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, true, [](configuration& config)
+        {
+            config.server.btcd.authorize_timeout_seconds = 1;
+            config.server.btcd.credentials =
+            {
+                { BTCD_TEST_USERNAME ":" BTCD_TEST_PASSWORD }
+            };
+        })
+    {
+    }
+};
+
 // Configured with credential scoped to single method -- for tests that
 // verify channel_http::permitted() enforces per-method credential
 // scoping over ws once authenticated.

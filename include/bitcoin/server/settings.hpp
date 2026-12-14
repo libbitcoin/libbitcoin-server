@@ -290,9 +290,6 @@ public:
 
         /// Target seconds between shares of a channel, zero fixes difficulty.
         uint32_t share_interval_seconds{ 10 };
-
-        /// Seconds to authorize a connection, zero is unlimited.
-        uint32_t authorize_timeout_seconds{ 15 };
     };
 
     /// Stratum v1 is served over tcp/s (json-rpc downgrade), http/s and ws/s,
