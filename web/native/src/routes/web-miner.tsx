@@ -13,7 +13,7 @@ import {
   type ServiceSettings,
 } from '@/components/mining-settings';
 import { AddressQRCode } from '@/components/qr-code';
-import { addressToScript } from '@/lib/api/providers/libbitcoin-mapper';
+import { addressToScript, isAddress } from '@/lib/api/providers/libbitcoin-mapper';
 import { useBlockHeader, useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import { useNow } from '@/lib/hooks/useNow';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
@@ -221,16 +221,17 @@ export function WebMinerPage() {
     const templated = isTemplate(chosen);
     const prompted = isPrompted(chosen);
     const pays = allocates(chosen) ? undefined : each?.payout_address;
-    const named = page.worker ? `${page.address}.${page.worker}` : page.address;
+    const address = page.address.trim();
+    const named = page.worker ? `${address}.${page.worker}` : address;
     const gpu = page.gpu === true && noGpu === undefined;
     return {
       url: serviceSocketUrl(each) ?? page.url,
-      worker: prompted ? (pays ? DEFAULT_SERVICE.worker : page.address) : pays ? page.worker : named,
+      worker: prompted ? (pays ? DEFAULT_SERVICE.worker : address) : pays ? page.worker : named,
       password: prompted ? '' : page.password,
       threads: gpu ? page.threads : Math.max(1, page.threads),
       gpu,
       protocol: chosen,
-      payout: allocates(chosen) && wallet ? addressToScript(page.address, wallet)?.scriptHex : undefined,
+      payout: allocates(chosen) && wallet ? addressToScript(address, wallet)?.scriptHex : undefined,
       tag: tags(chosen) ? page.tag : undefined,
       user: templated && !prompted ? page.worker : undefined,
     };
@@ -243,9 +244,9 @@ export function WebMinerPage() {
 
   const current = effective(settings);
 
-  // Without an advertised payout the account is the payout address, which a
-  // worker name alone does not make.
-  const unpaid = !payout && !settings.address.trim();
+  // Without an advertised payout the account (or the allocated output) is the
+  // payout address, which must be one of the node's network.
+  const unpaid = !payout && !(wallet && isAddress(settings.address, wallet));
 
   // Saved settings apply to a running miner by restarting it.
   const onSave = (next: PageSettings) => {
@@ -280,7 +281,7 @@ export function WebMinerPage() {
           <button
             type="button"
             onClick={toggle}
-            disabled={!running && (!current.url || !current.worker || unpaid || (owned && !current.payout))}
+            disabled={!running && (!current.url || !current.worker || unpaid)}
             className={`${HEADER_ACTION} disabled:cursor-not-allowed`}
           >
             {running ? 'Stop' : 'Start'}
