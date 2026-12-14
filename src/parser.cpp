@@ -1240,6 +1240,11 @@ options_metadata parser::load_settings() THROWS
         "IP address to bind for listening, multiple allowed, defaults to {} (all IPv4)."
     )
     (
+        "inbound.address_connections",
+        setting<uint16_t>(&configured.network.inbound.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "inbound.connections",
         setting<uint16_t>(&configured.network.inbound.connections),
         "The target number of incoming network connections, defaults to {}."
@@ -1500,6 +1505,11 @@ options_metadata parser::load_settings() THROWS
         "The password to decrypt the server private key file (.PEM), optional."
     )
     (
+        "accounting.address_connections",
+        setting<uint16_t>(&configured.server.accounting.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "accounting.connections",
         setting<uint16_t>(&configured.server.accounting.connections),
         "The required maximum number of connections, defaults to {}."
@@ -1565,6 +1575,11 @@ options_metadata parser::load_settings() THROWS
         "admin.authorize_timeout_seconds",
         setting<uint32_t>(&configured.server.admin.authorize_timeout_seconds),
         "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "admin.address_connections",
+        setting<uint16_t>(&configured.server.admin.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "admin.connections",
@@ -1697,6 +1712,11 @@ options_metadata parser::load_settings() THROWS
         "native.authorize_timeout_seconds",
         setting<uint32_t>(&configured.server.native.authorize_timeout_seconds),
         "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "native.address_connections",
+        setting<uint16_t>(&configured.server.native.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "native.connections",
@@ -1841,6 +1861,11 @@ options_metadata parser::load_settings() THROWS
         "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
     )
     (
+        "bitcoind.address_connections",
+        setting<uint16_t>(&configured.server.bitcoind.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "bitcoind.connections",
         setting<uint16_t>(&configured.server.bitcoind.connections),
         "The required maximum number of connections, defaults to {}."
@@ -1959,6 +1984,11 @@ options_metadata parser::load_settings() THROWS
         "The Z85 encoded public key of an authorized client, multiple allowed, defaults to {} (all)."
     )
     (
+        "zmq.address_connections",
+        setting<uint16_t>(&configured.server.zmq.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "zmq.connections",
         setting<uint16_t>(&configured.server.zmq.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2071,6 +2101,11 @@ options_metadata parser::load_settings() THROWS
         "btcd.authorize_timeout_seconds",
         setting<uint32_t>(&configured.server.btcd.authorize_timeout_seconds),
         "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "btcd.address_connections",
+        setting<uint16_t>(&configured.server.btcd.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "btcd.connections",
@@ -2234,6 +2269,11 @@ options_metadata parser::load_settings() THROWS
         "electrum.authorize_timeout_seconds",
         setting<uint32_t>(&configured.server.electrum.authorize_timeout_seconds),
         "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "electrum.address_connections",
+        setting<uint16_t>(&configured.server.electrum.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "electrum.connections",
@@ -2429,6 +2469,11 @@ options_metadata parser::load_settings() THROWS
         "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
     )
     (
+        "sparrow.address_connections",
+        setting<uint16_t>(&configured.server.sparrow.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "sparrow.connections",
         setting<uint16_t>(&configured.server.sparrow.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2606,6 +2651,11 @@ options_metadata parser::load_settings() THROWS
         "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
     )
     (
+        "esplora.address_connections",
+        setting<uint16_t>(&configured.server.esplora.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "esplora.connections",
         setting<uint16_t>(&configured.server.esplora.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2758,6 +2808,11 @@ options_metadata parser::load_settings() THROWS
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
     )
     (
+        "stratum_v1.address_connections",
+        setting<uint16_t>(&configured.server.stratum_v1.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "stratum_v1.connections",
         setting<uint16_t>(&configured.server.stratum_v1.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2903,6 +2958,11 @@ options_metadata parser::load_settings() THROWS
         "stratum_v2.compression",
         setting<bool>(&configured.server.stratum_v2.compression),
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
+    )
+    (
+        "stratum_v2.address_connections",
+        setting<uint16_t>(&configured.server.stratum_v2.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "stratum_v2.connections",
@@ -3079,6 +3139,11 @@ options_metadata parser::load_settings() THROWS
         "stratum_sl.compression",
         setting<bool>(&configured.server.stratum_sl.compression),
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
+    )
+    (
+        "stratum_sl.address_connections",
+        setting<uint16_t>(&configured.server.stratum_sl.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "stratum_sl.connections",
