@@ -78,6 +78,7 @@ export function App() {
     : isNativeDelayed(native.configuration, native.tops, now)
       ? 'The native site is not served until the node is current'
       : undefined;
+  const served = unavailable ? undefined : explorer;
   const network = native.configuration
     ? `${coinOf(native.configuration.forks)} ${native.configuration.node.network}`
     : ' ';
@@ -228,7 +229,7 @@ export function App() {
             endpoints={endpoints}
             host={host}
             metricsDisabled={adminMetrics.status === 'disabled'}
-            explorer={explorer}
+            explorer={served}
             metrics={snapshot}
             native={native}
             sync={sync}
@@ -270,7 +271,7 @@ export function App() {
             }}
           />
         )}
-        {view === 'mining' && <Mining metrics={metrics} explorer={explorer} />}
+        {view === 'mining' && <Mining metrics={metrics} explorer={served} />}
         {view === 'metrics' && <Metrics metrics={metrics} />}
       </main>
 

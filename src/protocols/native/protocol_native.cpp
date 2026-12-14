@@ -644,6 +644,16 @@ size_t protocol_native::to_root(std::vector<size_t>& roots,
     return index;
 }
 
+// A pruned block or tx is archived without witness, so these are unknown.
+void protocol_native::erase_witness_sizes(
+    system::json::object& object) NOEXCEPT
+{
+    object.erase("segregated");
+    object.erase("maximal");
+    object.erase("weight");
+    object.erase("virtual");
+}
+
 std::vector<size_t> protocol_native::to_roots(
     const database::tx_links& txs) const NOEXCEPT
 {
@@ -695,6 +705,10 @@ bool protocol_native::to_tx_details(tx_details& out,
             (!coinbase && is_subtract_overflow(value, spend)))
             return false;
 
+        // Zero maximal marks a pruned tx, whose witness is not archived.
+        if (query.is_pruned_tx(link))
+            maximal = zero;
+
         auto& label = labels.at(to_root(roots, index));
         if (label == max_size_t)
             label = clusters++;
@@ -739,6 +753,9 @@ void protocol_native::send_tx_details(const tx_details& details,
                 { "fee", tx.fee },
                 { "cluster", tx.cluster }
             };
+
+            if (is_zero(maximal))
+                erase_witness_sizes(object);
 
             if (timed)
                 object.emplace("time", tx.time);

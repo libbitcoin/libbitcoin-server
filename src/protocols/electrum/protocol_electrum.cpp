@@ -157,12 +157,14 @@ bool protocol_electrum::handle_chase(const code&,
         {
             const auto tx = node::to_payload<node::chase::transaction>(value);
 
-            if (subscribed_outpoint_.load(relaxed))
+            if (subscribed_outpoint_.load(relaxed) &&
+                !queued_outpoint_.exchange(true))
             {
                 POST_NOTIFY(do_outpoint, tx.link);
             }
 
-            if (subscribed_address_.load(relaxed))
+            if (subscribed_address_.load(relaxed) &&
+                !queued_address_.exchange(true))
             {
                 BC_ASSERT(archive().address_enabled());
                 POST_NOTIFY(do_scripthash, tx.link);
@@ -184,12 +186,14 @@ bool protocol_electrum::handle_chase(const code&,
                 POST(do_header, top.link);
             }
 
-            if (subscribed_outpoint_.load(relaxed))
+            if (subscribed_outpoint_.load(relaxed) &&
+                !queued_outpoint_.exchange(true))
             {
                 POST_NOTIFY(do_outpoint, top.link);
             }
 
-            if (subscribed_address_.load(relaxed))
+            if (subscribed_address_.load(relaxed) &&
+                !queued_address_.exchange(true))
             {
                 BC_ASSERT(archive().address_enabled());
                 POST_NOTIFY(do_scripthash, top.link);

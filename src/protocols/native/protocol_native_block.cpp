@@ -196,7 +196,7 @@ void protocol_native::handle_get_block(const code& ec, interface::block,
 
     const auto& query = archive();
     const auto link = to_header(height, hash, candidate);
-    if (link.is_terminal() || query.is_pruned(link))
+    if (link.is_terminal() || query.is_pruned_block(link))
     {
         send_not_found();
         return;
@@ -340,6 +340,9 @@ void protocol_native::handle_get_block_header_context(const code& ec,
             { "confirmable", bypass || query.is_confirmable(link) },
             { "unconfirmable", !bypass && query.is_unconfirmable(link) }
         };
+
+        if (query.is_pruned_block(link))
+            erase_witness_sizes(object["state"].as_object());
     }
 
     // TODO: move to system serializer.
@@ -438,6 +441,9 @@ void protocol_native::handle_get_block_details(const code& ec,
         { "reward", ceilinged_add(fees, subsidy) },
         { "claim", claim }
     };
+
+    if (query.is_pruned_block(link))
+        erase_witness_sizes(object);
 
     send_json(std::move(object));
 }
@@ -635,7 +641,7 @@ void protocol_native::handle_get_block_tx(const code& ec, interface::block_tx,
     const auto& query = archive();
     const auto link = query.to_transaction(to_header(height, hash, candidate),
         position);
-    if (query.is_pruned(link))
+    if (query.is_pruned_tx(link))
     {
         send_not_found();
         return;
@@ -672,7 +678,7 @@ void protocol_native::handle_get_block_tx_input_script(const code& ec,
     const auto& query = archive();
     const auto link = query.to_transaction(to_header(height, hash, candidate),
         position);
-    if (query.is_pruned(link))
+    if (query.is_pruned_tx(link))
     {
         send_not_found();
         return;

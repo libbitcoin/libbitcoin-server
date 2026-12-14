@@ -359,7 +359,7 @@ void protocol_esplora::complete_get_address_txs(const code& ec,
     {
         object tx{};
         const auto link = query.to_tx(item.tx.hash());
-        if ((pruned = query.is_pruned(link)) || !to_tx(tx, link))
+        if ((pruned = query.is_pruned_tx(link)) || !to_tx(tx, link))
             return false;
 
         out.emplace_back(std::move(tx));

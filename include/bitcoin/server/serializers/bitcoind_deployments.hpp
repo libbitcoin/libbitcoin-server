@@ -26,8 +26,8 @@ namespace server {
 
 /// The getdeploymentinfo result for the block at link/height.
 BCS_API network::rpc::object_t deployment_info(const node::query& query,
-    const system::settings& settings, const database::header_link& link,
-    size_t height) NOEXCEPT;
+    const system::settings& settings,
+    const system::chain::chain_state& state) NOEXCEPT;
 
 } // namespace server
 } // namespace libbitcoin

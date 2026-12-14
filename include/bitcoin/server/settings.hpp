@@ -243,6 +243,9 @@ public:
     {
         using base = electrum_server;
         using base::base;
+
+        /// Maximum labels per silent payment subscription.
+        uint32_t maximum_labels{ 100 };
     };
 
     /// Mining settings, common to the stratum services.
@@ -528,6 +531,9 @@ public:
 
         /// Maximum cumulative number of address subscriptions per channel.
         uint32_t maximum_subscriptions{ 1'000'000 };
+
+        /// Maximum account gap limit.
+        uint32_t maximum_gap{ 1'000 };
     };
 
     struct BCS_API bitcoind_server

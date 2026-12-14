@@ -247,22 +247,33 @@ void protocol_bitcoind_mining::handle_get_mining_info(const code& ec,
     if (stopped(ec))
         return;
 
-    get_confirmable_txs(options().conflicts,
-        BIND(handle_mining_info, _1, _2, gate()));
+    get_top_state(BIND(handle_mining_state, _1, _2, gate()));
 }
 
-void protocol_bitcoind_mining::handle_mining_info(const code& ec,
-    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
+void protocol_bitcoind_mining::handle_mining_state(const code&,
+    const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT
 {
     if (stopped())
         return;
 
-    POST(do_mining_info, ec, links ? links->size() : zero, gate);
+    get_confirmable_txs(options().conflicts,
+        BIND(handle_mining_info, _1, _2, state, gate));
+}
+
+void protocol_bitcoind_mining::handle_mining_info(const code& ec,
+    const node::tx_links_cptr& links, const chain_state_cptr& state,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    if (stopped())
+        return;
+
+    POST(do_mining_info, ec, links ? links->size() : zero, state, gate);
 }
 
 // bitcoind omits currentblockweight/currentblocktx until block assembly.
 void protocol_bitcoind_mining::do_mining_info(const code& ec,
-    size_t pooled, const gate_t::ptr&) NOEXCEPT
+    size_t pooled, const chain_state_cptr& state,
+    const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using namespace chain;
@@ -289,14 +300,17 @@ void protocol_bitcoind_mining::do_mining_info(const code& ec,
     // The pool state over the top block carries the next work required.
     const auto& bitcoin = system_settings();
     const auto key = query.get_header_key(link);
-    const auto state = query.get_confirmed_chain_state(bitcoin, key);
-    if (!state)
+    auto current = state;
+    if (!current)
+        current = query.get_confirmed_chain_state(bitcoin, key);
+
+    if (!current)
     {
         send_error(error::bitcoind::internal_error);
         return;
     }
 
-    const chain_state pool{ *state, bitcoin };
+    const chain_state pool{ *current, bitcoin };
     const header header{ 0, {}, {}, 0, pool.work_required(), 0 };
     object_t next_block
     {
@@ -694,7 +708,7 @@ void protocol_bitcoind_mining::handle_get_block_template(const code& ec,
     if (longpollid != template_request.end() &&
         is_current(sequence, longpollid->second))
     {
-        arm_longpoll(sequence, declared);
+        arm_longpoll(sequence, declared, gate());
         return;
     }
 
@@ -711,7 +725,7 @@ void protocol_bitcoind_mining::handle_template(const code& ec,
     POST(do_template, ec, held, declared, gate);
 }
 
-// A template not over the confirmed top is requested again.
+// A template not over the confirmed top is awaited as a long poll.
 void protocol_bitcoind_mining::do_template(const code& ec,
     const node::block_template::cptr& held, uint32_t declared,
     const gate_t::ptr& gate) NOEXCEPT
@@ -737,7 +751,7 @@ void protocol_bitcoind_mining::do_template(const code& ec,
     const auto& query = archive();
     if (held->previous != query.get_top_confirmed_hash())
     {
-        get_template(true, BIND(handle_template, _1, _2, declared, gate));
+        arm_longpoll(held->sequence, declared, gate);
         return;
     }
 
@@ -926,13 +940,13 @@ bool protocol_bitcoind_mining::is_current(uint64_t& sequence,
 }
 
 void protocol_bitcoind_mining::arm_longpoll(uint64_t sequence,
-    uint32_t declared) NOEXCEPT
+    uint32_t declared, const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     const auto poll = emplace_shared<longpoll>(longpoll
     {
-        sequence, declared, gate()
+        sequence, declared, gate
     });
     const auto race = emplace_shared<longpoll_race>(
         BIND(handle_longpoll_complete, _1, poll));

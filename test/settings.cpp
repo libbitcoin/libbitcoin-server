@@ -206,6 +206,7 @@ BC_AUTO_TEST_CASE(server__native_server__defaults__expected)
     // native_server
     BC_REQUIRE_EQUAL(server.maximum_history, 0u);
     BC_REQUIRE_EQUAL(server.maximum_subscriptions, 1'000'000u);
+    BC_REQUIRE_EQUAL(server.maximum_gap, 1'000u);
 }
 
 // TODO: could add websocket under bitcoind as a custom property.
@@ -722,6 +723,14 @@ BC_AUTO_TEST_CASE(server__esplora_server__initialize_context_above_implemented__
     server::settings::esplora_server instance{ "esplora" };
     instance.protocol_version = 30001;
     BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(server__sparrow_server__defaults__expected)
+{
+    const server::settings::embedded_pages admin{};
+    const server::settings::embedded_pages native{};
+    const server::settings instance{ selection::none, native, admin };
+    BC_REQUIRE_EQUAL(instance.sparrow.maximum_labels, 100u);
 }
 
 BC_AUTO_TEST_CASE(server__electrum_server__defaults__expected)

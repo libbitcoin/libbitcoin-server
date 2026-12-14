@@ -58,7 +58,7 @@ void protocol_native::handle_get_tx(const code& ec, interface::tx, uint8_t,
 
     const auto& query = archive();
     const auto link = query.to_tx(*hash);
-    if (query.is_pruned(link))
+    if (query.is_pruned_tx(link))
     {
         send_not_found();
         return;
@@ -173,6 +173,9 @@ void protocol_native::handle_get_tx_details(const code& ec,
         { "spend", spend },
         { "fee", floored_subtract(value, spend) }
     };
+
+    if (query.is_pruned_tx(link))
+        erase_witness_sizes(object);
 
     const auto block = query.find_strong(link);
     if (!block.is_terminal() && query.is_confirmed_block(block))

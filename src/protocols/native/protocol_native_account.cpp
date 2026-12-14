@@ -149,6 +149,12 @@ void protocol_native::get_account_view(uint8_t media,
         return;
     }
 
+    if (gap > options().maximum_gap)
+    {
+        send_bad_request();
+        return;
+    }
+
     const auto state = emplace_shared<account_state>(descriptor, gap,
         turbo && turbo_, system_settings().prefix);
 

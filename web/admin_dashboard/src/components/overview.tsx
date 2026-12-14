@@ -20,6 +20,13 @@ import type { AdminHost } from '@/lib/admin-metrics';
 import type { NativeFees } from '@/lib/native-contract';
 import { MetricItem } from './metric-item';
 
+// The pool queries are unavailable until the node is current.
+function refusal(source: string, text: string): string {
+  return text.startsWith('Service Unavailable')
+    ? `${source}: Transaction pool opens once the node is current`
+    : `${source} refused: ${text}`;
+}
+
 // A page of the native site, opened apart from the admin site where it is
 // advertised, else the text alone.
 function ExplorerLink({
@@ -79,8 +86,8 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
   const warnings = [
     adminStatus.error ? `${shared ? 'Connection' : 'Admin'}: ${adminStatus.error}` : null,
     native.status.error && !shared ? `Native: ${native.status.error}` : null,
-    adminStatus.refused ? `${shared ? 'Server' : 'Admin'} refused: ${adminStatus.refused}` : null,
-    native.status.refused && !shared ? `Native refused: ${native.status.refused}` : null,
+    adminStatus.refused ? refusal(shared ? 'Server' : 'Admin', adminStatus.refused) : null,
+    native.status.refused && !shared ? refusal('Native', native.status.refused) : null,
     native.transport === 'none' && native.restError ? `Native REST: ${native.restError}` : null,
     metrics.invalidFrames > 0
       ? `${String(metrics.invalidFrames)} malformed admin frame${metrics.invalidFrames === 1 ? '' : 's'} ignored`

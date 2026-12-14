@@ -255,6 +255,8 @@ void protocol_electrum::do_scripthash(node::header_t) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
+    queued_address_.store(false);
+
     // An outcome valued by receipts is of one address.
     const auto conflicts = options().conflicts;
     const database::pool_outcome outcome{ options().balance };

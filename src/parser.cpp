@@ -1778,6 +1778,11 @@ options_metadata parser::load_settings() THROWS
         setting<uint32_t>(&configured.server.native.maximum_subscriptions),
         "The maximum address subscriptions per connection, defaults to {}."
     )
+    (
+        "native.maximum_gap",
+        setting<uint32_t>(&configured.server.native.maximum_gap),
+        "The maximum account gap limit, defaults to {}."
+    )
 
     /* [bitcoind] */
     (
@@ -2458,6 +2463,11 @@ options_metadata parser::load_settings() THROWS
         "sparrow.maximum_subscriptions",
         setting<uint32_t>(&configured.server.sparrow.maximum_subscriptions),
         "The maximum allowed address subscriptions per channel, defaults to {}."
+    )
+    (
+        "sparrow.maximum_labels",
+        setting<uint32_t>(&configured.server.sparrow.maximum_labels),
+        "The maximum labels per silent payment subscription, defaults to {}."
     )
     (
         "sparrow.ping_interval_seconds",

@@ -571,4 +571,21 @@ struct native_pruned_setup_fixture
     }
 };
 
+// Pruned through a block8 milestone, below bip141 activation.
+struct native_pruned_unsegregated_setup_fixture
+  : native_setup_fixture
+{
+    inline native_pruned_unsegregated_setup_fixture()
+      : native_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_pruned_store(query);
+        }, [](server::configuration& config)
+        {
+            test::configure_pruned(config);
+            config.bitcoin.milestone = { test::block8.hash(), 8 };
+        })
+    {
+    }
+};
+
 #endif

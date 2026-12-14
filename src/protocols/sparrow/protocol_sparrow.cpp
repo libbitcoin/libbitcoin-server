@@ -160,6 +160,12 @@ void protocol_sparrow::handle_blockchain_silent_payments_subscribe(
         return;
     }
 
+    if (labels.size() > server_settings().sparrow.maximum_labels)
+    {
+        send_code(error::electrum::invalid_args);
+        return;
+    }
+
     silent_cut cut{};
     ec_secret scan{};
     ec_compressed spend{};

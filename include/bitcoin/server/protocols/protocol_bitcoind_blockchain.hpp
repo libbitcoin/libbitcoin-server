@@ -183,6 +183,7 @@ protected:
 private:
     enum class wait : uint8_t { new_block, block, height };
     using wait_race = network::race_any<const code&>;
+    using chain_state_cptr = system::chain::chain_state::cptr;
 
     struct waiter
     {
@@ -239,6 +240,11 @@ private:
         bool mempool_only, bool return_tx, const gate_t::ptr& gate) NOEXCEPT;
     void get_mempool_relatives(const std::string& txid, bool verbose,
         bool ancestors) NOEXCEPT;
+    void handle_deployment_info(const code& ec,
+        const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_deployment_info(const chain_state_cptr& state,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void send_deployment_info(const chain_state_cptr& state) NOEXCEPT;
     void handle_raw_mempool(const code& ec, const node::tx_links_cptr& links,
         bool verbose, bool sequence, const gate_t::ptr& gate) NOEXCEPT;
     void complete_raw_mempool(const code& ec, const node::tx_links_cptr& links,

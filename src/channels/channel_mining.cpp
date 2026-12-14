@@ -421,7 +421,7 @@ void channel_mining::handle_template(const code& ec,
 // private
 // The node is not current, so rigs are stopped and new rigs are refused.
 void channel_mining::do_template(const code& ec,
-    const node::block_template::cptr& held, const gate_ptr& gate) NOEXCEPT
+    const node::block_template::cptr& held, const gate_ptr&) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
     using namespace system::chain;
@@ -438,11 +438,9 @@ void channel_mining::do_template(const code& ec,
     if (ec)
         return;
 
+    // A template not over the confirmed top is replaced when announced.
     if (held->previous != session_->archive().get_top_confirmed_hash())
-    {
-        get_template(gate);
         return;
-    }
 
     const auto& ctx = held->context;
     const auto& bitcoin = session_->system_settings();
