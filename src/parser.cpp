@@ -2282,6 +2282,11 @@ options_metadata parser::load_settings() THROWS
         "The maximum allowed address subscriptions per channel, defaults to {}."
     )
     (
+        "electrum.handshake_timeout_seconds",
+        setting<uint32_t>(&configured.server.electrum.handshake_timeout_seconds),
+        "The seconds to send a required server.version, defaults to {} (0 is unlimited)."
+    )
+    (
         "electrum.ping_interval_seconds",
         setting<uint32_t>(&configured.server.electrum.ping_interval_seconds),
         "The seconds between unrequested pings, defaults to {} (disabled)."
@@ -2468,6 +2473,11 @@ options_metadata parser::load_settings() THROWS
         "sparrow.maximum_labels",
         setting<uint32_t>(&configured.server.sparrow.maximum_labels),
         "The maximum labels per silent payment subscription, defaults to {}."
+    )
+    (
+        "sparrow.handshake_timeout_seconds",
+        setting<uint32_t>(&configured.server.sparrow.handshake_timeout_seconds),
+        "The seconds to send a required server.version, defaults to {} (0 is unlimited)."
     )
     (
         "sparrow.ping_interval_seconds",

@@ -611,3 +611,12 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__below_v1_0__invali
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(electrum_required_version_tests, electrum_required_version_setup_fixture)
+
+BC_AUTO_TEST_CASE(electrum__handshake_timeout__required_no_version__dropped)
+{
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_SUITE_END()

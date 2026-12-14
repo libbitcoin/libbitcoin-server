@@ -215,6 +215,23 @@ struct electrum_restricted_version_setup_fixture
     }
 };
 
+// Minimum requiring server.version, with a one second handshake timeout.
+struct electrum_required_version_setup_fixture
+  : electrum_setup_fixture
+{
+    inline electrum_required_version_setup_fixture()
+      : electrum_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, true, [](configuration& config)
+        {
+            config.server.electrum.protocol_minimum = { 1, 6 };
+            config.server.electrum.handshake_timeout_seconds = 1;
+        })
+    {
+    }
+};
+
 struct electrum_default_version_setup_fixture
   : electrum_setup_fixture
 {

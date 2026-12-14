@@ -221,6 +221,9 @@ public:
         /// Maximum protocol version.
         system::config::version protocol_maximum{ 1, 7, 0, 0 };
 
+        /// Seconds allowed for a required server.version, zero disables.
+        uint32_t handshake_timeout_seconds{ 15 };
+
         /// Arbitrary name returned by server.version and server.features.
         std::string server_name{ BC_ELECTRUM_SERVER_NAME };
 
