@@ -136,12 +136,9 @@ settings::settings(system::chain::selection context,
     zmq.inactivity_minutes = 0;
     zmq.expiration_minutes = 0;
 
-    // Miners hold channels open and may go silent, so they do not expire.
-    stratum_v1.inactivity_minutes = 0;
+    // Miners hold channels open, so they do not expire.
     stratum_v1.expiration_minutes = 0;
-    stratum_v2.inactivity_minutes = 0;
     stratum_v2.expiration_minutes = 0;
-    stratum_sl.inactivity_minutes = 0;
     stratum_sl.expiration_minutes = 0;
 
     // Stratum local frames are bounded (capnp stream of a message).
