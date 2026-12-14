@@ -3,11 +3,23 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   BlockSummary,
+  BlockTransaction,
   NetworkParams,
+  TemplateTransaction,
   TransactionInput,
   TransactionOutput,
   TransactionSummary,
 } from '../client';
+
+export function hasWitnessSizes(txs: BlockTransaction[]): txs is TemplateTransaction[] {
+  return txs.every(
+    (tx) =>
+      tx.maximal !== undefined &&
+      tx.weight !== undefined &&
+      tx.virtual !== undefined &&
+      tx.segregated !== undefined
+  );
+}
 
 export interface BlockHeaderResponse {
   hash: string;

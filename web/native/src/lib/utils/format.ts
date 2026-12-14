@@ -9,9 +9,21 @@ export function formatInteger(value: number): string {
   return integerFormatter.format(value);
 }
 
+export function formatVirtualSize(value?: number): string {
+  return value === undefined ? '—' : `${formatInteger(value)} vB`;
+}
+
+/** A fee rate requires the virtual size, which is unknown for pruned transactions. */
+export function transactionRate(tx: { fee?: number; virtual?: number }): number | undefined {
+  const { fee, virtual } = tx;
+  if (fee === undefined || !Number.isFinite(fee) || fee < 0) return;
+  if (virtual === undefined || !Number.isFinite(virtual) || virtual <= 0) return;
+  return fee / virtual;
+}
+
 /** A fee rate to two places, in sat/vB. */
-export function formatRate(value: number): string {
-  return `${rateFormatter.format(value)} sat/vB`;
+export function formatRate(value: number | undefined): string {
+  return value === undefined ? '—' : `${rateFormatter.format(value)} sat/vB`;
 }
 
 export function formatNumber(value?: number | null, options: Intl.NumberFormatOptions = {}) {

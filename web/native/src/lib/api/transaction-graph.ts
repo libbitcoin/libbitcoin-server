@@ -16,7 +16,7 @@ const details = z.object({
   confirmable: z.boolean().optional(),
   confirmed: z.object({ height: index }).optional(),
   fee: amount.optional(),
-  virtual: amount,
+  virtual: amount.optional(),
 });
 
 export type GraphPoint = z.infer<typeof point>;
@@ -26,7 +26,7 @@ export interface GraphTransaction {
   coinbase: boolean;
   height?: number;
   fee?: number;
-  virtual: number;
+  virtual?: number;
   // Null means unavailable, never an empty transaction or an unspent output.
   inputs: GraphPoint[] | null;
   outputs: number[] | null;

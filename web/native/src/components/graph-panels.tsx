@@ -5,7 +5,7 @@ import { exploreGraphPackage, type GraphPackage, type PackageProgress } from '@/
 import { packageSummary } from '@/lib/graph-workspace';
 import type { GraphLookup } from '@/lib/hooks/useGraphData';
 import { formatGraphFeeRate } from '@/lib/utils/transaction-graph';
-import { formatHash, formatNumber, formatRate, formatSats } from '@/lib/utils/format';
+import { formatHash, formatNumber, formatRate, formatSats, formatVirtualSize } from '@/lib/utils/format';
 import { transactionOutputPath } from '@/lib/utils/routes';
 
 export function GraphConflicts({
@@ -124,7 +124,7 @@ export function GraphConflicts({
                       {tx && (
                         <span>
                           {formatGraphFeeRate(tx)} · {formatSats(tx.fee)} ·{' '}
-                          {formatNumber(tx.virtual)} vB
+                          {formatVirtualSize(tx.virtual)}
                         </span>
                       )}
                     </button>

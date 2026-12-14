@@ -3,7 +3,7 @@ import { Spinner } from '@/components/spinner';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { fetchGraphSpenders, type GraphTransaction } from '@/lib/api/transaction-graph';
-import { formatHash, formatNumber, formatSats } from '@/lib/utils/format';
+import { formatHash, formatNumber, formatSats, formatVirtualSize } from '@/lib/utils/format';
 import { transactionOutputPath } from '@/lib/utils/routes';
 import { HEADER_ACTION } from '@/lib/utils/styles';
 import {
@@ -53,7 +53,7 @@ export function TransactionInspector({
           {tx.height === undefined ? '' : ` · ${formatNumber(tx.height)}`}
         </dd>
         <dt className="text-textMuted">Virtual size</dt>
-        <dd>{formatNumber(tx.virtual)} vB</dd>
+        <dd>{formatVirtualSize(tx.virtual)}</dd>
         <dt className="text-textMuted">Fee</dt>
         <dd>{tx.coinbase ? 'Coinbase' : formatSats(tx.fee)}</dd>
         <dt className="text-textMuted">Fee rate</dt>

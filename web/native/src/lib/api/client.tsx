@@ -28,13 +28,16 @@ export interface PoolFees {
   projection: Array<Array<[number, number]>> | null;
 }
 
-/** Details of a template tx, with its cluster within the template. */
-export interface TemplateTransaction {
+interface WitnessSizes {
   segregated: boolean;
-  nominal: number;
   maximal: number;
   weight: number;
   virtual: number;
+}
+
+/** Pruned transactions retain their nominal size and position in the block. */
+export interface BlockTransaction extends Partial<WitnessSizes> {
+  nominal: number;
   value: number;
   spend: number;
   fee: number;
@@ -42,6 +45,9 @@ export interface TemplateTransaction {
   /** When the tx was pooled, in seconds, where given. */
   time?: number;
 }
+
+/** Templates and transaction pool records always have complete sizes. */
+export type TemplateTransaction = BlockTransaction & WitnessSizes;
 
 export interface RecentMiners {
   top: number;
@@ -74,8 +80,8 @@ export interface HeaderTop {
 /** The sizes and fee of a tx, with the total value of its inputs and of its
  * outputs, each absent where it is not known. */
 export interface TransactionSizes {
-  virtual: number;
-  weight: number;
+  virtual?: number;
+  weight?: number;
   fee?: number;
   value?: number;
   spend?: number;
@@ -197,6 +203,7 @@ export interface TransactionSummary {
   receivedTime?: number;
   feeSats?: number | null;
   feeRate?: number | null;
+  nominal?: number;
   size?: number;
   weight?: number;
   sigops?: number;
@@ -333,7 +340,7 @@ export interface BlockchainClient {
   getBlockTransactionDetails(
     block: BlockReference,
     signal?: AbortSignal
-  ): Promise<TemplateTransaction[]>;
+  ): Promise<BlockTransaction[]>;
   getBlockTransactionHashes(block: BlockReference): Promise<string[]>;
   /** Hash of the candidate block at height. */
   getCandidateBlockHash(height: number): Promise<string>;

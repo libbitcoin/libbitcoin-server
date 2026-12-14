@@ -248,12 +248,13 @@ export function packageSummary(transactions: readonly GraphTransaction[], comple
       tx.fee === undefined ||
       !Number.isSafeInteger(tx.fee) ||
       tx.fee < 0 ||
+      tx.virtual === undefined ||
       !Number.isSafeInteger(tx.virtual) ||
       tx.virtual <= 0
     )
       reasons.add('Fee or virtual-size data is unavailable.');
     fee += tx.fee ?? 0;
-    virtual += tx.virtual;
+    virtual += tx.virtual ?? 0;
     if (tx.inputs === null) reasons.add('Some input data is unavailable.');
     for (const input of tx.inputs ?? []) {
       if (/^0{64}$/u.test(input.hash)) continue;
