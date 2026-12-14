@@ -316,6 +316,11 @@ function computeFeeRate(feeSats: number, weight: number) {
   return (feeSats / weight) * 4;
 }
 
+function inputTotal({ coinbase, value }: TxDetailsResponse, fallback: number | null = null) {
+  if (coinbase) return null;
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
 function applyTxDetails(
   summary: TransactionSummary,
   details: TxDetailsResponse | null
@@ -341,7 +346,7 @@ function applyTxDetails(
     weight: typeof details.weight === 'number' ? details.weight : summary.weight,
     sigops:
       typeof details.confirmed?.sigops === 'number' ? details.confirmed.sigops : summary.sigops,
-    totalInput: typeof details.value === 'number' ? details.value : summary.totalInput,
+    totalInput: inputTotal(details, summary.totalInput),
     totalOutput: typeof details.spend === 'number' ? details.spend : summary.totalOutput,
   };
 }
@@ -1846,7 +1851,7 @@ export function createLibbitcoinClient({
         nominal: details.nominal,
         size: details.maximal,
         weight: details.weight,
-        totalInput: details.coinbase ? null : (details.value ?? null),
+        totalInput: inputTotal(details),
         totalOutput: details.spend ?? 0,
         inputs: [],
         outputs: outputs.map((output, index) => mapOutput(output, index, networkParams)),

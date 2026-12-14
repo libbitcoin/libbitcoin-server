@@ -317,6 +317,18 @@ export function computeConfirmations(tip?: number, blockHeight?: number) {
   return Math.max(0, tip - blockHeight + 1);
 }
 
+// A missing previous output leaves the total unknown, even if other inputs resolved.
+function sumInputs(inputs: TransactionInput[]): number | null {
+  if (inputs.length === 0) return null;
+  let total = 0;
+  for (const { isCoinbase, valueSats } of inputs) {
+    if (isCoinbase || valueSats === undefined || !Number.isSafeInteger(valueSats) || valueSats < 0)
+      return null;
+    total += valueSats;
+  }
+  return Number.isSafeInteger(total) ? total : null;
+}
+
 export function mapTransaction(
   tx: TxResponse,
   prevouts: (TxOutputResponse | null | undefined)[],
@@ -329,12 +341,9 @@ export function mapTransaction(
   },
   feeSats?: number
 ): TransactionSummary {
+  const inputs = tx.inputs.map((input, idx) => mapInput(input, prevouts[idx], params, idx));
   const outputs = tx.outputs.map((o, idx) => mapOutput(o, idx, params));
   const totalOutput = outputs.reduce((sum, o) => sum + o.valueSats, 0);
-  const totalInput = prevouts.reduce<number | null>((sum, prevout) => {
-    if (!prevout) return sum;
-    return (sum ?? 0) + prevout.value;
-  }, null);
   const confirmations = computeConfirmations(context.tipHeight, context.blockHeight);
   const status = typeof context.blockHeight === 'number' ? 'confirmed' : 'unconfirmed';
 
@@ -352,9 +361,9 @@ export function mapTransaction(
     weight: undefined,
     version: tx.version,
     locktime: tx.locktime,
-    totalInput,
+    totalInput: sumInputs(inputs),
     totalOutput,
-    inputs: tx.inputs.map((input, idx) => mapInput(input, prevouts[idx], params, idx)),
+    inputs,
     outputs,
   };
 }

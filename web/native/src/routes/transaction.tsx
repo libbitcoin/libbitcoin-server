@@ -161,8 +161,7 @@ export function TransactionPage() {
   }
 
   const totalOutputBtc = formatBtc(satsToBtc(tx?.totalOutput));
-  const totalInputBtc =
-    typeof tx?.totalInput === 'number' ? formatBtc(satsToBtc(tx.totalInput)) : '—';
+  const totalInputBtc = formatBtc(satsToBtc(detailTx?.totalInput ?? headerTx?.totalInput));
   const feeRate =
     typeof tx?.feeRate === 'number'
       ? `${formatNumber(tx.feeRate, { maximumFractionDigits: 2 })} sat/vB`
