@@ -247,22 +247,33 @@ void protocol_bitcoind_mining::handle_get_mining_info(const code& ec,
     if (stopped(ec))
         return;
 
-    get_confirmable_txs(options().conflicts,
-        BIND(handle_mining_info, _1, _2, gate()));
+    get_top_state(BIND(handle_mining_state, _1, _2, gate()));
 }
 
-void protocol_bitcoind_mining::handle_mining_info(const code& ec,
-    const node::tx_links_cptr& links, const gate_t::ptr& gate) NOEXCEPT
+void protocol_bitcoind_mining::handle_mining_state(const code&,
+    const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT
 {
     if (stopped())
         return;
 
-    POST(do_mining_info, ec, links ? links->size() : zero, gate);
+    get_confirmable_txs(options().conflicts,
+        BIND(handle_mining_info, _1, _2, state, gate));
+}
+
+void protocol_bitcoind_mining::handle_mining_info(const code& ec,
+    const node::tx_links_cptr& links, const chain_state_cptr& state,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    if (stopped())
+        return;
+
+    POST(do_mining_info, ec, links ? links->size() : zero, state, gate);
 }
 
 // bitcoind omits currentblockweight/currentblocktx until block assembly.
 void protocol_bitcoind_mining::do_mining_info(const code& ec,
-    size_t pooled, const gate_t::ptr&) NOEXCEPT
+    size_t pooled, const chain_state_cptr& state,
+    const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
     using namespace chain;
@@ -289,14 +300,17 @@ void protocol_bitcoind_mining::do_mining_info(const code& ec,
     // The pool state over the top block carries the next work required.
     const auto& bitcoin = system_settings();
     const auto key = query.get_header_key(link);
-    const auto state = query.get_confirmed_chain_state(bitcoin, key);
-    if (!state)
+    auto current = state;
+    if (!current)
+        current = query.get_confirmed_chain_state(bitcoin, key);
+
+    if (!current)
     {
         send_error(error::bitcoind::internal_error);
         return;
     }
 
-    const chain_state pool{ *state, bitcoin };
+    const chain_state pool{ *current, bitcoin };
     const header header{ 0, {}, {}, 0, pool.work_required(), 0 };
     object_t next_block
     {

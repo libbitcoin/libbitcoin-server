@@ -42,7 +42,7 @@ void protocol_btcd_mining::finish_template(object_t& out) const NOEXCEPT
 
 // btcd reports the top block's size, weight and tx count, and no mining.
 void protocol_btcd_mining::do_mining_info(const code& ec,
-    size_t pooled, const gate_t::ptr&) NOEXCEPT
+    size_t pooled, const chain_state_cptr&, const gate_t::ptr&) NOEXCEPT
 {
     BC_ASSERT(stranded());
 

@@ -137,9 +137,9 @@ static void push_bip9(object_t& out, const node::query& query,
 // Taproot excluded, as bitcoind froze it and no longer reports it here (btcd
 // reports it under getblockchaininfo's bip9_softforks, which lnd reads).
 object_t deployment_info(const node::query& query,
-    const system::settings& settings, const database::header_link& link,
-    size_t height) NOEXCEPT
+    const system::settings& settings, const chain_state& state) NOEXCEPT
 {
+    const auto height = state.height();
     const auto& forks = settings.forks;
     object_t deployments{};
     push_buried(deployments, query, "bip34", forks.bip34,
@@ -149,22 +149,18 @@ object_t deployment_info(const node::query& query,
     push_buried(deployments, query, "bip65", forks.bip65,
         chain::flags::bip65_rule, height);
 
-    const auto state = query.get_confirmed_chain_state(settings, link, height);
-    if (state)
-    {
-        push_bip9(deployments, query, settings, *state, "csv", 0,
-            settings.bip9_bit0_deployment, settings.bip9_version_bit0, height);
-        push_bip9(deployments, query, settings, *state, "segwit", 1,
-            settings.bip9_bit1_deployment, settings.bip9_version_bit1, height);
-        push_bip9(deployments, query, settings, *state, "consensuscleanup", 3,
-            settings.bip9_bit3_deployment, settings.bip9_version_bit3, height);
-        push_bip9(deployments, query, settings, *state, "panic", 4,
-            settings.bip9_bit4_deployment, settings.bip9_version_bit4, height);
-    }
+    push_bip9(deployments, query, settings, state, "csv", 0,
+        settings.bip9_bit0_deployment, settings.bip9_version_bit0, height);
+    push_bip9(deployments, query, settings, state, "segwit", 1,
+        settings.bip9_bit1_deployment, settings.bip9_version_bit1, height);
+    push_bip9(deployments, query, settings, state, "consensuscleanup", 3,
+        settings.bip9_bit3_deployment, settings.bip9_version_bit3, height);
+    push_bip9(deployments, query, settings, state, "panic", 4,
+        settings.bip9_bit4_deployment, settings.bip9_version_bit4, height);
 
     return object_t
     {
-        { "hash", encode_hash(query.get_header_key(link)) },
+        { "hash", encode_hash(state.hash()) },
         { "height", to64(height) },
         { "deployments", std::move(deployments) }
     };

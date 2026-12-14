@@ -49,6 +49,7 @@ public:
 
 protected:
     using get = network::http::method::get;
+    using chain_state_cptr = system::chain::chain_state::cptr;
 
     /// Dispatch.
     void handle_receive_get(const code& ec,
@@ -104,6 +105,11 @@ protected:
         const node::pool_states_cptr& states, uint8_t media,
         const std::shared_ptr<database::output_links>& outputs, bool mempool,
         const gate_t::ptr& gate) NOEXCEPT;
+    void handle_deployment_info(const code& ec,
+        const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_deployment_info(const chain_state_cptr& state,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void send_deployment_info(const chain_state_cptr& state) NOEXCEPT;
     void handle_mempool(const code& ec, const node::tx_links_cptr& links,
         bool sequence, const gate_t::ptr& gate) NOEXCEPT;
     void complete_mempool(const code& ec, const node::tx_links_cptr& links,

@@ -56,6 +56,8 @@ public:
     void stopping(const code& ec) NOEXCEPT override;
 
 protected:
+    using chain_state_cptr = system::chain::chain_state::cptr;
+
     /// The getnetworkhashps default window (blocks).
     static constexpr auto hash_ps_window = static_cast<size_t>(
         std::tuple_element_t<0, rpc_interface::get_network_hash_ps::
@@ -133,10 +135,12 @@ private:
     };
 
     // Pool completions (bounced to the channel strand).
+    void handle_mining_state(const code& ec, const chain_state_cptr& state,
+        const gate_t::ptr& gate) NOEXCEPT;
     void handle_mining_info(const code& ec, const node::tx_links_cptr& links,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT;
     virtual void do_mining_info(const code& ec, size_t pooled,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT;
 
     // Block is archived by mining pool as channel share, gate held until
     // answered (bip22) as confirmable or not.

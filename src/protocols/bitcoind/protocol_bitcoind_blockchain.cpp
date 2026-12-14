@@ -1360,35 +1360,69 @@ void protocol_bitcoind_blockchain::handle_get_deployment_info(const code& ec,
     if (stopped(ec))
         return;
 
-    const auto& query = archive();
-    auto link = query.to_top_confirmed();
-
     // The block defaults to the confirmed top.
-    if (!blockhash.empty())
+    if (blockhash.empty())
     {
-        hash_digest hash{};
-        if (!decode_hash(hash, blockhash))
-        {
-            send_error(error::bitcoind::invalid_parameter);
-            return;
-        }
-
-        link = query.to_header(hash);
-        if (link.is_terminal())
-        {
-            send_error(error::bitcoind::invalid_address_or_key, blockhash);
-            return;
-        }
+        get_top_state(BIND(handle_deployment_info, _1, _2, gate()));
+        return;
     }
 
-    size_t height{};
-    if (!query.get_height(height, link))
+    hash_digest hash{};
+    if (!decode_hash(hash, blockhash))
+    {
+        send_error(error::bitcoind::invalid_parameter);
+        return;
+    }
+
+    const auto& query = archive();
+    if (query.to_header(hash).is_terminal())
+    {
+        send_error(error::bitcoind::invalid_address_or_key, blockhash);
+        return;
+    }
+
+    send_deployment_info(
+        query.get_confirmed_chain_state(system_settings(), hash));
+}
+
+void protocol_bitcoind_blockchain::handle_deployment_info(const code&,
+    const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_deployment_info, state, gate);
+}
+
+void protocol_bitcoind_blockchain::complete_deployment_info(
+    const chain_state_cptr& state, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (state)
+    {
+        send_deployment_info(state);
+        return;
+    }
+
+    const auto& query = archive();
+    const auto top = query.to_top_confirmed();
+    send_deployment_info(query.get_confirmed_chain_state(system_settings(),
+        query.get_header_key(top)));
+}
+
+void protocol_bitcoind_blockchain::send_deployment_info(
+    const chain_state_cptr& state) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (!state)
     {
         send_error(error::bitcoind::internal_error);
         return;
     }
 
-    send_result(deployment_info(query, system_settings(), link, height));
+    send_result(deployment_info(archive(), system_settings(), *state));
 }
 
 void protocol_bitcoind_blockchain::handle_get_descriptor_activity(

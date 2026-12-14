@@ -1129,29 +1129,65 @@ void protocol_bitcoind_rest::handle_get_deployment_info(const code& ec,
     if (stopped(ec))
         return;
 
-    const auto& query = archive();
-    auto link = query.to_top_confirmed();
-
-    // bitcoind reports an unknown block as a bad request here.
-    if (hash.has_value())
+    // The block defaults to the confirmed top.
+    if (!hash.has_value())
     {
-        link = query.to_header(*hash.value());
-        if (link.is_terminal())
-        {
-            send_bad_request();
-            return;
-        }
+        get_top_state(BIND(handle_deployment_info, _1, _2, gate()));
+        return;
     }
 
-    size_t height{};
-    if (!query.get_height(height, link))
+    // bitcoind reports an unknown block as a bad request here.
+    const auto& query = archive();
+    const auto& key = *hash.value();
+    if (query.to_header(key).is_terminal())
+    {
+        send_bad_request();
+        return;
+    }
+
+    send_deployment_info(
+        query.get_confirmed_chain_state(system_settings(), key));
+}
+
+void protocol_bitcoind_rest::handle_deployment_info(const code&,
+    const chain_state_cptr& state, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_deployment_info, state, gate);
+}
+
+void protocol_bitcoind_rest::complete_deployment_info(
+    const chain_state_cptr& state, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (state)
+    {
+        send_deployment_info(state);
+        return;
+    }
+
+    const auto& query = archive();
+    const auto top = query.to_top_confirmed();
+    send_deployment_info(query.get_confirmed_chain_state(system_settings(),
+        query.get_header_key(top)));
+}
+
+void protocol_bitcoind_rest::send_deployment_info(
+    const chain_state_cptr& state) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (!state)
     {
         send_internal_server_error(database::error::integrity);
         return;
     }
 
-    const auto doc = deployment_info(query, system_settings(), link, height);
-    send_json(value_from(doc));
+    send_json(value_from(deployment_info(archive(), system_settings(),
+        *state)));
 }
 
 // Senders.
