@@ -28,6 +28,11 @@ using namespace network::rpc;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
+static bool is_unhardened(uint32_t index) NOEXCEPT
+{
+    return index < wallet::hd_first_hardened_key;
+}
+
 // A scan object is a descriptor string or { "desc", "range" } object.
 bool expand_scan_object(chain::scripts& out, const value_t& item,
     const wallet::context& context) NOEXCEPT
@@ -80,8 +85,7 @@ bool expand_scan_signings(wallet::descriptor::signing::list& out,
     }
 
     const wallet::descriptor parsed{ expression, context };
-    if (!parsed || to_bool(shift_right(end, 31u)) ||
-        floored_subtract(end, begin) >= maximum_range)
+    if (!parsed || floored_subtract(end, begin) >= maximum_range)
         return false;
 
     if (!parsed.ranged())
@@ -105,7 +109,8 @@ bool parse_scan_range(uint32_t& begin, uint32_t& end,
 {
     const auto& value = range.value();
     if (std::holds_alternative<number_t>(value))
-        return to_integer(end, std::get<number_t>(value));
+        return to_integer(end, std::get<number_t>(value)) &&
+            is_unhardened(end);
 
     if (!std::holds_alternative<array_t>(value))
         return false;
@@ -116,7 +121,7 @@ bool parse_scan_range(uint32_t& begin, uint32_t& end,
         std::holds_alternative<number_t>(pair.back().value()) &&
         to_integer(begin, std::get<number_t>(pair.front().value())) &&
         to_integer(end, std::get<number_t>(pair.back().value())) &&
-        end >= begin;
+        end >= begin && is_unhardened(end);
 }
 
 BC_POP_WARNING()
