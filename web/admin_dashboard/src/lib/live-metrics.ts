@@ -286,6 +286,7 @@ export class LiveMetricsStore {
   #mining = new MiningMetricsTracker();
   #adminMetrics = new AdminMetricsTracker();
   #adminMetricsAt: number | null = null;
+  // The dashboard reuses log and event rows by ID across worker-side resets.
   #sequence = 0;
   #syncFill = new SyncFillTracker();
   #publishTimer: ReturnType<typeof setTimeout> | null = null;
@@ -463,7 +464,6 @@ export class LiveMetricsStore {
     this.#mining = new MiningMetricsTracker();
     this.#adminMetrics = new AdminMetricsTracker();
     this.#adminMetricsAt = null;
-    this.#sequence = 0;
     this.#syncFill.reset();
     this.#ensureBucket(this.#sessionStartedAt);
     this.flush();
