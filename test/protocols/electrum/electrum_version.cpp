@@ -619,4 +619,11 @@ BC_AUTO_TEST_CASE(electrum__handshake_timeout__required_no_version__dropped)
     REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
 }
 
+BC_AUTO_TEST_CASE(electrum__server_version__required_non_version_opener__bad_request_dropped)
+{
+    const auto code = get_error(R"({"id":1,"method":"server.ping","params":[]})" "\n");
+    BC_REQUIRE_EQUAL(code, invalid_argument.value());
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
 BC_AUTO_TEST_SUITE_END()

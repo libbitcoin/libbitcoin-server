@@ -22,6 +22,7 @@ using namespace system;
 
 static const code not_implemented{ server::error::electrum::method_not_found };
 static const code invalid_args{ server::error::electrum::invalid_args };
+static const code bad_request{ server::error::electrum::bad_request };
 
 BC_FIXTURE_TEST_SUITE(sparrow_tests, sparrow_ten_block_setup_fixture)
 
@@ -385,6 +386,22 @@ BC_AUTO_TEST_CASE(sparrow__tcp__credentials_configured__unauthorized)
     const auto response = get(R"({"id":903,"method":"server.version","params":["test","1.4"]})" "\n");
     REQUIRE_NO_THROW_TRUE(response.at("error").as_object().at("code").is_int64());
     BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), code{ network::error::unauthorized }.value());
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(sparrow_required_version_tests, sparrow_required_version_setup_fixture)
+
+BC_AUTO_TEST_CASE(sparrow__handshake_timeout__required_no_version__dropped)
+{
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_CASE(sparrow__server_version__required_non_version_opener__bad_request_dropped)
+{
+    const auto code = get_error(R"({"id":1,"method":"server.ping","params":[]})" "\n");
+    BC_REQUIRE_EQUAL(code, bad_request.value());
     REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
 }
 

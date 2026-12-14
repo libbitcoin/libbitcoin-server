@@ -120,7 +120,7 @@ bool protocol_electrum_version::required() const NOEXCEPT
 
 // Non-version opener is a pre-1.6 client. Handshake passes at minimum version,
 // restricted until (unless) a server.version arrives. Channel dispatches opener
-// again once service is attached.
+// again once service is attached. Handshake fails if the minimum requires it.
 void protocol_electrum_version::handle_unclaimed(
     const request_t&) NOEXCEPT
 {
@@ -129,6 +129,15 @@ void protocol_electrum_version::handle_unclaimed(
         return;
 
     pause();
+
+    if (required())
+    {
+        const auto reason = error::electrum::bad_request;
+        set_claimed();
+        send_code(reason, BIND(finished, _1, reason));
+        return;
+    }
+
     channel_->set_opener();
     channel_->set_restricted();
     channel_->set_version(electrum::version_floor(options().protocol_minimum));

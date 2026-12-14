@@ -232,6 +232,23 @@ struct electrum_required_version_setup_fixture
     }
 };
 
+// As electrum_required_version_setup_fixture, for the sparrow service.
+struct sparrow_required_version_setup_fixture
+  : electrum_setup_fixture
+{
+    inline sparrow_required_version_setup_fixture()
+      : electrum_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, true, [](configuration& config)
+        {
+            config.server.sparrow.protocol_minimum = { 1, 6 };
+            config.server.sparrow.handshake_timeout_seconds = 1;
+        }, service::sparrow)
+    {
+    }
+};
+
 struct electrum_default_version_setup_fixture
   : electrum_setup_fixture
 {
