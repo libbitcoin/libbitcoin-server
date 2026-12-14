@@ -243,6 +243,10 @@ export function WebMinerPage() {
 
   const current = effective(settings);
 
+  // Without an advertised payout the account is the payout address, which a
+  // worker name alone does not make.
+  const unpaid = !payout && !settings.address.trim();
+
   // Saved settings apply to a running miner by restarting it.
   const onSave = (next: PageSettings) => {
     save(next);
@@ -276,7 +280,7 @@ export function WebMinerPage() {
           <button
             type="button"
             onClick={toggle}
-            disabled={!running && (!current.url || !current.worker || (owned && !current.payout))}
+            disabled={!running && (!current.url || !current.worker || unpaid || (owned && !current.payout))}
             className={`${HEADER_ACTION} disabled:cursor-not-allowed`}
           >
             {running ? 'Stop' : 'Start'}
