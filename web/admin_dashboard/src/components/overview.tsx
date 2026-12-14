@@ -21,10 +21,8 @@ import type { NativeFees } from '@/lib/native-contract';
 import { MetricItem } from './metric-item';
 
 // The pool queries are unavailable until the node is current.
-function refusal(source: string, text: string): string {
-  return text.startsWith('Service Unavailable')
-    ? `${source}: Transaction pool opens once the node is current`
-    : `${source} refused: ${text}`;
+function refusal(source: string, text: string): string | null {
+  return text.startsWith('Service Unavailable') ? null : `${source} refused: ${text}`;
 }
 
 // A page of the native site, opened apart from the admin site where it is
