@@ -11,6 +11,7 @@ import {
   BlockValidation,
   BlockStats,
   BlockSummary,
+  BlockTransaction,
   BlockchainClient,
   BlockchainEventHandler,
   BlockchainEventStatus,
@@ -36,6 +37,7 @@ import {
   TxPoint,
   TxResponse,
   toBlockSummary,
+  hasWitnessSizes,
   mapOutput,
   mapPrunedInput,
   mapTransaction,
@@ -43,6 +45,7 @@ import {
   scriptHashFromAddress,
 } from './libbitcoin-mapper';
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
+import { transactionRate } from '@/lib/utils/format';
 import { isAddressPath } from '@/lib/utils/routes';
 import { replyStatus, requestPool, type PoolLease, type PoolListener, type SocketReply } from '@/lib/api/request-pool';
 
@@ -82,7 +85,7 @@ interface BlockHeaderContextResponse {
   subsidy?: number;
   state: {
     size: number;
-    weight: number;
+    weight?: number;
     count: number;
     validated: boolean;
     confirmed: boolean;
@@ -116,12 +119,12 @@ interface TxDetailsConfirmedResponse {
 
 interface TxDetailsResponse {
   wtxid?: string;
-  segregated: boolean;
+  segregated?: boolean;
   coinbase: boolean;
   nominal: number;
-  maximal: number;
-  weight: number;
-  virtual: number;
+  maximal?: number;
+  weight?: number;
+  virtual?: number;
   value?: number;
   spend?: number;
   fee?: number;
@@ -313,6 +316,11 @@ function computeFeeRate(feeSats: number, weight: number) {
   return (feeSats / weight) * 4;
 }
 
+function inputTotal({ coinbase, value }: TxDetailsResponse, fallback: number | null = null) {
+  if (coinbase) return null;
+  return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
+}
+
 function applyTxDetails(
   summary: TransactionSummary,
   details: TxDetailsResponse | null
@@ -333,11 +341,12 @@ function applyTxDetails(
     coinbase: details.coinbase === true,
     feeSats: typeof details.fee === 'number' ? details.fee : summary.feeSats,
     feeRate,
+    nominal: details.nominal,
     size: typeof details.maximal === 'number' ? details.maximal : summary.size,
     weight: typeof details.weight === 'number' ? details.weight : summary.weight,
     sigops:
       typeof details.confirmed?.sigops === 'number' ? details.confirmed.sigops : summary.sigops,
-    totalInput: typeof details.value === 'number' ? details.value : summary.totalInput,
+    totalInput: inputTotal(details, summary.totalInput),
     totalOutput: typeof details.spend === 'number' ? details.spend : summary.totalOutput,
   };
 }
@@ -420,30 +429,39 @@ const WORD = 2 ** 32;
 // (4 bytes each), value, spend and fee (8 each) and cluster (4), little endian.
 // Segregation, weight and virtual size follow from the sizes. Where timed, a
 // time (4 bytes) ends each record.
-function toDetails(bytes: Uint8Array, timed = false): TemplateTransaction[] {
+function toDetails(bytes: Uint8Array, timed = false): BlockTransaction[] {
   const size = timed ? DETAIL_SIZE + TIME_SIZE : DETAIL_SIZE;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const wide = (offset: number) =>
     view.getUint32(offset, true) + view.getUint32(offset + 4, true) * WORD;
-  const details: TemplateTransaction[] = [];
+  const details: BlockTransaction[] = [];
   for (let start = 0; start + size <= bytes.length; start += size) {
     const nominal = view.getUint32(start, true);
     const maximal = view.getUint32(start + 4, true);
-    const weight = 3 * nominal + maximal;
-    details.push({
-      segregated: maximal !== nominal,
+    const tx: BlockTransaction = {
       nominal,
-      maximal,
-      weight,
-      virtual: Math.ceil(weight / 4),
       value: wide(start + 8),
       spend: wide(start + 16),
       fee: wide(start + 24),
       cluster: view.getUint32(start + 32, true),
       ...(timed ? { time: view.getUint32(start + DETAIL_SIZE, true) } : {}),
-    });
+    };
+    // In binary block details zero marks a pruned maximal size.
+    if (maximal !== 0) {
+      tx.maximal = maximal;
+      tx.segregated = maximal !== nominal;
+      tx.weight = 3 * nominal + maximal;
+      tx.virtual = Math.ceil(tx.weight / 4);
+    }
+    details.push(tx);
   }
   return details;
+}
+
+function toTemplateDetails(bytes: Uint8Array, timed = false): TemplateTransaction[] {
+  const txs = toDetails(bytes, timed);
+  if (!hasWitnessSizes(txs)) throw new Error('Missing transaction size in pool or template.');
+  return txs;
 }
 
 async function fetchJsonOrNullOnNotFound<T>(
@@ -639,11 +657,6 @@ function createPrevoutResolver(baseUrl: string, turbo?: boolean) {
 
 async function fetchBlockTx(baseUrl: string, path: string, index: number, turbo?: boolean) {
   return fetchJson<TxResponse>(baseUrl, `${path}/tx/${String(index)}?format=json`, turbo);
-}
-
-function feeRate(details: TxDetailsResponse): number | null {
-  if (typeof details.fee !== 'number' || details.virtual === 0) return null;
-  return details.fee / details.virtual;
 }
 
 async function fetchBlockTransactionPositions(
@@ -1585,7 +1598,7 @@ export function createLibbitcoinClient({
 
     async getUnconfirmedTransactionDetails(): Promise<TemplateTransaction[]> {
       const path = '/v1/txs/unconfirmed/details?format=data';
-      return toDetails(await fetchBytes(baseUrl, path), true);
+      return toTemplateDetails(await fetchBytes(baseUrl, path), true);
     },
 
     async getBlocksBefore(height: number, limit = 10): Promise<BlockSummary[]> {
@@ -1656,12 +1669,12 @@ export function createLibbitcoinClient({
         tryFetchJson<BlockHeaderContextResponse>(baseUrl, `${path}/header/context?format=json`),
         fetchBlockTransactionPositions(baseUrl, path, [0], true),
       ]);
-      const state = context?.state;
+      const state = extractHeaderContextState(context);
       const subsidy = context?.subsidy;
       const claim = coinbase?.outputs.reduce((total, output) => total + output.value, 0);
       return {
         weight: state?.weight,
-        size: state === undefined ? undefined : state.weight - 3 * state.size,
+        size: getHeaderContextMaximalSize(state),
         nominal: state?.size,
         // Fees as claimed by the coinbase, short of the reward where it underclaims.
         feesSats: claim === undefined || subsidy === undefined ? undefined : Math.max(0, claim - subsidy),
@@ -1690,7 +1703,7 @@ export function createLibbitcoinClient({
     async getBlockTransactionDetails(
       block: BlockReference,
       signal?: AbortSignal
-    ): Promise<TemplateTransaction[]> {
+    ): Promise<BlockTransaction[]> {
       const id = encodeURIComponent(block.id);
       const path = `/v1/block/${block.chain}/${id}/txs/details?format=data`;
       return toDetails(await fetchBytes(baseUrl, path, signal));
@@ -1717,7 +1730,7 @@ export function createLibbitcoinClient({
 
     async getTemplate(height: number): Promise<TemplateTransaction[]> {
       const path = `/v1/template/${String(height)}/txs/details?format=data`;
-      return toDetails(await fetchBytes(baseUrl, path));
+      return toTemplateDetails(await fetchBytes(baseUrl, path));
     },
 
     async getBlockTransactionHashes(block: BlockReference): Promise<string[]> {
@@ -1834,10 +1847,11 @@ export function createLibbitcoinClient({
         blockHash: header?.hash,
         receivedTime: header?.timestamp ?? details.time,
         feeSats: details.fee ?? null,
-        feeRate: feeRate(details),
+        feeRate: transactionRate(details) ?? null,
+        nominal: details.nominal,
         size: details.maximal,
         weight: details.weight,
-        totalInput: details.coinbase ? null : (details.value ?? null),
+        totalInput: inputTotal(details),
         totalOutput: details.spend ?? 0,
         inputs: [],
         outputs: outputs.map((output, index) => mapOutput(output, index, networkParams)),

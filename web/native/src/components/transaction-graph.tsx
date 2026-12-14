@@ -8,7 +8,7 @@ import {
   type GraphCluster,
   type GraphViewport,
 } from '@/lib/graph-workspace';
-import { formatHash, formatNumber, formatSats } from '@/lib/utils/format';
+import { formatHash, formatNumber, formatSats, formatVirtualSize } from '@/lib/utils/format';
 import {
   GRAPH_CARD_HEIGHT as H,
   GRAPH_CARD_WIDTH as W,
@@ -691,7 +691,7 @@ export function TransactionGraph({
                         {node.data
                           ? node.data.coinbase
                             ? 'Coinbase'
-                            : `${formatNumber(node.data.virtual)} vB`
+                            : formatVirtualSize(node.data.virtual)
                           : node.error
                             ? (node.failure ?? 'Failed')
                             : 'Loading…'}

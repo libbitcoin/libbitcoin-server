@@ -6,14 +6,14 @@ import { SortHeader, useSortedRows } from '@/components/sort-header';
 import { Spinner } from '@/components/spinner';
 import { useWindowScrollToBottom } from '@/lib/hooks/useWindowScrollToBottom';
 import { RelativeTime } from '@/components/relative-time';
-import { formatInteger, formatRate } from '@/lib/utils/format';
+import { formatInteger, formatRate, formatVirtualSize, transactionRate } from '@/lib/utils/format';
 import { transactionPath } from '@/lib/utils/routes';
 import { TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 
 export interface TransactionTableRow {
   position: number;
   hash?: string;
-  virtual: number;
+  virtual?: number;
   fee: number;
   cluster: number;
   // When the tx was received, in seconds, where known.
@@ -25,15 +25,13 @@ const PAGE_SIZE = 25;
 // The coinbase of a template, which has no tx yet.
 const NULL_HASH = /^0{64}$/u;
 
-const rate = (row: TransactionTableRow) => (row.virtual === 0 ? 0 : row.fee / row.virtual);
-
 const values = {
   position: (row: TransactionTableRow) => row.position,
   txid: (row: TransactionTableRow) => row.hash,
   received: (row: TransactionTableRow) => row.received,
   virtual: (row: TransactionTableRow) => row.virtual,
   fee: (row: TransactionTableRow) => row.fee,
-  rate,
+  rate: transactionRate,
   cluster: (row: TransactionTableRow) => row.cluster,
 };
 
@@ -146,8 +144,8 @@ export function TransactionTable({
                   </td>
                 )}
                 <td className="px-4 py-2 text-right whitespace-nowrap">{formatInteger(row.fee)} sat</td>
-                <td className="px-4 py-2 text-right whitespace-nowrap">{formatInteger(row.virtual)} vB</td>
-                <td className="px-4 py-2 text-right whitespace-nowrap">{formatRate(rate(row))}</td>
+                <td className="px-4 py-2 text-right whitespace-nowrap">{formatVirtualSize(row.virtual)}</td>
+                <td className="px-4 py-2 text-right whitespace-nowrap">{formatRate(transactionRate(row))}</td>
                 <td className="px-4 py-2 text-right whitespace-nowrap">{formatInteger(row.cluster)}</td>
               </tr>
             ))}

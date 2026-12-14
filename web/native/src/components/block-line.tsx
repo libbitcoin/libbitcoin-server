@@ -14,7 +14,7 @@ import {
 import { Link } from 'react-router-dom';
 import { BlockMinerValue } from '@/components/miner-value';
 import { RelativeTime } from '@/components/relative-time';
-import type { BlockSummary } from '@/lib/api/client';
+import type { BlockSummary, BlockTransaction } from '@/lib/api/client';
 import {
   useBlockRuns,
   useBlocksTransactionDetails,
@@ -23,6 +23,7 @@ import {
   useTemplates,
 } from '@/lib/hooks/useBlockchainData';
 import { bandTiles, blockOf, lineWindow, paintOrder, runEnds, type LineBlock } from '@/lib/utils/block-line';
+import { hasWitnessSizes } from '@/lib/api/providers/libbitcoin-mapper';
 import { formatInteger } from '@/lib/utils/format';
 import { formatTemplateRate, rateMix, ratePosition } from '@/lib/utils/pool-template';
 import { blockByHashPath, templatePath } from '@/lib/utils/routes';
@@ -103,21 +104,23 @@ function saveDirection(direction: Direction) {
   }
 }
 
+type Face = LineBlock | { count: number; pruned: true };
+
 interface SlotProps {
   height: number;
   kind: Kind;
-  block?: LineBlock;
+  block?: Face;
   summary?: BlockSummary;
   // Blocks after the next template.
   ahead: number;
 }
 
 // The face of a block is derived once from its txs.
-const faces = new WeakMap<object, LineBlock>();
-const faceOf = (elements: Parameters<typeof blockOf>[0]) => {
+const faces = new WeakMap<BlockTransaction[], Face>();
+const faceOf = (elements: BlockTransaction[]) => {
   let face = faces.get(elements);
   if (!face) {
-    face = blockOf(elements);
+    face = hasWitnessSizes(elements) ? blockOf(elements) : { count: elements.length, pruned: true };
     faces.set(elements, face);
   }
   return face;
@@ -328,10 +331,10 @@ export function BlockLine() {
 
   // A box keeps its last face until its new one is read, as the template
   // crossing the divide does until its block is read.
-  const kept = useRef(new Map<number, LineBlock>());
+  const kept = useRef(new Map<number, Face>());
   const slots = useMemo(() => {
     if (top === undefined) return [];
-    const faced = new Map<number, LineBlock>();
+    const faced = new Map<number, Face>();
     heights.forEach((height, index) => {
       const elements = details.at(index);
       if (elements) faced.set(height, faceOf(elements));
@@ -444,7 +447,8 @@ export function BlockLine() {
   );
 }
 
-const LineBox = memo(function LineBox({ height, kind, block, summary, ahead }: SlotProps) {
+const LineBox = memo(function LineBox({ height, kind, block: face, summary, ahead }: SlotProps) {
+  const block = face && 'pruned' in face ? undefined : face;
   const box = <BlockShape block={block} />;
   const label = `${kind === 'confirmed' ? 'Block' : 'Template'} ${formatInteger(height)}`;
   return (
@@ -470,11 +474,11 @@ const LineBox = memo(function LineBox({ height, kind, block, summary, ahead }: S
       )}
       <div className="mt-1 w-full space-y-0.5 leading-tight">
         <p className="text-textPrimary tabular-nums">
-          {block ? `~${formatTemplateRate(block.median)} sat/vB` : '…'}
+          {block ? `~${formatTemplateRate(block.median)} sat/vB` : face ? 'Pruned' : '…'}
         </p>
         <p className="text-textMuted tabular-nums">
-          {block?.count !== undefined
-            ? `${formatInteger(block.count)} txs`
+          {face?.count !== undefined
+            ? `${formatInteger(face.count)} txs`
             : block
               ? `${formatTemplateRate(block.minimum)} – ${formatTemplateRate(block.maximum)}`
               : ''}

@@ -1,4 +1,5 @@
 import { ErrorPanel } from '@/components/error-notice';
+import { hasWitnessSizes } from '@/lib/api/providers/libbitcoin-mapper';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -181,6 +182,11 @@ export function BlockPage() {
   const subsidySats = stats?.subsidySats ?? block?.subsidySats;
   const weight = stats?.weight ?? block?.weight;
   const size = stats?.size ?? block?.size;
+  const nominalOnly = size === undefined && stats?.nominal !== undefined;
+  const sizedDetails = useMemo(
+    () => (details && hasWitnessSizes(details) ? details : undefined),
+    [details]
+  );
   const showStatsPlaceholder = Boolean(block) && statsLoading;
 
   return (
@@ -251,7 +257,10 @@ export function BlockPage() {
           label="Transactions"
           value={formatNumber(block?.txCount, { maximumFractionDigits: 0 })}
         />
-        <InfoItem label="Size" value={formatBytes(size)} />
+        <InfoItem
+          label={nominalOnly ? 'Nominal size' : 'Size'}
+          value={formatBytes(size ?? stats?.nominal)}
+        />
         <InfoItem
           label="Weight"
           value={
@@ -308,10 +317,17 @@ export function BlockPage() {
         </section>
       )}
 
-      {block && details && (
+      {block && details && !sizedDetails && (
+        <p id="details" className="text-textMuted text-sm">
+          Witness data was pruned. The block visualization and some transaction sizes and fee rates
+          are unavailable.
+        </p>
+      )}
+
+      {block && sizedDetails && (
         <BlockViewer
           key={block.hash}
-          elements={details}
+          elements={sizedDetails}
           height={block.height}
           coinbase
           positionPath={(position) => `${blockByHashPath(block.hash)}/tx/${String(position)}`}
@@ -333,7 +349,7 @@ export function BlockPage() {
         rows={rows}
         isLoading={detailsLoading}
         isError={detailsError}
-        onPosition={showPosition}
+        onPosition={sizedDetails ? showPosition : undefined}
       />
     </div>
   );

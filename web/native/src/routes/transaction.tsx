@@ -79,6 +79,8 @@ export function TransactionPage() {
     error: detailError,
   } = useTransaction(identifier);
   const tx = detailTx ?? headerTx;
+  const nominalOnly = tx?.size === undefined && tx?.nominal !== undefined;
+  const size = tx?.size ?? tx?.nominal;
   const pruned = detailIsError && errorStatus(detailError) === 404;
   const {
     data: prunedInputs,
@@ -159,8 +161,7 @@ export function TransactionPage() {
   }
 
   const totalOutputBtc = formatBtc(satsToBtc(tx?.totalOutput));
-  const totalInputBtc =
-    typeof tx?.totalInput === 'number' ? formatBtc(satsToBtc(tx.totalInput)) : '—';
+  const totalInputBtc = formatBtc(satsToBtc(detailTx?.totalInput ?? headerTx?.totalInput));
   const feeRate =
     typeof tx?.feeRate === 'number'
       ? `${formatNumber(tx.feeRate, { maximumFractionDigits: 2 })} sat/vB`
@@ -277,10 +278,13 @@ export function TransactionPage() {
         <InfoItem label="Total input" value={totalInputBtc} />
         <InfoItem label="Fee" value={formatSats(tx?.feeSats)} />
         <InfoItem label="Fee rate" value={feeRate} />
-        <InfoItem label="Size" value={tx?.size ? `${formatNumber(tx.size)} bytes` : '—'} />
+        <InfoItem
+          label={nominalOnly ? 'Nominal size' : 'Size'}
+          value={size !== undefined ? `${formatNumber(size)} bytes` : '—'}
+        />
         <InfoItem
           label="Weight"
-          value={tx?.weight ? formatNumber(tx.weight, { maximumFractionDigits: 0 }) : '—'}
+          value={nominalOnly ? 'Pruned' : formatNumber(tx?.weight, { maximumFractionDigits: 0 })}
         />
         <InfoItem label="Version" value={tx?.version ?? '—'} />
         <InfoItem label="Locktime" value={tx?.locktime ?? '—'} />

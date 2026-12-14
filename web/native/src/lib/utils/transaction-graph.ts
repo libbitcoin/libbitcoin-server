@@ -1,5 +1,5 @@
 import type { GraphTransaction } from '@/lib/api/transaction-graph';
-import { formatRate } from './format';
+import { formatRate, transactionRate } from './format';
 
 export const GRAPH_NODE_LIMIT = 240;
 export const GRAPH_BATCH_SIZE = 8;
@@ -70,15 +70,8 @@ export function graphOutputGroups(edges: readonly GraphEdge[]): GraphOutputGroup
 
 export function formatGraphFeeRate(tx: GraphTransaction): string {
   if (tx.coinbase) return 'Not applicable';
-  if (
-    tx.fee === undefined ||
-    !Number.isFinite(tx.fee) ||
-    tx.fee < 0 ||
-    !Number.isFinite(tx.virtual) ||
-    tx.virtual <= 0
-  )
-    return 'Unavailable';
-  return formatRate(tx.fee / tx.virtual);
+  const rate = transactionRate(tx);
+  return rate === undefined ? 'Unavailable' : formatRate(rate);
 }
 
 export function graphEdges(

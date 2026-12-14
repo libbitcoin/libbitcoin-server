@@ -26,6 +26,7 @@ import {
   PoolFees,
   RecentMiners,
   TemplateTransaction,
+  BlockTransaction,
   TransactionInput,
   TransactionSizes,
   TransactionSummary,
@@ -352,7 +353,7 @@ export function useLatestTemplateHeight(): number | undefined {
 }
 
 export function useBlockTransactionDetails(hash: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<TemplateTransaction[]>({
+  return useBlockchainQuery<BlockTransaction[]>({
     ...blockTransactionDetails(hash),
     enabled: options?.enabled,
   });
@@ -366,7 +367,7 @@ const blockTransactionDetails = (hash: string) => ({
   staleTime: Infinity,
 });
 
-const detailsData = (results: UseQueryResult<TemplateTransaction[]>[]) =>
+const detailsData = (results: UseQueryResult<BlockTransaction[]>[]) =>
   results.map((result) => result.data);
 
 // The tx details of each block, in the order of the block hashes, where read.

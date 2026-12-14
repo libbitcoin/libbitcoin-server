@@ -23,6 +23,8 @@ import {
   formatRate,
   formatSats,
   formatTimestamp,
+  formatVirtualSize,
+  transactionRate,
 } from '@/lib/utils/format';
 import { HashText } from '@/components/hash-text';
 import { MinerShareCard } from '@/components/miner-share';
@@ -665,7 +667,6 @@ function RecentTransactionRow({
 }) {
   const { data: sizes } = useTransactionSizes(txid);
   const fee = sizes?.fee;
-  const rate = sizes && fee !== undefined && sizes.virtual > 0 ? fee / sizes.virtual : undefined;
   return (
     <tr className="hover:bg-accentSecondary/10">
       <td className="truncate px-4 py-3">
@@ -680,10 +681,10 @@ function RecentTransactionRow({
         {fee === undefined ? '…' : `${formatNumber(fee, { maximumFractionDigits: 0 })} sat`}
       </td>
       <td className="text-textPrimary hidden px-4 py-3 text-right tabular-nums sm:table-cell">
-        {sizes ? `${formatNumber(sizes.virtual, { maximumFractionDigits: 0 })} vB` : '…'}
+        {sizes ? formatVirtualSize(sizes.virtual) : '…'}
       </td>
       <td className="text-textPrimary hidden px-4 py-3 text-right tabular-nums sm:table-cell">
-        {rate === undefined ? '…' : formatRate(rate)}
+        {sizes ? formatRate(transactionRate(sizes)) : '…'}
       </td>
     </tr>
   );
