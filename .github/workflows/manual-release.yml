@@ -608,69 +608,6 @@ jobs:
             flags: -march=armv8.2-a+aes+sha2+sha3 -mtune=generic
             include-symbols: true
 
-          # ----- Selectors -----
-          - basename: selector-linux-x64
-            host: x86_64-linux-gnu
-            toolchain: x86_64-linux-gnu
-            image-principle: ubuntu-24.04
-            image-cross-verify: ubuntu-24.04-arm
-            project: libbitcoin-system
-            program: selector
-            linkflags: -static-libstdc++ -static-libgcc
-            include-symbols: false
-
-          - basename: selector-linux-arm64
-            host: aarch64-linux-gnu
-            toolchain: aarch64-linux-gnu
-            image-principle: ubuntu-24.04
-            image-cross-verify: ubuntu-24.04-arm
-            project: libbitcoin-system
-            program: selector
-            linkflags: -static-libstdc++ -static-libgcc
-            include-symbols: false
-
-          - basename: selector-macos-x64
-            host: x86_64-apple-darwin
-            toolchain: darwin
-            image-principle: ubuntu-24.04
-            image-cross-verify: ubuntu-24.04
-            sdk: apple
-            deployment-target: "13.3"
-            project: libbitcoin-system
-            program: selector
-            include-symbols: false
-
-          - basename: selector-macos-arm64
-            host: arm64-apple-darwin
-            toolchain: darwin
-            image-principle: ubuntu-24.04
-            image-cross-verify: ubuntu-24.04
-            sdk: apple
-            deployment-target: "13.3"
-            project: libbitcoin-system
-            program: selector
-            include-symbols: false
-
-          - basename: selector-windows-x64
-            host: x86_64-pc-windows-msvc
-            toolchain: windows
-            image-principle: ubuntu-24.04
-            image-cross-verify: ubuntu-24.04
-            sdk: windows
-            project: libbitcoin-system
-            program: selector
-            include-symbols: false
-
-          - basename: selector-windows-arm64
-            host: aarch64-pc-windows-msvc
-            toolchain: windows
-            image-principle: ubuntu-24.04
-            image-cross-verify: ubuntu-24.04
-            sdk: windows
-            project: libbitcoin-system
-            program: selector
-            include-symbols: false
-
     uses: ./.github/workflows/guix-assume-cache-verified-build.yml
     with:
       basename:               ${{ matrix.basename }}
@@ -717,7 +654,7 @@ jobs:
       - name: Retrieve artifacts
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
-          pattern: "{bs,selector}-*"
+          pattern: "bs-*"
           path: artifacts
 
       - name: Log in to Azure
@@ -749,7 +686,7 @@ jobs:
           echo "::add-mask::${TOKEN}"
 
           shopt -s nullglob
-          FILES=(bs-windows-*/*.exe selector-windows-*/*.exe)
+          FILES=(bs-windows-*/*.exe)
           if [ ${#FILES[@]} -eq 0 ]; then
             echo "No Windows executables found."
             exit 1
@@ -794,7 +731,7 @@ jobs:
             "${API_ISSUER}" "${API_KEY_ID}" "${KEYS}/key.p8"
 
           shopt -s nullglob
-          FILES=(bs-macos-*/* selector-macos-*/*)
+          FILES=(bs-macos-*/*)
 
           SIGNABLE_FILES=()
 
@@ -1017,12 +954,23 @@ jobs:
 
           echo "✅ All signatures successfully verified with the provided public key."
 
+      - name: Export public key to artifacts
+        if: ${{ vars.PGP_SIGNING_ENABLED != '' && vars.PGP_PUBLIC_KEY != '' }}
+        working-directory: artifacts
+        env:
+          PUBLIC_KEY: ${{ vars.PGP_PUBLIC_KEY }}
+        run: |
+          echo "Exporting public key..."
+          echo "$PUBLIC_KEY" > public_key.asc
+
       - name: Upload signed artifacts
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           if-no-files-found: error
           name: server-${{ github.event.inputs.tag-server }}-release-artifacts
-          path: artifacts/*/*
+          path: |
+            artifacts/*/*
+            artifacts/*.asc
           retention-days: ${{ vars.ARTIFACT_RETENTION || '1' }}
 
   # ---------------------------------------------------------------------------
@@ -1076,6 +1024,7 @@ jobs:
           overwrite_files: false
           files: |
             release/*/*
+            release/*.asc
           body: |
             **libbitcoin-server [${{ github.event.inputs.tag-server }}](https://github.com/${{ github.repository_owner }}/libbitcoin-server/tree/${{ github.event.inputs.tag-server }})**
 
@@ -1085,4 +1034,4 @@ jobs:
             - ${{ github.repository_owner }}/libbitcoin-node [${{ github.event.inputs.tag-node }}](https://github.com/${{ github.repository_owner }}/libbitcoin-node/tree/${{ github.event.inputs.tag-node }})
             - ${{ github.repository_owner }}/libbitcoin-server [${{ github.event.inputs.tag-server }}](https://github.com/${{ github.repository_owner }}/libbitcoin-server/tree/${{ github.event.inputs.tag-server }})
             - ${{ github.repository_owner }}/libbitcoin-system [${{ github.event.inputs.tag-system }}](https://github.com/${{ github.repository_owner }}/libbitcoin-system/tree/${{ github.event.inputs.tag-system }})
-            ${{ vars.PGP_SIGNING_ENABLED != '' && vars.PGP_PUBLIC_KEY != '' && format(fromJSON('"\nSigned with:\n{0}"'), vars.PGP_PUBLIC_KEY) || '' }}
+            ${{ vars.PGP_SIGNING_ENABLED != '' && vars.PGP_PUBLIC_KEY != '' && 'Signed with public_key.asc file below.' }}

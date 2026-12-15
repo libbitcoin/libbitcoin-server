@@ -424,6 +424,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-metrics.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-streams.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\chart-config.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
@@ -456,6 +459,9 @@
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\state.test.ts">
       <Filter>web\admin_dashboard\test\lib\mining</Filter>
+    </None>
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\native-telemetry.test.ts">
+      <Filter>web\admin_dashboard\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts">
       <Filter>web\admin_dashboard\test\lib</Filter>
@@ -898,7 +904,13 @@
     <None Include="..\..\..\..\web\native\test\lib\output-feed.test.ts">
       <Filter>web\native\test\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\test\lib\pruned-sizes.test.ts">
+      <Filter>web\native\test\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\test\lib\request-pool.test.ts">
+      <Filter>web\native\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\transaction-inputs.test.ts">
       <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts">
