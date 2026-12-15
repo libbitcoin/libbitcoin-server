@@ -25,6 +25,9 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Stratum v2 Noise** (no server) | fixed-key handshake and transport vectors | `test_sv2_noise.py` | 13 |
 | **Statsd** (metrics push) | UDP datagrams of statsd lines | `test_statsd.py` | 14 |
 | **Accounting** (mining feed) | WebSocket push of mining pool events | `test_accounting.py` | 29 |
+| **Stratum local** | TCP/websocket + Cap'n Proto | `test_stratum_sl.py` | 61 |
+| **ZMQ** (bitcoind notifications) | ZMTP 3.1 publisher | `test_zmq.py` | 34 |
+| **Admin** (node state and feeds) | HTTP + JSON/text, websocket | `test_admin.py` | 40 |
 
 Test counts are test functions; parametrized cases run more (about 2,200 in
 all).
@@ -155,6 +158,8 @@ All options have localhost defaults.
 | `--statsd-prefix` | none | the configured `[statsd] prefix` |
 | `--statsd-timeout` | 150 | seconds to wait for a statsd round, above `[statsd] interval_seconds` |
 | `--accounting-host`, `--accounting-port` | localhost, 9180 | the `[accounting]` feed |
+| `--stratum-sl-host`, `--stratum-sl-port` | localhost, 3338 | stratum local |
+| `--zmq-host`, `--zmq-port` | localhost, 28332 | the `[zmq]` publisher |
 | `--tls-services` | none | secure bindings for `test_tls.py`, `<service>@<host>:<port>` comma separated |
 | `--tls-auth-service` | none | a secure binding with `cert_auth`, `<service>@<host>:<port>` |
 | `--tls-ca` | none | certificates (.PEM) the server certificates must verify against (default: unverified) |
@@ -693,6 +698,90 @@ minimum_difficulty = 0.001
 pytest test_accounting.py --accounting-port=9180 --stratum-v1-port=8880
 pytest test_accounting.py --accounting-port=19180 --stratum-v1-port=18880 \
   --native-port=19181 --stratum-v1-worker=bcrt1qyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zs4w3j0
+```
+
+### test_stratum_sl.py — Stratum local
+
+Stratum local is a binary protocol of one miner per connection, each message a
+single segment Cap'n Proto stream. The client is in the test file, and is
+checked against the vectors of the
+[specification](https://github.com/mutatrum/stratum-local) without a server.
+
+- **Registration:** the response, target and job order, identity bounds,
+  unique session extranonces, over TCP and websocket
+- **Framing:** fragmented and coalesced messages, invalid segment tables
+- **Job:** builds on the confirmed top, and its coinbase (height, reward,
+  witness commitment, script size), merkle path and budgets
+- **Shares answered:** low difficulty, stale job and target, time bounds
+- **Shares dropped:** version mask, extranonce prefix, graffiti, outputs
+- **Open coinbase:** reward split, dust, malformed outputs, weight and sigops
+- **Blocks:** a mined block is the confirmed top, has the coinbase that the
+  miner built, replaces the job of each miner, and is in the admin snapshot
+
+Any network serves for all but the blocks, which need regtest. The coinbase is
+either closed or open, so cover both by running against a node of each.
+
+Expected failures, each a difference from the specification: a share before
+registration closes the connection without its `invalid-session` response, and
+job identifiers are of the session, not of the server.
+
+```ini
+[stratum_sl]
+bind = 127.0.0.1:19038
+connections = 16
+minimum_difficulty = 0.00000001
+payout_address = bcrt1q...   # closed
+# graffiti_budget = 20       # open, with miner_outputs instead of the address
+# miner_outputs = 2
+```
+
+```bash
+pytest test_stratum_sl.py --stratum-sl-port=19038 --native-port=19081 \
+  --admin-port=19080
+```
+
+### test_zmq.py — ZMQ
+
+The bitcoind notifications (`hashblock`, `rawblock`, `hashtx`, `rawtx`,
+`sequence`) of one ZMTP publisher. The tests speak ZMTP over a socket, so they
+need no zmq library, and can send what one would not.
+
+- **Handshake:** greeting, versions, mechanisms, socket types, ERROR reasons
+- **Commands:** PING contexts, invalid commands and messages
+- **Subscriptions:** prefixes, both dialects, cancel, the limit
+- **Pool:** topics, sequences and bodies of tx arrivals (needs an open pool)
+- **Blocks:** each topic of a mined block, and a reorganization through
+  `submitblock` (regtest), or a real block (`--run-slow`)
+- `getzmqnotifications` lists the publisher (needs the bitcoind credential)
+
+```bash
+pytest test_zmq.py --zmq-port=28332
+pytest test_zmq.py --run-slow --subscription-timeout=3600 -k next_block
+pytest test_zmq.py --zmq-port=19033 --stratum-sl-port=19038 \
+  --native-port=19081 --bitcoind-rpc-port=19032
+```
+
+### test_admin.py — Admin
+
+What the admin service adds to the native interface: the mining snapshot and
+feed, metrics, and the log and event subscriptions. Covers targets and their
+error reasons, media, filters (the previous mask, levels, per connection),
+pushes and their stop, and the metrics as Prometheus text and as json (names,
+histogram buckets, agreement of the two, counters that follow a block).
+
+Expected failures, over websocket on the admin and native services: a bad
+query value (as `?format=bogus`) is answered and the websocket then closed,
+where a bad target keeps it, and the answer to a bad target names an empty
+target.
+
+Metrics tests need `[metrics] enable = true` and wait for snapshots, so a
+small `diagnostics_seconds` shortens them. Mining tests need regtest with
+stratum local.
+
+```bash
+pytest test_admin.py --admin-port=8080
+pytest test_admin.py --admin-port=19080 --native-port=19081 \
+  --stratum-sl-port=19038
 ```
 
 ### test_robustness_*.py — Misbehaving clients

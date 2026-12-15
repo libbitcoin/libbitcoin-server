@@ -387,6 +387,34 @@ def pytest_addoption(parser):
         help="Port for the accounting feed (default: 9180)"
     )
 
+    # Stratum local options
+    parser.addoption(
+        "--stratum-sl-host",
+        action="store",
+        default="localhost",
+        help="Host for stratum local server (default: localhost)"
+    )
+    parser.addoption(
+        "--stratum-sl-port",
+        action="store",
+        default="3338",
+        help="Port for stratum local server (default: 3338)"
+    )
+
+    # ZMQ options
+    parser.addoption(
+        "--zmq-host",
+        action="store",
+        default="localhost",
+        help="Host for the zmq publisher (default: localhost)"
+    )
+    parser.addoption(
+        "--zmq-port",
+        action="store",
+        default="28332",
+        help="Port for the zmq publisher (default: 28332)"
+    )
+
     # General options
     parser.addoption(
         "--timeout",
@@ -782,4 +810,25 @@ def accounting_config(request):
         "host": request.config.getoption("--accounting-host"),
         "port": int(request.config.getoption("--accounting-port")),
         "timeout": float(request.config.getoption("--timeout"))
+    }
+
+
+@pytest.fixture(scope="session")
+def stratum_sl_config(request):
+    """Configuration for stratum local tests."""
+    return {
+        "host": request.config.getoption("--stratum-sl-host"),
+        "port": int(request.config.getoption("--stratum-sl-port")),
+        "timeout": float(request.config.getoption("--timeout"))
+    }
+
+
+@pytest.fixture(scope="session")
+def zmq_config(request):
+    """Configuration for zmq publisher tests."""
+    return {
+        "host": request.config.getoption("--zmq-host"),
+        "port": int(request.config.getoption("--zmq-port")),
+        "timeout": float(request.config.getoption("--timeout")),
+        "subscription_timeout": float(request.config.getoption("--subscription-timeout"))
     }
