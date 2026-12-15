@@ -3359,7 +3359,7 @@ options_metadata parser::load_settings() THROWS
     (
         "node.fee_filter_minutes",
         setting<uint16_t>(&configured.node.fee_filter_minutes),
-        "Minimum time between a peer's fee filter decreases, else the peer is dropped, defaults to {} (0 disables)."
+        "Minimum time between peer fee filter decreases, defaults to {} (0 disallows)."
     )
     ////(
     ////    "node.snapshot_bytes",
