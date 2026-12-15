@@ -271,7 +271,7 @@ export function App() {
             }}
           />
         )}
-        {view === 'mining' && <Mining metrics={metrics} explorer={served} />}
+        {view === 'mining' && <Mining metrics={metrics} explorer={served} error={adminStatus.error} />}
         {view === 'metrics' && <Metrics metrics={metrics} />}
       </main>
 

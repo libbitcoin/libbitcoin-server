@@ -394,8 +394,9 @@ export class LiveMetricsStore {
     receivedAt = this.#now(),
     host: AdminHost | null = null
   ): void {
+    // Subscription replies and the next push can share a millisecond.
     if (!Number.isFinite(receivedAt) || receivedAt < this.#sessionStartedAt ||
-        (this.#adminMetricsAt !== null && receivedAt <= this.#adminMetricsAt)) return;
+        (this.#adminMetricsAt !== null && receivedAt < this.#adminMetricsAt)) return;
     this.#adminMetricsAt = receivedAt;
     this.#recordPoints(this.#adminMetrics.record(families, receivedAt, host), receivedAt);
   }

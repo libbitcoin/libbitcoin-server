@@ -16,16 +16,13 @@ import {
 
 type FrameListener = (frame: AdminFrame) => void;
 type InvalidFrameListener = (text: string) => void;
-type MetricsListener = (families: MetricFamily[]) => void;
+type MetricsListener = (families: MetricFamily[], snapshot: boolean) => void;
 
-// The families of a metrics notification, null for a subscription reply,
-// undefined for any other frame.
-function parseMetricsFrame(text: string): MetricFamily[] | null | undefined {
+// Subscription replies are plain arrays. Validate them before claiming a
+// frame, since native tops are also arrays on the shared socket.
+function parseMetricsFrame(text: string): MetricFamily[] | undefined {
   try {
-    if (text.startsWith('[')) {
-      toFamilies(JSON.parse(text));
-      return null;
-    }
+    if (text.startsWith('[')) return toFamilies(JSON.parse(text));
     if (!text.includes('"metrics"')) return undefined;
     const parsed = JSON.parse(text) as { notify?: unknown; data?: unknown };
     return parsed.notify === 'metrics' ? toFamilies(parsed.data) : undefined;
@@ -72,7 +69,7 @@ export class AdminClient {
       onMessage: (text) => {
         const families = parseMetricsFrame(text);
         if (families !== undefined) {
-          if (families) for (const listener of this.#metricsListeners) listener(families);
+          for (const listener of this.#metricsListeners) listener(families, text.startsWith('['));
           return true;
         }
         const frame = parseAdminFrame(text);
