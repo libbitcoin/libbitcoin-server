@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Spinner } from '@/components/spinner';
+import { ErrorPanel } from '@/components/error-notice';
 import { FitHash } from '@/components/fit-hash';
 import { FleetChart, PinIcon, bandColor } from '@/components/fleet-chart';
 import { HashrateChart } from '@/components/hashrate-chart';
@@ -28,9 +29,10 @@ import {
 
 // The node's mining console: the rigs of its mining services, by
 // service, the detail of the one chosen, and the blocks they found.
-export function Mining({ metrics, explorer }: {
+export function Mining({ metrics, explorer, error }: {
   metrics: Pick<WorkerMetricsStore, 'subscribeMining' | 'getMining'>;
   explorer?: string;
+  error?: string | null;
 }) {
   const mining = useSyncExternalStore(metrics.subscribeMining, metrics.getMining, metrics.getMining);
   const [chosen, setChosen] = useState<string>();
@@ -49,18 +51,24 @@ export function Mining({ metrics, explorer }: {
     (a, b) => (totals.get(b) ?? 0) - (totals.get(a) ?? 0) || a.localeCompare(b)
   );
 
-  // Pins and hidden rigs are forgotten as their rigs close.
+  // Only a fresh snapshot can confirm that a rig has left.
+  const available = mining !== null;
   useEffect(() => {
+    if (!available) {
+      setFocus(null);
+      return;
+    }
     setPinned((current) => retain(current, rigs));
     setHidden((current) => retain(current, rigs));
-  }, [rigs]);
+  }, [available, rigs]);
 
   // Slots persist across frames, so a rig keeps its color while connected.
-  const previous = useRef<FleetSlots>({});
-  const slots = useMemo(() => {
-    previous.current = assignSlots(previous.current, rigs, pinned);
-    return previous.current;
-  }, [rigs, pinned]);
+  const [previous, setPrevious] = useState<FleetSlots>({});
+  const slots = useMemo(
+    () => (available ? assignSlots(previous, rigs, pinned) : previous),
+    [available, previous, rigs, pinned]
+  );
+  if (slots !== previous) setPrevious(slots);
   const series = useMemo(() => fleetSeries(rigs, slots, hidden), [rigs, slots, hidden]);
   const names = useMemo(() => new Map(rigs.map((entry) => [entry.id, rigName(entry)])), [rigs]);
   const colors = Object.keys(slots).length;
@@ -77,13 +85,17 @@ export function Mining({ metrics, explorer }: {
           <h1 className={PAGE_TITLE}>Mining</h1>
           <p className={PAGE_SUBTITLE}>The rigs of the node&apos;s mining services.</p>
         </div>
-        <p className="text-textMuted text-sm">
-          Fleet <strong className="text-textPrimary text-lg tabular-nums">{formatHashrate(fleet)}</strong> ·{' '}
-          {formatInteger(rigs.length)} active
-        </p>
+        {mining && (
+          <p className="text-textMuted text-sm">
+            Fleet <strong className="text-textPrimary text-lg tabular-nums">{formatHashrate(fleet)}</strong> ·{' '}
+            {formatInteger(rigs.length)} active
+          </p>
+        )}
       </header>
 
-      {rigs.length === 0 ? (
+      {!mining && error ? (
+        <ErrorPanel title="Mining feed unavailable" error={error} />
+      ) : rigs.length === 0 ? (
         <p className="border-accent/30 bg-surface/80 text-textMuted rounded-2xl border p-5 text-sm">
           {mining ? 'No miners connected.' : <Spinner label="Waiting for the mining feed…" />}
         </p>

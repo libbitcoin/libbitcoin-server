@@ -128,6 +128,7 @@ export class WorkerMetricsStore {
       return;
     if (this.#endpoint !== null && endpoint !== this.#endpoint) {
       this.reset();
+      this.#setMining(null);
       this.#setAdminMetrics(INITIAL_ADMIN_METRICS);
       this.#setStatus({ ...INITIAL_STATUS, phase: 'connecting' });
     }
@@ -206,9 +207,11 @@ export class WorkerMetricsStore {
         for (const listener of this.#listeners) listener();
       };
       worker.onerror = () => {
+        if (this.#worker !== worker) return;
         this.#fail('Telemetry worker failed. Reload the dashboard to reconnect.');
       };
       worker.onmessageerror = () => {
+        if (this.#worker !== worker) return;
         this.#fail('Unable to read telemetry worker data. Reload the dashboard to reconnect.');
       };
       this.#sendConfiguration();
@@ -438,6 +441,7 @@ export class WorkerMetricsStore {
     this.#worker = null;
     this.#setStatus({ ...INITIAL_STATUS, error });
     this.#setNative({ ...INITIAL_STATUS, error }, INITIAL_LIVE_STATE);
+    this.#setMining(null);
     this.#setAdminMetrics({ status: 'failed', message: error, time: Date.now() });
   }
 
@@ -448,6 +452,15 @@ export class WorkerMetricsStore {
 
   #setMining(mining: AdminMiningFrame | null): void {
     this.#mining = mining;
+    // A failed worker cannot publish the next chart snapshot. Keep historical
+    // labels available without listing the old rigs as active.
+    if (mining === null && this.#snapshot.miningRigs.some((rig) => rig.active)) {
+      this.#snapshot = {
+        ...this.#snapshot,
+        miningRigs: this.#snapshot.miningRigs.map((rig) => ({ ...rig, active: false })),
+      };
+      for (const listener of this.#listeners) listener();
+    }
     for (const listener of this.#miningListeners) listener();
   }
 

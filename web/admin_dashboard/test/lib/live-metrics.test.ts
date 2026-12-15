@@ -1,5 +1,9 @@
 import { expect, test } from 'vitest';
+import { ALL_LOG_FILTER } from '@/lib/admin-contract';
+import { selectEventWindow } from '@/lib/event-window';
 import { LiveMetricsStore } from '@/lib/live-metrics';
+import { selectLogWindow } from '@/lib/log-window';
+import { reuseRows } from '@/lib/telemetry-worker-protocol';
 
 // Header archived events (0) of consecutive values from one.
 function ingestHeaders(store: LiveMetricsStore, count: number): void {
@@ -29,3 +33,42 @@ test('live_metrics__recent_logs__busy_level__fault_retained', () => {
 function ingestLogs(store: LiveMetricsStore, count: number): void {
   for (let time = 1; time <= count; time += 1) store.ingest({ level: 1, message: 'news', time });
 }
+
+test('live_metrics__sync_reset__filtered_log_keeps_the_new_fault', () => {
+  const store = new LiveMetricsStore(() => 0, false);
+  store.ingest({ level: 1, message: 'started', time: 1 });
+  store.ingest({ level: 6, message: 'old fault', time: 2 });
+  const previous = store.getRecentLogs();
+  store.clearFaults();
+  const clearedThrough = store.getSnapshot().clearedFaultSequence;
+
+  store.reset();
+  store.ingest({ event: 0, value: 1, time: 3 });
+  store.ingest({ level: 6, message: 'new fault', time: 4 });
+  const window = selectLogWindow(store.getRecentLogs(), {
+    search: 'new',
+    filter: ALL_LOG_FILTER,
+    offset: 0,
+  });
+  const displayed = reuseRows(previous, window.logs);
+  expect(displayed.map((log) => log.message)).toEqual(['new fault']);
+  expect(displayed[0].id).toBeGreaterThan(clearedThrough);
+  store.flush();
+  expect(store.getSnapshot()).toMatchObject({ totalLogs: 1, totalFaults: 1, unclearedFaults: 1 });
+});
+
+test('live_metrics__reconnect_reset__filtered_event_keeps_the_new_value', () => {
+  const store = new LiveMetricsStore(() => 0, false);
+  store.ingest({ event: 5, value: 222, time: 1 });
+  const previous = store.getRecentEvents();
+
+  store.reset();
+  store.ingest({ event: 5, value: 333, time: 2 });
+  const window = selectEventWindow(store.getRecentEvents(), {
+    category: 'all',
+    search: '333',
+    offset: 0,
+  });
+  const displayed = reuseRows(previous, window.events);
+  expect(displayed.map((event) => event.value)).toEqual([333]);
+});

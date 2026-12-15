@@ -64,7 +64,7 @@ export type TelemetryResponse =
       update: MetricsUpdate;
     }
   | { type: 'native'; status: ConnectionStatus; live: NativeLiveState }
-  | { type: 'mining'; generation: number; mining: AdminMiningFrame }
+  | { type: 'mining'; generation: number; mining: AdminMiningFrame | null }
   | { type: 'stopped' };
 
 export function createMetricsUpdate(

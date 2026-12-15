@@ -495,7 +495,7 @@ export class AdminMetricsTracker {
 export function watchAdminMetrics(
   endpoint: string,
   receive: (state: Exclude<AdminMetricsState, { status: 'loading' }>) => void,
-  subscribe: (listener: (families: MetricFamily[]) => void) => () => void,
+  subscribe: (listener: (families: MetricFamily[], snapshot: boolean) => void) => () => void,
   now: () => number = Date.now
 ): () => void {
   let stopped = false;
@@ -527,8 +527,15 @@ export function watchAdminMetrics(
       if (text === null) {
         if (!stopped) receive({ status: 'disabled', time: now() });
       } else if (!stopped && !request.signal.aborted) {
-        ready(parseMetrics(text));
-        leave = subscribe(ready);
+        // The subscription may repeat the initial read. Only suppress that
+        // first identical reply, since unchanged pushes still measure a rate.
+        let initial: MetricFamily[] | undefined = parseMetrics(text);
+        ready(initial);
+        leave = subscribe((families, snapshot) => {
+          const duplicate = snapshot && initial && JSON.stringify(initial) === JSON.stringify(families);
+          initial = undefined;
+          if (!duplicate) ready(families);
+        });
       }
     } catch (error) {
       if (!stopped)

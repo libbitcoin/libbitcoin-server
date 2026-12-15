@@ -7,7 +7,7 @@ import {
 } from './admin-contract';
 import { toWebSocketUrl } from './endpoints';
 import { NativeClient } from './native-client';
-import { watchAdminMetrics } from './admin-metrics';
+import { INITIAL_ADMIN_METRICS, watchAdminMetrics } from './admin-metrics';
 import { ReconnectingWebSocket } from './reconnecting-websocket';
 import {
   LiveMetricsStore,
@@ -201,17 +201,29 @@ export class TelemetryWorkerRuntime {
     };
     this.#client = client;
     this.#native = native;
-    let connected = false;
     this.#unsubscribers = [
       client.subscribeStatus(() => {
         const current = client.getStatus().phase === 'connected';
-        if (current && !connected) this.#reset(this.#generation);
-        if (!current && connected) {
-          this.#mining.clear();
-          this.#metrics.disconnectMining();
-          this.#metrics.recordAdminMetrics(null);
+        if (!current) {
+          this.#clearFeeds();
+        } else if (!this.#stopMetrics) {
+          this.#reset(this.#generation);
+          // Each connection owns its initial reads, host and counter baseline.
+          this.#stopMetrics = watchAdminMetrics(
+            endpoint,
+            (state) => {
+              const ready = state.status === 'ready';
+              this.#metrics.recordAdminMetrics(
+                ready ? state.families : null,
+                state.time,
+                ready ? state.host : null
+              );
+              this.send({ type: 'admin-metrics', generation: this.#generation, state });
+            },
+            (listener) => client.subscribeMetrics(listener),
+            this.now
+          );
         }
-        connected = current;
       }),
       client.subscribeFrames((frame) => {
         if (isAdminMiningFrame(frame)) {
@@ -240,11 +252,17 @@ export class TelemetryWorkerRuntime {
     client.start();
     native.start();
     for (const socket of this.#sockets) socket.start();
-    this.#stopMetrics = watchAdminMetrics(endpoint, (state) => {
-      const ready = state.status === 'ready';
-      this.#metrics.recordAdminMetrics(ready ? state.families : null, state.time, ready ? state.host : null);
-      this.send({ type: 'admin-metrics', generation: this.#generation, state });
-    }, (listener) => client.subscribeMetrics(listener));
+  }
+
+  #clearFeeds(): void {
+    if (!this.#stopMetrics) return;
+    this.#stopMetrics();
+    this.#stopMetrics = null;
+    this.#mining.clear();
+    this.#metrics.disconnectMining();
+    this.#metrics.recordAdminMetrics(null);
+    this.send({ type: 'mining', generation: this.#generation, mining: null });
+    this.send({ type: 'admin-metrics', generation: this.#generation, state: INITIAL_ADMIN_METRICS });
   }
 
   // Rates derive from the counters of successive samples, so only a sample
@@ -258,11 +276,9 @@ export class TelemetryWorkerRuntime {
   }
 
   #disconnect(): void {
-    this.#stopMetrics?.();
-    this.#stopMetrics = null;
+    this.#clearFeeds();
     if (this.#miningTimer !== null) clearInterval(this.#miningTimer);
     this.#miningTimer = null;
-    this.#mining.clear();
     for (const unsubscribe of this.#unsubscribers) unsubscribe();
     this.#unsubscribers = [];
     for (const socket of this.#sockets) socket.stop();
