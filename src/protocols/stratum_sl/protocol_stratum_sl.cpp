@@ -141,7 +141,10 @@ void protocol_stratum_sl::register_failed(register_status status,
     const register_response response
     {
         .status = status,
+        .server_identity = {},
+        .server_agent = {},
         .network_magic = magic_,
+        .session_extranonce = {},
         .reject_reason = reason
     };
 
@@ -155,9 +158,11 @@ void protocol_stratum_sl::send_registered() NOEXCEPT
     const register_response response
     {
         .status = register_status::accepted,
+        .server_identity = {},
         .server_agent = agent_,
         .network_magic = magic_,
-        .session_extranonce = session->extranonce()
+        .session_extranonce = session->extranonce(),
+        .reject_reason = {}
     };
 
     SEND(response, handle_send, _1);
@@ -522,6 +527,7 @@ void protocol_stratum_sl::share_dropped(const submit_share& share,
         .share_id = share.share_id,
         .job_id = share.job_id,
         .status = share_status::rejected,
+        .block_found = false,
         .reason = reason
     };
 
