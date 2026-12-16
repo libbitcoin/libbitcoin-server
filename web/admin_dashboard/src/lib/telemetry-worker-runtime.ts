@@ -43,7 +43,7 @@ export class TelemetryWorkerRuntime {
   #frozenEvents: readonly RecentEvent[] | null = null;
   #unsubscribers: Array<() => void> = [];
   #candidate: number | null = null;
-  #stopMetrics: (() => void) | null = null;
+  #adminMetrics: ReturnType<typeof watchAdminMetrics> | null = null;
   #mining = new MiningState();
   #miningTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -163,12 +163,12 @@ export class TelemetryWorkerRuntime {
     }
   }
 
-  #reset(generation: number): void {
+  #reset(generation: number, options?: { keepAdminMetrics: boolean }): void {
     this.#generation = generation;
     this.#previous = null;
     if (this.#frozenLogs !== null) this.#frozenLogs = [];
     if (this.#frozenEvents !== null) this.#frozenEvents = [];
-    this.#metrics.reset();
+    this.#metrics.reset(options);
   }
 
   // Admin and native share one socket when they share an endpoint.
@@ -190,12 +190,17 @@ export class TelemetryWorkerRuntime {
       else if (live.tops !== null) {
         // A candidate top below the last seen on reconnect is a new node run.
         const candidate = live.tops.candidate.height;
-        if (awaitingTop && this.#candidate !== null && candidate < this.#candidate) {
-          this.#reset(this.#generation);
-          for (const socket of this.#sockets) socket.resetReconnects();
-        }
+        const restarted = awaitingTop && this.#candidate !== null && candidate < this.#candidate;
         awaitingTop = false;
         this.#candidate = candidate;
+        if (restarted) {
+          // A shared connection already reset on open. Resetting it again
+          // would discard everything received before this first top.
+          if (nativeSocket !== adminSocket) {
+            this.#reset(this.#generation, { keepAdminMetrics: true });
+          }
+          for (const socket of this.#sockets) socket.resetReconnects();
+        }
       }
       this.send({ type: 'native', status, live });
     };
@@ -206,24 +211,29 @@ export class TelemetryWorkerRuntime {
         const current = client.getStatus().phase === 'connected';
         if (!current) {
           this.#clearFeeds();
-        } else if (!this.#stopMetrics) {
+        } else if (!this.#adminMetrics) {
           this.#reset(this.#generation);
           // Each connection owns its initial reads, host and counter baseline.
-          this.#stopMetrics = watchAdminMetrics(
+          this.#adminMetrics = watchAdminMetrics(
             endpoint,
-            (state) => {
+            (state, update) => {
               const ready = state.status === 'ready';
               this.#metrics.recordAdminMetrics(
                 ready ? state.families : null,
                 state.time,
-                ready ? state.host : null
+                ready ? state.host : null,
+                update
               );
               this.send({ type: 'admin-metrics', generation: this.#generation, state });
             },
-            (listener) => client.subscribeMetrics(listener),
             this.now
           );
         }
+      }),
+      // Register before the socket opens so AdminClient restores the stream
+      // on every connection, even if the request sockets are unavailable.
+      client.subscribeMetrics((families, snapshot) => {
+        this.#adminMetrics?.onMetrics(families, snapshot);
       }),
       client.subscribeFrames((frame) => {
         if (isAdminMiningFrame(frame)) {
@@ -237,7 +247,7 @@ export class TelemetryWorkerRuntime {
           return;
         }
 
-        if (isFirstHeaderFrame(frame)) this.#reset(this.#generation);
+        if (isFirstHeaderFrame(frame)) this.#reset(this.#generation, { keepAdminMetrics: true });
         this.#metrics.ingest(frame);
       }),
       client.subscribeInvalidFrames(() => {
@@ -255,9 +265,9 @@ export class TelemetryWorkerRuntime {
   }
 
   #clearFeeds(): void {
-    if (!this.#stopMetrics) return;
-    this.#stopMetrics();
-    this.#stopMetrics = null;
+    if (!this.#adminMetrics) return;
+    this.#adminMetrics.stop();
+    this.#adminMetrics = null;
     this.#mining.clear();
     this.#metrics.disconnectMining();
     this.#metrics.recordAdminMetrics(null);

@@ -441,8 +441,9 @@ export class WorkerMetricsStore {
     this.#worker = null;
     this.#setStatus({ ...INITIAL_STATUS, error });
     this.#setNative({ ...INITIAL_STATUS, error }, INITIAL_LIVE_STATE);
-    this.#setMining(null);
-    this.#setAdminMetrics({ status: 'failed', message: error, time: Date.now() });
+    const time = Date.now();
+    this.#setMining(null, { ...this.#snapshot, workerFailedAt: time });
+    this.#setAdminMetrics({ status: 'failed', message: error, time });
   }
 
   #setAdminMetrics(state: AdminMetricsState): void {
@@ -450,15 +451,18 @@ export class WorkerMetricsStore {
     for (const listener of this.#adminMetricsListeners) listener();
   }
 
-  #setMining(mining: AdminMiningFrame | null): void {
+  #setMining(mining: AdminMiningFrame | null, snapshot = this.#snapshot): void {
     this.#mining = mining;
     // A failed worker cannot publish the next chart snapshot. Keep historical
     // labels available without listing the old rigs as active.
-    if (mining === null && this.#snapshot.miningRigs.some((rig) => rig.active)) {
-      this.#snapshot = {
-        ...this.#snapshot,
-        miningRigs: this.#snapshot.miningRigs.map((rig) => ({ ...rig, active: false })),
+    if (mining === null && snapshot.miningRigs.some((rig) => rig.active)) {
+      snapshot = {
+        ...snapshot,
+        miningRigs: snapshot.miningRigs.map((rig) => ({ ...rig, active: false })),
       };
+    }
+    if (snapshot !== this.#snapshot) {
+      this.#snapshot = snapshot;
       for (const listener of this.#listeners) listener();
     }
     for (const listener of this.#miningListeners) listener();

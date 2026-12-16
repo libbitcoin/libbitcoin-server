@@ -415,6 +415,7 @@ export type AdminMetricsState =
     };
 
 export const INITIAL_ADMIN_METRICS: AdminMetricsState = { status: 'loading' };
+export type AdminMetricsUpdate = 'snapshot' | 'push' | 'host';
 
 type MetricSelector = Pick<AdminMetricSignal, 'metric' | 'labels' | 'sum'>;
 
@@ -455,17 +456,28 @@ export class AdminMetricsTracker {
   record(
     families: readonly MetricFamily[] | null,
     time: number,
-    host: AdminHost | null = null
+    host: AdminHost | null = null,
+    update: AdminMetricsUpdate = 'push'
   ): ReadonlyMap<string, number | null> {
+    // Host totals can arrive after the stream. Fill in the corresponding
+    // gauges without sampling counters a second time.
+    if (update === 'host' && families && host) {
+      const gauges = new Map<string, number | null>();
+      for (const signal of ADMIN_METRIC_SIGNALS) {
+        if (signal.base && !signal.rate)
+          gauges.set(signal.id, share(read(families, signal), host[signal.base]));
+      }
+      return gauges;
+    }
     const points = new Map<string, number | null>(ADMIN_METRIC_SIGNALS.map(({ id }) => [id, null]));
-    const previous = this.#previous;
+    // A snapshot can arrive just before the next scheduled notification.
+    // Only consecutive notifications measure a collection interval.
+    const previous = update === 'push' ? this.#previous : null;
     this.#previous = null;
     if (families === null) return points;
     const start = read(families, PROCESS_START);
     const elapsed =
-      previous !== null &&
-      previous.start === start &&
-      time > previous.time
+      previous !== null && previous.start === start && time > previous.time
         ? time - previous.time
         : null;
     const counters = new Map<string, number>();
@@ -484,83 +496,109 @@ export class AdminMetricsTracker {
       if (value !== null && signal.scale !== undefined) value *= signal.scale;
       points.set(signal.id, signal.base === undefined ? value : share(value, host?.[signal.base]));
     }
-    this.#previous = { counters, start, time };
+    if (update === 'push') this.#previous = { counters, start, time };
     return points;
   }
 }
 
-// The metrics are read until available, then pushed as each snapshot is taken.
-// Reads never overlap, include a body-read deadline, and cannot publish after
-// stop.
-export function watchAdminMetrics(
-  endpoint: string,
-  receive: (state: Exclude<AdminMetricsState, { status: 'loading' }>) => void,
-  subscribe: (listener: (families: MetricFamily[], snapshot: boolean) => void) => () => void,
-  now: () => number = Date.now
+// Each read has its own deadline and cancellation. A slow configuration
+// request must never hold up the metrics fallback, or vice versa.
+function scheduleRead(
+  read: (signal: AbortSignal) => Promise<'done' | 'retry'>,
+  delay: number,
+  onError?: (error: unknown) => void
 ): () => void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let controller: AbortController | undefined;
-  let deadline: ReturnType<typeof setTimeout> | undefined;
-  let leave: (() => void) | undefined;
-  let previous: ReadonlyMap<string, number> = new Map();
+  const start = () => {
+    void run();
+  };
+  const run = async () => {
+    const request = new AbortController();
+    controller = request;
+    timer = setTimeout(() => {
+      request.abort(new Error('Metrics request timed out'));
+    }, REQUEST_TIMEOUT_MS);
+    try {
+      if ((await read(request.signal)) === 'done') return;
+    } catch (error) {
+      if (!stopped) onError?.(error);
+    } finally {
+      clearTimeout(timer);
+      controller = undefined;
+    }
+    if (!stopped) timer = setTimeout(start, ADMIN_METRICS_RETRY_MS);
+  };
+  if (delay === 0) start();
+  else timer = setTimeout(start, delay);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    controller?.abort();
+  };
+}
+
+// The subscription supplies the initial snapshot and all subsequent pushes.
+// Query only if it has delivered neither within one retry interval.
+export function watchAdminMetrics(
+  endpoint: string,
+  receive: (state: Exclude<AdminMetricsState, { status: 'loading' }>, update: AdminMetricsUpdate) => void,
+  now: () => number = Date.now
+) {
+  let stopped = false;
+  let latest: Extract<AdminMetricsState, { status: 'ready' }> | undefined;
+  let previous: ReadonlyMap<string, number> | undefined;
   let host: AdminHost | null = null;
-  const ready = (families: MetricFamily[]) => {
-    if (stopped) return;
-    receive({ status: 'ready', families, previous, host, time: now() });
+  const ready = (families: MetricFamily[], update: 'snapshot' | 'push') => {
+    latest = { status: 'ready', families, previous: previous ?? new Map(), host, time: now() };
+    receive(latest, update);
     previous = new Map(
       families.flatMap((family) => family.samples.map((entry) => [sampleKey(entry), entry.value]))
     );
   };
-  const read = async () => {
-    const request = new AbortController();
-    controller = request;
-    deadline = setTimeout(() => {
-      request.abort();
-    }, REQUEST_TIMEOUT_MS);
-    try {
-      host ??= await fetchHost(endpoint, request.signal);
-      const text = await socketQuery(endpoint, '/v1/metrics?format=json', request.signal).catch((error: unknown) => {
-        if (error instanceof SocketQueryError && error.status === 404) return null;
-        throw error;
-      });
-      if (text === null) {
-        if (!stopped) receive({ status: 'disabled', time: now() });
-      } else if (!stopped && !request.signal.aborted) {
-        // The subscription may repeat the initial read. Only suppress that
-        // first identical reply, since unchanged pushes still measure a rate.
-        let initial: MetricFamily[] | undefined = parseMetrics(text);
-        ready(initial);
-        leave = subscribe((families, snapshot) => {
-          const duplicate = snapshot && initial && JSON.stringify(initial) === JSON.stringify(families);
-          initial = undefined;
-          if (!duplicate) ready(families);
-        });
-      }
-    } catch (error) {
-      if (!stopped)
-        receive({
-          status: 'failed',
-          time: now(),
-          message: request.signal.aborted
-            ? 'Metrics request timed out'
-            : errorText(error),
-        });
-    } finally {
-      clearTimeout(deadline);
-      if (!stopped && !leave)
-        timer = setTimeout(() => {
-          void read();
-        }, ADMIN_METRICS_RETRY_MS);
+
+  const stopHost = scheduleRead(async (signal) => {
+    const result = await fetchHost(endpoint, signal);
+    if (signal.aborted) return 'done';
+    host = result;
+    if (host && latest) {
+      latest = { ...latest, host };
+      receive(latest, 'host');
     }
-  };
-  void read();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    clearTimeout(deadline);
-    controller?.abort();
-    leave?.();
+    return 'done';
+  }, 0);
+
+  const stopFallback = scheduleRead(
+    async (signal) => {
+      const text = await socketQuery(endpoint, '/v1/metrics?format=json', signal);
+      if (!signal.aborted) ready(parseMetrics(text), 'snapshot');
+      return 'retry';
+    },
+    ADMIN_METRICS_RETRY_MS,
+    (error) => {
+      latest = undefined;
+      const time = now();
+      if (error instanceof SocketQueryError && error.status === 404)
+        receive({ status: 'disabled', time }, 'snapshot');
+      else receive({ status: 'failed', time, message: errorText(error) }, 'snapshot');
+    }
+  );
+
+  return {
+    onMetrics(families: MetricFamily[], snapshot: boolean) {
+      // A delayed initial reply predates a successful fallback or a push.
+      // Only a notification can supersede either of those.
+      if (stopped) return;
+      stopFallback();
+      if (snapshot && previous) return;
+      ready(families, snapshot ? 'snapshot' : 'push');
+    },
+    stop() {
+      stopped = true;
+      stopHost();
+      stopFallback();
+    },
   };
 }
 
@@ -570,7 +608,7 @@ async function fetchHost(endpoint: string, signal: AbortSignal): Promise<AdminHo
   try {
     text = await socketQuery(endpoint, '/v1/configuration?format=json', signal);
   } catch (error) {
-    if (error instanceof SocketQueryError) return null;
+    if (error instanceof SocketQueryError && error.status < 500) return null;
     throw error;
   }
   const parsed = hostSchema.safeParse(JSON.parse(text));
