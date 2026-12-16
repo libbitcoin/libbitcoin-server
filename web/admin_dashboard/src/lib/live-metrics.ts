@@ -10,7 +10,12 @@ import {
   isAdminLogFrame,
 } from './admin-contract';
 import { POOL_STALE_AFTER_MS, type NativeFees, type NativeFeesSnapshot } from './native-contract';
-import { AdminMetricsTracker, type AdminHost } from './admin-metrics';
+import {
+  ADMIN_METRIC_SIGNALS,
+  AdminMetricsTracker,
+  type AdminHost,
+  type AdminMetricsUpdate,
+} from './admin-metrics';
 import type { MetricFamily } from './metric-families';
 import { SyncFillTracker, type SyncFill } from './sync-fill';
 import {
@@ -80,6 +85,7 @@ export interface TelemetryBucket {
 
 export interface MetricsSnapshot {
   now: number;
+  workerFailedAt?: number;
   frameTime: number | null;
   sessionStartedAt: number;
   totalFrames: number;
@@ -392,13 +398,18 @@ export class LiveMetricsStore {
   recordAdminMetrics(
     families: readonly MetricFamily[] | null,
     receivedAt = this.#now(),
-    host: AdminHost | null = null
+    host: AdminHost | null = null,
+    update: AdminMetricsUpdate = 'push'
   ): void {
     // Subscription replies and the next push can share a millisecond.
-    if (!Number.isFinite(receivedAt) || receivedAt < this.#sessionStartedAt ||
-        (this.#adminMetricsAt !== null && receivedAt < this.#adminMetricsAt)) return;
+    const retainedHost = update === 'host' && receivedAt === this.#adminMetricsAt;
+    if (
+      !Number.isFinite(receivedAt) ||
+      (receivedAt < this.#sessionStartedAt && !retainedHost) ||
+      (this.#adminMetricsAt !== null && receivedAt < this.#adminMetricsAt)
+    ) return;
     this.#adminMetricsAt = receivedAt;
-    this.#recordPoints(this.#adminMetrics.record(families, receivedAt, host), receivedAt);
+    this.#recordPoints(this.#adminMetrics.record(families, receivedAt, host, update), receivedAt);
   }
 
   disconnectMining(): void {
@@ -435,7 +446,7 @@ export class LiveMetricsStore {
     this.flush();
   }
 
-  reset(): void {
+  reset({ keepAdminMetrics = false } = {}): void {
     this.#logs.clear();
     this.#events.clear();
     this.#buckets.clear();
@@ -443,9 +454,17 @@ export class LiveMetricsStore {
     this.#priorSignalCounts = {};
     this.#priorSignalSums = {};
     this.#priorSignalLatest = {};
+    // Chain history can reset while the admin stream is still live.
+    // Carry its observations at their original times.
+    if (keepAdminMetrics) {
+      for (const { id } of ADMIN_METRIC_SIGNALS) {
+        const latest = this.#signalLatest[id];
+        if (latest) this.#priorSignalLatest[id] = latest;
+      }
+    }
     this.#signalTotals = {};
     this.#signalSums = {};
-    this.#signalLatest = {};
+    this.#signalLatest = { ...this.#priorSignalLatest };
     this.#signalMaximums = {};
     this.#sessionStartedAt = this.#collectionTime(this.#now());
     this.#frameTime = null;
@@ -463,8 +482,10 @@ export class LiveMetricsStore {
     this.#lastEventAt = null;
     this.#poolSnapshot = null;
     this.#mining = new MiningMetricsTracker();
-    this.#adminMetrics = new AdminMetricsTracker();
-    this.#adminMetricsAt = null;
+    if (!keepAdminMetrics) {
+      this.#adminMetrics = new AdminMetricsTracker();
+      this.#adminMetricsAt = null;
+    }
     this.#syncFill.reset();
     this.#ensureBucket(this.#sessionStartedAt);
     this.flush();

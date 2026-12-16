@@ -1,5 +1,5 @@
 import { errorText } from './error-text';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { DEFAULT_LOG_FILTER } from './admin-contract';
 import { isSameOriginEndpoint } from './endpoints';
@@ -80,6 +80,7 @@ export function useNativeTelemetry(
   now: number
 ): NativeTelemetry {
   const canUseRestFallback = useMemo(() => isSameOriginEndpoint(endpoint), [endpoint]);
+  const queryClient = useQueryClient();
   const status = useSyncExternalStore(
     metrics.subscribeNative,
     metrics.getNativeStatus,
@@ -97,6 +98,15 @@ export function useNativeTelemetry(
     refetchInterval: NATIVE_POLL_INTERVAL_MS,
     retry: false,
   });
+
+  // A recovered stream ends this fallback session. Cancel any slow response
+  // and discard its cache so another outage always requests a new top.
+  const liveReady = hasFreshNativeLiveState(status, live, now);
+  useEffect(() => {
+    if (liveReady) {
+      void queryClient.resetQueries({ queryKey: ['native-snapshot', endpoint], exact: true });
+    }
+  }, [endpoint, liveReady, queryClient]);
 
   const selection = selectNativeTelemetrySource(status, live, rest.data ?? null, now);
   const liveFees = selectNativeFeesSource(status, live, null, now);

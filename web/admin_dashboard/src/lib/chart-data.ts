@@ -100,9 +100,16 @@ function selectSeriesValues(
         ? totalBeforeRange(snapshot, signalId, rangeStart, 'sum')
         : 0;
   let previous = latestBeforeRange(snapshot, signalId, rangeStart);
+  // A terminated worker cannot emit a disconnect gap. Preserve history, but
+  // stop extending its last sample as the dashboard clock advances.
+  const failedAt =
+    snapshot.workerFailedAt !== undefined && (signal.source === 'metrics' || signal.source === 'mining')
+      ? Math.floor(snapshot.workerFailedAt / 1_000) * 1_000
+      : Infinity;
 
   return visible.map((bucket) => {
     const stat = statFor(bucket, signalId);
+    if (bucket.time >= failedAt && !stat) return null;
     if (stat?.unavailable) {
       previous = null;
       return null;
