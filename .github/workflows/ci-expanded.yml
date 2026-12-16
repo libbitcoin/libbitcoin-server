@@ -284,8 +284,9 @@ jobs:
             link: "static"
             cc: "gcc-13"
             cxx: "g++-13"
-            flags: "--coverage -fprofile-update=atomic -fno-inline"
+            flags: ""
             coverage: "lcov"
+            coverage_flags: "--coverage -fprofile-update=atomic -fno-inline"
             options: "--enable-isystem"
 
           - image: ubuntu-24.04
@@ -547,12 +548,9 @@ jobs:
     env:
       CC: '${{ matrix.cc }}'
       CXX: '${{ matrix.cxx }}'
-      CFLAGS: '${{ matrix.flags }}'
-      CXXFLAGS: '${{ matrix.flags }}'
       QEMU_LD_PREFIX: "${{ matrix.host && format('/usr/{0}', matrix.host) || '' }}"
 
     steps:
-
       - name: Checkout repository [libbitcoin-system]
         id: checkout-libbitcoin-system
         continue-on-error: true
@@ -569,7 +567,6 @@ jobs:
         shell: bash
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-system"
-
 
       - name: Checkout repository [libbitcoin-database]
         id: checkout-libbitcoin-database
@@ -588,7 +585,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-database"
 
-
       - name: Checkout repository [libbitcoin-network]
         id: checkout-libbitcoin-network
         continue-on-error: true
@@ -605,7 +601,6 @@ jobs:
         shell: bash
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-network"
-
 
       - name: Checkout repository [libbitcoin-node]
         id: checkout-libbitcoin-node
@@ -624,7 +619,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-node"
 
-
       - name: Checkout repository [libbitcoin-server]
         id: checkout-libbitcoin-server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -633,7 +627,6 @@ jobs:
           path: 'libbitcoin-server'
           ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
-
 
       - name: Prepare toolchain [linux]
         if: ${{ startsWith(matrix.image, 'ubuntu') }}
@@ -725,15 +718,18 @@ jobs:
           EOF
           echo "::add-matcher::$RUNNER_TEMP/warning-matcher.json"
 
-      - name: Execute installation
+      - name: Execute installation - dependencies
         shell: bash
         working-directory: 'libbitcoin-server'
         env:
+          CFLAGS: '${{ matrix.flags }}'
+          CXXFLAGS: '${{ matrix.flags }}'
           MAKEFLAGS: "${{ matrix.host && 'TESTS=' || '' }}"
         run: >
           ./builds/gnu/install-gnu.sh
           --build-use-local-src
           --build-src-dir="${{ github.workspace }}"
+          --build-limit=dependencies
           --prefix="${{ github.workspace }}/prefix"
           ${{ !matrix.host && '--build-post-install-clean' || '' }}
           --build-obj-dir="obj"
@@ -742,6 +738,36 @@ jobs:
           --build-link="${{ matrix.link }}"
           ${{ matrix.options }}
           ${{ matrix.host && format('--host={0}', matrix.host) || '' }}
+
+      - name: Inventory potential intermediate state
+        continue-on-error: true
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        run: |
+          du -h
+          ls -lahR
+
+      - name: Execute installation - target
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        env:
+          CFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+          CXXFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+          MAKEFLAGS: "${{ matrix.host && 'TESTS=' || '' }}"
+        run: >
+          ./builds/gnu/install-gnu.sh
+          --build-use-local-src
+          --build-src-dir="${{ github.workspace }}"
+          --build-limit=target
+          --prefix="${{ github.workspace }}/prefix"
+          ${{ !matrix.host && '--build-post-install-clean' || '' }}
+          --build-obj-dir="obj"
+          --build-obj-dir-relative
+          --build-config="${{ matrix.config }}"
+          --build-link="${{ matrix.link }}"
+          ${{ matrix.options }}
+          ${{ matrix.host && format('--host={0}', matrix.host) || '' }}
+
 
       - name: Execute tests [cross]
         if: ${{ matrix.host && !contains(matrix.options, '--build-skip-test') }}
@@ -863,8 +889,6 @@ jobs:
     env:
       CC: '${{ matrix.cc }}'
       CXX: '${{ matrix.cxx }}'
-      CFLAGS: '${{ matrix.flags }}'
-      CXXFLAGS: '${{ matrix.flags }}'
 
     steps:
       - name: Prepare toolchain [alpine]
@@ -889,7 +913,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-system"
 
-
       - name: Checkout repository [libbitcoin-database]
         id: checkout-libbitcoin-database
         continue-on-error: true
@@ -906,7 +929,6 @@ jobs:
         shell: bash
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-database"
-
 
       - name: Checkout repository [libbitcoin-network]
         id: checkout-libbitcoin-network
@@ -925,7 +947,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-network"
 
-
       - name: Checkout repository [libbitcoin-node]
         id: checkout-libbitcoin-node
         continue-on-error: true
@@ -943,7 +964,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-node"
 
-
       - name: Checkout repository [libbitcoin-server]
         id: checkout-libbitcoin-server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -952,7 +972,6 @@ jobs:
           path: 'libbitcoin-server'
           ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
-
       - name: Environmental Computation
         shell: bash
         run: |
@@ -968,13 +987,17 @@ jobs:
           EOF
           echo "::add-matcher::$RUNNER_TEMP/warning-matcher.json"
 
-      - name: Execute installation
+      - name: Execute installation - dependencies
         shell: bash
         working-directory: 'libbitcoin-server'
+        env:
+          CFLAGS: '${{ matrix.flags }}'
+          CXXFLAGS: '${{ matrix.flags }}'
         run: >
           ./builds/gnu/install-gnu.sh
           --build-use-local-src
           --build-src-dir="${{ github.workspace }}"
+          --build-limit=dependencies
           --prefix="${{ github.workspace }}/prefix"
           --build-post-install-clean
           --build-obj-dir="obj"
@@ -982,6 +1005,34 @@ jobs:
           --build-config="${{ matrix.config }}"
           --build-link="${{ matrix.link }}"
           ${{ matrix.options }}
+
+      - name: Inventory potential intermediate state
+        continue-on-error: true
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        run: |
+          du -h
+          ls -lahR
+
+      - name: Execute installation - target
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        env:
+          CFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+          CXXFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+        run: >
+          ./builds/gnu/install-gnu.sh
+          --build-use-local-src
+          --build-src-dir="${{ github.workspace }}"
+          --build-limit=target
+          --prefix="${{ github.workspace }}/prefix"
+          --build-post-install-clean
+          --build-obj-dir="obj"
+          --build-obj-dir-relative
+          --build-config="${{ matrix.config }}"
+          --build-link="${{ matrix.link }}"
+          ${{ matrix.options }}
+
 
       - name: Coverage calculation
         if: ${{ matrix.coverage == 'lcov' }}
@@ -1375,11 +1426,8 @@ jobs:
     env:
       CC: '${{ matrix.cc }}'
       CXX: '${{ matrix.cxx }}'
-      CFLAGS: '${{ matrix.flags }}'
-      CXXFLAGS: '${{ matrix.flags }}'
 
     steps:
-
       - name: Checkout repository [libbitcoin-system]
         id: checkout-libbitcoin-system
         continue-on-error: true
@@ -1396,7 +1444,6 @@ jobs:
         shell: bash
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-system"
-
 
       - name: Checkout repository [libbitcoin-database]
         id: checkout-libbitcoin-database
@@ -1415,7 +1462,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-database"
 
-
       - name: Checkout repository [libbitcoin-network]
         id: checkout-libbitcoin-network
         continue-on-error: true
@@ -1432,7 +1478,6 @@ jobs:
         shell: bash
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-network"
-
 
       - name: Checkout repository [libbitcoin-node]
         id: checkout-libbitcoin-node
@@ -1451,7 +1496,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-node"
 
-
       - name: Checkout repository [libbitcoin-server]
         id: checkout-libbitcoin-server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1460,7 +1504,6 @@ jobs:
           path: 'libbitcoin-server'
           ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
-
 
       - name: Prepare toolchain [linux]
         if: ${{ startsWith(matrix.image, 'ubuntu') }}
@@ -1540,13 +1583,17 @@ jobs:
           EOF
           echo "::add-matcher::$RUNNER_TEMP/warning-matcher.json"
 
-      - name: Execute installation
+      - name: Execute installation - dependencies
         shell: bash
         working-directory: 'libbitcoin-server'
+        env:
+          CFLAGS: '${{ matrix.flags }}'
+          CXXFLAGS: '${{ matrix.flags }}'
         run: >
           ./builds/cmake/install-cmake.sh
           --build-use-local-src
           --build-src-dir="${{ github.workspace }}"
+          --build-limit=dependencies
           --prefix="${{ github.workspace }}/prefix"
           --build-post-install-clean
           --build-obj-dir="obj"
@@ -1554,6 +1601,34 @@ jobs:
           --build-config="${{ matrix.config }}"
           --build-link="${{ matrix.link }}"
           ${{ matrix.options }}
+
+      - name: Inventory potential intermediate state
+        continue-on-error: true
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        run: |
+          du -h
+          ls -lahR
+
+      - name: Execute installation - target
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        env:
+          CFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+          CXXFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+        run: >
+          ./builds/cmake/install-cmake.sh
+          --build-use-local-src
+          --build-src-dir="${{ github.workspace }}"
+          --build-limit=target
+          --prefix="${{ github.workspace }}/prefix"
+          --build-post-install-clean
+          --build-obj-dir="obj"
+          --build-obj-dir-relative
+          --build-config="${{ matrix.config }}"
+          --build-link="${{ matrix.link }}"
+          ${{ matrix.options }}
+
 
       - name: Coverage calculation
         if: ${{ matrix.coverage == 'lcov' }}
@@ -1886,11 +1961,8 @@ jobs:
     env:
       CC: '${{ matrix.cc }}'
       CXX: '${{ matrix.cxx }}'
-      CFLAGS: '${{ matrix.flags }}'
-      CXXFLAGS: '${{ matrix.flags }}'
 
     steps:
-
       - name: Checkout repository [libbitcoin-system]
         id: checkout-libbitcoin-system
         continue-on-error: true
@@ -1907,7 +1979,6 @@ jobs:
         shell: bash
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-system"
-
 
       - name: Checkout repository [libbitcoin-database]
         id: checkout-libbitcoin-database
@@ -1926,7 +1997,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-database"
 
-
       - name: Checkout repository [libbitcoin-network]
         id: checkout-libbitcoin-network
         continue-on-error: true
@@ -1943,7 +2013,6 @@ jobs:
         shell: bash
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-network"
-
 
       - name: Checkout repository [libbitcoin-node]
         id: checkout-libbitcoin-node
@@ -1962,7 +2031,6 @@ jobs:
         run: |
           rm -rf "${{ github.workspace }}/libbitcoin-node"
 
-
       - name: Checkout repository [libbitcoin-server]
         id: checkout-libbitcoin-server
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1971,7 +2039,6 @@ jobs:
           path: 'libbitcoin-server'
           ref: ${{ needs.resolve.outputs.sha-server }}
           repository: ${{ github.repository }}
-
 
       - name: Prepare toolchain [linux]
         if: ${{ startsWith(matrix.image, 'ubuntu') }}
@@ -2035,15 +2102,42 @@ jobs:
           EOF
           echo "::add-matcher::$RUNNER_TEMP/warning-matcher.json"
 
-      - name: Execute installation
+      - name: Execute installation - dependencies
         shell: bash
         working-directory: 'libbitcoin-server'
+        env:
+          CFLAGS: '${{ matrix.flags }}'
+          CXXFLAGS: '${{ matrix.flags }}'
         run: >
           ./builds/cmake/install-presets.sh
           --build-use-local-src
           --build-src-dir="${{ github.workspace }}"
+          --build-limit=dependencies
           --build-preset="${{ matrix.preset }}"
           ${{ matrix.options }}
+
+      - name: Inventory potential intermediate state
+        continue-on-error: true
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        run: |
+          du -h
+          ls -lahR
+
+      - name: Execute installation - target
+        shell: bash
+        working-directory: 'libbitcoin-server'
+        env:
+          CFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+          CXXFLAGS: '${{ matrix.flags }} ${{ matrix.coverage_flags }}'
+        run: >
+          ./builds/cmake/install-presets.sh
+          --build-use-local-src
+          --build-src-dir="${{ github.workspace }}"
+          --build-limit=target
+          --build-preset="${{ matrix.preset }}"
+          ${{ matrix.options }}
+
 
       - name: Coverage calculation
         if: ${{ matrix.coverage == 'lcov' }}

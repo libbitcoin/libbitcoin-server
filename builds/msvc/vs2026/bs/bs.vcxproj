@@ -204,6 +204,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\tailwind.config.js" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-contract.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-metrics.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\admin-streams.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\chart-config.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\dashboard-view.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\endpoints.test.ts" />
@@ -215,6 +216,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\fleet.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\format.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\mining\state.test.ts" />
+    <None Include="..\..\..\..\web\admin_dashboard\test\lib\native-telemetry.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\pool-rates.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\request-pool.test.ts" />
     <None Include="..\..\..\..\web\admin_dashboard\test\lib\sync-status.test.ts" />
@@ -362,7 +364,9 @@
     <None Include="..\..\..\..\web\native\test\lib\mining\sv2.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\template.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\output-feed.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\pruned-sizes.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\request-pool.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\transaction-inputs.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\address.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\block-line.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\utils\coinbase.test.ts" />
