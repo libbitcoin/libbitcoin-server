@@ -314,40 +314,50 @@ BC_POP_WARNING()
 
 // Explicit instantiation of subgroup dispatch protocols, isolating dispatch
 // metaprogramming to this translation unit.
-template class protocol_bitcoind_dispatch<interface::bitcoind_blockchain>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_control>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_handshake>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_mining>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_network>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_notifications>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_test>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_transaction>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_utility>;
-template class protocol_bitcoind_dispatch<interface::bitcoind_wallet>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_blockchain>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_control>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_handshake>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_mining>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_network>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_notifications>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_test>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_transaction>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_utility>;
+template class BC_INSTANCE(BCS_API) protocol_bitcoind_dispatch<
+    interface::bitcoind_wallet>;
 
 } // namespace server
 
 // Explicit instantiation of subgroup dispatchers, from a namespace enclosing
 // network::rpc (as required and declared in subgroup headers).
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_blockchain>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_control>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_handshake>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_mining>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_network>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_notifications>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_test>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_transaction>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_utility>;
-template class network::rpc::dispatcher<
+template class BC_INSTANCE(BCS_API) network::rpc::dispatcher<
     server::interface::bitcoind_wallet>;
 
 } // namespace libbitcoin
