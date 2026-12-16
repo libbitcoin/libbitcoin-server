@@ -405,9 +405,13 @@ bool admin_setup_fixture::mine()
 
     using ids = std::pair<database::rig_id, database::worker_id>;
     std::promise<ids> registered{};
-    server_.register_rig({ pool::service_t::stratum_v1,
-        pool::transport_t::tcp, network::config::address{ "1.2.3.4:5" },
-        "client", {}, 42, 0 }, { "worker", null_hash }, to_block10(query_),
+    const pool::registration identity
+    {
+        pool::service_t::stratum_v1, pool::transport_t::tcp,
+        network::config::address{ "1.2.3.4:5" }, "client", {}, 42, 0
+    };
+
+    server_.register_rig(identity, { "worker", null_hash }, to_block10(query_),
         [&](const code&, database::rig_id link,
             database::worker_id worker) NOEXCEPT
         {

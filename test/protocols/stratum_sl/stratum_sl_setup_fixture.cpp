@@ -59,8 +59,8 @@ std::string stratum_sl_setup_fixture::address(uint8_t fill,
     chain::selection network)
 {
     const auto prefix = system::settings{ network }.prefix;
-    const chain::script script{ chain::script::to_pay_key_hash_pattern(
-        short_hash{ fill }) };
+    const short_hash hash{ fill };
+    const chain::script script{ chain::script::to_pay_key_hash_pattern(hash) };
 
     return server::to_address(script, prefix.p2kh, prefix.p2sh, prefix.p2w);
 }
@@ -178,8 +178,8 @@ data_chunk stratum_sl_setup_fixture::to_output(uint64_t value,
 
 data_chunk stratum_sl_setup_fixture::to_payout(uint64_t value, uint8_t fill)
 {
-    const chain::script script{ chain::script::to_pay_key_hash_pattern(
-        short_hash{ fill }) };
+    const short_hash hash{ fill };
+    const chain::script script{ chain::script::to_pay_key_hash_pattern(hash) };
 
     return to_output(value, script.to_data(false));
 }

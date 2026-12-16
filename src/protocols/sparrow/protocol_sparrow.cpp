@@ -122,7 +122,8 @@ void protocol_sparrow::handle_unclaimed(const request_t& message) NOEXCEPT
 // Silent payment (bip352) support, as the version list frigate publishes.
 void protocol_sparrow::add_features(object_t& features) const NOEXCEPT
 {
-    features["silent_payments"] = array_t{ silent_payments_version };
+    if (archive().silent_enabled())
+        features["silent_payments"] = array_t{ silent_payments_version };
 }
 
 // Handlers (stubs, claimed but not yet bound to the store).

@@ -50,8 +50,7 @@ static constexpr std::array<named_options, 4> options_members
 {{
     { "dumptxoutset", { "rollback", "in_memory" } },
     { "gettxspendingprevout", { "mempool_only", "return_spending_tx" } },
-    { "importmempool", { "use_current_time", "apply_fee_delta_priority",
-        "apply_unbroadcast_set" } },
+    { "importmempool", { "use_current_time", "apply_fee_delta_priority", "apply_unbroadcast_set" } },
     { "scanblocks", { "filter_false_positives" } }
 }};
 

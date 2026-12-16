@@ -57,8 +57,8 @@ std::string stratum_v1_setup_fixture::address(uint8_t fill,
     chain::selection network)
 {
     const auto prefix = system::settings{ network }.prefix;
-    const chain::script script{ chain::script::to_pay_key_hash_pattern(
-        short_hash{ fill }) };
+    const short_hash hash{ fill };
+    const chain::script script{ chain::script::to_pay_key_hash_pattern(hash) };
 
     return server::to_address(script, prefix.p2kh, prefix.p2sh, prefix.p2w);
 }
@@ -244,8 +244,10 @@ stratum_v1_setup_fixture::mined stratum_v1_setup_fixture::mine(
 
     for (uint32_t nonce{}; nonce < max_uint32; ++nonce)
     {
-        const chain::header header{ word(5), previous, root, word(7),
-            word(6), nonce };
+        const chain::header header
+        {
+            word(5), previous, root, word(7), word(6), nonce
+        };
 
         const auto hash = header.hash();
         if (to_uintx(hash) <= target)

@@ -73,7 +73,9 @@ protected:
     }
 
 private:
+    bool required() const NOEXCEPT;
     void callback(const code& ec) NOEXCEPT;
+    void handle_timeout(const code& ec) NOEXCEPT;
 
     // This is thread safe.
     const options_t& options_;

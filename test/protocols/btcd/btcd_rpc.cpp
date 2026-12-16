@@ -2116,3 +2116,19 @@ BC_AUTO_TEST_CASE(btcd_rpc__submitblock__next_block__credited_as_bitcoind_rig)
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(btcd_authorize_timeout_tests, btcd_authorize_timeout_setup_fixture)
+
+BC_AUTO_TEST_CASE(btcd_auth__authorize_timeout__not_authenticated__dropped)
+{
+    REQUIRE_NO_THROW_TRUE(receive_notification(false).at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_CASE(btcd_auth__authorize_timeout__unauthorized_method__dropped)
+{
+    const auto code = rpc_error("getbestblock");
+    BC_REQUIRE_NE(code, -1);
+    REQUIRE_NO_THROW_TRUE(receive_notification(false).at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_SUITE_END()

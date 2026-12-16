@@ -22,6 +22,7 @@ using namespace system;
 
 static const code not_implemented{ server::error::electrum::method_not_found };
 static const code invalid_args{ server::error::electrum::invalid_args };
+static const code bad_request{ server::error::electrum::bad_request };
 
 BC_FIXTURE_TEST_SUITE(sparrow_tests, sparrow_ten_block_setup_fixture)
 
@@ -52,21 +53,14 @@ BC_AUTO_TEST_CASE(sparrow__unknown_method__electrum_terminal__method_not_found)
 
 // server.features
 
-BC_AUTO_TEST_CASE(sparrow__server_features__silent_payments__advertised)
+BC_AUTO_TEST_CASE(sparrow__server_features__not_indexed__no_silent_payments)
 {
     BC_REQUIRE(handshake(electrum::version::v1_4));
 
     const auto response = get(R"({"id":902,"method":"server.features","params":[]})" "\n");
     BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
     REQUIRE_NO_THROW_TRUE(response.at("result").is_object());
-
-    const auto& result = response.at("result").as_object();
-    REQUIRE_NO_THROW_TRUE(result.at("silent_payments").is_array());
-
-    const auto& versions = result.at("silent_payments").as_array();
-    BC_REQUIRE_EQUAL(versions.size(), one);
-    BC_REQUIRE_EQUAL(versions.at(0).as_int64(), server::protocol_sparrow::silent_payments_version);
-    BC_REQUIRE_EQUAL(result.at("server_version").as_string(), "server_name");
+    BC_REQUIRE(!response.at("result").as_object().contains("silent_payments"));
 }
 
 // sparrow interface
@@ -199,6 +193,23 @@ struct sparrow_silent_setup_fixture
 };
 
 BC_FIXTURE_TEST_SUITE(sparrow_silent_tests, sparrow_silent_setup_fixture)
+
+BC_AUTO_TEST_CASE(sparrow__server_features__indexed__silent_payments)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    const auto response = get(R"({"id":902,"method":"server.features","params":[]})" "\n");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_object());
+
+    const auto& result = response.at("result").as_object();
+    REQUIRE_NO_THROW_TRUE(result.at("silent_payments").is_array());
+
+    const auto& versions = result.at("silent_payments").as_array();
+    BC_REQUIRE_EQUAL(versions.size(), one);
+    BC_REQUIRE_EQUAL(versions.at(0).as_int64(), server::protocol_sparrow::silent_payments_version);
+    BC_REQUIRE_EQUAL(result.at("server_version").as_string(), "server_name");
+}
 
 BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__indexed__result_then_history)
 {
@@ -375,6 +386,22 @@ BC_AUTO_TEST_CASE(sparrow__tcp__credentials_configured__unauthorized)
     const auto response = get(R"({"id":903,"method":"server.version","params":["test","1.4"]})" "\n");
     REQUIRE_NO_THROW_TRUE(response.at("error").as_object().at("code").is_int64());
     BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), code{ network::error::unauthorized }.value());
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(sparrow_required_version_tests, sparrow_required_version_setup_fixture)
+
+BC_AUTO_TEST_CASE(sparrow__handshake_timeout__required_no_version__dropped)
+{
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_CASE(sparrow__server_version__required_non_version_opener__bad_request_dropped)
+{
+    const auto code = get_error(R"({"id":1,"method":"server.ping","params":[]})" "\n");
+    BC_REQUIRE_EQUAL(code, bad_request.value());
     REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
 }
 

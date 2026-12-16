@@ -611,3 +611,19 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__below_v1_0__invali
 }
 
 BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(electrum_required_version_tests, electrum_required_version_setup_fixture)
+
+BC_AUTO_TEST_CASE(electrum__handshake_timeout__required_no_version__dropped)
+{
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_CASE(electrum__server_version__required_non_version_opener__bad_request_dropped)
+{
+    const auto code = get_error(R"({"id":1,"method":"server.ping","params":[]})" "\n");
+    BC_REQUIRE_EQUAL(code, invalid_argument.value());
+    REQUIRE_NO_THROW_TRUE(receive().at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_SUITE_END()

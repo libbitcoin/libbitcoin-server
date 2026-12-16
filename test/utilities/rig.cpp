@@ -27,7 +27,9 @@ using job = server::rig::job;
 static job::cptr make_job(uint32_t timestamp,
     const hash_digest& previous={}) NOEXCEPT
 {
-    const auto held = to_shared(node::block_template{ .previous = previous });
+    node::block_template value{};
+    value.previous = previous;
+    const auto held = to_shared(std::move(value));
     return to_shared(job{ .held = held, .timestamp = timestamp });
 }
 

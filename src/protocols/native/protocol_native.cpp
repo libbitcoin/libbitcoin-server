@@ -959,8 +959,8 @@ database::header_link protocol_native::to_header(
 using inpoints = database::inpoints;
 using outpoints = database::outpoints;
 
-DECLARE_JSON_TAG_INVOKE(inpoints);
-DECLARE_JSON_TAG_INVOKE(outpoints);
+DECLARE_JSON_TAG_INVOKE(BCS_INTERNAL, inpoints);
+DECLARE_JSON_TAG_INVOKE(BCS_INTERNAL, outpoints);
 
 DEFINE_JSON_TO_TAG(inpoints)
 {

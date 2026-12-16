@@ -34,7 +34,9 @@
 #include <dbghelp.h>
 
 // This pulls in libs required for APIs used below.
+#if defined(_MSC_VER)
 #pragma comment(lib, "dbghelp.lib")
+#endif
 
 // Must define pdb_path() and handle_stack_trace when using dump_stack_trace.
 extern std::wstring pdb_path();

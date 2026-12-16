@@ -45,8 +45,16 @@ public:
         const node::configuration& config, const options_t& options) NOEXCEPT
       : channel_rpc(session, log, socket, identifier, config, options),
         network::tracker<channel_electrum>(log),
-        options_(options)
+        options_(options),
+        handshake_timer_(system::emplace_shared<network::deadline>(log,
+            strand(), network::seconds(options.handshake_timeout_seconds)))
     {
+    }
+
+    /// The timer of a required handshake (thread safe).
+    inline const network::deadline::ptr& handshake_timer() const NOEXCEPT
+    {
+        return handshake_timer_;
     }
 
     /// Properties.
@@ -145,8 +153,9 @@ protected:
     }
 
 private:
-    // This is thread safe.
+    // These are thread safe.
     const options_t& options_;
+    const network::deadline::ptr handshake_timer_;
 
     // These are protected by strand.
     server::electrum::version version_{ server::electrum::version::v0_0 };

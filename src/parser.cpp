@@ -1240,6 +1240,11 @@ options_metadata parser::load_settings() THROWS
         "IP address to bind for listening, multiple allowed, defaults to {} (all IPv4)."
     )
     (
+        "inbound.address_connections",
+        setting<uint16_t>(&configured.network.inbound.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "inbound.connections",
         setting<uint16_t>(&configured.network.inbound.connections),
         "The target number of incoming network connections, defaults to {}."
@@ -1500,6 +1505,11 @@ options_metadata parser::load_settings() THROWS
         "The password to decrypt the server private key file (.PEM), optional."
     )
     (
+        "accounting.address_connections",
+        setting<uint16_t>(&configured.server.accounting.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "accounting.connections",
         setting<uint16_t>(&configured.server.accounting.connections),
         "The required maximum number of connections, defaults to {}."
@@ -1560,6 +1570,16 @@ options_metadata parser::load_settings() THROWS
         "admin.credential",
         secret<network::config::credentials>(&configured.server.admin.credentials),
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "admin.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.admin.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "admin.address_connections",
+        setting<uint16_t>(&configured.server.admin.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "admin.connections",
@@ -1687,6 +1707,16 @@ options_metadata parser::load_settings() THROWS
         "native.credential",
         secret<network::config::credentials>(&configured.server.native.credentials),
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "native.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.native.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "native.address_connections",
+        setting<uint16_t>(&configured.server.native.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "native.connections",
@@ -1826,6 +1856,16 @@ options_metadata parser::load_settings() THROWS
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
     )
     (
+        "bitcoind.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.bitcoind.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "bitcoind.address_connections",
+        setting<uint16_t>(&configured.server.bitcoind.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "bitcoind.connections",
         setting<uint16_t>(&configured.server.bitcoind.connections),
         "The required maximum number of connections, defaults to {}."
@@ -1944,6 +1984,11 @@ options_metadata parser::load_settings() THROWS
         "The Z85 encoded public key of an authorized client, multiple allowed, defaults to {} (all)."
     )
     (
+        "zmq.address_connections",
+        setting<uint16_t>(&configured.server.zmq.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "zmq.connections",
         setting<uint16_t>(&configured.server.zmq.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2051,6 +2096,16 @@ options_metadata parser::load_settings() THROWS
         "btcd.credential",
         secret<network::config::credentials>(&configured.server.btcd.credentials),
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "btcd.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.btcd.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "btcd.address_connections",
+        setting<uint16_t>(&configured.server.btcd.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "btcd.connections",
@@ -2211,6 +2266,16 @@ options_metadata parser::load_settings() THROWS
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
     )
     (
+        "electrum.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.electrum.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "electrum.address_connections",
+        setting<uint16_t>(&configured.server.electrum.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "electrum.connections",
         setting<uint16_t>(&configured.server.electrum.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2280,6 +2345,11 @@ options_metadata parser::load_settings() THROWS
         "electrum.maximum_subscriptions",
         setting<uint32_t>(&configured.server.electrum.maximum_subscriptions),
         "The maximum allowed address subscriptions per channel, defaults to {}."
+    )
+    (
+        "electrum.handshake_timeout_seconds",
+        setting<uint32_t>(&configured.server.electrum.handshake_timeout_seconds),
+        "The seconds to send a required server.version, defaults to {} (0 is unlimited)."
     )
     (
         "electrum.ping_interval_seconds",
@@ -2394,6 +2464,16 @@ options_metadata parser::load_settings() THROWS
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
     )
     (
+        "sparrow.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.sparrow.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "sparrow.address_connections",
+        setting<uint16_t>(&configured.server.sparrow.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "sparrow.connections",
         setting<uint16_t>(&configured.server.sparrow.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2468,6 +2548,11 @@ options_metadata parser::load_settings() THROWS
         "sparrow.maximum_labels",
         setting<uint32_t>(&configured.server.sparrow.maximum_labels),
         "The maximum labels per silent payment subscription, defaults to {}."
+    )
+    (
+        "sparrow.handshake_timeout_seconds",
+        setting<uint32_t>(&configured.server.sparrow.handshake_timeout_seconds),
+        "The seconds to send a required server.version, defaults to {} (0 is unlimited)."
     )
     (
         "sparrow.ping_interval_seconds",
@@ -2559,6 +2644,16 @@ options_metadata parser::load_settings() THROWS
         "esplora.credential",
         secret<network::config::credentials>(&configured.server.esplora.credentials),
         "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "esplora.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.esplora.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "esplora.address_connections",
+        setting<uint16_t>(&configured.server.esplora.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "esplora.connections",
@@ -2713,6 +2808,11 @@ options_metadata parser::load_settings() THROWS
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
     )
     (
+        "stratum_v1.address_connections",
+        setting<uint16_t>(&configured.server.stratum_v1.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
         "stratum_v1.connections",
         setting<uint16_t>(&configured.server.stratum_v1.connections),
         "The required maximum number of connections, defaults to {}."
@@ -2858,6 +2958,11 @@ options_metadata parser::load_settings() THROWS
         "stratum_v2.compression",
         setting<bool>(&configured.server.stratum_v2.compression),
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
+    )
+    (
+        "stratum_v2.address_connections",
+        setting<uint16_t>(&configured.server.stratum_v2.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "stratum_v2.connections",
@@ -3034,6 +3139,11 @@ options_metadata parser::load_settings() THROWS
         "stratum_sl.compression",
         setting<bool>(&configured.server.stratum_sl.compression),
         "Compress http response bodies as accepted by the request (gzip, deflate), defaults to {}."
+    )
+    (
+        "stratum_sl.address_connections",
+        setting<uint16_t>(&configured.server.stratum_sl.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
     )
     (
         "stratum_sl.connections",
@@ -3249,7 +3359,7 @@ options_metadata parser::load_settings() THROWS
     (
         "node.fee_filter_minutes",
         setting<uint16_t>(&configured.node.fee_filter_minutes),
-        "Minimum time between a peer's fee filter decreases, else the peer is dropped, defaults to {} (0 disables)."
+        "Minimum time between peer fee filter decreases, defaults to {} (0 disallows)."
     )
     ////(
     ////    "node.snapshot_bytes",

@@ -58,8 +58,8 @@ static mining_view::rig to_rig(const node::query& query,
     out.id = query.rig.get_rig_id(link);
     out.service = node::mining_event::to_service(row.service_);
     out.transport = node::mining_event::to_transport(row.transport_);
-    out.address = network::config::authority{ network::config::from_address(
-        row.address), row.port }.to_string();
+    const auto ip = network::config::from_address(row.address);
+    out.address = network::config::authority{ ip, row.port }.to_string();
     out.client = node::mining_event::to_text(row.client);
     out.connected = row.connected * second;
     out.rejected = query.rig.get_rejected(link);
@@ -184,9 +184,9 @@ mining_view mining_view::read(const node::query& query, uint64_t since,
         {
             table::worker::record worker{};
             query.rig.get_worker(worker, query.rig.to_worker(row.wid));
-            out.blocks.push_back({ query.get_header_key(
-                header_link{ row.header_fk }), share.height, received,
-                worker.rid });
+            const header_link fk{ row.header_fk };
+            const auto hash = query.get_header_key(fk);
+            out.blocks.push_back({ hash, share.height, received, worker.rid });
         }
 
         if (owner == owners.end())

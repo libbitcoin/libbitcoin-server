@@ -221,6 +221,9 @@ public:
         /// Maximum protocol version.
         system::config::version protocol_maximum{ 1, 7, 0, 0 };
 
+        /// Seconds allowed for a required server.version, zero disables.
+        uint32_t handshake_timeout_seconds{ 15 };
+
         /// Arbitrary name returned by server.version and server.features.
         std::string server_name{ BC_ELECTRUM_SERVER_NAME };
 
@@ -287,9 +290,6 @@ public:
 
         /// Target seconds between shares of a channel, zero fixes difficulty.
         uint32_t share_interval_seconds{ 10 };
-
-        /// Seconds to authorize a connection, zero is unlimited.
-        uint32_t authorize_timeout_seconds{ 15 };
     };
 
     /// Stratum v1 is served over tcp/s (json-rpc downgrade), http/s and ws/s,

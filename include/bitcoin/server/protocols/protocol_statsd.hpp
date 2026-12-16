@@ -65,7 +65,7 @@ protected:
         const snapshot_cptr& prior) NOEXCEPT;
     void do_snapshots(const code& ec, const snapshot_cptr& latest,
         const snapshot_cptr& prior) NOEXCEPT;
-    void handle_send(const code& ec) NOEXCEPT;
+    void handle_send(const code& ec) NOEXCEPT override;
 
     /// Send the snapshot, with increments since prior if not null.
     void send(const snapshot_cptr& latest,
