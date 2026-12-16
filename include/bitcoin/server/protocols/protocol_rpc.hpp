@@ -138,31 +138,31 @@ protected:
     void handle_receive_get(const code& ec,
         const network::http::method::get::cptr& get) NOEXCEPT override
     {
-        method_not_allowed(ec, *get);
+        method_not_allowed(ec, get);
     }
 
     void handle_receive_head(const code& ec,
         const network::http::method::head::cptr& head) NOEXCEPT override
     {
-        method_not_allowed(ec, *head);
+        method_not_allowed(ec, head);
     }
 
     void handle_receive_put(const code& ec,
         const network::http::method::put::cptr& put) NOEXCEPT override
     {
-        method_not_allowed(ec, *put);
+        method_not_allowed(ec, put);
     }
 
     void handle_receive_delete(const code& ec,
         const network::http::method::delete_::cptr& delete_) NOEXCEPT override
     {
-        method_not_allowed(ec, *delete_);
+        method_not_allowed(ec, delete_);
     }
 
     void handle_receive_trace(const code& ec,
         const network::http::method::trace::cptr& trace) NOEXCEPT override
     {
-        method_not_allowed(ec, *trace);
+        method_not_allowed(ec, trace);
     }
 
     /// Cors preflight, with the host and origin policy of post.
@@ -195,7 +195,7 @@ protected:
     void handle_receive_connect(const code& ec,
         const network::http::method::connect::cptr& connect) NOEXCEPT override
     {
-        method_not_allowed(ec, *connect);
+        method_not_allowed(ec, connect);
     }
 
     /// The websocket (and downgrade) transport of the interface.
@@ -270,15 +270,16 @@ protected:
     }
 
     /// Respond once (closing) to a method other than post, unless claimed.
+    template <typename Pointer>
     void method_not_allowed(const code& ec,
-        const network::http::request& request) NOEXCEPT
+        const Pointer& request) NOEXCEPT
     {
         BC_ASSERT(stranded());
         if (stopped(ec) || claimed())
             return;
 
         set_claimed();
-        send_method_not_allowed(request);
+        send_method_not_allowed(*request);
     }
 
     /// Answer a dispatch parameter fault, stop the channel for other faults.
