@@ -200,8 +200,11 @@ system::chain::block rpc_setup_fixture::regtest_block()
     const auto target = chain::compact::expand(genesis.bits());
     for (uint32_t nonce{}; nonce < max_uint32; ++nonce)
     {
-        const header header{ 0x20000000, genesis.hash(), root,
-            add1(genesis.timestamp()), genesis.bits(), nonce };
+        const header header
+        {
+            0x20000000, genesis.hash(), root, add1(genesis.timestamp()),
+            genesis.bits(), nonce
+        };
 
         if (to_uintx(header.hash()) <= target)
             return { header, { coinbase } };

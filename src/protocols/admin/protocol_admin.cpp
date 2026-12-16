@@ -595,12 +595,16 @@ system::json::value protocol_admin::to_json(const metric_families& families) NOE
             for (const auto& [key, value]: sample.tags)
                 labels[key] = value;
 
+            const auto number = std::visit([](auto value) NOEXCEPT
+            {
+                return system::json::value{ value };
+            }, sample.value);
+
             samples.push_back(system::json::object
             {
                 { "name", family.name + sample.suffix },
                 { "labels", std::move(labels) },
-                { "value", std::visit([](auto number) NOEXCEPT
-                    { return system::json::value{ number }; }, sample.value) }
+                { "value", number }
             });
         }
 

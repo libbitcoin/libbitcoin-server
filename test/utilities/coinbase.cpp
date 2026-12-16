@@ -228,8 +228,8 @@ static script p2pk_challenge(const ec_secret& secret) NOEXCEPT
 
 static script multisig_challenge(size_t required) NOEXCEPT
 {
-    return script{ std::to_string(required) + " " + key_push(signer1) + " " +
-        key_push(signer2) + " 2 checkmultisig" };
+    const auto keys = key_push(signer1) + " " + key_push(signer2);
+    return script{ std::to_string(required) + " " + keys + " 2 checkmultisig" };
 }
 
 // The block of a coinbase and its bare suffix, before and after signing.

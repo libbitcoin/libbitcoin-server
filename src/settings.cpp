@@ -569,8 +569,12 @@ settings::stratum_v2_server::secure_context() const NOEXCEPT
 {
     const auto tls = network::settings::tls_server::secure();
     if (tls && noise)
-        return network::settings::tls_noise{ std::cref(*context),
-            std::cref(*noise) };
+    {
+        return network::settings::tls_noise
+        {
+            std::cref(*context), std::cref(*noise)
+        };
+    }
 
     if (tls)
         return network::settings::tls_server::secure_context();

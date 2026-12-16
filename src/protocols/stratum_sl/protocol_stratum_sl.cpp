@@ -483,11 +483,16 @@ std::string protocol_stratum_sl::to_outputs(miner_outputs& out,
         // An op_return payload is push only.
         const chain::script script{ data, false };
         const auto& ops = script.ops();
-        if (script.is_underflow() ||
-            (chain::script::is_pay_op_return_pattern(ops) &&
-            !chain::script::is_push_only_pattern({ std::next(ops.cbegin()),
-                ops.cend() })))
+        if (script.is_underflow())
             return "malformed-payout-script";
+
+        if (chain::script::is_pay_op_return_pattern(ops))
+        {
+            const auto first = std::next(ops.cbegin());
+            const chain::operations pushes{ first, ops.cend() };
+            if (!chain::script::is_push_only_pattern(pushes))
+                return "malformed-payout-script";
+        }
 
         const chain::output output{ value, script };
         if (output.is_dust(minimum_output_value))

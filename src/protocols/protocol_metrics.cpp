@@ -38,22 +38,34 @@ static void collect_services(metric_families& out,
     {
         std::tuple{ service::admin, "admin", settings.admin.connections },
         std::tuple{ service::native, "native", settings.native.connections },
-        std::tuple{ service::bitcoind, "bitcoind",
-            settings.bitcoind.connections },
+        std::tuple
+        {
+            service::bitcoind, "bitcoind", settings.bitcoind.connections
+        },
         std::tuple{ service::btcd, "btcd", settings.btcd.connections },
-        std::tuple{ service::electrum, "electrum",
-            settings.electrum.connections },
+        std::tuple
+        {
+            service::electrum, "electrum", settings.electrum.connections
+        },
         std::tuple{ service::sparrow, "sparrow", settings.sparrow.connections },
         std::tuple{ service::esplora, "esplora", settings.esplora.connections },
-        std::tuple{ service::stratum_v1, "stratum_v1",
-            settings.stratum_v1.connections },
-        std::tuple{ service::stratum_v2, "stratum_v2",
-            settings.stratum_v2.connections },
-        std::tuple{ service::stratum_sl, "stratum_sl",
-            settings.stratum_sl.connections },
+        std::tuple
+        {
+            service::stratum_v1, "stratum_v1", settings.stratum_v1.connections
+        },
+        std::tuple
+        {
+            service::stratum_v2, "stratum_v2", settings.stratum_v2.connections
+        },
+        std::tuple
+        {
+            service::stratum_sl, "stratum_sl", settings.stratum_sl.connections
+        },
         std::tuple{ service::zmq, "zmq", settings.zmq.connections },
-        std::tuple{ service::accounting, "accounting",
-            settings.accounting.connections }
+        std::tuple
+        {
+            service::accounting, "accounting", settings.accounting.connections
+        }
     };
 
     auto& counts = add_metric(out, "bs_connections", kind::gauge);

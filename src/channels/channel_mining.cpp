@@ -145,9 +145,11 @@ void channel_mining::identify(rig& rig, service_t service,
 {
     BC_ASSERT(channel_.stranded());
     constexpr auto width = database::schema::rig::client;
-    rig.set_identity({ service, transport, channel_.address(),
-        rig::truncate(client, width), std::move(extranonce),
-        network::unix_time(), {} });
+    rig.set_identity(
+    {
+        service, transport, channel_.address(), rig::truncate(client, width),
+        std::move(extranonce), network::unix_time(), {}
+    });
 }
 
 // The gate is held until the pool returns the ids, so the next request of

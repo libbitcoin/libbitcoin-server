@@ -491,8 +491,10 @@ bool protocol_native::subscribe_account(const account_state& state) NOEXCEPT
         for (const auto& key: branch.keys)
             hold_address(key.first);
 
-        account_subscription subscription{ state.descriptor, branch,
-            state.gap, state.turbo, state.id };
+        account_subscription subscription
+        {
+            state.descriptor, branch, state.gap, state.turbo, state.id
+        };
 
         for (const auto& tx: state.txs)
             if (!tx.height.has_value())
