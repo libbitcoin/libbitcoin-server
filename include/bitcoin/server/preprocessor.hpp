@@ -23,17 +23,21 @@
 
 #include <bitcoin/system.hpp>
 
-/// Generic helper definitions above define BCS_API and BCS_INTERNAL. BCS_API is
-/// for public API symbols, either DLL imports or DLL exports (or nothing for
-/// static build). BCS_INTERNAL is for non-api symbols.
+/// Generic helper definitions above define BCS_API, BCS_EXTERN and
+/// BCS_INTERNAL. BCS_API is for public API symbols, either DLL imports or DLL
+/// exports (or nothing for static build). BCS_EXTERN is for public explicit
+/// instantiation declarations. BCS_INTERNAL is for non-api symbols.
 #if defined BCS_STATIC
     #define BCS_API
+    #define BCS_EXTERN
     #define BCS_INTERNAL
 #elif defined BCS_DLL
     #define BCS_API      BC_HELPER_DLL_EXPORT
+    #define BCS_EXTERN   BC_HELPER_DLL_EXTERN
     #define BCS_INTERNAL BC_HELPER_DLL_LOCAL
 #else
     #define BCS_API      BC_HELPER_DLL_IMPORT
+    #define BCS_EXTERN   BC_HELPER_DLL_IMPORT
     #define BCS_INTERNAL BC_HELPER_DLL_LOCAL
 #endif
 

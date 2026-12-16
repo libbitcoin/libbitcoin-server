@@ -26,12 +26,12 @@
 namespace libbitcoin {
 
 // The dispatch metaprogramming is isolated to the subgroup translation unit.
-extern template class BCS_API network::rpc::dispatcher<
+extern template class BCS_EXTERN network::rpc::dispatcher<
     server::interface::bitcoind_network>;
 
 namespace server {
 
-extern template class BCS_API protocol_bitcoind_dispatch<
+extern template class BCS_EXTERN protocol_bitcoind_dispatch<
     interface::bitcoind_network>;
 
 class BCS_API protocol_bitcoind_network
