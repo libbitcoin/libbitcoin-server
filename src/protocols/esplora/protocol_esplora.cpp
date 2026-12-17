@@ -50,6 +50,7 @@ void protocol_esplora::start() NOEXCEPT
         return;
 
     allow("GET");
+    allow("HEAD");
     allow("POST");
 
     // Address methods.
@@ -104,7 +105,7 @@ std::string protocol_esplora::allowed(
     if (esplora_target(model, request.target()) || !is_active(model.method))
         return protocol_http::allowed(request);
 
-    return takes_body(model.method) ? "POST" : "GET";
+    return takes_body(model.method) ? "POST" : "GET, HEAD";
 }
 
 // Handle get method.
@@ -139,6 +140,13 @@ void protocol_esplora::handle_receive_get(const code& ec,
     set_request(get);
     if (!try_dispatch_object(*get))
         send_not_found();
+}
+
+void protocol_esplora::handle_receive_head(const code& ec,
+    const method::head::cptr& head) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handle_receive_get(ec, method::tag_request<verb::get>(head));
 }
 
 // Dispatch.

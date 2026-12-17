@@ -177,6 +177,8 @@ protected:
     /// Terminal dispatch (unclaimed requests only).
     void handle_receive_get(const code& ec,
         const network::http::method::get::cptr& get) NOEXCEPT override;
+    void handle_receive_head(const code& ec,
+        const network::http::method::head::cptr& head) NOEXCEPT override;
     void handle_receive_options(const code& ec,
         const network::http::method::options::cptr& options) NOEXCEPT override;
     void handle_receive_post(const code& ec,

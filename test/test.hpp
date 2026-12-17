@@ -107,6 +107,23 @@ inline void write_http(Stream& stream, Message&& message) NOEXCEPT
     BC_REQUIRE_EQUAL(ec, network::error::success);
 }
 
+// The text received in response to a HEAD request, through its header.
+template <typename Stream>
+inline std::string get_head(Stream& stream, std::string_view target) NOEXCEPT
+{
+    namespace http = network::http;
+    http::message<true, http::string_body> request{ http::verb::head, target, http::version_1_1 };
+    request.set(http::field::host, "localhost");
+    request.set(http::field::accept_encoding, "gzip");
+    write_http(stream, request);
+
+    network::code ec{};
+    std::string text{};
+    network::io::read_until(stream, text, "\r\n\r\n", ec);
+    BC_REQUIRE_EQUAL(ec, network::error::success);
+    return text;
+}
+
 // The bytes of a buffer as text.
 inline std::string to_string(const network::io::const_buffer& buffer) NOEXCEPT
 {

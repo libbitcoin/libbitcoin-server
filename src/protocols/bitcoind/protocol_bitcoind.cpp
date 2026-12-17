@@ -73,6 +73,13 @@ void protocol_bitcoind::handle_receive_get(const code& ec,
     send_method_not_allowed(*get);
 }
 
+void protocol_bitcoind::handle_receive_head(const code& ec,
+    const http::method::head::cptr& head) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handle_receive_get(ec, http::method::tag_request<http::verb::get>(head));
+}
+
 // Handled here for rpc and derived rest protocol.
 void protocol_bitcoind::handle_receive_options(const code& ec,
     const options_verb::cptr& options) NOEXCEPT

@@ -122,6 +122,8 @@ protected:
     /// Message handlers by http method.
     void handle_receive_get(const code& ec,
         const network::http::method::get::cptr& get) NOEXCEPT override;
+    void handle_receive_head(const code& ec,
+        const network::http::method::head::cptr& head) NOEXCEPT override;
     void handle_receive_post(const code& ec,
         const network::http::method::post::cptr& post) NOEXCEPT override;
 
