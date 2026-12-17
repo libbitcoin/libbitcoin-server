@@ -311,11 +311,6 @@ function getHeaderContextMaximalSize(state: BlockHeaderContextState | null) {
   return state.weight - 3 * state.size;
 }
 
-function computeFeeRate(feeSats: number, weight: number) {
-  if (!Number.isFinite(feeSats) || !Number.isFinite(weight) || weight <= 0) return null;
-  return (feeSats / weight) * 4;
-}
-
 function inputTotal({ coinbase, value }: TxDetailsResponse, fallback: number | null = null) {
   if (coinbase) return null;
   return value !== undefined && Number.isSafeInteger(value) && value >= 0 ? value : fallback;
@@ -327,20 +322,14 @@ function applyTxDetails(
 ): TransactionSummary {
   if (!details) return summary;
 
-  const feeSats = typeof details.fee === 'number' ? details.fee : undefined;
-  const weight = typeof details.weight === 'number' ? details.weight : undefined;
-  const feeRate =
-    typeof feeSats === 'number' && typeof weight === 'number'
-      ? computeFeeRate(feeSats, weight)
-      : summary.feeRate;
-
   return {
     ...summary,
     wtxid: details.wtxid || summary.wtxid,
     confirmable: details.confirmable === true,
     coinbase: details.coinbase === true,
     feeSats: typeof details.fee === 'number' ? details.fee : summary.feeSats,
-    feeRate,
+    feeRate: transactionRate(details) ?? null,
+    virtual: details.virtual,
     nominal: details.nominal,
     size: typeof details.maximal === 'number' ? details.maximal : summary.size,
     weight: typeof details.weight === 'number' ? details.weight : summary.weight,
@@ -1757,9 +1746,11 @@ export function createLibbitcoinClient({
       return toHashes(await fetchBytes(baseUrl, path));
     },
 
-    async getTemplateTransactionHashes(height: number): Promise<string[]> {
+    async getTemplateTransactionHashes(height: number, signal?: AbortSignal): Promise<string[]> {
       const path = `/v1/template/${String(height)}/txs?format=data`;
-      return toHashes(await fetchBytes(baseUrl, path));
+      const bytes = await fetchBytes(baseUrl, path, signal);
+      if (bytes.length % HASH_SIZE !== 0) throw new TypeError('Incomplete template transaction list');
+      return toHashes(bytes);
     },
 
     async getBlockMiner(hashOrHeight: string): Promise<Miner | null> {
@@ -1866,6 +1857,7 @@ export function createLibbitcoinClient({
         receivedTime: header?.timestamp ?? details.time,
         feeSats: details.fee ?? null,
         feeRate: transactionRate(details) ?? null,
+        virtual: details.virtual,
         nominal: details.nominal,
         size: details.maximal,
         weight: details.weight,

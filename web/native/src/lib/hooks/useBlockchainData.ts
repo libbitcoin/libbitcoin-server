@@ -450,12 +450,18 @@ export function useBlocksTransactionHashes(hashes: readonly string[]) {
   });
 }
 
-export function useTemplateTransactionHashes(height: number, options?: { enabled?: boolean }) {
+export function useTemplateTransactionHashes(
+  height: number,
+  options?: { enabled?: boolean; tipHash?: string }
+) {
+  // A replacement tip at the same height can have a different next template.
+  const tip = options?.tipHash;
   return useBlockchainQuery<string[]>({
-    queryKey: ['template', { height }, 'txs'],
-    queryFn: (client) => client.getTemplateTransactionHashes(height),
+    queryKey: tip ? ['template', { height }, 'inclusion', tip] : ['template', { height }, 'txs'],
+    queryFn: (client, context) => client.getTemplateTransactionHashes(height, context.signal),
     enabled: options?.enabled,
-    staleTime: Infinity,
+    staleTime: tip ? 0 : Infinity,
+    refetchInterval: tip ? 30_000 : false,
     retry: false,
   });
 }
@@ -799,6 +805,12 @@ export function BlockchainEventCacheUpdater() {
       if (event.type === 'template.new') {
         const { height } = event.payload;
         queryClient.setQueryData([queryScope, 'template', 'latest'], height);
+        // Invalidation reuses a pending first read. Abort the superseded
+        // hash list so even the first inclusion check reads the new template.
+        void queryClient.cancelQueries({
+          queryKey: [queryScope, 'template', { height }, 'inclusion'],
+          fetchStatus: 'fetching',
+        });
         void queryClient.invalidateQueries({
           predicate: (query) => isTemplateQuery(query.queryKey, queryScope, height),
         });

@@ -32,32 +32,8 @@ export interface GraphTransaction {
   outputs: number[] | null;
 }
 
-/** Read only graph data; do not resolve every input's previous output or fetch witnesses. */
-export async function fetchGraphTransaction(
-  endpoint: string,
-  txid: string,
-  signal: AbortSignal,
-  cached?: GraphTransaction
-): Promise<GraphTransaction> {
-  hash.parse(txid);
-  const [detailResult, inputResult, outputResult] = await Promise.allSettled([
-    fetchJson(endpoint, `/v1/tx/${txid}/details`, undefined, signal).then((raw) =>
-      details.parse(raw)
-    ),
-    cached?.inputs
-      ? Promise.resolve(cached.inputs)
-      : fetchJson(endpoint, `/v1/input/${txid}?format=json&witness=false`, undefined, signal).then(
-          (raw) => inputs.parse(raw).map((input) => input.point)
-        ),
-    cached?.outputs
-      ? Promise.resolve(cached.outputs)
-      : fetchJson(endpoint, `/v1/output/${txid}`, undefined, signal).then((raw) =>
-          outputs.parse(raw).map((output) => output.value)
-        ),
-  ]);
-  signal.throwIfAborted();
-  if (detailResult.status === 'rejected') throw detailResult.reason;
-  const detail = detailResult.value;
+async function readDetails(endpoint: string, txid: string, signal: AbortSignal) {
+  const detail = details.parse(await fetchJson(endpoint, `/v1/tx/${txid}/details`, undefined, signal));
   return {
     txid,
     status: detail.confirmed
@@ -69,6 +45,47 @@ export async function fetchGraphTransaction(
     height: detail.confirmed?.height,
     fee: detail.coinbase ? undefined : detail.fee,
     virtual: detail.virtual,
+  } as const;
+}
+
+async function readInputs(endpoint: string, txid: string, signal: AbortSignal) {
+  const raw = await fetchJson(endpoint, `/v1/input/${txid}?format=json&witness=false`, undefined, signal);
+  return inputs.parse(raw).map((input) => input.point);
+}
+
+/** Stop at a confirmed parent. Ancestor analysis never needs outputs or witnesses. */
+export async function fetchGraphAncestor(
+  endpoint: string,
+  txid: string,
+  signal: AbortSignal
+): Promise<GraphTransaction> {
+  hash.parse(txid);
+  const detail = await readDetails(endpoint, txid, signal);
+  const points = detail.status === 'confirmed' ? null : await readInputs(endpoint, txid, signal);
+  return { ...detail, inputs: points?.length ? points : null, outputs: null };
+}
+
+/** Read only graph data; do not resolve every input's previous output or fetch witnesses. */
+export async function fetchGraphTransaction(
+  endpoint: string,
+  txid: string,
+  signal: AbortSignal,
+  cached?: GraphTransaction
+): Promise<GraphTransaction> {
+  hash.parse(txid);
+  const [detailResult, inputResult, outputResult] = await Promise.allSettled([
+    readDetails(endpoint, txid, signal),
+    cached?.inputs ? Promise.resolve(cached.inputs) : readInputs(endpoint, txid, signal),
+    cached?.outputs
+      ? Promise.resolve(cached.outputs)
+      : fetchJson(endpoint, `/v1/output/${txid}`, undefined, signal).then((raw) =>
+          outputs.parse(raw).map((output) => output.value)
+        ),
+  ]);
+  signal.throwIfAborted();
+  if (detailResult.status === 'rejected') throw detailResult.reason;
+  return {
+    ...detailResult.value,
     inputs: inputResult.status === 'fulfilled' ? inputResult.value : null,
     outputs: outputResult.status === 'fulfilled' ? outputResult.value : null,
   };
