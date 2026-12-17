@@ -2186,14 +2186,9 @@ void protocol_bitcoind_blockchain::complete_get_tx_spending_prevout(
             const auto tx = query.to_input_tx(spender);
             result["spendingtxid"] = encode_hash(query.get_tx_key(tx));
 
-            if (return_tx)
+            // A pruned tx is not served whole, so only its hash is returned.
+            if (return_tx && !query.is_pruned_tx(tx))
             {
-                if (query.is_pruned_tx(tx))
-                {
-                    send_error(error::bitcoind::invalid_address_or_key);
-                    return;
-                }
-
                 const auto spending = query.get_transaction(tx, true);
                 if (!spending)
                 {

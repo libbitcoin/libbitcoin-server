@@ -5779,6 +5779,24 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__pruned__receive_and_spend
     BC_REQUIRE_EQUAL(as_text(activity.at(1).at("prevout_txid")), encode_hash(funder.hash(false)));
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__gettxspendingprevout__pruned_spender__no_spending_tx)
+{
+    const auto funder = encode_hash(test::block1.transactions_ptr()->front()->hash(false));
+    const auto unspent = encode_hash(test::block2.transactions_ptr()->front()->hash(false));
+    const auto outputs = "[{\"txid\":\"" + funder + "\",\"vout\":0},{\"txid\":\"" + unspent + "\",\"vout\":0}]";
+    const auto response = rpc("gettxspendingprevout", "[" + outputs + ", {\"return_spending_tx\":true}]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& results = response.at("result").as_array();
+    BC_REQUIRE_EQUAL(results.size(), 2u);
+
+    const auto& spent = results.front().as_object();
+    BC_REQUIRE_EQUAL(as_text(spent.at("spendingtxid")), encode_hash(test::pruned_block10.transactions_ptr()->back()->hash(false)));
+    BC_REQUIRE_EQUAL(as_text(spent.at("blockhash")), encode_hash(test::pruned_block10.hash()));
+    BC_REQUIRE(!spent.contains("spendingtx"));
+    BC_REQUIRE_EQUAL(results.back().as_object().size(), 2u);
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__getblock__pruned_genesis_hex__hex)
 {
     BC_REQUIRE(rpc("getblock", hash_param(test::block0_hash, "0")).at("result").is_string());
