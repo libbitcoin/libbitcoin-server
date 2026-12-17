@@ -68,14 +68,15 @@ BCS_API system::json::value to_script_public_key(
     const std::string& witness, uint32_t flags) NOEXCEPT;
 
 /// Append block's receive/spend activity on watched scripts (hex encoded),
-/// requires populate_without_metadata (getdescriptoractivity).
-BCS_API void inject_activity(network::rpc::array_t& out,
-    const system::chain::block& block, size_t height,
-    const std::string& blockhash,
+/// from outputs and points, so pruned is allowed (getdescriptoractivity).
+/// False if store is inconsistent, caller sends error.
+BCS_API bool inject_activity(network::rpc::array_t& out,
+    const node::query& query, const database::header_link& link,
     const std::unordered_set<std::string>& watch, uint8_t p2kh,
     uint8_t p2sh, const std::string& witness, uint32_t flags) NOEXCEPT;
 
-/// As above for one tx, with its block location (empty if unconfirmed).
+/// As above for one tx, with its block location (empty if unconfirmed),
+/// requires populate_without_metadata.
 BCS_API void inject_activity(network::rpc::array_t& out,
     const system::chain::transaction& tx,
     const network::rpc::object_t& location,

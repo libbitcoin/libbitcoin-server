@@ -5758,11 +5758,25 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getblockstats__pruned__misc_error)
     BC_REQUIRE(has_code(rpc("getblockstats", hash_param(test::pruned_block10.hash())), -1));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__pruned__misc_error)
+// The pruned spend is of the block one coinbase output.
+BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__pruned__receive_and_spend)
 {
     const auto hash = encode_hash(test::pruned_block10.hash());
-    const auto script = encode_base16(test::pruned_block10.transactions_ptr()->back()->outputs_ptr()->front()->script().to_data(false));
-    BC_REQUIRE(has_code(rpc("getdescriptoractivity", "[[\"" + hash + "\"], [\"raw(" + script + ")\"]]"), -1));
+    const auto& tx = *test::pruned_block10.transactions_ptr()->back();
+    const auto& funder = *test::block1.transactions_ptr()->front();
+    const auto receive = encode_base16(tx.outputs_ptr()->front()->script().to_data(false));
+    const auto spend = encode_base16(funder.outputs_ptr()->front()->script().to_data(false));
+    const auto response = rpc("getdescriptoractivity", "[[\"" + hash + "\"], [\"raw(" + receive + ")\", \"raw(" + spend + ")\"]]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& activity = response.at("result").at("activity");
+    BC_REQUIRE_EQUAL(activity.as_array().size(), 2u);
+    BC_REQUIRE_EQUAL(as_text(activity.at(0).at("type")), "receive");
+    BC_REQUIRE_EQUAL(as_text(activity.at(0).at("txid")), encode_hash(tx.hash(false)));
+    BC_REQUIRE_EQUAL(activity.at(0).at("height").as_int64(), 10);
+    BC_REQUIRE_EQUAL(as_text(activity.at(1).at("type")), "spend");
+    BC_REQUIRE_EQUAL(as_text(activity.at(1).at("spend_txid")), encode_hash(tx.hash(false)));
+    BC_REQUIRE_EQUAL(as_text(activity.at(1).at("prevout_txid")), encode_hash(funder.hash(false)));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__getblock__pruned_genesis_hex__hex)

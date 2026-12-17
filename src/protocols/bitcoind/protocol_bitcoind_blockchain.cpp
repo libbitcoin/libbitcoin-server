@@ -1477,37 +1477,20 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
             return;
         }
 
-        constexpr auto witness = true;
         const auto link = query.to_header(hash);
-        if (query.is_pruned_block(link))
-        {
-            POST(fail, error::bitcoind::misc_error, gate);
-            return;
-        }
-
-        const auto block = query.get_block(link, witness);
-        if (!block)
+        if (!query.is_associated(link))
         {
             POST(fail, error::bitcoind::invalid_address_or_key, gate);
             return;
         }
 
-        size_t height{};
-        if (!query.get_height(height, link))
-        {
-            POST(fail, error::bitcoind::internal_error, gate);
-            return;
-        }
-
         // Confirmed spends are unconditional.
-        if (!query.populate_without_metadata(*block))
+        if (!inject_activity(activity, query, link, watch, p2kh_, p2sh_,
+            witness_, flags_))
         {
             POST(fail, error::bitcoind::internal_error, gate);
             return;
         }
-
-        inject_activity(activity, *block, height, encode_hash(hash), watch,
-            p2kh_, p2sh_, witness_, flags_);
     }
 
     if (!include_mempool)

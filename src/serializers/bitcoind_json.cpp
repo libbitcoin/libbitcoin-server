@@ -192,30 +192,16 @@ system::json::value to_script_public_key(const chain::script& script,
     return value;
 }
 
-void inject_activity(network::rpc::array_t& out, const chain::block& block,
-    size_t height, const std::string& blockhash,
-    const std::unordered_set<std::string>& watch, uint8_t p2kh,
-    uint8_t p2sh, const std::string& witness, uint32_t flags) NOEXCEPT
-{
-    const network::rpc::object_t location
-    {
-        { "blockhash", blockhash },
-        { "height", to64(height) }
-    };
-
-    for (const auto& tx: *block.transactions_ptr())
-        inject_activity(out, *tx, location, watch, p2kh, p2sh, witness, flags);
-}
-
-void inject_activity(network::rpc::array_t& out, const chain::transaction& tx,
-    const network::rpc::object_t& location,
+static void inject_activity(network::rpc::array_t& out,
+    const hash_digest& hash, const chain::input_cptrs& inputs,
+    const chain::output_cptrs& outputs, const network::rpc::object_t& location,
     const std::unordered_set<std::string>& watch, uint8_t p2kh,
     uint8_t p2sh, const std::string& witness, uint32_t flags) NOEXCEPT
 {
     using namespace network::rpc;
-    const auto txid = encode_hash(tx.hash(false));
+    const auto txid = encode_hash(hash);
     uint32_t index{};
-    for (const auto& put: *tx.outputs_ptr())
+    for (const auto& put: outputs)
     {
         const auto script = encode_base16(put->script().to_data(false));
         if (watch.contains(script))
@@ -239,11 +225,9 @@ void inject_activity(network::rpc::array_t& out, const chain::transaction& tx,
         ++index;
     }
 
-    if (tx.is_coinbase())
-        return;
-
+    // A coinbase input has no prevout.
     uint32_t spend{};
-    for (const auto& in: *tx.inputs_ptr())
+    for (const auto& in: inputs)
     {
         if (!in->prevout)
         {
@@ -275,6 +259,55 @@ void inject_activity(network::rpc::array_t& out, const chain::transaction& tx,
 
         ++spend;
     }
+}
+
+bool inject_activity(network::rpc::array_t& out, const node::query& query,
+    const database::header_link& link,
+    const std::unordered_set<std::string>& watch, uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness, uint32_t flags) NOEXCEPT
+{
+    size_t height{};
+    if (!query.get_height(height, link))
+        return false;
+
+    const network::rpc::object_t location
+    {
+        { "blockhash", encode_hash(query.get_header_key(link)) },
+        { "height", to64(height) }
+    };
+
+    const auto populate = [&query](const auto& in) NOEXCEPT
+    {
+        return query.populate_without_metadata(*in);
+    };
+
+    for (const auto& tx: query.to_transactions(link))
+    {
+        const auto inputs = query.get_inputs(tx, false);
+        const auto outputs = query.get_outputs(tx);
+        if (!inputs || !outputs)
+            return false;
+
+        const auto populated = query.is_coinbase(tx) ||
+            std::ranges::all_of(*inputs, populate);
+
+        if (!populated)
+            return false;
+
+        inject_activity(out, query.get_tx_key(tx), *inputs, *outputs, location,
+            watch, p2kh, p2sh, witness, flags);
+    }
+
+    return true;
+}
+
+void inject_activity(network::rpc::array_t& out, const chain::transaction& tx,
+    const network::rpc::object_t& location,
+    const std::unordered_set<std::string>& watch, uint8_t p2kh,
+    uint8_t p2sh, const std::string& witness, uint32_t flags) NOEXCEPT
+{
+    inject_activity(out, tx.hash(false), *tx.inputs_ptr(), *tx.outputs_ptr(),
+        location, watch, p2kh, p2sh, witness, flags);
 }
 
 std::string chain_name(const system::settings& settings) NOEXCEPT
