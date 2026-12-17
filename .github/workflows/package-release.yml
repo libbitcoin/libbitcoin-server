@@ -12,6 +12,10 @@ on:
         description: "Published release tag whose signed binaries are packaged."
         required: true
         type: string
+      selector:
+        description: "libbitcoin-system release tag whose signed selector is packaged (default latest)."
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -45,16 +49,26 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLIC_KEY: ${{ vars.PGP_PUBLIC_KEY }}
-        run: >
-          bash libbitcoin-server/.github/packaging/fetch.sh
-          "${{ github.event.inputs.tag }}"
-          binaries
-          selector-linux-x64 bs-linux-x64 bs-linux-x64-avx2-shani
-          selector-linux-arm64 bs-linux-arm64 bs-linux-arm64-sha2
-          selector-windows-x64.exe bs-windows-x64.exe bs-windows-x64-avx2-shani.exe
-          selector-windows-arm64.exe bs-windows-arm64.exe bs-windows-arm64-sha2.exe
-          bs-macos-arm64-sha3 bs-macos-x64-avx2
+          PGP_PUBLIC_KEY: ${{ vars.PGP_PUBLIC_KEY }}
+          SELECTOR: ${{ github.event.inputs.selector }}
+          SYSTEM: ${{ github.repository_owner }}/libbitcoin-system
+        run: |
+          FETCH="libbitcoin-server/.github/packaging/fetch.sh"
+          bash "${FETCH}" "${{ github.event.inputs.tag }}" binaries \
+            bs-linux-x64 bs-linux-x64-avx2-shani \
+            bs-linux-arm64 bs-linux-arm64-sha2 \
+            bs-windows-x64.exe bs-windows-x64-avx2-shani.exe \
+            bs-windows-arm64.exe bs-windows-arm64-sha2.exe \
+            bs-macos-arm64-sha3 bs-macos-x64-avx2
+
+          if [ -z "${SELECTOR}" ]; then
+            SELECTOR=$(gh release view --repo "${SYSTEM}" --json tagName --jq .tagName)
+          fi
+
+          echo "Packaging the selector of ${SYSTEM} ${SELECTOR}."
+          REPOSITORY="${SYSTEM}" bash "${FETCH}" "${SELECTOR}" binaries \
+            selector-linux-x64 selector-linux-arm64 \
+            selector-windows-x64.exe selector-windows-arm64.exe
 
       - name: Upload release binaries
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
