@@ -404,11 +404,12 @@ void protocol_native::handle_get_template_txs_details(const code& ec,
 }
 
 // private
-// Only the template of the next block is held.
+// The template of the next block is held, and blocks above it are those the
+// pool drains to after it.
 void protocol_native::get_template_view(uint32_t height, template_view view,
     uint8_t media) NOEXCEPT
 {
-    if (add1(archive().get_top_confirmed()) != height)
+    if (height <= archive().get_top_confirmed())
     {
         send_not_found();
         return;
@@ -434,26 +435,67 @@ void protocol_native::complete_get_template(const code& ec,
     if (stopped())
         return;
 
-    if (ec == node::error::pooling_disabled)
+    if (ec)
     {
-        if (network_settings().enable_relay)
-            send_service_unavailable();
-        else
-            send_not_implemented();
-
+        send_template_error(ec);
         return;
     }
 
-    if (ec)
+    const auto next = add1(archive().get_top_confirmed());
+    if (height < next)
     {
-        send_internal_server_error(ec);
+        send_not_found();
         return;
     }
 
     // A template held for another height is of a chain that has since moved.
-    if (held->context.height != height)
+    if (held->context.height != next)
     {
-        if (add1(archive().get_top_confirmed()) == height)
+        get_template(false,
+            BIND(handle_template, _1, _2, height, view, media, gate));
+        return;
+    }
+
+    if (height == next)
+    {
+        send_template_view(held->context, held->links, held->fees, view,
+            media);
+        return;
+    }
+
+    get_successor(held->sequence, height,
+        BIND(handle_successor, _1, _2, held, height, view, media, gate));
+}
+
+void protocol_native::handle_successor(const code& ec,
+    const node::pool_template_cptr& successor,
+    const node::block_template::cptr& held, uint32_t height,
+    template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_get_successor, ec, successor, held, height, view, media,
+        gate);
+}
+
+// A successor of a template since replaced is taken from the replacement.
+void protocol_native::complete_get_successor(const code& ec,
+    const node::pool_template_cptr& successor,
+    const node::block_template::cptr& held, uint32_t height,
+    template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec)
+    {
+        send_template_error(ec);
+        return;
+    }
+
+    if (!successor)
+    {
+        if (template_generation() != held->sequence)
             get_template(false,
                 BIND(handle_template, _1, _2, height, view, media, gate));
         else
@@ -462,27 +504,55 @@ void protocol_native::complete_get_template(const code& ec,
         return;
     }
 
+    auto context = held->context;
+    context.height = height;
+    send_template_view(context, successor->links, successor->fees, view,
+        media);
+}
+
+void protocol_native::send_template_error(const code& ec) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (ec != node::error::pooling_disabled)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
+    if (network_settings().enable_relay)
+        send_service_unavailable();
+    else
+        send_not_implemented();
+}
+
+void protocol_native::send_template_view(const chain::context& context,
+    const database::tx_links& links, uint64_t fees, template_view view,
+    uint8_t media) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
     switch (view)
     {
         case template_view::summary:
-            send_template_summary(*held);
+            send_template_summary(context.height, links, fees);
             return;
         case template_view::txs:
-            send_template_txs(*held, media);
+            send_template_txs(links, media);
             return;
         case template_view::details:
-            send_template_txs_details(*held, media);
+            send_template_txs_details(context, links, fees, media);
             return;
     }
 }
 
-void protocol_native::send_template_summary(
-    const node::block_template& held) NOEXCEPT
+void protocol_native::send_template_summary(size_t height,
+    const database::tx_links& links, uint64_t fees) NOEXCEPT
 {
     BC_ASSERT(stranded());
     const auto& query = archive();
     size_t nominal{}, maximal{};
-    for (const auto& link: held.links)
+    for (const auto& link: links)
     {
         size_t light{}, heavy{};
         if (!query.get_tx_sizes(light, heavy, link))
@@ -495,7 +565,7 @@ void protocol_native::send_template_summary(
         maximal = ceilinged_add(maximal, heavy);
     }
 
-    auto roots = to_roots(held.links);
+    auto roots = to_roots(links);
     std::vector<bool> labeled(roots.size(), false);
     size_t clusters{};
     for (size_t index{}; index < roots.size(); ++index)
@@ -510,22 +580,22 @@ void protocol_native::send_template_summary(
 
     send_json(system::json::object
     {
-        { "height", held.context.height },
-        { "count", held.links.size() },
+        { "height", height },
+        { "count", links.size() },
         { "virtual", chain::virtual_size(nominal, maximal) },
         { "weight", chain::weighted_size(nominal, maximal) },
-        { "fees", held.fees },
+        { "fees", fees },
         { "clusters", clusters }
     });
 }
 
-void protocol_native::send_template_txs(const node::block_template& held,
+void protocol_native::send_template_txs(const database::tx_links& links,
     uint8_t media) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     // Position zero is the coinbase, which is not of the template.
-    const auto txids = archive().get_merkle_leaves(held.links);
+    const auto txids = archive().get_merkle_leaves(links);
     const auto size = txids.size() * hash_size;
     const auto bytes = pointer_cast<const uint8_t>(txids.data());
     switch (media)
@@ -549,12 +619,12 @@ void protocol_native::send_template_txs(const node::block_template& held,
     send_not_acceptable();
 }
 
-void protocol_native::send_template_txs_details(
-    const node::block_template& held, uint8_t media) NOEXCEPT
+void protocol_native::send_template_txs_details(const chain::context& context,
+    const database::tx_links& links, uint64_t fees, uint8_t media) NOEXCEPT
 {
     BC_ASSERT(stranded());
     tx_details txs{};
-    if (!to_tx_details(txs, held.links, to_roots(held.links)))
+    if (!to_tx_details(txs, links, to_roots(links)))
     {
         send_internal_server_error(database::error::integrity);
         return;
@@ -566,9 +636,8 @@ void protocol_native::send_template_txs_details(
     const auto maximal = base + coinbase_witness_size;
     const auto nominal = floored_subtract(maximal,
         coinbase_witness_size + coinbase_commitment_size);
-    const auto bip42 = held.context.is_enabled(chain::flags::bip42_rule);
-    const auto reward = ceilinged_add(to_subsidy(held.context.height, bip42),
-        held.fees);
+    const auto bip42 = context.is_enabled(chain::flags::bip42_rule);
+    const auto reward = ceilinged_add(to_subsidy(context.height, bip42), fees);
 
     tx_details out{};
     out.reserve(add1(txs.size()));

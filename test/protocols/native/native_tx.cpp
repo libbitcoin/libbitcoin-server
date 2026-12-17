@@ -346,10 +346,14 @@ BC_AUTO_TEST_CASE(native__template__text__not_acceptable)
     BC_REQUIRE_EQUAL(get_status("/v1/template/10?format=text"), http::status::not_acceptable);
 }
 
-BC_AUTO_TEST_CASE(native__template__not_next__not_found)
+BC_AUTO_TEST_CASE(native__template__below_next__not_found)
 {
     BC_REQUIRE_EQUAL(get_status("/v1/template/9?format=json"), status::not_found);
-    BC_REQUIRE_EQUAL(get_status("/v1/template/11?format=json"), status::not_found);
+}
+
+BC_AUTO_TEST_CASE(native__template__above_next_relay_disabled__not_implemented)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/template/11?format=json"), status::not_implemented);
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -472,9 +476,14 @@ BC_AUTO_TEST_CASE(native__template_txs_details__empty_pool_data__coinbase_reserv
     BC_REQUIRE_EQUAL(get_data("/v1/template/10/txs/details?format=data"), to_detail(444, 527, 5000000000, 5000000000, 0, 0));
 }
 
-BC_AUTO_TEST_CASE(native__template_txs__not_next__not_found)
+BC_AUTO_TEST_CASE(native__template_txs__empty_pool_above_next__not_found)
 {
     BC_REQUIRE_EQUAL(get_status("/v1/template/11/txs?format=data"), status::not_found);
+}
+
+BC_AUTO_TEST_CASE(native__template_txs__below_next__not_found)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/template/9/txs?format=data"), status::not_found);
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -528,6 +537,12 @@ BC_AUTO_TEST_CASE(native__template__pooled_child__summary)
     BC_REQUIRE_EQUAL(object.at("virtual").as_int64(), to_signed(test::tx1c.virtual_size() + test::tx1c_child.virtual_size()));
     BC_REQUIRE_EQUAL(object.at("fees").as_int64(), 20);
     BC_REQUIRE_EQUAL(object.at("clusters").as_int64(), 1);
+}
+
+BC_AUTO_TEST_CASE(native__template__pooled_one_block__above_next_not_found)
+{
+    BC_REQUIRE(!submit(test::tx1c));
+    BC_REQUIRE_EQUAL(get_status("/v1/template/3?format=json"), status::not_found);
 }
 
 BC_AUTO_TEST_CASE(native__template_txs__pooled_child__json_hashes)
