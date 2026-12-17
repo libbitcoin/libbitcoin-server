@@ -332,7 +332,6 @@ void protocol_sparrow::do_silent(node::header_t) NOEXCEPT
         scan_silent(address, subscription, last, false);
 }
 
-// History is sent in pages, and the last page completes progress.
 void protocol_sparrow::scan_silent(const std::string& address,
     silent_subscription& subscription, size_t last, bool initial) NOEXCEPT
 {
@@ -348,28 +347,27 @@ void protocol_sparrow::scan_silent(const std::string& address,
 
     subscription.cursor = last;
     get_pool_states(unconfirmed, options().conflicts,
-        BIND(handle_silent_states, _1, _2, matches, unconfirmed,
-            std::make_shared<const object_t>(subscription.subscription),
-            address, subscription.id, initial));
+        BIND(handle_silent_states, _1, _2, matches, unconfirmed, address,
+            subscription.id, initial));
 }
 
 void protocol_sparrow::handle_silent_states(const code& ec,
     const node::pool_states_cptr& states,
     const std::shared_ptr<database::silent_matches>& matches,
-    const node::tx_links_cptr& unconfirmed,
-    const std::shared_ptr<const object_t>& subscription,
-    const std::string& address, uint64_t id, bool initial) NOEXCEPT
+    const node::tx_links_cptr& unconfirmed, const std::string& address,
+    uint64_t id, bool initial) NOEXCEPT
 {
-    POST_NOTIFY(finish_silent, ec, states, matches, unconfirmed, subscription,
-        address, id, initial);
+    POST_NOTIFY(finish_silent, ec, states, matches, unconfirmed, address, id,
+        initial);
 }
 
+// Initial history is sent as each page completes, and the first page with full
+// progress completes it, so matches of later scans follow its pages.
 void protocol_sparrow::finish_silent(const code& ec,
     const node::pool_states_cptr& states,
     const std::shared_ptr<database::silent_matches>& matches,
-    const node::tx_links_cptr& unconfirmed,
-    const std::shared_ptr<const object_t>& subscription,
-    const std::string& address, uint64_t id, bool initial) NOEXCEPT
+    const node::tx_links_cptr& unconfirmed, const std::string& address,
+    uint64_t id, bool initial) NOEXCEPT
 {
     BC_ASSERT(notifying());
 
@@ -384,34 +382,80 @@ void protocol_sparrow::finish_silent(const code& ec,
     if (!initial && matches->empty())
         return;
 
-    const auto count = matches->size();
-    const auto pages = std::max(one, ceilinged_divide(count, page_size));
-    for (size_t page{}; page < pages; ++page)
+    std::deque<silent_page> pages{};
+    const auto count = ceilinged_divide(matches->size(), page_size);
+    for (size_t index{}; index < std::max(one, count); ++index)
+        pages.push_back({ matches, index });
+
+    auto& sub = it->second;
+    if (initial)
     {
-        const auto first = page * page_size;
-        const auto end = std::min(first + page_size, count);
-        const auto progress = (add1(page) == pages) ? 1.0 :
-            to_floating(end) / to_floating(count);
-
-        array_t part{};
-        part.reserve(end - first);
-        for (auto match = first; match < end; ++match)
-        {
-            const auto& [height, hash, tweak] = matches->at(match);
-            part.emplace_back(object_t
-            {
-                { "height", to64(height) },
-                { "tx_hash", encode_hash(hash) },
-                { "tweak_key", encode_base16(tweak) }
-            });
-        }
-
-        POST(silent_notify, *subscription, progress, std::move(part));
+        sub.initialized = true;
+        sub.pages.insert(sub.pages.begin(), pages.begin(), pages.end());
+        do_silent_page(address, id);
+        return;
     }
+
+    if (!sub.initialized || !sub.pages.empty())
+    {
+        sub.pages.insert(sub.pages.end(), pages.begin(), pages.end());
+        return;
+    }
+
+    for (const auto& page: pages)
+        send_silent(address, sub, page);
+}
+
+// Pages are retained only by the history of the current subscription.
+void protocol_sparrow::do_silent_page(const std::string& address,
+    uint64_t id) NOEXCEPT
+{
+    BC_ASSERT(notifying());
+
+    const auto it = silent_subscriptions_.find(address);
+    if (it == silent_subscriptions_.end() || it->second.id != id ||
+        it->second.pages.empty())
+        return;
+
+    auto& sub = it->second;
+    const auto page = std::move(sub.pages.front());
+    sub.pages.pop_front();
+    send_silent(address, sub, page);
+}
+
+// The last page of the history of a scan completes progress.
+void protocol_sparrow::send_silent(const std::string& address,
+    const silent_subscription& subscription, const silent_page& page) NOEXCEPT
+{
+    BC_ASSERT(notifying());
+
+    const auto& matches = *page.matches;
+    const auto count = matches.size();
+    const auto first = page.index * page_size;
+    const auto end = std::min(first + page_size, count);
+    const auto progress = (end == count) ? 1.0 :
+        to_floating(end) / to_floating(count);
+
+    array_t part{};
+    part.reserve(end - first);
+    for (auto match = first; match < end; ++match)
+    {
+        const auto& [height, hash, tweak] = matches.at(match);
+        part.emplace_back(object_t
+        {
+            { "height", to64(height) },
+            { "tx_hash", encode_hash(hash) },
+            { "tweak_key", encode_base16(tweak) }
+        });
+    }
+
+    POST(silent_notify, subscription.subscription, progress, std::move(part),
+        address, subscription.id);
 }
 
 void protocol_sparrow::silent_notify(const object_t& subscription,
-    double progress, const array_t& history) NOEXCEPT
+    double progress, const array_t& history, const std::string& address,
+    uint64_t id) NOEXCEPT
 {
     BC_ASSERT(stranded());
     if (stopped())
@@ -423,7 +467,17 @@ void protocol_sparrow::silent_notify(const object_t& subscription,
             subscription,
             progress,
             history
-        });
+        }, BIND(handle_silent_notify, _1, address, id));
+}
+
+void protocol_sparrow::handle_silent_notify(const code& ec,
+    const std::string& address, uint64_t id) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (stopped(ec))
+        return;
+
+    POST_NOTIFY(do_silent_page, address, id);
 }
 
 // Utility.
