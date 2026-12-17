@@ -211,6 +211,103 @@ test('createLibbitcoinClient__first_top__contiguous', async () => {
   stop();
 });
 
+const answerAddressConfiguration = () => {
+  reading('/v1/configuration?format=json').message(JSON.stringify({
+    store: { address: true, filter: false, turbo: true, silent: null },
+    node: { network: 'mainnet' }, network: {}, wallet: {}, forks: {},
+    prefix: { p2kh: 0, p2sh: 5, witness: 'bc' },
+  }));
+};
+
+test.each([101, 100, 99])(
+  'confirmed address outputs refresh on a new tip at height %i within the cache lifetime',
+  async (height) => {
+    vi.useFakeTimers();
+    await opened();
+    const client = createLibbitcoinClient({ baseUrl: `http://balance-${String(height)}.test` });
+    const address = 'e'.repeat(64);
+    const path = `/v1/address/${address}/confirmed?format=data`;
+    const scans = () => FakeSocket.made.flatMap((socket) => socket.sent).filter((p) => p === path);
+    const balance = () => client.getAddressUtxos(address, true);
+    const first = { height: 100, hash: 'a'.repeat(64), previous: '0'.repeat(64), timestamp: 1_700_000_000, bits: 486604799 };
+    const next = { ...first, height, hash: 'b'.repeat(64), previous: height === 101 ? first.hash : 'c'.repeat(64) };
+    const stop = client.subscribeToEvents(vi.fn());
+    await settle();
+    const [stream] = FakeSocket.made;
+    stream.message(JSON.stringify([first]));
+    await answerBlock(first);
+
+    const initial = balance();
+    await vi.advanceTimersByTimeAsync(0);
+    answerAddressConfiguration();
+    await vi.advanceTimersByTimeAsync(0);
+    const output = new ArrayBuffer(44);
+    new DataView(output).setUint32(36, 50_000, true);
+    reading(path).message(output);
+    await expect(initial).resolves.toMatchObject({ total: 50_000, length: 1 });
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    stream.message(JSON.stringify({ notify: 'top', data: [first] }));
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(balance()).resolves.toMatchObject({ total: 50_000 });
+    expect(scans()).toHaveLength(1);
+
+    stream.message(JSON.stringify({ notify: 'top', data: [next] }));
+    await answerBlock(next);
+    const refreshed = Promise.all([balance(), balance()]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(scans()).toHaveLength(2);
+    reading(path).message('');
+    for (const result of await refreshed) expect(result).toMatchObject({ total: 0, length: 0 });
+    stop();
+  }
+);
+
+test('successive tips share a slow balance scan and read the latest balance once it finishes', async () => {
+  vi.useFakeTimers();
+  await opened();
+  const client = createLibbitcoinClient({ baseUrl: 'http://slow-balance.test' });
+  const address = '0'.repeat(64);
+  const path = `/v1/address/${address}/confirmed?format=data`;
+  const scans = () => FakeSocket.made.flatMap((socket) => socket.sent).filter((p) => p === path);
+  const balances: ReturnType<typeof client.getAddressUtxos>[] = [];
+  const stop = client.subscribeToEvents((event) => {
+    if (event.type === 'block.new') balances.push(client.getAddressUtxos(address, true));
+  });
+  await settle();
+  const [stream] = FakeSocket.made;
+  let tip = { height: 100, hash: 'a'.repeat(64), previous: '0'.repeat(64), timestamp: 1_700_000_000, bits: 486604799 };
+  stream.message(JSON.stringify([tip]));
+  await answerBlock(tip);
+  answerAddressConfiguration();
+  await vi.advanceTimersByTimeAsync(0);
+  const first = reading(path);
+
+  // Separate turns, spanning the cache lifetime, while the first read is outstanding.
+  for (const digit of 'bcdef') {
+    await vi.advanceTimersByTimeAsync(7_000);
+    tip = { ...tip, height: tip.height + 1, hash: digit.repeat(64), previous: tip.hash };
+    stream.message(JSON.stringify({ notify: 'top', data: [tip] }));
+    await answerBlock(tip);
+    expect(balances).toHaveLength(tip.height - 99);
+    expect(scans()).toHaveLength(1);
+  }
+
+  const stale = new ArrayBuffer(44);
+  new DataView(stale).setUint32(36, 50_000, true);
+  first.message(stale);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(scans()).toHaveLength(2);
+  reading(path).message('');
+  // Only the original caller (cancelled by the query layer) gets the old reply.
+  const [original, ...refreshed] = await Promise.all(balances);
+  expect(original.total).toBe(50_000);
+  for (const balance of refreshed) expect(balance.total).toBe(0);
+  await expect(client.getAddressUtxos(address, true)).resolves.toMatchObject({ total: 0 });
+  expect(scans()).toHaveLength(2);
+  stop();
+});
+
 test('fetchJson__branch_change__fresh_height_and_transaction_reads', async () => {
   vi.useFakeTimers();
   await opened();
