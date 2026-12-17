@@ -178,7 +178,6 @@ export function AddressPage() {
   const utxoKey = `${client.metadata.endpoint ?? ''}|${addressValue}`;
   const visibleLimit = utxoLimit.key === utxoKey ? utxoLimit.limit : UTXO_PAGE_SIZE;
   const visibleUtxos = utxos.data?.slice(0, visibleLimit) ?? [];
-  const utxoTotal = utxos.data?.total ?? 0;
   const received = outputs.data?.total;
 
   return (
@@ -228,9 +227,9 @@ export function AddressPage() {
             <InfoItem label="Address type" value={scriptInfo?.type ?? '—'} />
             <InfoItem
               label="Confirmed balance"
-              value={utxos.isLoading ? <Spinner label="Checking spends…" /> : utxos.isError ? 'Unavailable' : amount(utxos.data?.total)}
+              value={utxos.isPending ? <Spinner label="Checking spends…" /> : utxos.isError ? 'Unavailable' : amount(utxos.data.total)}
             />
-            <InfoItem label="Confirmed unspent" value={utxos.isLoading ? <Spinner label="Checking spends…" /> : (utxos.data?.length.toLocaleString() ?? '—')} />
+            <InfoItem label="Confirmed unspent" value={utxos.isPending ? <Spinner label="Checking spends…" /> : utxos.isError ? '—' : utxos.data.length.toLocaleString()} />
           </div>
         )}
         <div className="place-self-start">
@@ -245,11 +244,11 @@ export function AddressPage() {
               Confirmed Unspent Outputs
             </h2>
             <p className="text-textMuted text-sm tabular-nums" aria-live="polite">
-              {utxos.isLoading
+              {utxos.isPending
                 ? <Spinner label="Loading outputs…" />
                 : utxos.isError
                   ? 'Outputs unavailable'
-                  : `${(utxos.data?.length ?? 0).toLocaleString()} output${utxos.data?.length === 1 ? '' : 's'} · ${amount(utxoTotal)}`}
+                  : `${utxos.data.length.toLocaleString()} output${utxos.data.length === 1 ? '' : 's'} · ${amount(utxos.data.total)}`}
             </p>
           </header>
           <div className={TABLE_FRAME}>
@@ -265,7 +264,7 @@ export function AddressPage() {
                 </tr>
               </thead>
               <tbody>
-                {utxos.isLoading && (
+                {utxos.isPending && (
                   <tr>
                     <td colSpan={2} className="text-textMuted px-4 py-6 text-center">
                       <Spinner label="Loading unspent outputs…" />
@@ -291,14 +290,14 @@ export function AddressPage() {
                     </td>
                   </tr>
                 )}
-                {!utxos.isLoading && !utxos.isError && visibleUtxos.length === 0 && (
+                {utxos.isSuccess && utxos.data.length === 0 && (
                   <tr>
                     <td colSpan={2} className="text-textMuted px-4 py-6 text-center">
                       No confirmed unspent outputs.
                     </td>
                   </tr>
                 )}
-                {!utxos.isError &&
+                {utxos.isSuccess &&
                   visibleUtxos.map((utxo) => (
                     <tr key={`${utxo.txid}:${String(utxo.outputIndex)}`} className="hover:bg-accentSecondary/10">
                       <td className="px-4 py-3">
@@ -318,7 +317,7 @@ export function AddressPage() {
               </tbody>
             </table>
           </div>
-          {(utxos.data?.length ?? 0) > visibleUtxos.length && (
+          {utxos.isSuccess && utxos.data.length > visibleUtxos.length && (
             <div className="mt-4 flex justify-center">
               <button
                 type="button"

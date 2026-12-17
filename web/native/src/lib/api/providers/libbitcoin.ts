@@ -1060,6 +1060,7 @@ export function createLibbitcoinClient({
   type OutpointsCache = Map<string, { request: Promise<AddressOutpoints>; expiresAt: number }>;
   const addressOutputsCache: OutpointsCache = new Map();
   const confirmedUtxosCache: OutpointsCache = new Map();
+  const confirmedScans = new Map<string, Promise<AddressOutpoints>>();
 
   // A request shared by concurrent and later callers until it expires or fails.
   async function cachedOutpoints(cache: OutpointsCache, hash: string, fetch: () => Promise<AddressOutpoints>) {
@@ -1082,8 +1083,22 @@ export function createLibbitcoinClient({
     return cachedOutpoints(addressOutputsCache, hash, () => fetchAddressOutputs(baseUrl, hash, turbo));
   }
 
-  function getConfirmedUtxosCached(hash: string, turbo: boolean) {
-    return cachedOutpoints(confirmedUtxosCache, hash, () => fetchConfirmedUtxos(baseUrl, hash, turbo));
+  function getConfirmedUtxosCached(hash: string, turbo: boolean): Promise<AddressOutpoints> {
+    const pending = confirmedScans.get(hash);
+    if (pending) {
+      // A slow scan can outlast the cache lifetime. Share it until a block
+      // invalidates its result, then wait for its socket before reading again.
+      if (confirmedUtxosCache.has(hash)) return pending;
+      const refresh = () => getConfirmedUtxosCached(hash, turbo);
+      return pending.then(refresh, refresh);
+    }
+    const request = cachedOutpoints(confirmedUtxosCache, hash, () =>
+      fetchConfirmedUtxos(baseUrl, hash, turbo)
+    ).finally(() => {
+      confirmedScans.delete(hash);
+    });
+    confirmedScans.set(hash, request);
+    return request;
   }
 
   // The address of the page, its script hash, or a refusal where disabled.
@@ -1181,6 +1196,9 @@ export function createLibbitcoinClient({
     lastHeight = header.height;
     lastBlockHash = header.hash;
 
+    // Invalidate balances before notifying listeners. Keep pending reads
+    // separate so a burst of blocks cannot occupy a socket for each tip.
+    confirmedUtxosCache.clear();
     for (const listener of listeners) {
       listener({ type: 'block.new', payload: enriched, contiguous });
     }

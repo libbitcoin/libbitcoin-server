@@ -808,6 +808,13 @@ export function BlockchainEventCacheUpdater() {
       const scopeKey = queryScope.endpoint;
       if (lastBlockHashByScope.current.get(scopeKey) === event.payload.hash) return;
       lastBlockHashByScope.current.set(scopeKey, event.payload.hash);
+      // Invalidation alone reuses an unfinished first scan. Retire reads
+      // from the previous tip before the block refresh requests the balance.
+      void queryClient.cancelQueries({
+        queryKey: [queryScope, 'address'],
+        predicate: (query) => query.queryKey[3] === 'utxos',
+        fetchStatus: 'fetching',
+      });
       if (event.contiguous) {
         updateLatestBlocksCache(queryClient, queryScope, event.payload);
       } else {
