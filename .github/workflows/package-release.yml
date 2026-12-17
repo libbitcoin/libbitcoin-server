@@ -235,118 +235,8 @@ jobs:
           tags: ghcr.io/${{ github.repository_owner }}/libbitcoin-server:${{ env.VERSION }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
-  windows:
-    needs: [ version, fetch ]
-    runs-on: windows-latest
-    environment: release
-
-    permissions:
-      contents: read
-      id-token: write
-
-    strategy:
-      fail-fast: false
-
-      matrix:
-        include:
-          - suffix: "x64"
-            architecture: "x64os"
-            selector: "selector-windows-x64.exe"
-            baseline: "bs-windows-x64.exe"
-            baseline_requires: ""
-            optimized: "bs-windows-x64-avx2-shani.exe"
-            optimized_requires: "avx2 shani"
-
-          - suffix: "arm64"
-            architecture: "arm64"
-            selector: "selector-windows-arm64.exe"
-            baseline: "bs-windows-arm64.exe"
-            baseline_requires: ""
-            optimized: "bs-windows-arm64-sha2.exe"
-            optimized_requires: "sha2"
-
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-
-    steps:
-      - name: Checkout packaging
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: 'libbitcoin-server'
-
-      - name: Retrieve release binaries
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: release-binaries
-          path: binaries
-
-      - name: Prepare Inno Setup
-        shell: pwsh
-        run: choco install innosetup --version 6.7.1 --no-progress -y
-
-      - name: Build installer
-        shell: pwsh
-        run: |
-          $workspace = "${{ github.workspace }}"
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q `
-            "/DAppVersion=$env:VERSION" `
-            "/DArchitecture=${{ matrix.architecture }}" `
-            "/DSourceDir=$workspace\binaries" `
-            "/DOutputDir=$workspace\installers" `
-            "/DOutputBase=libbitcoin-server-$env:VERSION-windows-${{ matrix.suffix }}-setup" `
-            "/DSelector=${{ matrix.selector }}" `
-            "/DBaseline=${{ matrix.baseline }}" `
-            "/DBaselineRequires=${{ matrix.baseline_requires }}" `
-            "/DOptimized=${{ matrix.optimized }}" `
-            "/DOptimizedRequires=${{ matrix.optimized_requires }}" `
-            "$workspace\libbitcoin-server\.github\packaging\windows\bs.iss"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Log in to Azure
-        if: ${{ vars.AZURE_CLIENT_ID != '' }}
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Sign installer
-        if: ${{ vars.AZURE_CLIENT_ID != '' }}
-        shell: bash
-        env:
-          ENDPOINT: ${{ vars.TRUSTED_SIGNING_ENDPOINT }}
-          ACCOUNT: ${{ vars.TRUSTED_SIGNING_ACCOUNT }}
-          PROFILE: ${{ vars.TRUSTED_SIGNING_PROFILE }}
-        run: |
-          JSIGN="${RUNNER_TEMP}/jsign.jar"
-          curl -sSfL -o "${JSIGN}" \
-            https://github.com/ebourg/jsign/releases/download/7.6/jsign-7.6.jar
-          echo "6cf58aa080e7ff82656f320cff8d4a3bff30408df8766806dcba3740dd839fa5  ${JSIGN}" | \
-            sha256sum --check
-
-          TOKEN=$(az account get-access-token --resource https://codesigning.azure.net \
-            --query accessToken --output tsv)
-          echo "::add-mask::${TOKEN}"
-
-          java -jar "${JSIGN}" \
-            --storetype TRUSTEDSIGNING \
-            --keystore "${ENDPOINT}" \
-            --storepass "${TOKEN}" \
-            --alias "${ACCOUNT}/${PROFILE}" \
-            --tsaurl http://timestamp.acs.microsoft.com \
-            --tsmode RFC3161 \
-            installers/*.exe
-
-      - name: Upload installer
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: package-windows-${{ matrix.suffix }}
-          path: installers/*
-          retention-days: 1
-          if-no-files-found: error
-
   manifests:
-    needs: [ version, fetch, windows, docker ]
+    needs: [ version, fetch, docker ]
     runs-on: ubuntu-latest
 
     env:
@@ -366,13 +256,6 @@ jobs:
           name: release-binaries
           path: binaries
 
-      - name: Retrieve installers
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          pattern: package-windows-*
-          merge-multiple: true
-          path: installers
-
       - name: Generate Homebrew formula
         shell: bash
         run: |
@@ -383,20 +266,6 @@ jobs:
               -e "s|@SHA256_X64@|$(sha256sum binaries/bs-macos-x64-avx2 | cut -d' ' -f1)|" \
               libbitcoin-server/.github/packaging/homebrew/libbitcoin-server.rb.in \
               > manifests/libbitcoin-server.rb
-
-      - name: Generate winget manifests
-        shell: bash
-        run: |
-          WINGET="libbitcoin-server/.github/packaging/winget"
-          X64="installers/libbitcoin-server-${VERSION}-windows-x64-setup.exe"
-          ARM64="installers/libbitcoin-server-${VERSION}-windows-arm64-setup.exe"
-          for template in "${WINGET}"/*.yaml.in; do
-            sed -e "s|@VERSION@|${VERSION}|" \
-                -e "s|@RELEASE_URL@|${RELEASE_URL}|" \
-                -e "s|@SHA256_X64@|$(sha256sum "${X64}" | cut -d' ' -f1 | tr a-f A-F)|" \
-                -e "s|@SHA256_ARM64@|$(sha256sum "${ARM64}" | cut -d' ' -f1 | tr a-f A-F)|" \
-                "${template}" > "manifests/$(basename "${template}" .in)"
-          done
 
       - name: Generate Umbrel app
         shell: bash
@@ -492,7 +361,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    needs: [ debian, windows, manifests, startos ]
+    needs: [ debian, manifests, startos ]
     runs-on: ubuntu-latest
 
     permissions:
