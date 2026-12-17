@@ -82,6 +82,10 @@ void parser::derive_buckets() NOEXCEPT
     if (!is_configured("table.wtxid.buckets"))
         database.wtxid.buckets = table::wtxid::derive_buckets(
             database.wtxid.expected, contested, target);
+
+    if (!is_configured("table.duplicate.buckets"))
+        database.duplicate.buckets = table::duplicate::derive_buckets(
+            database.duplicate.expected, contested, target);
 }
 
 // Stratum reserves the weight and sigops of its larger coinbase, an
