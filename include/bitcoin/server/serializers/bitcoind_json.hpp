@@ -25,6 +25,9 @@
 namespace libbitcoin {
 namespace server {
 
+/// The bitcoind error message for a transaction of a pruned block.
+constexpr auto tx_pruned = "Transaction not available (pruned data)";
+
 /// Clamped ratio of validated blocks to chain height.
 BCS_API double progress(size_t blocks, size_t headers) NOEXCEPT;
 
