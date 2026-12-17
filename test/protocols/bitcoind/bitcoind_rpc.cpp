@@ -5814,6 +5814,13 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getrawtransaction__pruned_verbose__invalid_addre
     BC_REQUIRE(has_code(rpc("getrawtransaction", hash_param(txid, "1")), -5));
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__getrawtransaction__pruned__pruned_message)
+{
+    const auto txid = test::pruned_block10.transactions_ptr()->back()->hash(false);
+    const auto response = rpc("getrawtransaction", hash_param(txid, "0"));
+    BC_REQUIRE_EQUAL(as_text(response.at("error").at("message")), "Transaction not available (pruned data)");
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__getblock__pruned_coinbase_only_hex__hex)
 {
     BC_REQUIRE(rpc("getblock", hash_param(test::block1_hash, "0")).at("result").is_string());
