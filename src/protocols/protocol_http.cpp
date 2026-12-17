@@ -265,8 +265,29 @@ void protocol_http::send_internal_server_error(const code& reason) NOEXCEPT
     send_internal_server_error(reason, *reset_request());
 }
 
+void protocol_http::send_bad_target(const code& reason,
+    const std::string& target) NOEXCEPT
+{
+    BC_ASSERT(stranded() && websocket());
+    request message{};
+    message.target(target);
+    send_bad_target(reason, message);
+}
+
+// Each websocket message is a request, so a bad one does not end the others.
 void protocol_http::send_bad_request(const request& request) NOEXCEPT
 {
+    BC_ASSERT(stranded());
+
+    if (websocket())
+    {
+        auto message = to_response(status::bad_request);
+        message.body() = message.reason();
+        message.prepare_payload();
+        SEND(std::move(message), handle_complete, _1, error::success);
+        return;
+    }
+
     network::protocol_http::send_bad_request(request);
 }
 

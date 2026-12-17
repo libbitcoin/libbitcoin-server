@@ -327,8 +327,6 @@ def service_socket(request, admin_config: dict, native_config: dict):
     out.close()
 
 
-@pytest.mark.xfail(strict=True,
-    reason="a bad query value is answered, then the websocket is closed")
 def test_websocket_bad_query_keeps_connection(service_socket: Socket):
     """As a bad target, a bad query value is answered and the next served."""
     assert service_socket.text(_BAD_QUERY[service_socket.service]) == \
@@ -336,8 +334,6 @@ def test_websocket_bad_query_keeps_connection(service_socket: Socket):
     assert service_socket.text("/v1/top").startswith("[")
 
 
-@pytest.mark.xfail(strict=True, reason="the target of a websocket request "
-    "is in its message, and the answer names an empty target")
 def test_websocket_bad_target_named(service_socket: Socket):
     """The answer names the target, as over http."""
     target = _BAD_TARGET[service_socket.service]

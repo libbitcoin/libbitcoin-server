@@ -357,7 +357,7 @@ void protocol_native::dispatch_websocket(const http::request& request) NOEXCEPT
     rpc::request_t model{};
     if (const auto ec = to_target(model, target))
     {
-        send_bad_target(ec, request);
+        send_bad_target(ec, target);
         return;
     }
 
