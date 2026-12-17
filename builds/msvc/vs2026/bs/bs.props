@@ -46,6 +46,17 @@
     <Option-web Condition="'$(Option-web)' == ''">true</Option-web>
   </PropertyGroup>
 
+  <Target Name="Baseline" BeforeTargets="ClCompile" Condition="'$(PlatformToolset)' != 'ClangCL'">
+    <ItemGroup>
+      <ClCompile Condition="'%(Filename)' == 'baseline'">
+        <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
+        <PreprocessorDefinitions Condition="'$(Option-arch)' == 'AdvancedVectorExtensions'">__AVX__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+        <PreprocessorDefinitions Condition="'$(Option-arch)' == 'AdvancedVectorExtensions2'">__AVX__;__AVX2__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+        <PreprocessorDefinitions Condition="'$(Option-arch)' == 'AdvancedVectorExtensions512'">__AVX__;__AVX2__;__AVX512F__;__AVX512BW__;__AVX512CD__;__AVX512DQ__;__AVX512VL__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      </ClCompile>
+    </ItemGroup>
+  </Target>
+
   <Target Name="OptionInfo" BeforeTargets="PrepareForBuild">
     <Message Text="Option-web : $(Option-web)" Importance="high"/>
   </Target>
