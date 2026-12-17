@@ -231,6 +231,12 @@ bool native_setup_fixture::expect_dropped(std::string_view target)
     return !!ec;
 }
 
+std::pair<std::string, std::string> native_setup_fixture::get_head(
+    std::string_view target)
+{
+    return test::get_head(socket_, target);
+}
+
 http::status native_setup_fixture::get_status(std::string_view target)
 {
     test::write_http(socket_, create_request(target));

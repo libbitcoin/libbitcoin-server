@@ -63,6 +63,7 @@ void protocol_bitcoind_rest::start() NOEXCEPT
         return;
 
     allow("GET");
+    allow("HEAD");
     SUBSCRIBE_BITCOIND(handle_get_block, _1, _2, _3, _4);
     SUBSCRIBE_BITCOIND(handle_get_block_hash, _1, _2, _3, _4);
     SUBSCRIBE_BITCOIND(handle_get_block_txs, _1, _2, _3, _4);
@@ -78,6 +79,7 @@ void protocol_bitcoind_rest::start() NOEXCEPT
     SUBSCRIBE_BITCOIND(handle_get_mempool_information, _1, _2);
     SUBSCRIBE_BITCOIND(handle_get_deployment_info, _1, _2, _3);
     SUBSCRIBE_CHANNEL(get, handle_receive_get, _1, _2);
+    SUBSCRIBE_CHANNEL(http::method::head, handle_receive_head, _1, _2);
     network::protocol::start();
 }
 
