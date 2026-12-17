@@ -573,6 +573,7 @@ void protocol_stratum_sl::refuse_rig(rig& rig, const code& ec) NOEXCEPT
 }
 
 // The registration is answered with the first job, then the target if changed.
+// A job that differs only by its difficulty is that held by the miner.
 void protocol_stratum_sl::send_job(rig& rig,
     const job::cptr& job, bool clean) NOEXCEPT
 {
@@ -598,8 +599,19 @@ void protocol_stratum_sl::send_job(rig& rig,
         SEND(notify, handle_send, _1);
     }
 
+    const auto current = rig.current();
+    if (current && current->held == job->held &&
+        current->timestamp == job->timestamp)
+    {
+        rig.replace(job);
+        return;
+    }
+
+    const auto minimum = channel_->is_common() ? job_identifier(*job->held,
+        job->timestamp, system_settings()) : uint32_t{};
+
     mining_job out{};
-    if (!to_job(out, *job, rig.issue(job, clean)))
+    if (!to_job(out, *job, rig.issue(job, clean, minimum)))
     {
         stop(error::invalid_argument);
         return;

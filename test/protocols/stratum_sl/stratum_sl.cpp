@@ -310,20 +310,17 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__decayed__target_identified, stratum_sl_d
 {
     const auto session = start();
     const auto target = receive_message<set_target>();
-    const auto job = receive_message<mining_job>();
     BC_REQUIRE(session.target);
     BC_REQUIRE(target);
     BC_REQUIRE_EQUAL(target->target_id, 2u);
     BC_REQUIRE(target->target != session.target->target);
-    BC_REQUIRE(job);
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_target__stale, stratum_sl_decay_setup_fixture)
 {
     const auto session = start();
     const auto target = receive_message<set_target>();
-    const auto job = receive_message<mining_job>();
-    const started decayed{ session.session, target, job };
+    const started decayed{ session.session, target, session.job };
     send_message(to_share(decayed, 0));
     const auto current = receive_message<share_response>();
     auto prior = to_share(decayed, 1);
@@ -486,6 +483,26 @@ BC_FIXTURE_TEST_CASE(stratum_sl__share__superseded_tip__stale_prevhash, stratum_
     BC_REQUIRE(stale);
     BC_REQUIRE(stale->status == share_status::stale);
     BC_REQUIRE_EQUAL(stale->reason, "stale-prevhash");
+}
+
+BC_FIXTURE_TEST_CASE(stratum_sl__job__miner_of_later_template__same_job, stratum_sl_two_miner_setup_fixture)
+{
+    const auto session = start();
+    const auto mined = mine(session);
+    listen(node::events::block_organized);
+    send_message(to_share(session, mined.first, 9));
+    const auto found = receive_message<share_response>();
+    const auto top = confirmed();
+    const auto job = receive_message<mining_job>();
+    const auto other = start_other();
+    BC_REQUIRE(found);
+    BC_REQUIRE(found->block_found);
+    BC_REQUIRE_EQUAL(top, 1u);
+    BC_REQUIRE(session.job);
+    BC_REQUIRE(job);
+    BC_REQUIRE(other);
+    BC_REQUIRE_GT(job->job_id, session.job->job_id);
+    BC_REQUIRE_EQUAL(to_stream(*other), to_stream(*job));
 }
 
 BC_FIXTURE_TEST_CASE(stratum_sl__share__mined_block__found_confirmed, stratum_sl_regtest_setup_fixture)
