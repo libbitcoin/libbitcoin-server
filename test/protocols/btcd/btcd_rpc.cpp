@@ -2093,6 +2093,12 @@ BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(btcd_pruned_tests, btcd_pruned_setup_fixture)
 
+BC_AUTO_TEST_CASE(btcd_rpc__getblockchaininfo__pruned__first_unpruned_height)
+{
+    const auto response = rpc("getblockchaininfo");
+    BC_REQUIRE_EQUAL(response.at("result").at("pruneheight").as_int64(), 11);
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__rescanblocks__pruned__invalid_address_or_key)
 {
     const auto result = rpc_error("rescanblocks", std::format(R"([["{}"]])", system::encode_hash(test::pruned_block10.hash())));

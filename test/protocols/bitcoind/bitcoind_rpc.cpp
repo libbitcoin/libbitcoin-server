@@ -300,6 +300,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getblockchaininfo__ten_block_store__expected)
     BC_REQUIRE(result.at("size_on_disk").as_int64() > 0);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblockchaininfo__not_pruned__no_pruneheight)
+{
+    const auto response = rpc("getblockchaininfo");
+    const auto& result = response.at("result");
+    BC_REQUIRE(!result.at("pruned").as_bool());
+    BC_REQUIRE(!result.as_object().contains("pruneheight"));
+}
+
 // Ten blocks at minimum difficulty: cumulative work is 10 * 0x0100010001.
 BC_AUTO_TEST_CASE(bitcoind_rpc__getblockchaininfo__ten_block_store__chainwork)
 {
@@ -5726,6 +5734,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getblockcount__downgraded_credentials_configured
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(bitcoind_pruned_tests, bitcoind_pruned_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getblockchaininfo__pruned__first_unpruned_height)
+{
+    const auto response = rpc("getblockchaininfo");
+    const auto& result = response.at("result");
+    BC_REQUIRE(result.at("pruned").as_bool());
+    BC_REQUIRE_EQUAL(result.at("pruneheight").as_int64(), 11);
+}
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__getblock__pruned_hex__misc_error)
 {

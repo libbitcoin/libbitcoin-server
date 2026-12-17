@@ -118,11 +118,14 @@ BCS_API bool mempool_info(system::json::object& out,
 /// The bitcoind chain name of the genesis network.
 BCS_API std::string chain_name(const system::settings& settings) NOEXCEPT;
 
+/// The bitcoind pruneheight (first unpruned) of a pruned height, zero if none.
+BCS_API size_t prune_height(size_t pruned_height) NOEXCEPT;
+
 /// getblockchaininfo result, including bip9_softforks (required by lnd).
 /// False if store is inconsistent, caller sends error.
 BCS_API bool chain_info(network::rpc::object_t& out,
     const node::query& query, const system::settings& settings,
-    bool pruned, bool current) NOEXCEPT;
+    bool pruned, size_t pruned_height, bool current) NOEXCEPT;
 
 } // namespace server
 } // namespace libbitcoin

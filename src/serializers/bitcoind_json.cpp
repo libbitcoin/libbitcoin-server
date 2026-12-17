@@ -292,11 +292,16 @@ std::string chain_name(const system::settings& settings) NOEXCEPT
     }
 }
 
+size_t prune_height(size_t pruned_height) NOEXCEPT
+{
+    return is_zero(pruned_height) ? zero : add1(pruned_height);
+}
+
 // Shared by bitcoind blockchain subgroup and btcd endpoint, which augments
 // result with bip9_softforks (required by lnd).
 bool chain_info(network::rpc::object_t& out,
     const node::query& query, const system::settings& settings,
-    bool pruned, bool current) NOEXCEPT
+    bool pruned, size_t pruned_height, bool current) NOEXCEPT
 {
     size_t blocks{};
     const auto headers = query.get_top_candidate();
@@ -329,6 +334,9 @@ bool chain_info(network::rpc::object_t& out,
         { "pruned", pruned },
         { "warnings", network::rpc::array_t{} }
     };
+
+    if (pruned)
+        out.emplace("pruneheight", to64(prune_height(pruned_height)));
 
     // A deployment is active if flagged in the top confirmed header context.
     network::rpc::object_t soft_forks{};
