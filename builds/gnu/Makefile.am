@@ -499,6 +499,7 @@ console_bs_LDADD = \
     ${src_libbitcoin_server_la_LIBADD}
 
 console_bs_SOURCES = \
+    ${srcdir}/../../console/baseline.cpp \
     ${srcdir}/../../console/executor.cpp \
     ${srcdir}/../../console/executor_commands.cpp \
     ${srcdir}/../../console/executor_daemon.cpp \

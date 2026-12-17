@@ -102,6 +102,12 @@
     <ClCompile Include="..\..\..\..\console\embedded\native_css.cpp" />
     <ClCompile Include="..\..\..\..\console\embedded\native_ecma.cpp" />
     <ClCompile Include="..\..\..\..\console\embedded\native_html.cpp" />
+    <ClCompile Include="..\..\..\..\console\baseline.cpp">
+      <EnableEnhancedInstructionSet>NotSet</EnableEnhancedInstructionSet>
+      <PreprocessorDefinitions Condition="'$(PlatformToolset)' != 'ClangCL' And '$(Option-arch)' == 'AdvancedVectorExtensions'">__AVX__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(PlatformToolset)' != 'ClangCL' And '$(Option-arch)' == 'AdvancedVectorExtensions2'">__AVX__;__AVX2__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions Condition="'$(PlatformToolset)' != 'ClangCL' And '$(Option-arch)' == 'AdvancedVectorExtensions512'">__AVX__;__AVX2__;__AVX512F__;__AVX512BW__;__AVX512CD__;__AVX512DQ__;__AVX512VL__;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\console\executor.cpp" />
     <ClCompile Include="..\..\..\..\console\executor_commands.cpp" />
     <ClCompile Include="..\..\..\..\console\executor_daemon.cpp" />

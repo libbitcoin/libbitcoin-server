@@ -126,6 +126,9 @@
     <ClCompile Include="..\..\..\..\console\embedded\native_html.cpp">
       <Filter>src\embedded</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\..\..\console\baseline.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\console\executor.cpp">
       <Filter>src</Filter>
     </ClCompile>
