@@ -102,6 +102,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="..\..\..\..\console\baseline.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\..\..\console\embedded\admin_css.cpp">
       <Filter>src\embedded</Filter>
     </ClCompile>
