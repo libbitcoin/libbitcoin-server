@@ -380,13 +380,21 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__version_1_2_verbose__exp
 
 // blockchain.transaction.get_merkle
 
-BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get_merkle__insufficient_version__wrong_version)
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get_merkle__v1_0_genesis_coinbase__expected)
 {
-    BC_REQUIRE(handshake(electrum::version::v1_3));
+    BC_REQUIRE(handshake(electrum::version::v1_0));
 
-    const auto response = get(R"({"id":100,"method":"blockchain.transaction.get_merkle","params":["",0]})" "\n");
-    REQUIRE_NO_THROW_TRUE(response.at("error").as_object().at("code").is_int64());
-    BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), wrong_version.value());
+    const auto& coinbase = *test::genesis.transactions_ptr()->front();
+    const auto tx_hash = encode_hash(coinbase.hash(false));
+    constexpr auto request = R"({{"id":100,"method":"blockchain.transaction.get_merkle","params":["{}",0]}})" "\n";
+    const auto response = get(std::format(request, tx_hash));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_object());
+
+    const auto& result = response.at("result").as_object();
+    BC_REQUIRE_EQUAL(result.at("block_height").as_int64(), 0);
+    BC_REQUIRE_EQUAL(result.at("pos").as_int64(), 0);
+    BC_REQUIRE(result.at("merkle").as_array().empty());
 }
 
 BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get_merkle__empty_hash__invalid_argument)
