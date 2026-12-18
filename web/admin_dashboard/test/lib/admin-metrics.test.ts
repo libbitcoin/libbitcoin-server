@@ -121,3 +121,19 @@ test('admin_metrics__record__failed_poll__resets_rates', () => {
   tracker.record(null, 2_500, host);
   expect(tracker.record(metrics(6_000, 3, 12), 5_000, host).get('metrics:bytes-sent')).toBeNull();
 });
+
+test('selectors match samples across families and reject ambiguous labels only for gauges', () => {
+  const snapshot = parseMetrics(families([
+    ['bs_connections', { service: 'native' }, 3],
+    ['bs_connections', { service: 'admin' }, 2],
+  ]));
+  snapshot.push({
+    name: 'other',
+    type: 'gauge',
+    samples: [{ name: 'bs_connections', labels: { service: 'native' }, value: 1 }],
+  });
+  const points = new AdminMetricsTracker().record(snapshot, 0);
+  expect(points.get('metrics:connections-native')).toBeNull();
+  expect(points.get('metrics:connections-admin')).toBe(2);
+  expect(points.get('metrics:connections')).toBe(6);
+});

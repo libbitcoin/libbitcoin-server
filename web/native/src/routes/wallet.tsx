@@ -27,7 +27,7 @@ import {
   loadSatoshis,
   saveSatoshis,
   setUnits,
-  inSatoshiUnits,
+  accountKey,
   loadWalletSatoshis,
   saveWalletSatoshis,
   loadAccounts,
@@ -243,6 +243,9 @@ export function WalletPage() {
     setAccounts((current) => current.filter((account) => account !== descriptor));
   });
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
+  const satoshiKeys = useMemo(() => new Set(satoshis.map((account) => accountKey(account))), [satoshis]);
+  const collapsedKeys = useMemo(() => new Set(collapsed), [collapsed]);
+  const refusedKeys = useMemo(() => new Set(refused), [refused]);
   useEffect(() => {
     saveAccounts(accounts);
   }, [accounts]);
@@ -337,15 +340,15 @@ export function WalletPage() {
           key={descriptor}
           descriptor={descriptor}
           account={opened[descriptor]}
-          refused={refused.includes(descriptor)}
+          refused={refusedKeys.has(descriptor)}
           load={load(descriptor)}
           unit={unit}
-          inSatoshis={inSatoshiUnits(satoshis, descriptor)}
+          inSatoshis={satoshiKeys.has(accountKey(descriptor))}
           onUnit={() => {
-            setSatoshis(setUnits(satoshis, [descriptor], !inSatoshiUnits(satoshis, descriptor)));
+            setSatoshis(setUnits(satoshis, [descriptor], !satoshiKeys.has(accountKey(descriptor))));
           }}
           linked
-          collapsed={collapsed.includes(descriptor)}
+          collapsed={collapsedKeys.has(descriptor)}
           onToggle={() => {
             setCollapsed(toggleItem(collapsed, descriptor));
           }}

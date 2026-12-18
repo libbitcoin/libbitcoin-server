@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useMemo, useState, type PointerEvent } from 'react';
 import { CHART_COLORS } from '@/lib/chart-config';
-import { ago, axisRate, gridStep } from '@/lib/mining/axis';
+import { hashrateAxes, useChartWidth } from './hashrate-chart';
 import { FLEET, OTHER, type FleetSeries } from '@/lib/mining/fleet';
 import { formatHashrate } from '@/lib/mining/format';
 
 const HEIGHT = 260;
 const LEFT = 72;
-const RIGHT = 12;
 const TOP = 12;
 const BOTTOM = 24;
 
@@ -39,6 +38,41 @@ export function PinIcon({ size = 16 }: { size?: number }) {
   );
 }
 
+function fleetPlot(series: FleetSeries, width: number, span: number, stacked: boolean, showFleet: boolean) {
+  const { times, bands, total } = series;
+  const end = times.at(-1) ?? 0;
+  const start = end - span * 1000;
+  const first = Math.max(0, times.findIndex((time) => time >= start));
+  const shown = times.slice(first);
+  const sums = total.slice(first);
+  let peak = 0;
+  if (stacked || showFleet) for (const rate of sums) peak = Math.max(peak, rate);
+
+  // Adjacent stacked bands share a boundary. Line mode shares the zero baseline.
+  let below = shown.map(() => 0);
+  const layers = bands.map(({ key, slot, rates }) => {
+    const lower = below;
+    const upper = rates.slice(first);
+    for (let i = 0; i < upper.length; i += 1) {
+      upper[i] = lower[i] + upper[i];
+      peak = Math.max(peak, upper[i]);
+    }
+    if (stacked) below = upper;
+    return { key, slot, lower, upper, path: '' };
+  });
+
+  const axes = hashrateAxes(width, HEIGHT, span, end, peak, shown.length > 0);
+  const xs = shown.map((time) => axes.x(time).toFixed(1));
+  const points = (values: readonly number[]) =>
+    values.map((value, index) => `${xs[index]},${axes.y(value).toFixed(1)}`);
+  const line = (values: readonly number[]) => (values.length > 1 ? `M${points(values).join('L')}` : '');
+  for (const layer of layers) {
+    layer.path = line(layer.upper);
+    if (stacked && layer.path) layer.path += `L${points(layer.lower).reverse().join('L')}Z`;
+  }
+  return { ...axes, shown, sums, layers, fleetLine: showFleet ? line(sums) : '' };
+}
+
 // The hash rate of the fleet over the span (seconds) ending at its last
 // sample: the colored rigs and other stacked (or as lines), their sum the
 // fleet. The rig list is its legend: hovering a band highlights it there.
@@ -57,65 +91,16 @@ export function FleetChart({
   onFocus: (key: string | null) => void;
   span?: number;
 }) {
-  const frame = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const { frame, width } = useChartWidth();
   const [hover, setHover] = useState<number | null>(null);
   const [stacked, setStacked] = useState(true);
 
-  useEffect(() => {
-    const element = frame.current;
-    if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      setWidth(entry.contentRect.width);
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-    };
-  }, []);
-
-  const { times, bands, total, others } = series;
-  const end = times.at(-1) ?? 0;
-  const start = end - span * 1000;
-  const first = Math.max(0, times.findIndex((time) => time >= start));
-  const shown = times.slice(first);
   const showFleet = !hidden.has(FLEET);
-
-  // Stacked bands bottom to top, each with its lower and upper edge.
-  const layers: { key: string; slot?: number; lower: number[]; upper: number[] }[] = [];
-  const below = shown.map(() => 0);
-  for (const band of bands) {
-    const rates = band.rates.slice(first);
-    const lower = stacked ? [...below] : shown.map(() => 0);
-    const upper = rates.map((rate, index) => lower[index] + rate);
-    if (stacked) upper.forEach((value, index) => (below[index] = value));
-    layers.push({ key: band.key, slot: band.slot, lower, upper });
-  }
-
-  const sums = total.slice(first);
-  const peak = Math.max(
-    0,
-    ...(stacked || showFleet ? sums : []),
-    ...layers.flatMap((layer) => layer.upper)
+  const { shown, sums, layers, fleetLine, gridLines, x, base, plot, start, top } = useMemo(
+    () => fleetPlot(series, width, span, stacked, showFleet),
+    [series, width, span, stacked, showFleet]
   );
-  const unit = peak > 0 ? gridStep(peak) : 1;
-  const top = Math.max(unit, Math.ceil((peak * 1.05) / unit) * unit);
-  const plot = Math.max(0, width - LEFT - RIGHT);
-  const x = (time: number) => LEFT + ((time - start) / (span * 1000)) * plot;
-  const y = (rate: number) => TOP + (1 - rate / top) * (HEIGHT - TOP - BOTTOM);
-  const base = y(0);
-  const points = (values: readonly number[]) =>
-    values.map((value, index) => `${x(shown[index]).toFixed(1)},${y(value).toFixed(1)}`);
-  const line = (values: readonly number[]) => (values.length > 1 ? `M${points(values).join('L')}` : '');
-  const area = (lower: readonly number[], upper: readonly number[]) =>
-    upper.length > 1 ? `${line(upper)}L${points(lower).reverse().join('L')}Z` : '';
-
-  const grid = Array.from({ length: Math.round(top / unit) + 1 }, (_, index) => index * unit);
-  const every = span <= 300 ? 60 : 300;
-  const ticks =
-    plot < 420
-      ? [span, span / 2, 0]
-      : Array.from({ length: Math.floor(span / every) + 1 }, (_, index) => span - index * every);
+  const { others } = series;
   const faded = (key: string) => focus !== null && focus !== key;
   const name = (key: string) => (key === OTHER ? `Other (${String(others)})` : (names.get(key) ?? key));
 
@@ -181,44 +166,12 @@ export function FleetChart({
               onFocus(null);
             }}
           >
-            {grid.map((rate) => (
-              <g key={rate}>
-                <line
-                  x1={LEFT}
-                  x2={width - RIGHT}
-                  y1={y(rate)}
-                  y2={y(rate)}
-                  className="stroke-textMuted"
-                  strokeOpacity={rate === 0 ? 0.35 : 0.12}
-                  strokeWidth={1}
-                />
-                <text
-                  x={LEFT - 8}
-                  y={y(rate)}
-                  textAnchor="end"
-                  dominantBaseline="middle"
-                  className="fill-textMuted text-[11px] tabular-nums"
-                >
-                  {shown.length > 0 ? axisRate(rate) : ''}
-                </text>
-              </g>
-            ))}
-            {ticks.map((seconds) => (
-              <text
-                key={seconds}
-                x={x(end - seconds * 1000)}
-                y={HEIGHT - 6}
-                textAnchor={seconds === span ? 'start' : seconds === 0 ? 'end' : 'middle'}
-                className="fill-textMuted text-[11px] tabular-nums"
-              >
-                {ago(seconds)}
-              </text>
-            ))}
+            {gridLines}
             {stacked &&
               layers.map((layer) => (
                 <path
                   key={`area-${layer.key}`}
-                  d={area(layer.lower, layer.upper)}
+                  d={layer.path}
                   fill={bandColor(layer.slot)}
                   fillOpacity={faded(layer.key) ? 0.06 : layer.slot === undefined ? 0.2 : 0.3}
                 />
@@ -227,7 +180,7 @@ export function FleetChart({
               layers.map((layer) => (
                 <path
                   key={`line-${layer.key}`}
-                  d={line(layer.upper)}
+                  d={layer.path}
                   fill="none"
                   stroke={bandColor(layer.slot)}
                   strokeOpacity={faded(layer.key) ? 0.2 : 1}
@@ -238,7 +191,7 @@ export function FleetChart({
               ))}
             {showFleet && (
               <path
-                d={line(sums)}
+                d={fleetLine}
                 fill="none"
                 className="stroke-textPrimary"
                 strokeOpacity={focus === null ? 1 : 0.5}

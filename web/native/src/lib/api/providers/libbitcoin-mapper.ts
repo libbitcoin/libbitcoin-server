@@ -80,20 +80,17 @@ export function bitsToDifficulty(bits?: number): number | undefined {
   const mantissa = bits & 0x007fffff;
   if (mantissa === 0 || exponent < 3) return undefined;
   const target = BigInt(mantissa) * (1n << BigInt(8 * (exponent - 3)));
-  if (target === 0n) return undefined;
   const ratio = Number(MAX_TARGET) / Number(target);
   return Number.isFinite(ratio) ? ratio : undefined;
 }
 
-function parseBracketedList(value?: string): string[] | undefined {
+function parseWitness(value?: string): string[] | undefined {
   if (!value) return undefined;
-  const matches = [...value.matchAll(/\[([^\]]*)\]/g)].map((m) => m[1]);
-  if (matches.length > 0) return matches;
-  return [value];
+  const items = Array.from(value.matchAll(/\[([^\]]*)\]/g), (match) => match[1]);
+  return items.length > 0 ? items : [value];
 }
 
-function mapScriptType(script: string): string | undefined {
-  const lower = script.toLowerCase();
+function mapScriptType(lower: string): string | undefined {
   if (lower.includes('dup hash160') && lower.includes('equalverify checksig')) return 'p2pkh';
   if (lower.startsWith('hash160') && lower.includes('equal')) return 'p2sh';
   if (lower.startsWith('zero [')) {
@@ -142,7 +139,7 @@ function decodeScriptAddress(
   if (p2tr) return { address: encodeSegwit(params.hrp, 1, p2tr[1]), type: 'p2tr' };
   const p2mr = lower.match(/^2 \[([0-9a-f]{64})\]/);
   if (p2mr) return { address: encodeSegwit(params.hrp, 2, p2mr[1]), type: 'p2mr' };
-  return { type: mapScriptType(script) };
+  return { type: mapScriptType(lower) };
 }
 
 export function outputAddresses(tx: TxResponse, params: NetworkParams): string[] {
@@ -158,7 +155,7 @@ export function addressToScript(
   try {
     const decoded = base58c.decode(address);
     const version = decoded[0];
-    const hash = bytesToHex(decoded.slice(1));
+    const hash = bytesToHex(decoded.subarray(1));
     if (hash.length === 40 && version === params.p2pkh)
       return { scriptHex: `76a914${hash}88ac`, type: 'p2pkh' };
     if (hash.length === 40 && version === params.p2sh)
@@ -169,43 +166,20 @@ export function addressToScript(
 
   // Segwit (bech32 / bech32m)
   const candidate = address.toLowerCase();
-  const bechIndex = candidate.indexOf('1');
-  if (bechIndex > 0 && candidate.startsWith(`${params.hrp}1`)) {
-    const bechCandidate = candidate as `${string}1${string}`;
-    const decode = (decoder: typeof bech32) => {
-      try {
-        return decoder.decode(bechCandidate, 90);
-      } catch {
-        return null;
-      }
-    };
-
-    const decodedV0 = decode(bech32);
-    if (decodedV0 && decodedV0.prefix === params.hrp) {
-      const version = decodedV0.words[0];
-      const program = bech32.fromWords(decodedV0.words.slice(1));
-      const progHex = bytesToHex(program);
-      const pushLen = program.length.toString(16).padStart(2, '0');
-      if (version === 0 && (program.length === 20 || program.length === 32)) {
-        return {
-          scriptHex: `00${pushLen}${progHex}`,
-          type: program.length === 20 ? 'p2wpkh' : 'p2wsh',
-        };
-      }
+  if (candidate.indexOf('1') <= 0 || !candidate.startsWith(`${params.hrp}1`)) return null;
+  for (const codec of [bech32, bech32m]) {
+    const decoded = codec.decodeUnsafe(candidate, 90);
+    if (!decoded || decoded.prefix !== params.hrp) continue;
+    const [version, ...words] = decoded.words;
+    const program = codec.fromWords(words);
+    const hex = bytesToHex(program);
+    if (codec === bech32 && version === 0) {
+      if (program.length === 20) return { scriptHex: `0014${hex}`, type: 'p2wpkh' };
+      if (program.length === 32) return { scriptHex: `0020${hex}`, type: 'p2wsh' };
     }
-
-    const decodedV1 = decode(bech32m);
-    if (decodedV1 && decodedV1.prefix === params.hrp) {
-      const version = decodedV1.words[0];
-      const program = bech32m.fromWords(decodedV1.words.slice(1));
-      const progHex = bytesToHex(program);
-      const pushLen = program.length.toString(16).padStart(2, '0');
-      if (version === 1 && program.length === 32) {
-        return { scriptHex: `51${pushLen}${progHex}`, type: 'p2tr' };
-      }
-      if (version === 2 && program.length === 32) {
-        return { scriptHex: `52${pushLen}${progHex}`, type: 'p2mr' };
-      }
+    if (codec === bech32m && program.length === 32) {
+      if (version === 1) return { scriptHex: `5120${hex}`, type: 'p2tr' };
+      if (version === 2) return { scriptHex: `5220${hex}`, type: 'p2mr' };
     }
   }
 
@@ -226,8 +200,8 @@ export function scriptHashFromAddress(
   const script = addressToScript(address, params);
   if (!script) return null;
   const digest = sha256(hexToBytes(script.scriptHex));
-  const reversed = Uint8Array.from(digest).reverse(); // libbitcoin expects reversed hash
-  return { hash: bytesToHex(reversed), type: script.type };
+  // Libbitcoin expects the hash in reverse byte order.
+  return { hash: bytesToHex(digest.reverse()), type: script.type };
 }
 
 export function toBlockSummary(header: BlockHeaderResponse, txCount?: number): BlockSummary {
@@ -243,11 +217,6 @@ export function toBlockSummary(header: BlockHeaderResponse, txCount?: number): B
   };
 }
 
-function parseWitness(value?: string) {
-  const parsed = parseBracketedList(value);
-  return parsed && parsed.length > 0 ? parsed : undefined;
-}
-
 function mapInput(
   input: TxInputResponse,
   prevout: TxOutputResponse | null | undefined,
@@ -255,18 +224,14 @@ function mapInput(
   index: number
 ): TransactionInput {
   const isCoinbase = /^0{64}$/u.test(input.point.hash);
-  const decoded = prevout
-    ? decodeScriptAddress(prevout.script, params)
-    : { address: undefined, type: undefined };
-  const prevoutValue = prevout ? prevout.value : undefined;
-  const prevoutScript = prevout ? prevout.script : undefined;
+  const decoded = prevout ? decodeScriptAddress(prevout.script, params) : undefined;
   return {
     index,
     prevTxId: isCoinbase ? undefined : input.point.hash,
     prevOutputIndex: isCoinbase ? undefined : input.point.index,
-    address: decoded.address,
-    valueSats: prevoutValue,
-    scriptType: decoded.type ?? mapScriptType(prevoutScript ?? input.script),
+    address: decoded?.address,
+    valueSats: prevout?.value,
+    scriptType: decoded ? decoded.type : mapScriptType(input.script.toLowerCase()),
     isCoinbase,
     script: input.script === '' ? { hex: '' } : { mnemonic: input.script },
     witness: parseWitness(input.witness),
@@ -280,16 +245,14 @@ export function mapPrunedInput(
   params: NetworkParams,
   index: number
 ): TransactionInput {
-  const decoded = prevout
-    ? decodeScriptAddress(prevout.script, params)
-    : { address: undefined, type: undefined };
+  const decoded = prevout ? decodeScriptAddress(prevout.script, params) : undefined;
   return {
     index,
     prevTxId: input.point.hash,
     prevOutputIndex: input.point.index,
-    address: decoded.address,
+    address: decoded?.address,
     valueSats: prevout?.value,
-    scriptType: decoded.type,
+    scriptType: decoded?.type,
     isCoinbase: false,
     sequence: input.sequence,
     pruned: true,
@@ -306,7 +269,7 @@ export function mapOutput(
     index,
     address: decoded.address,
     valueSats: output.value,
-    scriptType: decoded.type ?? mapScriptType(output.script),
+    scriptType: decoded.type,
     spent: undefined,
     script: output.script === '' ? { hex: '' } : { mnemonic: output.script },
   };

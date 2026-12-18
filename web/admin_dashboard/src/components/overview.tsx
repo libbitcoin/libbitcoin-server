@@ -1,6 +1,6 @@
 import { ErrorPanel } from './error-notice';
-import { Fragment, useMemo, type ReactNode } from 'react';
-import { coinOf, describePrefix } from '@/lib/wallet-prefixes';
+import { Fragment, memo, useMemo, type ReactNode } from 'react';
+import { coinOf, describePrefix, type Coin } from '@/lib/wallet-prefixes';
 import { pathOf } from '@/lib/dashboard-view';
 import { toWebSocketUrl, type EndpointConfiguration } from '@/lib/endpoints';
 import {
@@ -16,8 +16,8 @@ import { eventSignalId } from '@/lib/signal-catalog';
 import { type ChainSync, SYNC_PROGRESS_HIDE_THRESHOLD_BLOCKS } from '@/lib/sync-status';
 import type { NativeTelemetry } from '@/lib/use-telemetry';
 import { averageRate, nextBlockRate } from '@/lib/pool-rates';
-import { serverIdentity, type AdminMetricsState } from '@/lib/admin-metrics';
-import { POOL_STALE_AFTER_MS, type NativeFees } from '@/lib/native-contract';
+import { serverIdentity, type AdminHost, type AdminMetricsState } from '@/lib/admin-metrics';
+import { POOL_STALE_AFTER_MS, type NativeConfiguration, type NativeFees } from '@/lib/native-contract';
 import { PAGE_TITLE } from '@/lib/styles';
 import { MetricIcon, MetricItem } from './metric-item';
 import { NodeSyncProgress } from './node-sync-progress';
@@ -103,7 +103,6 @@ export function Overview({
     : pooling
       ? 'Waiting for pool data'
       : 'Not pooling';
-  const coin = coinOf(configuration?.forks ?? []);
   // Admin and native share one socket when their endpoints match.
   const shared = endpoints.adminUrl === endpoints.nativeUrl;
   const connection = combineStatus(adminStatus, native.status, shared);
@@ -287,165 +286,150 @@ export function Overview({
           </div>
         </div>
 
-        <div className="border-accent/30 bg-surface/80 rounded-2xl border">
-          <header className="border-accentSecondary/20 border-b px-5 py-4">
-            <h2 className="text-accent text-lg font-semibold">
-              <ExplorerLink explorer={explorer} path="/v1/configuration">Native configuration</ExplorerLink>
-            </h2>
-          </header>
-          {configuration ? (
-            <div className="space-y-4 p-5 text-sm">
-              {host && (
-                <ConfigGroup title="Host">
-                  <Values
-                    items={[
-                      ['Logical cores', formatInteger(host.cores)],
-                      ['Physical memory', formatCapacity(host.memory, true)],
-                      ['Database volume', host.disk === null ? 'Unknown' : formatCapacity(host.disk, false)],
-                    ]}
-                  />
-                </ConfigGroup>
-              )}
-              <ConfigGroup title="Store configuration">
-                <Flags
-                  items={[
-                    ['Address index', configuration.store.address],
-                    ['Client filters index', configuration.store.filter],
-                    ['Silent payments index', configuration.store.silent !== null],
-                    ['Turbo', configuration.store.turbo],
-                  ]}
-                />
-                <Values
-                  items={[
-                    [
-                      'Silent payments from',
-                      configuration.store.silent === null
-                        ? 'Not indexed'
-                        : formatInteger(configuration.store.silent),
-                    ],
-                  ]}
-                />
-              </ConfigGroup>
-              <ConfigGroup title="Node services">
-                <Flags
-                  items={[
-                    ['Blocks', configuration.node.blocks],
-                    ['Limited', configuration.node.limited],
-                    ['Witness', configuration.node.witness],
-                    ['Filters', configuration.node.filters],
-                    ['Privacy', configuration.node.privacy],
-                  ]}
-                />
-                <Values
-                  items={[
-                    [
-                      'Inputs pruned below',
-                      configuration.store.pruned > 0
-                        ? formatInteger(configuration.store.pruned)
-                        : 'Not pruned',
-                    ],
-                  ]}
-                />
-              </ConfigGroup>
-              {configuration.network && (
-                <ConfigGroup title="Peer protocol">
-                  <Flags
-                    items={[
-                      ['Relay', configuration.network.relay],
-                      ['Compact', configuration.network.compact],
-                      ['Address', configuration.network.address],
-                      ['Witness tx', configuration.network.witness_tx],
-                      ['Memory pool', configuration.network.memory_pool],
-                      ['Not found', configuration.network.not_found],
-                      ['Reject', configuration.network.reject],
-                      ['Alert', configuration.network.alert],
-                    ]}
-                  />
-                  <Values
-                    items={[
-                      ['Protocol minimum', String(configuration.network.protocol_minimum)],
-                      ['Protocol maximum', String(configuration.network.protocol_maximum)],
-                    ]}
-                  />
-                </ConfigGroup>
-              )}
-              {configuration.prefix && (
-                <ConfigGroup title="Prefix">
-                  <Values
-                    items={[
-                      [
-                        'P2PKH version',
-                        String(configuration.prefix.p2kh),
-                        describePrefix(coin, 'p2kh', configuration.prefix.p2kh),
-                      ],
-                      [
-                        'P2SH version',
-                        String(configuration.prefix.p2sh),
-                        describePrefix(coin, 'p2sh', configuration.prefix.p2sh),
-                      ],
-                      [
-                        'WIF version',
-                        String(configuration.prefix.wif),
-                        describePrefix(coin, 'wif', configuration.prefix.wif),
-                      ],
-                      [
-                        'Witness prefix',
-                        configuration.prefix.witness,
-                        describePrefix(coin, 'witness', configuration.prefix.witness),
-                      ],
-                      [
-                        'Silent prefix',
-                        configuration.prefix.silent,
-                        describePrefix(coin, 'silent', configuration.prefix.silent),
-                      ],
-                      [
-                        'Silent scan prefix',
-                        configuration.prefix.silent_scan,
-                        describePrefix(coin, 'silentScan', configuration.prefix.silent_scan),
-                      ],
-                      [
-                        'Silent spend prefix',
-                        configuration.prefix.silent_spend,
-                        describePrefix(coin, 'silentSpend', configuration.prefix.silent_spend),
-                      ],
-                      [
-                        'HD private',
-                        toHex32(configuration.prefix.hd_private),
-                        describePrefix(coin, 'hdPrivate', configuration.prefix.hd_private),
-                      ],
-                      [
-                        'HD public',
-                        toHex32(configuration.prefix.hd_public),
-                        describePrefix(coin, 'hdPublic', configuration.prefix.hd_public),
-                      ],
-                    ]}
-                  />
-                </ConfigGroup>
-              )}
-              <ConfigGroup title="Configured forks">
-                <div className="flex flex-wrap gap-1.5">
-                  {configuration.forks.map((fork) => (
-                    <span
-                      key={fork}
-                      className="text-textPrimary bg-accentSecondary/15 rounded-full px-2 py-0.5 font-mono text-xs"
-                    >
-                      {fork}
-                    </span>
-                  ))}
-                </div>
-              </ConfigGroup>
-            </div>
-          ) : (
-            <p className="text-textMuted px-5 py-10 text-center text-sm">
-              Waiting for native configuration.
-            </p>
-          )}
-        </div>
+        <ConfigurationPanel configuration={configuration} host={host} explorer={explorer} />
       </section>
-
     </div>
   );
 }
+
+function prefixRows(coin: Coin, prefix: NonNullable<NativeConfiguration['prefix']>) {
+  const row = (label: string, key: Parameters<typeof describePrefix>[1], value: string | number) => {
+    const text = typeof value === 'number' && (key === 'hdPrivate' || key === 'hdPublic')
+      ? toHex32(value)
+      : String(value);
+    return [label, text, describePrefix(coin, key, value)] as const;
+  };
+  return [
+    row('P2PKH version', 'p2kh', prefix.p2kh),
+    row('P2SH version', 'p2sh', prefix.p2sh),
+    row('WIF version', 'wif', prefix.wif),
+    row('Witness prefix', 'witness', prefix.witness),
+    row('Silent prefix', 'silent', prefix.silent),
+    row('Silent scan prefix', 'silentScan', prefix.silent_scan),
+    row('Silent spend prefix', 'silentSpend', prefix.silent_spend),
+    row('HD private', 'hdPrivate', prefix.hd_private),
+    row('HD public', 'hdPublic', prefix.hd_public),
+  ];
+}
+
+const ConfigurationPanel = memo(function ConfigurationPanel({
+  configuration,
+  host,
+  explorer,
+}: {
+  configuration: NativeTelemetry['configuration'];
+  host: AdminHost | null;
+  explorer: string | undefined;
+}) {
+  return (
+    <div className="border-accent/30 bg-surface/80 rounded-2xl border">
+      <header className="border-accentSecondary/20 border-b px-5 py-4">
+        <h2 className="text-accent text-lg font-semibold">
+          <ExplorerLink explorer={explorer} path="/v1/configuration">Native configuration</ExplorerLink>
+        </h2>
+      </header>
+      {configuration ? (
+        <div className="space-y-4 p-5 text-sm">
+          {host && (
+            <ConfigGroup title="Host">
+              <Values
+                items={[
+                  ['Logical cores', formatInteger(host.cores)],
+                  ['Physical memory', formatCapacity(host.memory, true)],
+                  ['Database volume', host.disk === null ? 'Unknown' : formatCapacity(host.disk, false)],
+                ]}
+              />
+            </ConfigGroup>
+          )}
+          <ConfigGroup title="Store configuration">
+            <Flags
+              items={[
+                ['Address index', configuration.store.address],
+                ['Client filters index', configuration.store.filter],
+                ['Silent payments index', configuration.store.silent !== null],
+                ['Turbo', configuration.store.turbo],
+              ]}
+            />
+            <Values
+              items={[
+                [
+                  'Silent payments from',
+                  configuration.store.silent === null
+                    ? 'Not indexed'
+                    : formatInteger(configuration.store.silent),
+                ],
+              ]}
+            />
+          </ConfigGroup>
+          <ConfigGroup title="Node services">
+            <Flags
+              items={[
+                ['Blocks', configuration.node.blocks],
+                ['Limited', configuration.node.limited],
+                ['Witness', configuration.node.witness],
+                ['Filters', configuration.node.filters],
+                ['Privacy', configuration.node.privacy],
+              ]}
+            />
+            <Values
+              items={[
+                [
+                  'Inputs pruned below',
+                  configuration.store.pruned > 0
+                    ? formatInteger(configuration.store.pruned)
+                    : 'Not pruned',
+                ],
+              ]}
+            />
+          </ConfigGroup>
+          {configuration.network && (
+            <ConfigGroup title="Peer protocol">
+              <Flags
+                items={[
+                  ['Relay', configuration.network.relay],
+                  ['Compact', configuration.network.compact],
+                  ['Address', configuration.network.address],
+                  ['Witness tx', configuration.network.witness_tx],
+                  ['Memory pool', configuration.network.memory_pool],
+                  ['Not found', configuration.network.not_found],
+                  ['Reject', configuration.network.reject],
+                  ['Alert', configuration.network.alert],
+                ]}
+              />
+              <Values
+                items={[
+                  ['Protocol minimum', String(configuration.network.protocol_minimum)],
+                  ['Protocol maximum', String(configuration.network.protocol_maximum)],
+                ]}
+              />
+            </ConfigGroup>
+          )}
+          {configuration.prefix && (
+            <ConfigGroup title="Prefix">
+              <Values items={prefixRows(coinOf(configuration.forks), configuration.prefix)} />
+            </ConfigGroup>
+          )}
+          <ConfigGroup title="Configured forks">
+            <div className="flex flex-wrap gap-1.5">
+              {configuration.forks.map((fork) => (
+                <span
+                  key={fork}
+                  className="text-textPrimary bg-accentSecondary/15 rounded-full px-2 py-0.5 font-mono text-xs"
+                >
+                  {fork}
+                </span>
+              ))}
+            </div>
+          </ConfigGroup>
+        </div>
+      ) : (
+        <p className="text-textMuted px-5 py-10 text-center text-sm">
+          Waiting for native configuration.
+        </p>
+      )}
+    </div>
+  );
+});
 
 const startFormatter = new Intl.DateTimeFormat(undefined, {
   dateStyle: 'medium',

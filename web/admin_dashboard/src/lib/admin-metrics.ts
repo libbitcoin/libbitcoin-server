@@ -1,6 +1,6 @@
 import { errorText } from './error-text';
 import { z } from 'zod';
-import { parseMetrics, sampleKey, type MetricFamily } from './metric-families';
+import { parseMetrics, sampleKey, type MetricFamily, type MetricSample } from './metric-families';
 import { SocketQueryError, socketQuery } from './socket-query';
 
 export const ADMIN_METRICS_RETRY_MS = 10_000;
@@ -104,20 +104,20 @@ function peerChange(
 const DIRECTIONS = ['inbound', 'outbound', 'manual'] as const;
 
 const CLOSE_REASONS = [
-  ['peer_disconnect', 'peer disconnect'],
-  ['service_stopped', 'service stopped'],
-  ['timeout', 'timeout'],
-  ['protocol_violation', 'protocol violation'],
-  ['version', 'version'],
-  ['connect', 'connect'],
-  ['other_network', 'other network'],
-  ['slow', 'slow'],
-  ['stalled', 'stalled'],
-  ['exhausted', 'exhausted'],
-  ['other_node', 'other node'],
-  ['consensus', 'consensus'],
-  ['store', 'store'],
-  ['other', 'other'],
+  'peer_disconnect',
+  'service_stopped',
+  'timeout',
+  'protocol_violation',
+  'version',
+  'connect',
+  'other_network',
+  'slow',
+  'stalled',
+  'exhausted',
+  'other_node',
+  'consensus',
+  'store',
+  'other',
 ] as const;
 
 const NETWORKS = ['ipv4', 'ipv6', 'onion', 'i2p', 'cjdns'] as const;
@@ -338,15 +338,16 @@ export const ADMIN_METRIC_SIGNALS: readonly AdminMetricSignal[] = [
     'bs_channel_closed_total',
     'Peer channels closed since the previous poll, all reasons.'
   ),
-  ...CLOSE_REASONS.map(([reason, name]) =>
-    peerChange(
+  ...CLOSE_REASONS.map((reason) => {
+    const name = reason.replaceAll('_', ' ');
+    return peerChange(
       `metrics:peers-closed-${reason}`,
       `Peers closed (${name})`,
       'bs_channel_closed_total',
       `Peer channels closed since the previous poll for ${name}.`,
       { reason }
-    )
-  ),
+    );
+  }),
   ...NETWORKS.map((network) =>
     peerGauge(
       `metrics:addresses-${network}`,
@@ -387,13 +388,15 @@ export const ADMIN_METRIC_SIGNALS: readonly AdminMetricSignal[] = [
   })),
 ];
 
+const metricsById = new Map(ADMIN_METRIC_SIGNALS.map((signal) => [signal.id, signal]));
+
 /** The signal of the configured limit of a signal, if it has one. */
 export function adminMetricLimit(id: string): string | undefined {
-  return ADMIN_METRIC_SIGNALS.find((signal) => signal.id === id)?.limit;
+  return metricsById.get(id)?.limit;
 }
 
 export function adminMetricBase(id: string): AdminMetricBase | undefined {
-  return ADMIN_METRIC_SIGNALS.find((signal) => signal.id === id)?.base;
+  return metricsById.get(id)?.base;
 }
 
 // The percent of a host total, null where either is unknown.
@@ -419,6 +422,19 @@ export type AdminMetricsUpdate = 'snapshot' | 'push' | 'host';
 
 type MetricSelector = Pick<AdminMetricSignal, 'metric' | 'labels' | 'sum'>;
 
+// Index the snapshot once. A family may contain samples with different names.
+function samplesByName(families: readonly MetricFamily[]): Map<string, MetricSample[]> {
+  const index = new Map<string, MetricSample[]>();
+  for (const family of families) {
+    for (const sample of family.samples) {
+      const group = index.get(sample.name);
+      if (group) group.push(sample);
+      else index.set(sample.name, [sample]);
+    }
+  }
+  return index;
+}
+
 function labelsMatch(
   labels: Readonly<Record<string, string>>,
   expected: Readonly<Record<string, string>>
@@ -432,29 +448,30 @@ function labelsMatch(
 
 // One sample, or the sum of every sample of the metric. Null where absent,
 // ambiguous, negative or not finite.
-function read(families: readonly MetricFamily[], selector: MetricSelector): number | null {
-  const samples = families
-    .flatMap((family) => family.samples)
-    .filter(
-      (entry) =>
-        entry.name === selector.metric &&
-        (selector.sum === true || labelsMatch(entry.labels, selector.labels ?? {}))
-    );
-  if (samples.length === 0 || (selector.sum !== true && samples.length !== 1)) return null;
-  if (samples.some((entry) => !Number.isFinite(entry.value) || entry.value < 0)) return null;
-  return samples.reduce((total, entry) => total + entry.value, 0);
+function read(index: ReadonlyMap<string, MetricSample[]>, selector: MetricSelector): number | null {
+  const samples = index.get(selector.metric);
+  if (!samples) return null;
+  let value: number | null = null;
+  for (const sample of samples) {
+    if (!selector.sum) {
+      if (!labelsMatch(sample.labels, selector.labels ?? {})) continue;
+      if (value !== null) return null;
+    }
+    if (!Number.isFinite(sample.value) || sample.value < 0) return null;
+    value = (value ?? 0) + sample.value;
+  }
+  return value;
 }
 
 const PROCESS_START: MetricSelector = { metric: 'process_start_time_seconds' };
 
 /** Server identity from one metrics snapshot, independent of the dashboard session. */
 export function serverIdentity(families: readonly MetricFamily[]) {
-  const builds = families
-    .flatMap((family) => family.samples)
-    .filter((sample) => sample.name === 'bs_build_info');
-  const version = builds.length === 1 && builds[0].value === 1 ? builds[0].labels.version : null;
+  const index = samplesByName(families);
+  const builds = index.get('bs_build_info');
+  const version = builds?.length === 1 && builds[0].value === 1 ? builds[0].labels.version : null;
   const count = (selector: MetricSelector) => {
-    const value = read(families, selector);
+    const value = read(index, selector);
     return value !== null && Number.isSafeInteger(value) && value > 0 ? value : null;
   };
   const start = count(PROCESS_START);
@@ -479,30 +496,33 @@ export class AdminMetricsTracker {
     host: AdminHost | null = null,
     update: AdminMetricsUpdate = 'push'
   ): ReadonlyMap<string, number | null> {
+    const index = families && samplesByName(families);
+    const points = new Map<string, number | null>();
     // Host totals can arrive after the stream. Fill in the corresponding
     // gauges without sampling counters a second time.
-    if (update === 'host' && families && host) {
-      const gauges = new Map<string, number | null>();
+    if (update === 'host' && index && host) {
       for (const signal of ADMIN_METRIC_SIGNALS) {
         if (signal.base && !signal.rate)
-          gauges.set(signal.id, share(read(families, signal), host[signal.base]));
+          points.set(signal.id, share(read(index, signal), host[signal.base]));
       }
-      return gauges;
+      return points;
     }
-    const points = new Map<string, number | null>(ADMIN_METRIC_SIGNALS.map(({ id }) => [id, null]));
     // A snapshot can arrive just before the next scheduled notification.
     // Only consecutive notifications measure a collection interval.
     const previous = update === 'push' ? this.#previous : null;
     this.#previous = null;
-    if (families === null) return points;
-    const start = read(families, PROCESS_START);
+    if (!index) {
+      for (const { id } of ADMIN_METRIC_SIGNALS) points.set(id, null);
+      return points;
+    }
+    const start = read(index, PROCESS_START);
     const elapsed =
       previous !== null && previous.start === start && time > previous.time
         ? time - previous.time
         : null;
     const counters = new Map<string, number>();
     for (const signal of ADMIN_METRIC_SIGNALS) {
-      let value = read(families, signal);
+      let value = read(index, signal);
       if (signal.rate !== undefined && value !== null) {
         counters.set(signal.id, value);
         const before = elapsed === null ? undefined : previous?.counters.get(signal.id);
@@ -573,9 +593,11 @@ export function watchAdminMetrics(
   const ready = (families: MetricFamily[], update: 'snapshot' | 'push') => {
     latest = { status: 'ready', families, previous: previous ?? new Map(), host, time: now() };
     receive(latest, update);
-    previous = new Map(
-      families.flatMap((family) => family.samples.map((entry) => [sampleKey(entry), entry.value]))
-    );
+    const values = new Map<string, number>();
+    for (const family of families) {
+      for (const entry of family.samples) values.set(sampleKey(entry), entry.value);
+    }
+    previous = values;
   };
 
   const stopHost = scheduleRead(async (signal) => {

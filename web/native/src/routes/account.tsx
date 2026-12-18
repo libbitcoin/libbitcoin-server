@@ -43,7 +43,7 @@ export function AccountPage() {
   const [pageSatoshis, setPageSatoshis] = useWalletSatoshis();
   const inSatoshis = inSatoshiUnits(satoshis, descriptor);
   const toggleUnit = () => {
-    setSatoshis(setUnits(satoshis, [descriptor], !inSatoshiUnits(satoshis, descriptor)));
+    setSatoshis(setUnits(satoshis, [descriptor], !inSatoshis));
   };
   const navigate = useNavigate();
   const inWallet = useMemo(() => loadAccounts().some((item) => sameAccount(item, descriptor)), [descriptor]);

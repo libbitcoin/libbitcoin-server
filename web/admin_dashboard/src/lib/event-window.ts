@@ -1,6 +1,6 @@
 import { getEventDefinition, type EventCategory } from './admin-contract';
 import type { RecentEvent } from './live-metrics';
-import { STREAM_WINDOW_LIMIT } from './stream-window';
+import { streamWindow } from './stream-window';
 
 export interface EventQuery {
   search: string;
@@ -17,7 +17,7 @@ export interface EventWindow {
 
 export function selectEventWindow(events: readonly RecentEvent[], query: EventQuery): EventWindow {
   const search = query.search.trim().toLowerCase();
-  const matches = events.filter((event) => {
+  const accepts = (event: RecentEvent) => {
     const definition = getEventDefinition(event.event);
     return (
       (query.category === 'all' || definition.category === query.category) &&
@@ -26,13 +26,8 @@ export function selectEventWindow(events: readonly RecentEvent[], query: EventQu
         definition.label.toLowerCase().includes(search) ||
         String(event.value).includes(search))
     );
-  });
-  const requested = Number.isFinite(query.offset) ? Math.max(0, Math.floor(query.offset)) : 0;
-  const offset = Math.min(requested, Math.max(0, matches.length - STREAM_WINDOW_LIMIT));
-  return {
-    events: matches.slice(offset, offset + STREAM_WINDOW_LIMIT),
-    retained: events.length,
-    matched: matches.length,
-    offset,
   };
+  const filtered = query.category !== 'all' || search !== '';
+  const { rows, ...window } = streamWindow(events, query.offset, filtered ? accepts : undefined);
+  return { events: rows, ...window };
 }

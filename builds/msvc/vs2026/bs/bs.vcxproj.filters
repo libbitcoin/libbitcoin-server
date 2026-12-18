@@ -265,6 +265,9 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\sync-status-notifier.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\stream-history.tsx">
+      <Filter>web\admin_dashboard\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\components\telemetry-dashboard.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
@@ -486,6 +489,9 @@
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\vite.config.ts">
       <Filter>web\admin_dashboard</Filter>
+    </None>
+    <None Include="..\..\..\..\web\build.mjs">
+      <Filter>web</Filter>
     </None>
     <None Include="..\..\..\..\web\licenses.mjs">
       <Filter>web</Filter>
@@ -734,6 +740,9 @@
       <Filter>web\native\src\lib\utils</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\utils\block-line.ts">
+      <Filter>web\native\src\lib\utils</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\utils\canvas-scene.ts">
       <Filter>web\native\src\lib\utils</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\utils\clipboard.ts">

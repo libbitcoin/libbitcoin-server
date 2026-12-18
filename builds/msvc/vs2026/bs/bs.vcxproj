@@ -151,6 +151,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\settings.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\spinner.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\sync-status-notifier.tsx" />
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\stream-history.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\telemetry-dashboard.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\theme-select.tsx" />
     <None Include="..\..\..\..\web\admin_dashboard\src\components\time-series-chart.tsx" />
@@ -225,6 +226,7 @@
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.json" />
     <None Include="..\..\..\..\web\admin_dashboard\tsconfig.node.json" />
     <None Include="..\..\..\..\web\admin_dashboard\vite.config.ts" />
+    <None Include="..\..\..\..\web\build.mjs" />
     <None Include="..\..\..\..\web\licenses.mjs" />
     <None Include="..\..\..\..\web\native\index.html" />
     <None Include="..\..\..\..\web\native\package-lock.json" />
@@ -308,6 +310,7 @@
     <None Include="..\..\..\..\web\native\src\lib\theme.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\address.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\block-line.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\utils\canvas-scene.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\clipboard.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\coinbase.ts" />
     <None Include="..\..\..\..\web\native\src\lib\utils\dialog.ts" />

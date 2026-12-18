@@ -129,59 +129,49 @@ function tabStorage(): Storage | null {
   }
 }
 
-// The account descriptors opened in this tab.
+const descriptors = z.array(z.string());
+
+// These lists use the same tab lifetime and validation. A blocked store
+// or one invalid descriptor list leaves just that preference at its default.
+function loadList(key: string, storage: Storage | null): string[] {
+  try {
+    const value = storage?.getItem(key);
+    return value ? descriptors.parse(JSON.parse(value)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveList(key: string, list: readonly string[], storage: Storage | null): void {
+  try {
+    storage?.setItem(key, JSON.stringify(list));
+  } catch {
+    // The in-memory list is still usable if session storage is disabled.
+  }
+}
+
 export function loadAccounts(storage: Storage | null = tabStorage()): string[] {
-  try {
-    const parsed: unknown = JSON.parse(storage?.getItem(STORAGE_KEY) ?? '[]');
-    return z.array(z.string()).catch([]).parse(parsed);
-  } catch {
-    return [];
-  }
+  return loadList(STORAGE_KEY, storage);
 }
 
-// Keep the opened accounts for the life of this tab.
 export function saveAccounts(accounts: readonly string[], storage: Storage | null = tabStorage()): void {
-  try {
-    storage?.setItem(STORAGE_KEY, JSON.stringify(accounts));
-  } catch {
-    // Storage may be disabled; the accounts then reopen by hand.
-  }
+  saveList(STORAGE_KEY, accounts, storage);
 }
 
-// The account descriptors collapsed in this tab.
 export function loadCollapsed(storage: Storage | null = tabStorage()): string[] {
-  try {
-    const parsed: unknown = JSON.parse(storage?.getItem(COLLAPSED_KEY) ?? '[]');
-    return z.array(z.string()).catch([]).parse(parsed);
-  } catch {
-    return [];
-  }
+  return loadList(COLLAPSED_KEY, storage);
 }
 
 export function saveCollapsed(collapsed: readonly string[], storage: Storage | null = tabStorage()): void {
-  try {
-    storage?.setItem(COLLAPSED_KEY, JSON.stringify(collapsed));
-  } catch {
-    // Storage may be disabled; the accounts then reopen expanded.
-  }
+  saveList(COLLAPSED_KEY, collapsed, storage);
 }
 
-// The account descriptors shown in satoshis in this tab.
 export function loadSatoshis(storage: Storage | null = tabStorage()): string[] {
-  try {
-    const parsed: unknown = JSON.parse(storage?.getItem(SATOSHIS_KEY) ?? '[]');
-    return z.array(z.string()).catch([]).parse(parsed);
-  } catch {
-    return [];
-  }
+  return loadList(SATOSHIS_KEY, storage);
 }
 
 export function saveSatoshis(satoshis: readonly string[], storage: Storage | null = tabStorage()): void {
-  try {
-    storage?.setItem(SATOSHIS_KEY, JSON.stringify(satoshis));
-  } catch {
-    // Storage may be disabled; the accounts then reopen in the coin unit.
-  }
+  saveList(SATOSHIS_KEY, satoshis, storage);
 }
 
 // Whether the wallet balance is shown in satoshis in this tab.
@@ -203,13 +193,15 @@ export function saveWalletSatoshis(inSatoshis: boolean, storage: Storage | null 
 
 /** The satoshi-unit accounts with each of the given accounts set to one unit. */
 export function setUnits(satoshis: readonly string[], accounts: readonly string[], inSatoshis: boolean): string[] {
-  const others = satoshis.filter((item) => !accounts.some((account) => sameAccount(item, account)));
+  const changed = new Set(accounts.map((account) => accountKey(account)));
+  const others = satoshis.filter((item) => !changed.has(accountKey(item)));
   return inSatoshis ? [...others, ...accounts] : others;
 }
 
 /** Whether an account is among the satoshi-unit accounts, a checksum aside. */
 export function inSatoshiUnits(satoshis: readonly string[], account: string): boolean {
-  return satoshis.some((item) => sameAccount(item, account));
+  const key = accountKey(account);
+  return satoshis.some((item) => accountKey(item) === key);
 }
 
 /** The list with an item removed if present, else added. */
@@ -217,7 +209,6 @@ export function toggleItem(items: readonly string[], item: string): string[] {
   return items.includes(item) ? items.filter((other) => other !== item) : [...items, item];
 }
 
-// The native subscription target of an account descriptor.
 /** The descriptor of an account path below /v1/account/, its view aside. */
 export function linkedDescriptor(path: string): string {
   return path.replace(/\/(confirmed|unconfirmed|balance|subscribe)$/, '');
@@ -240,7 +231,7 @@ export const WALLET_ACCOUNTS = 'libbitcoin-wallet-accounts';
 
 const walletAccountsSchema = z.object({
   type: z.literal(WALLET_ACCOUNTS),
-  accounts: z.array(z.string()),
+  accounts: descriptors,
 });
 
 /** The account descriptors of a wallet accounts message, or null. */
@@ -252,23 +243,33 @@ export function postedAccounts(data: unknown): string[] | null {
 /** The accounts with each added descriptor not already among them appended. */
 export function addAccounts(accounts: readonly string[], added: readonly string[]): string[] {
   const next = [...accounts];
-  for (const account of added.map((item) => item.trim())) {
-    if (account && !next.some((item) => sameAccount(item, account))) next.push(account);
+  const known = new Set(accounts.map((account) => accountKey(account)));
+  for (const item of added) {
+    const account = item.trim();
+    const key = accountKey(account);
+    if (!account || known.has(key)) continue;
+    known.add(key);
+    next.push(account);
   }
   return next;
 }
 
-/** Whether two descriptors are the same account, a checksum aside. */
-export function sameAccount(left: string, right: string): boolean {
-  return left.split('#')[0] === right.split('#')[0];
+/** The descriptor without its optional checksum. */
+export function accountKey(descriptor: string): string {
+  const checksum = descriptor.indexOf('#');
+  return checksum === -1 ? descriptor : descriptor.slice(0, checksum);
 }
 
-/** A descriptor with each long key or address shortened, as an account name. */
+export function sameAccount(left: string, right: string): boolean {
+  return accountKey(left) === accountKey(right);
+}
+
 /** True if the descriptor is of a silent payment account (bip392). */
 export function isSilentAccount(descriptor: string): boolean {
   return descriptor.startsWith('sp(');
 }
 
+/** A descriptor with each long key or address shortened, as an account name. */
 export function accountName(descriptor: string): string {
   return descriptor.replace(/[A-Za-z0-9]{63,}/gu, (key) => `${key.slice(0, 8)}…${key.slice(-8)}`);
 }
@@ -492,6 +493,30 @@ interface Bound {
   txs: Set<string> | null;
 }
 
+// Consume a private work list in priority order. Normally the first item is
+// ready, so advance a cursor instead of shifting the rest of the array.
+// For a dependency cycle retain the original first-item fallback.
+function parentsFirst<T>(
+  pending: T[],
+  hash: (item: T) => string,
+  blocked: (item: T, remaining: ReadonlySet<string>) => boolean
+): T[] {
+  const remaining = new Set(pending.map((item) => hash(item)));
+  const ordered: T[] = [];
+  let first = 0;
+  while (first < pending.length) {
+    let ready = first;
+    while (ready < pending.length && blocked(pending[ready], remaining)) ready += 1;
+    if (ready === pending.length) ready = first;
+    const next = pending[ready];
+    if (ready === first) first += 1;
+    else pending.splice(ready, 1);
+    remaining.delete(hash(next));
+    ordered.push(next);
+  }
+  return ordered;
+}
+
 // The pending txs of the entries and conflicts, each after its pending
 // parents, with its value to the wallet.
 function pendingNodes(entries: readonly WalletEntry[], conflicts: readonly WalletConflict[]): PendingNode[] {
@@ -524,15 +549,9 @@ function pendingNodes(entries: readonly WalletEntry[], conflicts: readonly Walle
     conflicted: conflicted.has(hash),
   }));
 
-  const listed = new Set<string>();
-  const ordered: PendingNode[] = [];
-  while (pending.length > 0) {
-    const ready = pending.findIndex((node) => node.parents.every((parent) => listed.has(parent)));
-    const [next] = pending.splice(Math.max(ready, 0), 1);
-    listed.add(next.hash);
-    ordered.push(next);
-  }
-  return ordered;
+  return parentsFirst(pending, (node) => node.hash, (node, remaining) =>
+    node.parents.some((parent) => remaining.has(parent))
+  );
 }
 
 // The pending txs linked by spends or a spent coin, each group in order.
@@ -853,15 +872,9 @@ export function walletEntries(
 // Pending by arrival, each after its funders.
 function chronological(entries: readonly WalletEntry[]): WalletEntry[] {
   const pending = [...entries].sort((a, b) => a.tx.time - b.tx.time || a.tx.hash.localeCompare(b.tx.hash));
-  const unlisted = new Set(pending.map((entry) => entry.tx.hash));
-  const ordered: WalletEntry[] = [];
-  while (pending.length > 0) {
-    const index = Math.max(pending.findIndex((entry) => !entry.tx.inputs.some((input) => unlisted.has(input.hash))), 0);
-    const [next] = pending.splice(index, 1);
-    unlisted.delete(next.tx.hash);
-    ordered.push(next);
-  }
-  return ordered;
+  return parentsFirst(pending, (entry) => entry.tx.hash, (entry, remaining) =>
+    entry.tx.inputs.some((input) => remaining.has(input.hash))
+  );
 }
 
 /** Whether a balance holds unconfirmed or immature value. */

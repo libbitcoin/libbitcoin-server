@@ -26,19 +26,45 @@ const INITIAL_STATUS: ConnectionStatus = {
   refused: null,
 };
 
+type Stream = 'logs' | 'events';
+type Listener = () => void;
+
+// Logs and events have independent, single-flight polls. A query change
+// invalidates the current reply without starting a second request.
+class StreamPoll {
+  readonly listeners = new Set<Listener>();
+  timer: ReturnType<typeof setInterval> | null = null;
+  pending: number | null = null;
+  version = 0;
+  paused = false;
+
+  clear(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    this.pending = null;
+  }
+}
+
+function subscribe(listeners: Set<Listener>, listener: Listener) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export class WorkerMetricsStore {
   #worker: Worker | null = null;
   #snapshot: MetricsSnapshot = new LiveMetricsStore().getSnapshot();
   #status: ConnectionStatus = INITIAL_STATUS;
-  #listeners = new Set<() => void>();
-  #statusListeners = new Set<() => void>();
+  #listeners = new Set<Listener>();
+  #statusListeners = new Set<Listener>();
   #nativeStatus: ConnectionStatus = INITIAL_STATUS;
   #nativeLive: NativeLiveState = INITIAL_LIVE_STATE;
-  #nativeListeners = new Set<() => void>();
+  #nativeListeners = new Set<Listener>();
   #mining: AdminMiningFrame | null = null;
-  #miningListeners = new Set<() => void>();
+  #miningListeners = new Set<Listener>();
   #adminMetrics: AdminMetricsState = INITIAL_ADMIN_METRICS;
-  #adminMetricsListeners = new Set<() => void>();
+  #adminMetricsListeners = new Set<Listener>();
   #endpoint: string | null = null;
   #nativeEndpoint: string | null = null;
   #logFilter = DEFAULT_LOG_FILTER;
@@ -46,20 +72,11 @@ export class WorkerMetricsStore {
   #requestId = 0;
   #pendingRequest: number | null = null;
   #pollTimer: ReturnType<typeof setInterval> | null = null;
-  #logTimer: ReturnType<typeof setInterval> | null = null;
-  #logListeners = new Set<() => void>();
+  readonly #streams = { logs: new StreamPoll(), events: new StreamPoll() };
   #logWindow: LogWindow = { logs: [], retained: 0, matched: 0, offset: 0 };
-  #logQuery: LogQuery = { search: '', filter: DEFAULT_LOG_FILTER, offset: 0 };
-  #logQueryVersion = 0;
-  #pendingLogRequest: number | null = null;
-  #eventTimer: ReturnType<typeof setInterval> | null = null;
-  #eventListeners = new Set<() => void>();
   #eventWindow: EventWindow = { events: [], retained: 0, matched: 0, offset: 0 };
+  #logQuery: LogQuery = { search: '', filter: DEFAULT_LOG_FILTER, offset: 0 };
   #eventQuery: EventQuery = { search: '', category: 'all', offset: 0 };
-  #eventQueryVersion = 0;
-  #pendingEventRequest: number | null = null;
-  #logsPaused = false;
-  #eventsPaused = false;
 
   constructor(readonly createWorker: () => Worker = () => new TelemetryWorker()) {}
 
@@ -67,57 +84,30 @@ export class WorkerMetricsStore {
   readonly getStatus = (): ConnectionStatus => this.#status;
   readonly getMining = (): AdminMiningFrame | null => this.#mining;
   readonly getAdminMetrics = (): AdminMetricsState => this.#adminMetrics;
-  readonly subscribeAdminMetrics = (listener: () => void): (() => void) => {
-    this.#adminMetricsListeners.add(listener);
-    return () => { this.#adminMetricsListeners.delete(listener); };
-  };
-  readonly subscribeMining = (listener: () => void): (() => void) => {
-    this.#miningListeners.add(listener);
-    return () => {
-      this.#miningListeners.delete(listener);
-    };
-  };
-
   readonly getNativeStatus = (): ConnectionStatus => this.#nativeStatus;
   readonly getNativeLive = (): NativeLiveState => this.#nativeLive;
-  readonly subscribeNative = (listener: () => void): (() => void) => {
-    this.#nativeListeners.add(listener);
-    return () => {
-      this.#nativeListeners.delete(listener);
-    };
-  };
   readonly getLogWindow = (): LogWindow => this.#logWindow;
   readonly getEventWindow = (): EventWindow => this.#eventWindow;
-  readonly subscribeEvents = (listener: () => void): (() => void) => {
-    this.#eventListeners.add(listener);
-    this.#requestEvents();
-    this.#startEventPolling();
+
+  readonly subscribe = (listener: Listener) => subscribe(this.#listeners, listener);
+  readonly subscribeStatus = (listener: Listener) => subscribe(this.#statusListeners, listener);
+  readonly subscribeMining = (listener: Listener) => subscribe(this.#miningListeners, listener);
+  readonly subscribeAdminMetrics = (listener: Listener) =>
+    subscribe(this.#adminMetricsListeners, listener);
+  readonly subscribeNative = (listener: Listener) => subscribe(this.#nativeListeners, listener);
+  readonly subscribeEvents = (listener: Listener) => this.#subscribeWindow('events', listener);
+  readonly subscribeLogs = (listener: Listener) => this.#subscribeWindow('logs', listener);
+
+  #subscribeWindow(stream: Stream, listener: Listener) {
+    const poll = this.#streams[stream];
+    poll.listeners.add(listener);
+    this.#requestWindow(stream);
+    this.#startPolling(stream);
     return () => {
-      this.#eventListeners.delete(listener);
-      if (this.#eventListeners.size === 0) this.#clearEventPolling();
+      poll.listeners.delete(listener);
+      if (poll.listeners.size === 0) poll.clear();
     };
-  };
-  readonly subscribeLogs = (listener: () => void): (() => void) => {
-    this.#logListeners.add(listener);
-    this.#requestLogs();
-    this.#startLogPolling();
-    return () => {
-      this.#logListeners.delete(listener);
-      if (this.#logListeners.size === 0) this.#clearLogPolling();
-    };
-  };
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-    };
-  };
-  readonly subscribeStatus = (listener: () => void): (() => void) => {
-    this.#statusListeners.add(listener);
-    return () => {
-      this.#statusListeners.delete(listener);
-    };
-  };
+  }
 
   configure(endpoint: string, nativeEndpoint: string, logFilter: number): void {
     if (
@@ -148,8 +138,8 @@ export class WorkerMetricsStore {
       this.#worker = worker;
       this.#logWindow = { logs: [], retained: 0, matched: 0, offset: 0 };
       this.#eventWindow = { events: [], retained: 0, matched: 0, offset: 0 };
-      for (const listener of this.#logListeners) listener();
-      for (const listener of this.#eventListeners) listener();
+      for (const listener of this.#streams.logs.listeners) listener();
+      for (const listener of this.#streams.events.listeners) listener();
       this.#setStatus({ ...INITIAL_STATUS, phase: 'connecting' });
       this.#setNative({ ...INITIAL_STATUS, phase: 'connecting' }, INITIAL_LIVE_STATE);
       this.#setAdminMetrics(INITIAL_ADMIN_METRICS);
@@ -160,34 +150,27 @@ export class WorkerMetricsStore {
           if (response.generation === this.#generation) this.#setAdminMetrics(response.state);
           return;
         }
-        if (response.type === 'events') {
-          if (response.requestId !== this.#pendingEventRequest) return;
-          this.#pendingEventRequest = null;
+        if (response.type === 'events' || response.type === 'logs') {
+          const poll = this.#streams[response.type];
+          if (response.requestId !== poll.pending) return;
+          poll.pending = null;
           if (response.generation !== this.#generation) return;
-          if (response.queryVersion !== this.#eventQueryVersion) {
-            this.#requestEvents();
+          if (response.queryVersion !== poll.version) {
+            this.#requestWindow(response.type);
             return;
           }
-          this.#eventWindow = {
-            ...response.window,
-            events: reuseRows(this.#eventWindow.events, response.window.events),
-          };
-          for (const listener of this.#eventListeners) listener();
-          return;
-        }
-        if (response.type === 'logs') {
-          if (response.requestId !== this.#pendingLogRequest) return;
-          this.#pendingLogRequest = null;
-          if (response.generation !== this.#generation) return;
-          if (response.queryVersion !== this.#logQueryVersion) {
-            this.#requestLogs();
-            return;
+          if (response.type === 'events') {
+            this.#eventWindow = {
+              ...response.window,
+              events: reuseRows(this.#eventWindow.events, response.window.events),
+            };
+          } else {
+            this.#logWindow = {
+              ...response.window,
+              logs: reuseRows(this.#logWindow.logs, response.window.logs),
+            };
           }
-          this.#logWindow = {
-            ...response.window,
-            logs: reuseRows(this.#logWindow.logs, response.window.logs),
-          };
-          for (const listener of this.#logListeners) listener();
+          for (const listener of poll.listeners) listener();
           return;
         }
         if (response.type === 'native') {
@@ -215,27 +198,18 @@ export class WorkerMetricsStore {
         this.#fail('Unable to read telemetry worker data. Reload the dashboard to reconnect.');
       };
       this.#sendConfiguration();
-      if (this.#logsPaused)
-        this.#send({
-          type: 'pause-display',
-          generation: this.#generation,
-          stream: 'logs',
-          paused: true,
-        });
-      if (this.#eventsPaused)
-        this.#send({
-          type: 'pause-display',
-          generation: this.#generation,
-          stream: 'events',
-          paused: true,
-        });
+      for (const stream of ['logs', 'events'] as const) {
+        if (this.#streams[stream].paused) {
+          this.#send({ type: 'pause-display', generation: this.#generation, stream, paused: true });
+        }
+      }
       this.#requestSnapshot();
       if (this.getStatus().error === null)
         this.#pollTimer = setInterval(() => {
           this.#requestSnapshot();
         }, 1_000);
-      this.#startLogPolling();
-      this.#startEventPolling();
+      this.#startPolling('logs');
+      this.#startPolling('events');
     } catch (error) {
       this.#fail(
         `Unable to start telemetry worker: ${error instanceof Error ? error.message : String(error)}`
@@ -283,123 +257,92 @@ export class WorkerMetricsStore {
 
   clearLogs(): void {
     this.#send({ type: 'clear-logs', generation: this.#generation });
-    this.#logQueryVersion += 1;
-    this.#requestLogs();
+    this.#refreshWindow('logs');
   }
+
   clearFaults(): void {
     this.#send({ type: 'clear-faults', generation: this.#generation });
   }
 
   clearEvents(): void {
     this.#send({ type: 'clear-events', generation: this.#generation });
-    this.#eventQueryVersion += 1;
-    this.#requestEvents();
+    this.#refreshWindow('events');
   }
 
   setLogsPaused(paused: boolean): void {
-    if (paused === this.#logsPaused) return;
-    this.#logsPaused = paused;
-    this.#clearLogPolling();
-    this.#send({ type: 'pause-display', generation: this.#generation, stream: 'logs', paused });
-    this.#logQueryVersion += 1;
-    this.#requestLogs();
-    this.#startLogPolling();
+    this.#setPaused('logs', paused);
   }
 
   setEventsPaused(paused: boolean): void {
-    if (paused === this.#eventsPaused) return;
-    this.#eventsPaused = paused;
-    this.#clearEventPolling();
-    this.#send({ type: 'pause-display', generation: this.#generation, stream: 'events', paused });
-    this.#eventQueryVersion += 1;
-    this.#requestEvents();
-    this.#startEventPolling();
+    this.#setPaused('events', paused);
+  }
+
+  #setPaused(stream: Stream, paused: boolean): void {
+    const poll = this.#streams[stream];
+    if (paused === poll.paused) return;
+    poll.paused = paused;
+    poll.clear();
+    this.#send({ type: 'pause-display', generation: this.#generation, stream, paused });
+    this.#refreshWindow(stream);
+    this.#startPolling(stream);
   }
 
   reset(): void {
     this.#generation += 1;
     this.#pendingRequest = null;
-    this.#pendingLogRequest = null;
-    this.#pendingEventRequest = null;
+    this.#streams.logs.pending = null;
+    this.#streams.events.pending = null;
     this.#logWindow = { logs: [], retained: 0, matched: 0, offset: 0 };
     this.#eventWindow = { events: [], retained: 0, matched: 0, offset: 0 };
     this.#snapshot = new LiveMetricsStore().getSnapshot();
     this.#send({ type: 'reset', generation: this.#generation });
     for (const listener of this.#listeners) listener();
-    for (const listener of this.#logListeners) listener();
-    for (const listener of this.#eventListeners) listener();
+    for (const listener of this.#streams.logs.listeners) listener();
+    for (const listener of this.#streams.events.listeners) listener();
   }
 
   setLogQuery(query: LogQuery): void {
     if (JSON.stringify(query) === JSON.stringify(this.#logQuery)) return;
     this.#logQuery = query;
-    this.#logQueryVersion += 1;
-    this.#requestLogs();
+    this.#refreshWindow('logs');
   }
 
   setEventQuery(query: EventQuery): void {
     if (JSON.stringify(query) === JSON.stringify(this.#eventQuery)) return;
     this.#eventQuery = query;
-    this.#eventQueryVersion += 1;
-    this.#requestEvents();
+    this.#refreshWindow('events');
   }
 
-  #startEventPolling(): void {
-    if (!this.#worker || this.#eventListeners.size === 0 || this.#eventTimer || this.#eventsPaused)
-      return;
-    // The worker remains readable through socket errors. Install the timer first
-    // so a failed worker request can clear it along with the other polling.
-    this.#eventTimer = setInterval(() => {
-      this.#requestEvents();
+  #refreshWindow(stream: Stream): void {
+    this.#streams[stream].version += 1;
+    this.#requestWindow(stream);
+  }
+
+  #startPolling(stream: Stream): void {
+    const poll = this.#streams[stream];
+    if (!this.#worker || poll.listeners.size === 0 || poll.timer || poll.paused) return;
+    // Socket errors do not stop display polling. Install the timer before
+    // the request so a failed worker can clear it with the other timers.
+    poll.timer = setInterval(() => {
+      this.#requestWindow(stream);
     }, STREAM_REFRESH_MS);
-    this.#requestEvents();
+    this.#requestWindow(stream);
   }
 
-  #requestEvents(): void {
-    if (this.#pendingEventRequest !== null || !this.#worker || this.#eventListeners.size === 0)
-      return;
-    this.#pendingEventRequest = ++this.#requestId;
-    this.#send({
-      type: 'poll-events',
+  #requestWindow(stream: Stream): void {
+    const poll = this.#streams[stream];
+    if (poll.pending !== null || !this.#worker || poll.listeners.size === 0) return;
+    poll.pending = ++this.#requestId;
+    const request = {
       generation: this.#generation,
-      requestId: this.#pendingEventRequest,
-      queryVersion: this.#eventQueryVersion,
-      query: this.#eventQuery,
-    });
-  }
-
-  #clearEventPolling(): void {
-    if (this.#eventTimer) clearInterval(this.#eventTimer);
-    this.#eventTimer = null;
-    this.#pendingEventRequest = null;
-  }
-
-  #startLogPolling(): void {
-    if (!this.#worker || this.#logListeners.size === 0 || this.#logTimer || this.#logsPaused)
-      return;
-    // Socket errors must not stop display polling; a worker failure clears it.
-    this.#logTimer = setInterval(() => {
-      this.#requestLogs();
-    }, STREAM_REFRESH_MS);
-    this.#requestLogs();
-  }
-
-  #requestLogs(): void {
-    if (this.#pendingLogRequest !== null || !this.#worker || this.#logListeners.size === 0) return;
-    this.#pendingLogRequest = ++this.#requestId;
-    this.#send({
-      type: 'poll-logs',
-      generation: this.#generation,
-      requestId: this.#pendingLogRequest,
-      queryVersion: this.#logQueryVersion,
-      query: this.#logQuery,
-    });
-  }
-
-  #clearLogPolling(): void {
-    if (this.#logTimer) clearInterval(this.#logTimer);
-    this.#logTimer = null;
-    this.#pendingLogRequest = null;
+      requestId: poll.pending,
+      queryVersion: poll.version,
+    };
+    this.#send(
+      stream === 'logs'
+        ? { type: 'poll-logs', ...request, query: this.#logQuery }
+        : { type: 'poll-events', ...request, query: this.#eventQuery }
+    );
   }
 
   #sendConfiguration(): void {
@@ -428,8 +371,8 @@ export class WorkerMetricsStore {
   }
 
   #clearPolling(): void {
-    this.#clearLogPolling();
-    this.#clearEventPolling();
+    this.#streams.logs.clear();
+    this.#streams.events.clear();
     if (this.#pollTimer) clearInterval(this.#pollTimer);
     this.#pollTimer = null;
     this.#pendingRequest = null;

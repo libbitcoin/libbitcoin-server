@@ -18,6 +18,8 @@ import {
   linkedDescriptor,
   postedAccounts,
   loadAccounts,
+  loadCollapsed,
+  loadSatoshis,
   feedAccounts,
   openAccountFeed,
   mergeAccount,
@@ -27,6 +29,8 @@ import {
   parseFrame,
   sameAccount,
   saveAccounts,
+  saveCollapsed,
+  saveSatoshis,
   toggleItem,
   updateNotice,
   walletBalance,
@@ -608,6 +612,25 @@ test('wallet__posted_accounts__other_message__null', () => {
 
 test('wallet__add_accounts__new_and_same__new_appended_once', () => {
   expect(addAccounts(['addr(a)#x'], ['addr(a)#y', ' addr(b) ', 'addr(b)', ''])).toEqual(['addr(a)#x', 'addr(b)']);
+});
+
+test('wallet__stored_lists__invalid_entry_only_resets_its_own_list', () => {
+  const storage = memoryStorage();
+  saveAccounts(['a', 'b'], storage);
+  saveCollapsed(['b'], storage);
+  saveSatoshis(['a'], storage);
+  expect(loadCollapsed(storage)).toEqual(['b']);
+  storage.setItem('libbitcoinNativeWalletCollapsed', '["b",null]');
+  expect(loadCollapsed(storage)).toEqual([]);
+  expect(loadAccounts(storage)).toEqual(['a', 'b']);
+  expect(loadSatoshis(storage)).toEqual(['a']);
+});
+
+test('wallet__account_keys__ignore_only_checksum_and_preserve_input_order', () => {
+  const accounts = ['x#old', 'y', 'x#other'];
+  expect(addAccounts(accounts, ['x#new', ' X ', 'z#1', 'z#2'])).toEqual([...accounts, 'X', 'z#1']);
+  expect(setUnits(accounts, ['x#new', 'z'], true)).toEqual(['y', 'x#new', 'z']);
+  expect(setUnits(accounts, ['x'], false)).toEqual(['y']);
 });
 
 test('wallet__format_amount__satoshis__grouped_signed', () => {
