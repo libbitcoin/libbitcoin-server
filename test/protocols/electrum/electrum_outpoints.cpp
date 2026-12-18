@@ -79,6 +79,17 @@ BC_AUTO_TEST_CASE(electrum__blockchain_utxo_get_address__tx_not_found__null)
     REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
+BC_AUTO_TEST_CASE(electrum__blockchain_utxo_get_address__index_out_of_range__null)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_0));
+
+    const auto hash = test::genesis.transactions_ptr()->front()->hash(false);
+    constexpr auto request = R"({{"id":903,"method":"blockchain.utxo.get_address","params":["{}",1]}})" "\n";
+    const auto response = get(std::format(request, encode_hash(hash)));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
 BC_AUTO_TEST_CASE(electrum__blockchain_utxo_get_address__genesis_p2pk__null)
 {
     BC_REQUIRE(handshake(electrum::version::v1_0));
