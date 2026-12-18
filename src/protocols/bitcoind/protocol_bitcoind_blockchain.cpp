@@ -1673,11 +1673,24 @@ void protocol_bitcoind_blockchain::do_precious_block(const code& ec,
 // Exact index matching produces no false positives to optionally filter.
 void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
     rpc_interface::scan_blocks, const std::string& action,
-    const array_t& scanobjects, double start_height, double stop_height,
-    const std::string& filtertype, const object_t&) NOEXCEPT
+    const std::optional<array_t>& scanobjects, double start_height,
+    double stop_height, const std::string& filtertype, const object_t&) NOEXCEPT
 {
     if (stopped(ec))
         return;
+
+    // Each scan completes with its response, so there is never one to report.
+    if (action == "status")
+    {
+        send_result(null_t{});
+        return;
+    }
+
+    if (action == "abort")
+    {
+        send_result(value{ false });
+        return;
+    }
 
     if (action != "start")
     {
@@ -1691,7 +1704,7 @@ void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
         return;
     }
 
-    if (scanobjects.empty())
+    if (!scanobjects.has_value())
     {
         send_error(error::bitcoind::misc_error);
         return;
@@ -1714,15 +1727,14 @@ void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
         return;
     }
 
-    to = std::min(to, top);
-    if (from > to)
+    if (from > to || to > top)
     {
         send_error(error::bitcoind::misc_error);
         return;
     }
 
     chain::scripts scripts{};
-    for (const auto& item: scanobjects)
+    for (const auto& item: scanobjects.value())
     {
         if (const auto failed = expand_scan_object(scripts, item, context_))
         {

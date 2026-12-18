@@ -56,7 +56,7 @@ struct bitcoind_blockchain_methods
         method<"getdescriptoractivity", nullopt<empty::array>, nullopt<empty::array>, nullopt<true>>{ "blockhashes", "scanobjects", "include_mempool" },
         method<"getdifficulty">{},
         method<"preciousblock", string_t, command>{ "blockhash" },
-        method<"scanblocks", string_t, nullopt<empty::array>, nullopt<0.0>, nullopt<-1.0>, nullopt<"basic"_t>, nullopt<empty::object>>{ "action", "scanobjects", "start_height", "stop_height", "filtertype", "options" },
+        method<"scanblocks", string_t, nullable<array_t>, nullopt<0.0>, nullopt<-1.0>, nullopt<"basic"_t>, nullopt<empty::object>>{ "action", "scanobjects", "start_height", "stop_height", "filtertype", "options" },
         method<"waitforblock", string_t, nullopt<0.0>>{ "blockhash", "timeout" },
         method<"waitforblockheight", number_t, nullopt<0.0>>{ "height", "timeout" },
         method<"waitfornewblock", nullopt<0.0>, nullopt<""_t>>{ "timeout", "current_tip" },

@@ -3063,10 +3063,22 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__unknown_block__not_found)
 // scanblocks
 
 // The fixture runs with block filters disabled.
-BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__bad_action__invalid)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__unknown_action__invalid_parameter)
 {
-    const auto response = rpc("scanblocks", "[\"status\", []]");
-    REQUIRE_NO_THROW_TRUE(response.as_object().contains("error"));
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"bogus\", []]"), -8));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__status__null)
+{
+    const auto response = rpc("scanblocks", "[\"status\"]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__abort__false)
+{
+    const auto response = rpc("scanblocks", "[\"abort\"]");
+    REQUIRE_NO_THROW_FALSE(response.at("result").as_bool());
 }
 
 // gettxoutsetinfo
@@ -3972,6 +3984,19 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__negative_start__misc_error)
 BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__stop_below_start__misc_error)
 {
     BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [\"" + genesis_pk + "\"], 5, 2]"), -1));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__stop_above_top__misc_error)
+{
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [\"" + genesis_pk + "\"], 0, 1000]"), -1));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__empty_scanobjects__no_blocks)
+{
+    const auto response = rpc("scanblocks", "[\"start\", [], 0, 0]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE(response.at("result").at("relevant_blocks").as_array().empty());
+    BC_REQUIRE(response.at("result").at("completed").as_bool());
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__invalid_descriptor__invalid_address)
