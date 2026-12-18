@@ -36,7 +36,7 @@ BCS_API code expand_scan_signings(
     const network::rpc::value_t& item,
     const system::wallet::context& context) NOEXCEPT;
 
-/// Parse a derivation range, an end index or a [begin, end] pair.
+/// Parse a derivation range, an end index (from zero) or a [begin, end] pair.
 BCS_API bool parse_scan_range(uint32_t& begin, uint32_t& end,
     const network::rpc::value_t& range) NOEXCEPT;
 
