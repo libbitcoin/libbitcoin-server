@@ -64,6 +64,13 @@ public:
         server.wallet.donate_address_ = text;
         return initialize_wallet();
     }
+
+    code mine(bool relay, uint16_t connections) NOEXCEPT
+    {
+        network.enable_relay = relay;
+        server.stratum_v1.connections = connections;
+        return initialize_mining();
+    }
 };
 
 #define SP_SCAN "spscan1qpa55up5q9zn30790dw2pr7dpx0wn2ef9su2vcgn9jje5mwgvrukqyhxfs4kklqm4x58pywtcm2kzqrpxpj6mtt5rzpk2hyzgfhxclnekj2vrpm"
@@ -112,6 +119,26 @@ BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_unaddressable_descrip
 {
     accessor instance(system::chain::selection::mainnet, pages, pages);
     BC_REQUIRE_EQUAL(instance.donate("pk(" WPKH_KEY ")"), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_mining__stratum_without_relay__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE_EQUAL(instance.mine(false, 1), network::error::invalid_configuration);
+    BC_REQUIRE_EQUAL(instance.server.failure, "stratum");
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_mining__stratum_with_relay__success)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.mine(true, 1));
+    BC_REQUIRE(instance.server.failure.empty());
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_mining__no_stratum_without_relay__success)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.mine(false, 0));
 }
 
 BC_AUTO_TEST_SUITE_END()
