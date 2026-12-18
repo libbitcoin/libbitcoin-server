@@ -399,7 +399,7 @@ void protocol_electrum::handle_blockchain_transaction_get_merkle(
     if (stopped(ec))
         return;
 
-    if (!at_least(electrum::version::v1_4))
+    if (!at_least(electrum::version::v1_0))
     {
         send_code(error::electrum::bad_request);
         return;
