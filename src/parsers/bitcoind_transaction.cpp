@@ -85,22 +85,25 @@ code parse_transaction(transaction& out, const array_t& inputs,
     }
 
     const auto outs = std::make_shared<output_cptrs>();
+    auto has_data = false;
 
     // Appends one address or data output from a name/value pair.
     const auto append = [&](const std::string& name,
         const value_t& item) NOEXCEPT -> code
     {
-        // A data output carries a null data script and no value.
+        // A data output carries an op_return script of any size and no value.
         if (name == "data")
         {
             data_chunk data{};
-            if (!std::holds_alternative<string_t>(item.value()) ||
-                !decode_base16(data, std::get<string_t>(item.value())) ||
-                data.size() > max_null_data_size)
+            if (has_data || !std::holds_alternative<string_t>(item.value()) ||
+                !decode_base16(data, std::get<string_t>(item.value())))
                 return error::bitcoind::invalid_parameter;
 
-            outs->push_back(to_shared<output>(zero,
-                chain::script{ script::to_pay_null_data_pattern(data) }));
+            has_data = true;
+            outs->push_back(to_shared<output>(zero, chain::script
+            {
+                operations{ { opcode::op_return }, { std::move(data), false } }
+            }));
             return error::bitcoind::success;
         }
 
@@ -113,11 +116,19 @@ code parse_transaction(transaction& out, const array_t& inputs,
             satoshis > maximum)
             return error::bitcoind::type_error;
 
+        const auto duplicate = [&](const auto& prior) NOEXCEPT
+        {
+            return prior->script() == script;
+        };
+
+        if (std::any_of(outs->begin(), outs->end(), duplicate))
+            return error::bitcoind::invalid_parameter;
+
         outs->push_back(to_shared<output>(satoshis, std::move(script)));
         return error::bitcoind::success;
     };
 
-    // outputs is one object or an array of objects (permits repeated address).
+    // outputs is one object or an array of objects.
     if (std::holds_alternative<object_t>(outputs.value()))
     {
         for (const auto& pair: std::get<object_t>(outputs.value()))
