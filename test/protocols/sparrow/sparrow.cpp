@@ -324,6 +324,79 @@ BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__time_start__scan
 
 BC_AUTO_TEST_SUITE_END()
 
+// The simple send as 2001 distinct txs.
+static chain::transactions simple_sends() NOEXCEPT
+{
+    chain::transactions txs(2001);
+    std::generate(txs.begin(), txs.end(), [locktime = 0u]() mutable NOEXCEPT
+    {
+        const auto inputs = simple_send.inputs_ptr();
+        const auto outputs = simple_send.outputs_ptr();
+        return chain::transaction{ 2u, inputs, outputs, locktime++ };
+    });
+
+    return txs;
+}
+
+/// Simple sends confirmed in block 10 and indexed, with a backlog that does not
+/// admit two pages.
+struct sparrow_silent_paged_setup_fixture
+  : electrum_setup_fixture
+{
+    inline sparrow_silent_paged_setup_fixture()
+      : electrum_setup_fixture([](test::query_t& query)
+        {
+            const auto txs = simple_sends();
+            const auto header = simple_block().header();
+            const chain::block block{ header, chain::transactions{ txs } };
+            const database::context ctx{ 0, 10, 0 };
+            return test::setup_ten_block_store(query)
+                && query.set(block, ctx, {}, false, false)
+                && query.push_confirmed(query.to_header(block.hash()), true)
+                && std::all_of(txs.begin(), txs.end(), [&](const auto& tx)
+                {
+                    const auto link = query.to_tx(tx.hash(false));
+                    return query.set_silent(link, simple_send);
+                });
+        }, true, [](configuration& config)
+        {
+            config.node.silent_start_height = 0;
+            config.database.initialize(config.bitcoin, false, true, true, 0);
+            config.server.sparrow.maximum_backlog = 256 * network::kilobyte;
+        }, service::sparrow)
+    {
+    }
+};
+
+BC_FIXTURE_TEST_SUITE(sparrow_silent_paged_tests, sparrow_silent_paged_setup_fixture)
+
+BC_AUTO_TEST_CASE(sparrow__blockchain_silentpayments_subscribe__history_above_backlog__all_pages)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_4));
+
+    const auto response = get(R"({"id":908,"method":"blockchain.silentpayments.subscribe","params":["0f694e068028a717f8af6b9411f9a133dd3565258714cc226594b34db90c1f2c","025cc9856d6f8375350e123978daac200c260cb5b5ae83106cab90484dcd8fcf36"]})" "\n");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto notification1 = receive();
+    const auto notification2 = receive();
+    const auto notification3 = receive();
+    BC_REQUIRE(notification1.is_object());
+    BC_REQUIRE(notification2.is_object());
+    BC_REQUIRE(notification3.is_object());
+
+    const auto& params1 = notification1.at("params").as_array();
+    const auto& params2 = notification2.at("params").as_array();
+    const auto& params3 = notification3.at("params").as_array();
+    BC_REQUIRE_EQUAL(params1.at(1).to_number<double>(), 1000.0 / 2001.0);
+    BC_REQUIRE_EQUAL(params2.at(1).to_number<double>(), 2000.0 / 2001.0);
+    BC_REQUIRE_EQUAL(params3.at(1).to_number<double>(), 1.0);
+    BC_REQUIRE_EQUAL(params1.at(2).as_array().size(), 1000u);
+    BC_REQUIRE_EQUAL(params2.at(2).as_array().size(), 1000u);
+    BC_REQUIRE_EQUAL(params3.at(2).as_array().size(), 1u);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // electrum does not serve the sparrow interface
 
 BC_FIXTURE_TEST_SUITE(sparrow_electrum_tests, electrum_ten_block_setup_fixture)

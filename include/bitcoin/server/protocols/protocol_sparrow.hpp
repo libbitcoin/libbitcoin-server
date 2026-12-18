@@ -19,6 +19,7 @@
 #ifndef LIBBITCOIN_SERVER_PROTOCOLS_PROTOCOL_SPARROW_HPP
 #define LIBBITCOIN_SERVER_PROTOCOLS_PROTOCOL_SPARROW_HPP
 
+#include <deque>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
 #include <bitcoin/server/protocols/protocol_electrum.hpp>
@@ -63,7 +64,14 @@ protected:
         bool time{};
     };
 
-    // Subscription to a silent payment address.
+    // Page of matches, by its position in the history of one scan.
+    struct silent_page final
+    {
+        std::shared_ptr<const database::silent_matches> matches{};
+        size_t index{};
+    };
+
+    // Subscription to a silent payment address, with pages not yet sent.
     struct silent_subscription final
     {
         silent_payment scanner;
@@ -71,6 +79,8 @@ protected:
         silent_cut cut{};
         size_t cursor{};
         uint64_t id{};
+        bool initialized{};
+        std::deque<silent_page> pages{};
     };
 
     /// Events, adds silent payment notification.
@@ -124,21 +134,26 @@ private:
     void complete_silent_unsubscribe(const network::rpc::value_t& result,
         const gate_t::ptr& gate) NOEXCEPT;
     void silent_notify(const object_t& subscription, double progress,
-        const array_t& history) NOEXCEPT;
+        const array_t& history, const std::string& address,
+        uint64_t id) NOEXCEPT;
+    void handle_silent_notify(const code& ec, const std::string& address,
+        uint64_t id) NOEXCEPT;
 
     void handle_silent_states(const code& ec,
         const node::pool_states_cptr& states,
         const std::shared_ptr<database::silent_matches>& matches,
         const node::tx_links_cptr& unconfirmed,
-        const std::shared_ptr<const object_t>& subscription,
         const std::string& address, uint64_t id, bool initial) NOEXCEPT;
     void finish_silent(const code& ec, const node::pool_states_cptr& states,
         const std::shared_ptr<database::silent_matches>& matches,
         const node::tx_links_cptr& unconfirmed,
-        const std::shared_ptr<const object_t>& subscription,
         const std::string& address, uint64_t id, bool initial) NOEXCEPT;
     void scan_silent(const std::string& address,
         silent_subscription& subscription, size_t last, bool initial) NOEXCEPT;
+    void send_silent(const std::string& address,
+        const silent_subscription& subscription,
+        const silent_page& page) NOEXCEPT;
+    void do_silent_page(const std::string& address, uint64_t id) NOEXCEPT;
 
     /// Utility.
     /// -----------------------------------------------------------------------
