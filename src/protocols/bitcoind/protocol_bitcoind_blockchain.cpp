@@ -1643,6 +1643,13 @@ void protocol_bitcoind_blockchain::handle_precious_block(const code& ec,
         return;
     }
 
+    // An archived block is organized, as bitcoind it is known (null).
+    if (archive().is_header(hash))
+    {
+        send_result(null_t{});
+        return;
+    }
+
     // The block may be cached (tied branch), so the organizer resolves it.
     prioritize(hash, BIND(handle_prioritize, _1, _2, gate()));
 }
@@ -1801,8 +1808,9 @@ void protocol_bitcoind_blockchain::handle_wait_for_block_height(const code& ec,
     if (stopped(ec))
         return;
 
+    // Any top is at or above a negative height (target zero).
     size_t target{};
-    if (!to_integer(target, height))
+    if (height >= 0.0 && !to_integer(target, height))
     {
         send_error(error::bitcoind::invalid_parameter);
         return;
