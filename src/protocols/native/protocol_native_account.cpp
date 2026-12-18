@@ -542,11 +542,8 @@ void protocol_native::do_settled() NOEXCEPT
         if (!state.unconfirmed.empty())
             update_account(name, {});
 
-    if (address_subscribe_.load(relaxed) != media_type::application_json)
-        return;
-
     for (const auto& [key, state]: address_subscriptions_)
-        if (state.unconfirmed)
+        if (state.unconfirmed && state.media == media_type::application_json)
             update_address(key);
 }
 

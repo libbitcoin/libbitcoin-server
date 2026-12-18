@@ -369,6 +369,7 @@ private:
     struct address_subscription
     {
         uint64_t id{};
+        media_type media{ media_type::unknown };
         bool turbo{};
         database::outpoints outpoints{};
         bool unconfirmed{};
