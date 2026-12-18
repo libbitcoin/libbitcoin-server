@@ -25,6 +25,16 @@ export type HeightMode = 'chunk' | 'own' | 'fee';
 
 export { mixColor, parseHexColor, type Camera, type Rgb, type ScenePalette } from './canvas-scene';
 
+const FEE_FLOOR = 100;
+
+// Position of a fee on a log scale from the floor to the largest fee of the
+// view, spanning at least a decade, so that fees at or below the floor lie at
+// zero and a view of small fees neither inverts nor outgrows the scale.
+export function feePosition(fee: number, largest: number): number {
+  const span = Math.log(Math.max(largest, 10 * FEE_FLOOR) / FEE_FLOOR);
+  return Math.min(1, Math.log(Math.max(fee, FEE_FLOOR) / FEE_FLOOR) / span);
+}
+
 export const WIDTH = 16;
 export const DEPTH = 10;
 const GAP = 4;
@@ -238,7 +248,7 @@ export class TemplateScene extends CanvasScene {
           heights: {
             chunk: scale(ratePosition(chunkRate(pool.chunks[entry.chunk]))),
             own: scale(ratePosition(transactionRate(entry))),
-            fee: scale(Math.max(0, Math.log(entry.fee / 100) / Math.log(largest / 100))),
+            fee: scale(feePosition(entry.fee, largest)),
           },
           blend: rateBlend(transactionRate(entry)),
           related: pool.clusters[entry.cluster].transactions.length > 1,
