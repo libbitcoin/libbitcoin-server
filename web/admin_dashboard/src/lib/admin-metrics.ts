@@ -447,6 +447,26 @@ function read(families: readonly MetricFamily[], selector: MetricSelector): numb
 
 const PROCESS_START: MetricSelector = { metric: 'process_start_time_seconds' };
 
+/** Server identity from one metrics snapshot, independent of the dashboard session. */
+export function serverIdentity(families: readonly MetricFamily[]) {
+  const builds = families
+    .flatMap((family) => family.samples)
+    .filter((sample) => sample.name === 'bs_build_info');
+  const version = builds.length === 1 && builds[0].value === 1 ? builds[0].labels.version : null;
+  const count = (selector: MetricSelector) => {
+    const value = read(families, selector);
+    return value !== null && Number.isSafeInteger(value) && value > 0 ? value : null;
+  };
+  const start = count(PROCESS_START);
+  const startedAt = start === null ? null : new Date(start * 1_000).getTime();
+  return {
+    version: version?.trim() || null,
+    startedAt: Number.isFinite(startedAt) ? startedAt : null,
+    cores: count({ metric: 'bs_system_cores' }),
+    fileDescriptorLimit: count({ metric: 'process_max_fds' }),
+  };
+}
+
 // Counters are cumulative. Reset their baseline after a restart, failed read
 // or disconnect, rather than drawing a spike.
 export class AdminMetricsTracker {
