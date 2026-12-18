@@ -46,6 +46,16 @@ export function mixColor(tint: Rgb, base: Rgb, share: number, shade = 1): string
   return `rgb(${part(0)},${part(1)},${part(2)})`;
 }
 
+const FEE_FLOOR = 100;
+
+// Position of a fee on a log scale from the floor to the largest fee of the
+// view, spanning at least a decade, so that fees at or below the floor lie at
+// zero and a view of small fees neither inverts nor outgrows the scale.
+export function feePosition(fee: number, largest: number): number {
+  const span = Math.log(Math.max(largest, 10 * FEE_FLOOR) / FEE_FLOOR);
+  return Math.min(1, Math.log(Math.max(fee, FEE_FLOOR) / FEE_FLOOR) / span);
+}
+
 const rgba = (color: Rgb, alpha: number) =>
   `rgba(${String(color[0])},${String(color[1])},${String(color[2])},${String(alpha)})`;
 
@@ -294,7 +304,7 @@ export class TemplateScene {
 
   private load(pool: PoolTemplates): void {
     this.pool = pool;
-    const largest = Math.max(1, ...pool.transactions.map((transaction) => transaction.fee));
+    const largest = Math.max(...pool.transactions.map((transaction) => transaction.fee));
     const boxes: Box[] = [];
     this.tiles = [];
     pool.templates.forEach((_, template) => {
@@ -317,7 +327,7 @@ export class TemplateScene {
           heights: {
             chunk: scale(ratePosition(chunkRate(pool.chunks[entry.chunk]))),
             own: scale(ratePosition(transactionRate(entry))),
-            fee: scale(Math.max(0, Math.log(entry.fee / 100) / Math.log(largest / 100))),
+            fee: scale(feePosition(entry.fee, largest)),
           },
           blend: rateBlend(transactionRate(entry)),
           related: pool.clusters[entry.cluster].transactions.length > 1,
