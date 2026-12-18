@@ -932,6 +932,34 @@ BC_AUTO_TEST_CASE(btcd_rpc__stopnotifyspent__default__null_result)
     REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
+BC_AUTO_TEST_CASE(btcd_rpc__recvtx__history_exceeds_maximum__dropped)
+{
+    config_.server.btcd.maximum_history = 1;
+    rpc("notifyblocks");
+    rpc("notifyreceived", std::format(R"([["{}"]])", found_address));
+
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+
+    notify(node::chases::organized{ 10 });
+    REQUIRE_NO_THROW_TRUE(receive_notification(false).at("dropped").as_bool());
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__filteredblockconnected__history_exceeds_maximum__dropped)
+{
+    config_.server.btcd.maximum_history = 1;
+    rpc("notifyblocks");
+    rpc("loadtxfilter", std::format(R"([true,["{}"],[]])", found_address));
+
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+
+    notify(node::chases::organized{ 10 });
+    REQUIRE_NO_THROW_TRUE(receive_notification(false).at("dropped").as_bool());
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__recvtx__address_match__delivered_without_notifyblocks)
 {
     // recvtx does not require notifyblocks (unlike filteredblockconnected).
