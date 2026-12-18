@@ -458,7 +458,7 @@ bool protocol_native::handle_chase(const code&,
                 POST(do_block, block.link, media);
             }
 
-            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            if (address_subscribe_.load(relaxed))
             {
                 PARALLEL(do_address_block, block.link);
             }
@@ -478,7 +478,7 @@ bool protocol_native::handle_chase(const code&,
         }
         case node::chase::block_settled:
         {
-            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            if (address_subscribe_.load(relaxed))
             {
                 POST(do_settled);
             }
@@ -498,7 +498,7 @@ bool protocol_native::handle_chase(const code&,
                 POST(do_top, media);
             }
 
-            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            if (address_subscribe_.load(relaxed))
             {
                 PARALLEL(do_address_block,
                     node::to_payload<node::chase::reorganized>(value).link);
@@ -534,7 +534,7 @@ bool protocol_native::handle_chase(const code&,
                 POST(do_transaction, link, media);
             }
 
-            if (address_subscribe_.load(relaxed) != media_type::unknown)
+            if (address_subscribe_.load(relaxed))
             {
                 PARALLEL(do_address, database::tx_links{ link });
             }

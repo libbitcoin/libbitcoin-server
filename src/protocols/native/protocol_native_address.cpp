@@ -343,11 +343,12 @@ void protocol_native::handle_get_address_subscribe(const code& ec,
 
     auto& state = subscription->second;
     state.id = ++subscription_id_;
+    state.media = static_cast<media_type>(media);
     state.turbo = turbo && turbo_;
     state.scanning = true;
     state.queued = false;
 
-    address_subscribe_.store(static_cast<media_type>(media), relaxed);
+    address_subscribe_.store(true, relaxed);
     PARALLEL(do_get_address, media, state.turbo, hash, hash, state.id,
         gate());
 }
@@ -530,37 +531,38 @@ void protocol_native::notify_address(
 {
     BC_ASSERT(stranded());
 
-    const auto media = address_subscribe_.load(relaxed);
-    if (stopped() || media == media_type::unknown)
+    if (stopped() || !address_subscribe_.load(relaxed))
         return;
 
     if (!is_zero(touch_holders_))
         held_touches_.insert(held_touches_.end(), touches.cbegin(),
             touches.cend());
 
-    if (media == media_type::application_json)
+    // Each subscription is notified in its own media type, a touch once in
+    // each of data and text.
+    std::unordered_set<hash_digest> touched{};
+    for (const auto& touch: touches)
     {
-        std::unordered_set<hash_digest> touched{};
-        for (const auto& touch: touches)
-            for (const auto& key: touch.keys)
-                if (address_subscriptions_.contains(key))
-                    touched.insert(key);
-
-        for (const auto& key: touched)
-            update_address(key);
-    }
-    else
-    {
-        const auto subscribed = [this](const hash_digest& key) NOEXCEPT
+        std::set<media_type> medias{};
+        for (const auto& key: touch.keys)
         {
-            return address_subscriptions_.contains(key);
-        };
+            const auto subscription = address_subscriptions_.find(key);
+            if (subscription == address_subscriptions_.end())
+                continue;
 
-        for (const auto& touch: touches)
-            if (std::any_of(touch.keys.cbegin(), touch.keys.cend(),
-                subscribed))
-                notify_touch(media, touch.hash);
+            const auto media = subscription->second.media;
+            if (media == media_type::application_json)
+                touched.insert(key);
+            else
+                medias.insert(media);
+        }
+
+        for (const auto media: medias)
+            notify_touch(media, touch.hash);
     }
+
+    for (const auto& key: touched)
+        update_address(key);
 
     update_accounts(touches);
     advance_accounts(touches);
