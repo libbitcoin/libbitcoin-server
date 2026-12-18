@@ -1999,9 +1999,9 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getmempoolentry__invalid_hash__invalid_parameter
     BC_REQUIRE(has_code(rpc("getmempoolentry", "[\"nothex\"]"), -8));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getrawmempool__verbose_and_sequence__invalid_params)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getrawmempool__verbose_and_sequence__invalid_parameter)
 {
-    BC_REQUIRE(has_code(rpc("getrawmempool", "[true,true]"), -32602));
+    BC_REQUIRE(has_code(rpc("getrawmempool", "[true,true]"), -8));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__pending__core_shaped_params__expected_code)

@@ -2007,7 +2007,8 @@ void protocol_bitcoind_blockchain::handle_get_raw_mempool(const code& ec,
 
     if (verbose && mempool_sequence)
     {
-        send_error(error::bitcoind::invalid_params);
+        send_error_message(error::bitcoind::invalid_parameter,
+            "Verbose results cannot contain mempool sequence values.");
         return;
     }
 
