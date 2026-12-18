@@ -3206,11 +3206,11 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__gettxoutsetinfo__above_top__invalid_address)
 
 // preciousblock
 
-// Only a cached (tied) branch is prioritizable, an organized one is not.
-BC_AUTO_TEST_CASE(bitcoind_rpc__preciousblock__archived__invalid_address)
+BC_AUTO_TEST_CASE(bitcoind_rpc__preciousblock__archived__null)
 {
     const auto response = rpc("preciousblock", hash_param(test::block5_hash));
-    BC_REQUIRE(has_code(response, -5));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__preciousblock__unknown__invalid_address)
@@ -3540,6 +3540,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__waitforblockheight__at_top__immediate_top)
     const auto& result = response.at("result");
     BC_REQUIRE_EQUAL(result.at("height").as_int64(), 9);
     BC_REQUIRE_EQUAL(as_text(result.at("hash")), block9);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__waitforblockheight__negative_height__immediate_top)
+{
+    const auto response = rpc("waitforblockheight", "[-1]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").at("height").as_int64(), 9);
+    BC_REQUIRE_EQUAL(as_text(response.at("result").at("hash")), block9);
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__waitforblock__confirmed_hash__immediate_top)
