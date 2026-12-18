@@ -24,11 +24,12 @@
 namespace libbitcoin {
 namespace server {
 
-/// The bip32 key path string ("m/0'/1") of a derivation path.
+/// The bip32 key path string ("m/0h/1") of a derivation path.
 BCS_API std::string to_key_path(const std::vector<uint32_t>& path) NOEXCEPT;
 
-/// The proprietary (unknown) entries of a psbt map.
-BCS_API network::rpc::object_t to_unknown(
+/// The unknown and proprietary entries of a psbt map.
+BCS_API void to_others(network::rpc::object_t& unknown,
+    network::rpc::array_t& proprietary,
     const system::wallet::psbt::entry::list& entries) NOEXCEPT;
 
 /// The bitcoind decodepsbt input object.
