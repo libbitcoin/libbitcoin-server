@@ -944,9 +944,9 @@ void protocol_bitcoind_blockchain::do_scan_tx_out_set(
     chain::scripts scripts{};
     for (const auto& item: *objects)
     {
-        if (!expand_scan_object(scripts, item, context_))
+        if (const auto failed = expand_scan_object(scripts, item, context_))
         {
-            POST(fail, error::bitcoind::invalid_address_or_key, gate);
+            POST(fail, failed, gate);
             return;
         }
     }
@@ -1453,9 +1453,9 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
     chain::scripts derived{};
     for (const auto& item: *scanobjects)
     {
-        if (!expand_scan_object(derived, item, context_))
+        if (const auto failed = expand_scan_object(derived, item, context_))
         {
-            POST(fail, error::bitcoind::invalid_address_or_key, gate);
+            POST(fail, failed, gate);
             return;
         }
     }
@@ -1724,9 +1724,9 @@ void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
     chain::scripts scripts{};
     for (const auto& item: scanobjects)
     {
-        if (!expand_scan_object(scripts, item, context_))
+        if (const auto failed = expand_scan_object(scripts, item, context_))
         {
-            send_error(error::bitcoind::invalid_address_or_key);
+            send_error(failed);
             return;
         }
     }

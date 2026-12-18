@@ -34,21 +34,23 @@ static bool is_unhardened(uint32_t index) NOEXCEPT
 }
 
 // A scan object is a descriptor string or { "desc", "range" } object.
-bool expand_scan_object(chain::scripts& out, const value_t& item,
+code expand_scan_object(chain::scripts& out, const value_t& item,
     const wallet::context& context) NOEXCEPT
 {
     wallet::descriptor::signing::list signings{};
-    if (!expand_scan_signings(signings, item, context))
-        return false;
+    if (const auto ec = expand_scan_signings(signings, item, context))
+        return ec;
 
     out.reserve(out.size() + signings.size());
     for (auto& derived: signings)
         out.push_back(std::move(derived.script));
 
-    return true;
+    return error::bitcoind::success;
 }
 
-bool expand_scan_signings(wallet::descriptor::signing::list& out,
+// A malformed object or range is an invalid parameter, and a descriptor that
+// does not parse or derive is an invalid address or key (as bitcoind).
+code expand_scan_signings(wallet::descriptor::signing::list& out,
     const value_t& item, const wallet::context& context) NOEXCEPT
 {
     std::string expression{};
@@ -70,23 +72,26 @@ bool expand_scan_signings(wallet::descriptor::signing::list& out,
         const auto desc = fields.find("desc");
         if (desc == fields.end() ||
             !std::holds_alternative<string_t>(desc->second.value()))
-            return false;
+            return error::bitcoind::invalid_parameter;
 
         expression = std::get<string_t>(desc->second.value());
         end = default_range;
         const auto range = fields.find("range");
         if (range != fields.end() &&
             !parse_scan_range(begin, end, range->second))
-            return false;
+            return error::bitcoind::invalid_parameter;
     }
     else
     {
-        return false;
+        return error::bitcoind::invalid_parameter;
     }
 
+    if (floored_subtract(end, begin) >= maximum_range)
+        return error::bitcoind::invalid_parameter;
+
     const wallet::descriptor parsed{ expression, context };
-    if (!parsed || floored_subtract(end, begin) >= maximum_range)
-        return false;
+    if (!parsed)
+        return error::bitcoind::invalid_address_or_key;
 
     if (!parsed.ranged())
         end = begin;
@@ -95,13 +100,13 @@ bool expand_scan_signings(wallet::descriptor::signing::list& out,
     {
         auto derived = parsed.signings(index);
         if (derived.empty())
-            return false;
+            return error::bitcoind::invalid_address_or_key;
 
         out.insert(out.end(), std::make_move_iterator(derived.begin()),
             std::make_move_iterator(derived.end()));
     }
 
-    return true;
+    return error::bitcoind::success;
 }
 
 bool parse_scan_range(uint32_t& begin, uint32_t& end,
