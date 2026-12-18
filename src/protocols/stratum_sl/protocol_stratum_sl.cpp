@@ -18,6 +18,7 @@
  */
 #include <bitcoin/server/protocols/protocol_stratum_sl.hpp>
 
+#include <algorithm>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
 
@@ -335,7 +336,7 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
     }
 
     const auto& graffiti = share.miner_graffiti;
-    if (graffiti.size() > options_.graffiti_budget)
+    if (graffiti.size() > graffiti_budget(coinbase))
     {
         share_dropped(share, "graffiti-budget-exceeded",
             error::invalid_argument);
@@ -384,6 +385,11 @@ void protocol_stratum_sl::submit_open(sl_rig& session,
     }
 
     const auto count = coinbase.outputs + share.miner_vout_count;
+    if (is_zero(count))
+    {
+        share_dropped(share, "empty-coinbase-vouts", error::invalid_argument);
+        return;
+    }
     const auto delta = variable_size(count) - variable_size(coinbase.outputs);
     const auto weight = (extranonce.size() + graffiti.size() +
         share.miner_vouts.size() + delta) * weight_factor;
@@ -718,6 +724,19 @@ data_chunk protocol_stratum_sl::to_coinbase(const coinbase_template& coinbase,
     return out;
 }
 
+// Open mode graffiti budget is bounded by the 100-byte coinbase scriptSig
+// ceiling after reserving worst-case miner extranonce (16 bytes).
+uint8_t protocol_stratum_sl::graffiti_budget(
+    const coinbase_template& coinbase) const NOEXCEPT
+{
+    const auto fixed = coinbase.head.size() +
+        options_t::maximum_share_extranonce + coinbase.graffiti.size();
+    const auto headroom = floored_subtract<size_t>(
+        chain::max_coinbase_size, fixed);
+    return possible_narrow_cast<uint8_t>(
+        std::min<size_t>(options_.graffiti_budget, headroom));
+}
+
 bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
     uint32_t id) const NOEXCEPT
 {
@@ -755,7 +774,7 @@ bool protocol_stratum_sl::to_job(mining_job& out, const job& job,
     out.tx_count = possible_narrow_cast<uint16_t>(txs);
     out.coinbase_weight_budget = possible_narrow_cast<uint32_t>(
         std::min<size_t>(budget, max_uint32));
-    out.graffiti_budget = opened ? options_.graffiti_budget : uint8_t{};
+    out.graffiti_budget = opened ? graffiti_budget(coinbase) : uint8_t{};
     out.script_sig_len = coinbase.script_size;
     return true;
 }

@@ -121,6 +121,7 @@ private:
     bool to_template(coinbase_template& out, const job& job) const NOEXCEPT;
     size_t weight_budget(const coinbase_template& coinbase,
         const job& job) const NOEXCEPT;
+    uint8_t graffiti_budget(const coinbase_template& coinbase) const NOEXCEPT;
     bool to_job(mining_job& out, const job& job, uint32_t id) const NOEXCEPT;
     static system::data_chunk to_coinbase(const coinbase_template& coinbase,
         const submit_share& share) NOEXCEPT;
