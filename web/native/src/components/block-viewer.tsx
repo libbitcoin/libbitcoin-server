@@ -17,7 +17,7 @@ import {
   transactionRate,
   type PoolTemplates,
 } from '@/lib/utils/pool-template';
-import { toPoolTemplates, type TemplateElement } from '@/lib/utils/pool-templates';
+import { blockVirtualSize, toPoolTemplates, type TemplateElement } from '@/lib/utils/pool-templates';
 import type { HeightMode } from '@/lib/utils/template-scene';
 import {
   loadHeightMode,
@@ -77,10 +77,9 @@ export function BlockViewer({
   const [expanded, setExpanded] = useState(() => forceExpanded || loadSectionExpanded('details'));
   const regionId = useId();
   const headingId = useId();
-  const pool = useMemo(
-    () => toPoolTemplates([coinbase ? elements.slice(1) : elements], height),
-    [coinbase, elements, height]
-  );
+  const txs = useMemo(() => (coinbase ? elements.slice(1) : elements), [coinbase, elements]);
+  const pool = useMemo(() => toPoolTemplates([txs], height), [txs, height]);
+  const size = useMemo(() => blockVirtualSize(txs), [txs]);
   const [display, setDisplay] = useState(loadTemplateDisplay);
   const [mode, setMode] = useState<HeightMode>(loadHeightMode);
   const coinbaseElement = coinbase ? elements.at(0) : undefined;
@@ -168,7 +167,7 @@ export function BlockViewer({
         <div className="min-w-0 flex-[999_1_560px] space-y-3">
           {current && (
             <p className="text-textMuted text-xs tabular-nums">
-              {formatInteger(current.count)} txs · {formatInteger(current.size)} of{' '}
+              {formatInteger(current.count)} txs · {formatInteger(size)} of{' '}
               {formatInteger(pool.capacity)} vB · {formatBitcoin(current.fee)}
             </p>
           )}

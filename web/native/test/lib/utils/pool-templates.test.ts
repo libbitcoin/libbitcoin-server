@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { toPoolTemplates } from '@/lib/utils/pool-templates';
+import { blockVirtualSize, toPoolTemplates } from '@/lib/utils/pool-templates';
 
 const element = (virtual: number, fee: number, cluster: number) => ({
   segregated: false,
@@ -43,4 +43,17 @@ test('pool_templates__to_pool_templates__empty_template__empty_block', () => {
   const pool = toPoolTemplates([[]]);
   expect(pool.templates).toEqual([{ chunks: [], count: 0, size: 0, fee: 0 }]);
   expect(pool.transactions).toEqual([]);
+});
+
+test('pool_templates__block_virtual_size__rounded_sizes__of_weight', () => {
+  const rounded = { virtual: 126, fee: 13, cluster: 0, weight: 501 };
+  expect(blockVirtualSize([rounded, rounded, rounded, rounded])).toBe(501);
+});
+
+test('pool_templates__block_virtual_size__no_weight__of_virtual', () => {
+  expect(blockVirtualSize([{ virtual: 126, fee: 13, cluster: 0 }])).toBe(126);
+});
+
+test('pool_templates__block_virtual_size__empty__zero', () => {
+  expect(blockVirtualSize([])).toBe(0);
 });
