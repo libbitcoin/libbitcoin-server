@@ -201,7 +201,7 @@ void protocol_admin::dispatch_websocket(const http::request& request) NOEXCEPT
         if (ec == error::invalid_target)
             protocol_native::dispatch_websocket(request);
         else
-            send_bad_target(ec, request);
+            send_bad_target(ec, target);
 
         return;
     }
