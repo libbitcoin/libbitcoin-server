@@ -64,6 +64,18 @@ DEFINE_ERROR_T_MESSAGE_MAP(error)
 
 DEFINE_ERROR_T_CATEGORY(error, "server", "server code")
 
+bool is_rejection(const code& ec) NOEXCEPT
+{
+    using namespace system::error;
+    return ec && (transaction_error_category::contains(ec) ||
+        block_error_category::contains(ec) ||
+        script_error_category::contains(ec) ||
+        op_error_category::contains(ec) ||
+        ec == node::error::insufficient_fee ||
+        ec == node::error::empty_package ||
+        ec == database::error::pool_limit);
+}
+
 } // namespace error
 } // namespace server
 } // namespace libbitcoin

@@ -290,6 +290,40 @@ BC_AUTO_TEST_CASE(error_t__code__max_fee_exceeded__true_expected_message)
     BC_REQUIRE_EQUAL(ec.message(), "max_fee_exceeded");
 }
 
+// is_rejection
+
+BC_AUTO_TEST_CASE(error_t__is_rejection__validation_code__true)
+{
+    BC_REQUIRE(error::is_rejection(system::error::missing_previous_output));
+    BC_REQUIRE(error::is_rejection(system::error::forward_reference));
+    BC_REQUIRE(error::is_rejection(system::error::invalid_script));
+    BC_REQUIRE(error::is_rejection(system::error::op_verify1));
+}
+
+BC_AUTO_TEST_CASE(error_t__is_rejection__pool_policy_code__true)
+{
+    BC_REQUIRE(error::is_rejection(node::error::insufficient_fee));
+    BC_REQUIRE(error::is_rejection(node::error::empty_package));
+    BC_REQUIRE(error::is_rejection(database::error::pool_limit));
+}
+
+BC_AUTO_TEST_CASE(error_t__is_rejection__validation_success__false)
+{
+    BC_REQUIRE(!error::is_rejection(system::error::transaction_success));
+    BC_REQUIRE(!error::is_rejection(system::error::block_success));
+    BC_REQUIRE(!error::is_rejection(system::error::script_success));
+    BC_REQUIRE(!error::is_rejection(system::error::op_success));
+}
+
+BC_AUTO_TEST_CASE(error_t__is_rejection__node_condition__false)
+{
+    BC_REQUIRE(!error::is_rejection(error::success));
+    BC_REQUIRE(!error::is_rejection(network::error::service_stopped));
+    BC_REQUIRE(!error::is_rejection(node::error::pooling_disabled));
+    BC_REQUIRE(!error::is_rejection(node::error::transaction15));
+    BC_REQUIRE(!error::is_rejection(database::error::integrity));
+}
+
 // bitcoind::parameter_error
 
 BC_AUTO_TEST_CASE(error_t__bitcoind_parameter_error__mistyped__type_error)

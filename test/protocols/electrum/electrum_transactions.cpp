@@ -31,6 +31,7 @@ static const code not_implemented{ server::error::electrum::method_not_found };
 static const code invalid_argument{ server::error::electrum::bad_request };
 static const code unsupported_argument{ server::error::electrum::bad_request };
 static const code unconfirmable_transaction{ server::error::electrum::daemon_error };
+static const code rejected_transaction{ server::error::electrum::bad_request };
 static const code coinbase_transaction{ system::error::coinbase_transaction };
 static const code internal_double_spend{ system::error::block_internal_double_spend };
 
@@ -73,7 +74,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__v1_0_genesis_coinb
     BC_REQUIRE_EQUAL(response.at("result").as_string(), coinbase_transaction.message());
 }
 
-BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__v1_6_genesis_coinbase__coinbase_transaction_error)
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__v1_6_genesis_coinbase__coinbase_transaction_bad_request)
 {
     BC_REQUIRE(handshake(electrum::version::v1_6));
 
@@ -81,7 +82,8 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__v1_6_genesis_coinb
     constexpr auto request = R"({{"id":74,"method":"blockchain.transaction.broadcast","params":["{}"]}})" "\n";
     const auto response = get(std::format(request, tx0_text));
     REQUIRE_NO_THROW_TRUE(response.at("error").as_object().at("code").is_int64());
-    BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), daemon_error.value());
+    BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), rejected_transaction.value());
+    BC_REQUIRE_EQUAL(response.at("error").as_object().at("message").as_string(), coinbase_transaction.message());
 }
 
 // blockchain.transaction.broadcast_package
@@ -626,6 +628,8 @@ BC_FIXTURE_TEST_SUITE(electrum_broadcast_tests, electrum_broadcast_setup_fixture
 
 using namespace system;
 static const code broadcast_daemon_error{ server::error::electrum::daemon_error };
+static const code broadcast_bad_request{ server::error::electrum::bad_request };
+static const code insufficient_fee{ node::error::insufficient_fee };
 
 static constexpr int64_t tx1c_fee = 0x64 - 0x5a;
 
@@ -803,7 +807,7 @@ static double tx1c_rate(double factor) NOEXCEPT
     return (satoshis_per_vkbyte * factor) / satoshis_per_bitcoin;
 }
 
-BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__below_fee_rate__daemon_error)
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__below_fee_rate__insufficient_fee_bad_request)
 {
     config_.node.pool.minimum_fee_rate = tx1c_rate(2.0);
     BC_REQUIRE(handshake(electrum::version::v1_4));
@@ -811,7 +815,8 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__below_fee_rate__da
     constexpr auto request = R"({{"id":2100,"method":"blockchain.transaction.broadcast","params":["{}"]}})" "\n";
     const auto response = get(std::format(request, tx1c_text()));
     REQUIRE_NO_THROW_TRUE(response.at("error").as_object().at("code").is_int64());
-    BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), broadcast_daemon_error.value());
+    BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), broadcast_bad_request.value());
+    BC_REQUIRE_EQUAL(response.at("error").as_object().at("message").as_string(), insufficient_fee.message());
 }
 
 BC_AUTO_TEST_CASE(electrum__blockchain_transaction_broadcast__above_fee_rate__txid)

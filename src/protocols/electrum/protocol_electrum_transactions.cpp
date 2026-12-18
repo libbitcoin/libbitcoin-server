@@ -92,7 +92,18 @@ void protocol_electrum::complete_submit_tx(const code& ec,
     }
 
     using namespace error::electrum;
-    send_code(translate(ec, daemon_error));
+    if (!error::is_rejection(ec))
+    {
+        send_code(daemon_error);
+        return;
+    }
+
+    // A rejection is a bad request with the reason of the rejection.
+    send_error(
+    {
+        .code = bad_request,
+        .message = ec.message()
+    });
 }
 
 void protocol_electrum::handle_blockchain_transaction_broadcast_package(
