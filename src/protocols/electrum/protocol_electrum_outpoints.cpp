@@ -68,6 +68,12 @@ void protocol_electrum::handle_blockchain_utxo_get_address(const code& ec,
     }
 
     const auto output = query.to_output(tx, offset);
+    if (output.is_terminal())
+    {
+        send_result(null_t{});
+        return;
+    }
+
     const auto script = query.get_output_script(output);
     if (!script)
     {
