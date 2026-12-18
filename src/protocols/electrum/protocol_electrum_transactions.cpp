@@ -92,7 +92,19 @@ void protocol_electrum::complete_submit_tx(const code& ec,
     }
 
     using namespace error::electrum;
-    send_code(translate(ec, daemon_error));
+    if (ec == node::error::pooling_disabled)
+    {
+        send_code(daemon_error);
+        return;
+    }
+
+    // A rejection is a bad request with the reason of the rejection.
+    const auto failed = translate(ec, bad_request);
+    send_error(
+    {
+        .code = failed.value(),
+        .message = failed == bad_request ? ec.message() : failed.message()
+    });
 }
 
 void protocol_electrum::handle_blockchain_transaction_broadcast_package(
@@ -387,7 +399,7 @@ void protocol_electrum::handle_blockchain_transaction_get_merkle(
     if (stopped(ec))
         return;
 
-    if (!at_least(electrum::version::v1_4))
+    if (!at_least(electrum::version::v1_0))
     {
         send_code(error::electrum::bad_request);
         return;

@@ -68,7 +68,7 @@ void protocol_electrum::handle_blockchain_scripthash_subscribe(const code& ec,
 
 // common
 void protocol_electrum::scripthash_subscribe(const hash_digest& hash,
-    notify_t type) NOEXCEPT
+    notify_t type, const std::string& address) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -78,11 +78,12 @@ void protocol_electrum::scripthash_subscribe(const hash_digest& hash,
         return;
     }
 
-    POST_NOTIFY(do_scripthash_subscribe, hash, type, gate());
+    POST_NOTIFY(do_scripthash_subscribe, hash, type, address, gate());
 }
 
 void protocol_electrum::do_scripthash_subscribe(const hash_digest& hash,
-    notify_t type, const gate_t::ptr& gate) NOEXCEPT
+    notify_t type, const std::string& address,
+    const gate_t::ptr& gate) NOEXCEPT
 {
     BC_ASSERT(notification_strand_.running_in_this_thread());
 
@@ -90,7 +91,7 @@ void protocol_electrum::do_scripthash_subscribe(const hash_digest& hash,
     if (address_subscriptions_.size() < options().maximum_subscriptions)
     {
         const auto at = address_subscriptions_.try_emplace(hash,
-            address_subscription{ type });
+            address_subscription{ type, address });
 
         if (at.second)
             at.first->second.id = ++address_subscription_id_;
@@ -341,20 +342,23 @@ void protocol_electrum::finish_scripthash(const code& ec,
 
         if (sub.status != previous)
         {
-            POST(scripthash_notify, sub.status, pending.key, sub.type);
+            const auto key = sub.type == notify_t::address ? sub.address :
+                encode_hash(pending.key);
+
+            POST(scripthash_notify, sub.status, key, sub.type);
         }
     }
 }
 
 void protocol_electrum::scripthash_notify(const hash_digest& status,
-    const hash_digest& hash, notify_t type) NOEXCEPT
+    const std::string& key, notify_t type) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
     send_notification(network::rpc::version::v2,
         to_method_name(type), array_t
         {
-            encode_hash(hash),
+            key,
             status == null_hash ? value_t{} : value_t{ encode_base16(status) }
         });
 }

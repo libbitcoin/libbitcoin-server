@@ -968,6 +968,24 @@ BC_AUTO_TEST_CASE(electrum__blockchain_headers_subscribe__v1_0__electrumx_header
     BC_REQUIRE_EQUAL(result.at("prev_block_hash").as_string(), encode_hash(test::block8_hash));
 }
 
+BC_AUTO_TEST_CASE(electrum__blockchain_headers_subscribe__v1_0_notification__electrumx_header)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_0));
+
+    const auto response = get(R"({"id":90,"method":"blockchain.headers.subscribe","params":[]})" "\n");
+    BC_REQUIRE_EQUAL(response.at("result").at("block_height").as_int64(), 9);
+
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    notify(node::chases::organized{ 10 });
+
+    const auto notification = receive();
+    BC_REQUIRE_EQUAL(notification.at("method").as_string(), "blockchain.headers.subscribe");
+    BC_REQUIRE_EQUAL(notification.at("params").at(0).at("block_height").as_int64(), 10);
+    BC_REQUIRE_EQUAL(notification.at("params").at(0).at("nonce").as_int64(), test::mock_block10.header().nonce());
+    BC_REQUIRE(!notification.at("params").at(0).as_object().contains("hex"));
+}
+
 BC_AUTO_TEST_CASE(electrum__blockchain_headers_subscribe__raw_v1_2__raw_header)
 {
     BC_REQUIRE(handshake(electrum::version::v1_2));
