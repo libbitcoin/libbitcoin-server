@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { squarify, type Rect } from '@/lib/utils/pool-template';
-import { mixColor, parseHexColor, stripOrder, tileStrips } from '@/lib/utils/template-scene';
+import { feePosition, mixColor, parseHexColor, stripOrder, tileStrips } from '@/lib/utils/template-scene';
 import {
   loadHeightMode,
   loadSectionExpanded,
@@ -28,6 +28,30 @@ test('template_scene__mix_color__share__weighted', () => {
 
 test('template_scene__mix_color__shade__darkened', () => {
   expect(mixColor([200, 100, 0], [0, 0, 0], 100, 0.5)).toBe('rgb(100,50,0)');
+});
+
+test('template_scene__fee_position__largest_below_floor__zero', () => {
+  expect(feePosition(13, 14)).toBe(0);
+});
+
+test('template_scene__fee_position__largest_at_floor__zero', () => {
+  expect(feePosition(100, 100)).toBe(0);
+});
+
+test('template_scene__fee_position__largest_below_decade__decade_scale', () => {
+  expect(feePosition(316, 500)).toBeCloseTo(0.5, 2);
+});
+
+test('template_scene__fee_position__largest__one', () => {
+  expect(feePosition(5000, 5000)).toBe(1);
+});
+
+test('template_scene__fee_position__below_floor__zero', () => {
+  expect(feePosition(13, 5000)).toBe(0);
+});
+
+test('template_scene__fee_position__empty_view__zero', () => {
+  expect(feePosition(0, -Infinity)).toBe(0);
 });
 
 function memoryStorage(): Storage {
