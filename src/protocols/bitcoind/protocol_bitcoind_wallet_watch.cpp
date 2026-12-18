@@ -2167,10 +2167,10 @@ bool protocol_bitcoind_wallet::list_entries(json::array& out,
 // Utilities.
 // ----------------------------------------------------------------------------
 
-// A json number as a count, negative as zero.
+// A json number as a count, negative as zero, above the domain as maximum.
 size_t protocol_bitcoind_wallet::to_count(double value) NOEXCEPT
 {
-    return value > 0.0 ? static_cast<size_t>(value) : zero;
+    return to_truncated_integer<size_t>(value);
 }
 
 // The confirmations of a block at height, below or at top.

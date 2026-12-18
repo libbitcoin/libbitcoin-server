@@ -263,6 +263,12 @@ BC_AUTO_TEST_CASE(bitcoind_wallet__rescanblockchain__default__zero_to_top)
     BC_REQUIRE_EQUAL(response.at("result").at("stop_height").as_int64(), 9);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_wallet__rescanblockchain__stop_height_above_domain__invalid_parameter)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("rescanblockchain", "[0, 1e300]")), -8);
+}
+
 // gettransaction, listtransactions, listsinceblock
 
 BC_AUTO_TEST_CASE(bitcoind_wallet__gettransaction__immature_coinbase__details)
