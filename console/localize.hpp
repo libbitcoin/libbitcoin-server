@@ -45,11 +45,11 @@
 #define BS_MILESTONE_PROMPT2 \
     "A milestone bypasses full validation of all previous blocks and itself."
 #define BS_MILESTONE_PROMPT3 \
-    "The default milestone in this build is the following block hash:height"
+    "The milestone of this store is the following block hash:height"
 #define BS_BITCOIN_MILESTONE \
     "bitcoin.milestone = {}"
 #define BS_MILESTONE_CHOICE1 \
-    "Press <enter> to continue with this default as a block you have validated."
+    "Press <enter> to continue with this milestone, a block you have validated."
 #define BS_MILESTONE_CHOICE2 \
     "Enter 'c' to stop so you can set a different milestone in configuration."
 #define BS_MILESTONE_HALTED1 \
