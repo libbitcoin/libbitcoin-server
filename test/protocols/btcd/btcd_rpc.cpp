@@ -48,6 +48,28 @@ static const std::string found_address{ "1BaMPFdqMUQ46BV8iRcwbVfsam57oBLMM" };
 static const std::string other_address{ "1JqDybm2nWTENrHvMyafbSXXtTk5Uv5QAn" };
 static const std::string script_address{ "31xsx7sPoS2UfoUAKfoXLX6wTPvpetyo7s" };
 static const std::string bogus_address{ "not-an-address" };
+static const std::string rival_address{ "1N9hmWGfhwo7BMyGRrEtBzLkAX9CheRjq" };
+
+// Pays the found address, spending the block 5 coinbase output.
+static const chain::transaction pooled_found
+{
+    0x01,
+    chain::inputs
+    {
+        chain::input
+        {
+            chain::point{ test::block5.transactions_ptr()->front()->hash(false), 0x00 },
+            chain::script{},
+            chain::witness{},
+            0x07
+        }
+    },
+    chain::outputs
+    {
+        chain::output{ 0x05, chain::script::to_pay_key_hash_pattern({ 0x02 }) }
+    },
+    0x00
+};
 
 namespace {
 
@@ -1621,6 +1643,55 @@ BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__count_below_history__truncate
     BC_REQUIRE_EQUAL(as_text(result.front().at("txid")), encode_hash(coinbase.hash(false)));
 }
 
+BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__pooled_payment__unconfirmed_last)
+{
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    BC_REQUIRE(query_.set(pooled_found));
+    BC_REQUIRE(test::pool_tx(query_, pooled_found, 10));
+
+    const auto& paying = *test::mock_block10.transactions_ptr()->at(1);
+    const auto response = rpc("searchrawtransactions", std::format(R"(["{}"])", found_address));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& result = response.at("result").as_array();
+    BC_REQUIRE_EQUAL(result.size(), 2u);
+    BC_REQUIRE_EQUAL(as_text(result[0].at("txid")), encode_hash(paying.hash(false)));
+    BC_REQUIRE_EQUAL(as_text(result[1].at("txid")), encode_hash(pooled_found.hash(false)));
+    BC_REQUIRE(!result[1].as_object().contains("blockhash"));
+    BC_REQUIRE(!result[1].as_object().contains("confirmations"));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__pooled_payment_reverse__unconfirmed_first)
+{
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    BC_REQUIRE(query_.set(pooled_found));
+    BC_REQUIRE(test::pool_tx(query_, pooled_found, 10));
+
+    const auto& paying = *test::mock_block10.transactions_ptr()->at(1);
+    const auto response = rpc("searchrawtransactions", std::format(R"(["{}",1,0,100,0,true])", found_address));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& result = response.at("result").as_array();
+    BC_REQUIRE_EQUAL(result.size(), 2u);
+    BC_REQUIRE_EQUAL(as_text(result[0].at("txid")), encode_hash(pooled_found.hash(false)));
+    BC_REQUIRE_EQUAL(as_text(result[1].at("txid")), encode_hash(paying.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__pooled_only__found)
+{
+    BC_REQUIRE(query_.set(pooled_found));
+    BC_REQUIRE(test::pool_tx(query_, pooled_found, 10));
+
+    const auto response = rpc("searchrawtransactions", std::format(R"(["{}",0])", found_address));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& result = response.at("result").as_array();
+    BC_REQUIRE_EQUAL(result.size(), 1u);
+    BC_REQUIRE_EQUAL(as_text(result[0]), encode_base16(pooled_found.to_data(true)));
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__history_exceeds_maximum__invalid_parameter)
 {
     config_.server.btcd.maximum_history = 1;
@@ -1856,6 +1927,31 @@ BC_AUTO_TEST_CASE(btcd_rpc__txaccepted__rivals_with_conflicts__unchosen_delivere
     const auto accepted = receive_notification();
     BC_REQUIRE_EQUAL(as_text(accepted.at("method")), "txaccepted");
     BC_REQUIRE_EQUAL(as_text(accepted.at("params").as_array()[0]), encode_hash(test::rival_high.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__rivals_without_conflicts__chosen_only)
+{
+    config_.server.btcd.conflicts = false;
+    const auto response = rpc("searchrawtransactions", std::format(R"(["{}"])", rival_address));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& result = response.at("result").as_array();
+    BC_REQUIRE_EQUAL(result.size(), 1u);
+    BC_REQUIRE_EQUAL(as_text(result[0].at("txid")), encode_hash(test::rival_low.hash(false)));
+}
+
+BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__rivals_with_conflicts__both)
+{
+    config_.server.btcd.conflicts = true;
+    const auto response = rpc("searchrawtransactions", std::format(R"(["{}"])", rival_address));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    const auto& result = response.at("result").as_array();
+    BC_REQUIRE_EQUAL(result.size(), 2u);
+
+    const std::set<std::string> found{ as_text(result[0].at("txid")), as_text(result[1].at("txid")) };
+    const std::set<std::string> expected{ encode_hash(test::rival_low.hash(false)), encode_hash(test::rival_high.hash(false)) };
+    BC_REQUIRE(found == expected);
 }
 
 BC_AUTO_TEST_SUITE_END()
