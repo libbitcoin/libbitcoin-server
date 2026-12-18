@@ -38,6 +38,7 @@ struct esplora_setup_fixture
     ~esplora_setup_fixture();
 
     status get_status(std::string_view target);
+    std::string get_head(std::string_view target);
     status get_status(std::string_view target,
         network::http::field name, std::string_view value);
 

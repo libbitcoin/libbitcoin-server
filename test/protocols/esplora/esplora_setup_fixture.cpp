@@ -156,6 +156,11 @@ esplora_setup_fixture::create_request(std::string_view target)
     return request;
 }
 
+std::string esplora_setup_fixture::get_head(std::string_view target)
+{
+    return test::get_head(socket_, target);
+}
+
 http::status esplora_setup_fixture::get_status(std::string_view target)
 {
     test::write_http(socket_, create_request(target));

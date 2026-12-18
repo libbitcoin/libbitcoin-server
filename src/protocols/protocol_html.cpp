@@ -42,6 +42,7 @@ void protocol_html::start() NOEXCEPT
         return;
 
     allow("GET");
+    allow("HEAD");
     protocol_http::start();
 }
 
@@ -100,6 +101,14 @@ void protocol_html::handle_receive_get(const code& ec,
 
     // Neither site is enabled and object dispatch doesn't support.
     send_not_implemented();
+}
+
+// The channel does not send the body of a response to head.
+void protocol_html::handle_receive_head(const code& ec,
+    const method::head::cptr& head) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handle_receive_get(ec, method::tag_request<verb::get>(head));
 }
 
 // Dispatch.

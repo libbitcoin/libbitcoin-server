@@ -57,6 +57,7 @@ struct native_setup_fixture
 
     bool expect_dropped(std::string_view target);
     status get_status(std::string_view target);
+    std::string get_head(std::string_view target);
     status get_status(std::string_view target, network::http::field name,
         std::string_view value);
 
