@@ -488,6 +488,18 @@ BC_AUTO_TEST_CASE(parser__parse__net_known_genesis__net_defaults)
     BC_REQUIRE_EQUAL(configured.database.path, store_path("testnet4"));
 }
 
+// derive_buckets
+
+BC_AUTO_TEST_CASE(parser__parse__tx_expected_above_32_bits__strong_buckets_saturated)
+{
+    const auto config = write_config("[table]\ntx.expected = 4294967301\n");
+    const char* argv[]{ "bs", "-c", config.c_str() };
+    std::ostringstream error{};
+    server::parser instance{ selection::mainnet, pages, pages };
+    BC_REQUIRE(instance.parse(3, argv, error));
+    BC_REQUIRE_EQUAL(instance.configured.database.strong.buckets, max_uint32);
+}
+
 // derive_coinbase
 
 BC_AUTO_TEST_CASE(parser__parse__stratum_disabled__configured_defaults)
