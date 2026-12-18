@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { AdminMetricsTracker } from '@/lib/admin-metrics';
+import { AdminMetricsTracker, serverIdentity } from '@/lib/admin-metrics';
 import { parseMetrics } from '@/lib/metric-families';
 
 const host = { accounts: {}, cores: 4, memory: 1_000, disk: 2_000 };
@@ -18,6 +18,60 @@ function families(samples: [string, Labels, number][]) {
   }
   return JSON.stringify([...named.values()]);
 }
+
+test('server identity reads the build label and converts the node start to milliseconds', () => {
+  const snapshot = parseMetrics(
+    families([
+      ['bs_build_info', { version: '4.0' }, 1],
+      ['process_start_time_seconds', {}, 1_800_000_000],
+      ['bs_system_cores', {}, 12],
+      ['process_max_fds', {}, 65_536],
+    ])
+  );
+  expect(serverIdentity(snapshot)).toEqual({
+    version: '4.0',
+    startedAt: 1_800_000_000_000,
+    cores: 12,
+    fileDescriptorLimit: 65_536,
+  });
+});
+
+test('server identity tolerates missing platform metrics and ignores ambiguous samples', () => {
+  const snapshot = parseMetrics(
+    families([
+      ['bs_build_info', { version: '4.0' }, 1],
+      ['bs_build_info', { version: '4.1' }, 1],
+      ['process_start_time_seconds', {}, 100],
+      ['bs_system_cores', {}, 0],
+    ])
+  );
+  expect(serverIdentity(snapshot)).toEqual({
+    version: null,
+    startedAt: 100_000,
+    cores: null,
+    fileDescriptorLimit: null,
+  });
+  expect(serverIdentity(parseMetrics(families([['bs_build_info', {}, 1]]))).version).toBeNull();
+});
+
+test('server identity rejects invalid dates and counts without losing other fields', () => {
+  for (const seconds of [0, -1, 0.5, Number.MAX_SAFE_INTEGER]) {
+    const snapshot = parseMetrics(
+      families([
+        ['bs_build_info', { version: '  ' }, 1],
+        ['process_start_time_seconds', {}, seconds],
+        ['bs_system_cores', {}, 4],
+        ['process_max_fds', {}, -1],
+      ])
+    );
+    expect(serverIdentity(snapshot)).toEqual({
+      version: null,
+      startedAt: null,
+      cores: 4,
+      fileDescriptorLimit: null,
+    });
+  }
+});
 
 function metrics(sent: number, closed: number, cpu: number) {
   return parseMetrics(

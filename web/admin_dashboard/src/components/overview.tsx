@@ -1,5 +1,5 @@
 import { ErrorPanel } from './error-notice';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { coinOf, describePrefix } from '@/lib/wallet-prefixes';
 import { pathOf } from '@/lib/dashboard-view';
 import { toWebSocketUrl, type EndpointConfiguration } from '@/lib/endpoints';
@@ -16,7 +16,7 @@ import { eventSignalId } from '@/lib/signal-catalog';
 import { type ChainSync, SYNC_PROGRESS_HIDE_THRESHOLD_BLOCKS } from '@/lib/sync-status';
 import type { NativeTelemetry } from '@/lib/use-telemetry';
 import { averageRate, nextBlockRate } from '@/lib/pool-rates';
-import type { AdminHost } from '@/lib/admin-metrics';
+import { serverIdentity, type AdminMetricsState } from '@/lib/admin-metrics';
 import type { NativeFees } from '@/lib/native-contract';
 import { MetricItem } from './metric-item';
 
@@ -53,12 +53,11 @@ import { TelemetryDashboard } from './telemetry-dashboard';
 import { PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/styles';
 
 interface OverviewProps {
+  adminMetrics: AdminMetricsState;
   adminStatus: ConnectionStatus;
   endpoints: EndpointConfiguration;
   explorer: string | undefined;
-  host: AdminHost | null;
   metrics: MetricsSnapshot;
-  metricsDisabled: boolean;
   native: NativeTelemetry;
   sync: ChainSync | null;
   onMetrics: () => void;
@@ -72,7 +71,18 @@ const lifecycleEvents: ReadonlyArray<{ event: number; label: string }> = [
   { event: 8, label: 'Block reorganized' },
 ];
 
-export function Overview({ adminStatus, endpoints, explorer, host, metrics, metricsDisabled, native, sync, onMetrics }: OverviewProps) {
+export function Overview({
+  adminMetrics,
+  adminStatus,
+  endpoints,
+  explorer,
+  metrics,
+  native,
+  sync,
+  onMetrics,
+}: OverviewProps) {
+  const host = adminMetrics.status === 'ready' ? adminMetrics.host : null;
+  const metricsDisabled = adminMetrics.status === 'disabled';
   const configuration = native.configuration;
   const pooling = configuration?.network?.relay === true && sync?.blocksRemaining === 0;
   const activity = detectNodeActivity(metrics, 10, pooling);
@@ -146,25 +156,6 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
           numeric={false}
         />
         <MetricItem
-          label="Collection uptime"
-          value={formatElapsed(metrics.now - metrics.sessionStartedAt)}
-          detail={`${formatInteger(metrics.totalEvents)} events · ${formatInteger(metrics.totalLogs)} logs`}
-        />
-        <MetricItem
-          label="Connection"
-          value={
-            connection.phase === 'connected'
-              ? toWebSocketUrl(endpoints.adminUrl).replace(/\/$/u, '')
-              : '[disconnected]'
-          }
-          detail={`${
-            connection.lastMessageAt
-              ? `Last frame ${formatTimestamp(connection.lastMessageAt)}`
-              : 'Waiting for the first frame'
-          } · ${String(connection.reconnects)} reconnect${connection.reconnects === 1 ? '' : 's'}`}
-          numeric={false}
-        />
-        <MetricItem
           label="Pool size"
           value={
             pool ? (
@@ -185,6 +176,26 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
             )
           }
           detail={pool ? nextBlockDetail(pool) : 'Not pooling'}
+        />
+        <ServerSummary state={adminMetrics} now={metrics.now} />
+        <MetricItem
+          label="Collection uptime"
+          value={formatElapsed(metrics.now - metrics.sessionStartedAt)}
+          detail={`${formatInteger(metrics.totalEvents)} events · ${formatInteger(metrics.totalLogs)} logs`}
+        />
+        <MetricItem
+          label="Connection"
+          value={
+            connection.phase === 'connected'
+              ? toWebSocketUrl(endpoints.adminUrl).replace(/\/$/u, '')
+              : '[disconnected]'
+          }
+          detail={`${
+            connection.lastMessageAt
+              ? `Last frame ${formatTimestamp(connection.lastMessageAt)}`
+              : 'Waiting for the first frame'
+          } · ${String(connection.reconnects)} reconnect${connection.reconnects === 1 ? '' : 's'}`}
+          numeric={false}
         />
       </dl>
 
@@ -378,6 +389,63 @@ export function Overview({ adminStatus, endpoints, explorer, host, metrics, metr
       </section>
 
     </div>
+  );
+}
+
+const startFormatter = new Intl.DateTimeFormat(undefined, {
+  dateStyle: 'medium',
+  timeStyle: 'medium',
+});
+
+function ServerSummary({ state, now }: { state: AdminMetricsState; now: number }) {
+  const identity = useMemo(
+    () => (state.status === 'ready' ? serverIdentity(state.families) : null),
+    [state]
+  );
+  const unavailable = {
+    loading: 'Waiting for metrics',
+    disabled: 'Metrics disabled',
+    failed: 'Metrics unavailable',
+    ready: 'Not reported by the server',
+  }[state.status];
+  const cores = identity?.cores ?? (state.status === 'ready' ? state.host?.cores : null);
+  const limit = identity?.fileDescriptorLimit;
+  const startedAt = identity?.startedAt;
+  let uptime = '—';
+  let startDetail: ReactNode = unavailable;
+  if (startedAt) {
+    if (startedAt > now) {
+      startDetail = 'Start time is ahead of this device’s clock';
+    } else {
+      uptime = formatElapsed(now - startedAt);
+      startDetail = (
+        <time dateTime={new Date(startedAt).toISOString()}>
+          Started {startFormatter.format(startedAt)}
+        </time>
+      );
+    }
+  }
+
+  return (
+    <>
+      <MetricItem
+        label="Server version"
+        value={identity?.version ?? '—'}
+        detail={
+          cores || limit ? (
+            <>
+              {cores && (
+                <span className="block">
+                  {formatInteger(cores)} logical {cores === 1 ? 'core' : 'cores'}
+                </span>
+              )}
+              {limit && <span className="block">File descriptor limit {formatInteger(limit)}</span>}
+            </>
+          ) : identity?.version ? 'Libbitcoin Server' : unavailable
+        }
+      />
+      <MetricItem label="Node uptime" value={uptime} detail={startDetail} />
+    </>
   );
 }
 
