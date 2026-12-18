@@ -276,7 +276,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__progressive_notify__ex
     BC_REQUIRE_EQUAL(params1.size(), 2u);
     BC_REQUIRE(params1.at(0).is_string());
     BC_REQUIRE(params1.at(1).is_string());
-    BC_REQUIRE_EQUAL(params1.at(0).as_string(), found_scripthash);
+    BC_REQUIRE_EQUAL(params1.at(0).as_string(), found_address);
     BC_REQUIRE_EQUAL(params1.at(1).as_string(), expected_confirm11);
 
     // Confirming block 12 only makes block 12 confirmed.
@@ -300,7 +300,7 @@ BC_AUTO_TEST_CASE(electrum__blockchain_address_subscribe__progressive_notify__ex
     BC_REQUIRE_EQUAL(params2.size(), 2u);
     BC_REQUIRE(params2.at(0).is_string());
     BC_REQUIRE(params2.at(1).is_string());
-    BC_REQUIRE_EQUAL(params2.at(0).as_string(), found_scripthash);
+    BC_REQUIRE_EQUAL(params2.at(0).as_string(), found_address);
     BC_REQUIRE_EQUAL(params2.at(1).as_string(), expected_confirm12);
 }
 

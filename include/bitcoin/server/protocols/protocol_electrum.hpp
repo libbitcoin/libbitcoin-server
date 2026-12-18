@@ -239,6 +239,9 @@ protected:
     struct address_subscription final
     {
         notify_t type{};
+
+        // An address subscription is notified by its address (1.0, 1.1).
+        std::string address{};
         cursor_t cursor{};
         hash_digest status{};
         midstate accumulator{};
@@ -370,10 +373,10 @@ protected:
     /// Address.
     /// -----------------------------------------------------------------------
 
-    void scripthash_subscribe(const hash_digest& hash,
-        notify_t type) NOEXCEPT;
+    void scripthash_subscribe(const hash_digest& hash, notify_t type,
+        const std::string& address={}) NOEXCEPT;
     void do_scripthash_subscribe(const hash_digest& hash, notify_t type,
-        const gate_t::ptr& gate) NOEXCEPT;
+        const std::string& address, const gate_t::ptr& gate) NOEXCEPT;
     void complete_scripthash_subscribe(const code& ec,
         const hash_digest& status, const gate_t::ptr& gate) NOEXCEPT;
     void scripthash_unsubscribe(const hash_digest& hash) NOEXCEPT;
@@ -381,7 +384,7 @@ protected:
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_scripthash_unsubscribe(bool found,
         const gate_t::ptr& gate) NOEXCEPT;
-    void scripthash_notify(const hash_digest& status, const hash_digest& hash,
+    void scripthash_notify(const hash_digest& status, const std::string& key,
         notify_t type) NOEXCEPT;
 
     void handle_scripthash_subscribe_states(const code& ec,
