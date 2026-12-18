@@ -9,6 +9,7 @@ const hash = z
 const index = z.number().int().min(0).max(0xffffffff);
 const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const point = z.object({ hash, index });
+const spenders = z.array(point);
 const inputs = z.array(z.object({ point }));
 const outputs = z.array(z.object({ value: amount }));
 const details = z.object({
@@ -53,6 +54,11 @@ async function readInputs(endpoint: string, txid: string, signal: AbortSignal) {
   return inputs.parse(raw).map((input) => input.point);
 }
 
+async function readOutputs(endpoint: string, txid: string, signal: AbortSignal) {
+  const raw = await fetchJson(endpoint, `/v1/output/${txid}`, undefined, signal);
+  return outputs.parse(raw).map((output) => output.value);
+}
+
 /** Stop at a confirmed parent. Ancestor analysis never needs outputs or witnesses. */
 export async function fetchGraphAncestor(
   endpoint: string,
@@ -75,12 +81,8 @@ export async function fetchGraphTransaction(
   hash.parse(txid);
   const [detailResult, inputResult, outputResult] = await Promise.allSettled([
     readDetails(endpoint, txid, signal),
-    cached?.inputs ? Promise.resolve(cached.inputs) : readInputs(endpoint, txid, signal),
-    cached?.outputs
-      ? Promise.resolve(cached.outputs)
-      : fetchJson(endpoint, `/v1/output/${txid}`, undefined, signal).then((raw) =>
-          outputs.parse(raw).map((output) => output.value)
-        ),
+    cached?.inputs ?? readInputs(endpoint, txid, signal),
+    cached?.outputs ?? readOutputs(endpoint, txid, signal),
   ]);
   signal.throwIfAborted();
   if (detailResult.status === 'rejected') throw detailResult.reason;
@@ -101,16 +103,8 @@ export async function fetchGraphSpenders(
   hash.parse(txid);
   index.parse(output);
   try {
-    return z
-      .array(point)
-      .parse(
-        await fetchJson(
-          endpoint,
-          `/v1/output/${txid}/${String(output)}/spenders`,
-          undefined,
-          signal
-        )
-      );
+    const path = `/v1/output/${txid}/${String(output)}/spenders`;
+    return spenders.parse(await fetchJson(endpoint, path, undefined, signal));
   } catch (error) {
     // This native endpoint returns 404 when there are no known spenders.
     if (errorStatus(error) === 404) return [];

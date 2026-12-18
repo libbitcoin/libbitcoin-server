@@ -115,22 +115,9 @@ export interface MetricsSnapshot {
   syncFill: SyncFill;
 }
 
-interface MutableSignalBucket {
-  unavailable?: boolean;
-  count: number;
-  samples: number;
-  sum: number;
-  minimum: number | null;
-  maximum: number | null;
-  first: number | null;
-  last: number | null;
-  firstAt: number | null;
-  lastAt: number | null;
-}
-
 interface MutableBucket {
   time: number;
-  signals: Map<string, MutableSignalBucket>;
+  signals: Map<string, SignalBucketSnapshot>;
   snapshot: TelemetryBucket | null;
 }
 
@@ -158,14 +145,6 @@ class RingBuffer<T> {
     this.#next = (this.#next + 1) % this.capacity;
     this.#size = Math.min(this.#size + 1, this.capacity);
     return evicted;
-  }
-
-  clear(): void {
-    this.#snapshot = null;
-    // eslint-disable-next-line unicorn/no-useless-undefined -- Array.fill requires a value in TypeScript.
-    this.#items.fill(undefined);
-    this.#next = 0;
-    this.#size = 0;
   }
 
   newestFirst(): readonly T[] {
@@ -241,7 +220,7 @@ function cloneSignalValues(
   return clone;
 }
 
-function createMutableSignalBucket(): MutableSignalBucket {
+function emptySignalBucket(): SignalBucketSnapshot {
   return {
     count: 0,
     samples: 0,
@@ -258,13 +237,13 @@ function createMutableSignalBucket(): MutableSignalBucket {
 export class LiveMetricsStore {
   readonly #now: () => number;
   readonly #autoPublish: boolean;
-  #listeners = new Set<SnapshotListener>();
-  #logs = new KeyedRingBuffer<RecentLog>(RECENT_LOG_LIMIT, (log) => log.level);
-  #events = new KeyedRingBuffer<RecentEvent>(
+  readonly #listeners = new Set<SnapshotListener>();
+  readonly #logs = new KeyedRingBuffer<RecentLog>(RECENT_LOG_LIMIT, (log) => log.level);
+  readonly #events = new KeyedRingBuffer<RecentEvent>(
     RECENT_EVENT_LIMIT,
     (event) => getEventDefinition(event.event).category
   );
-  #buckets = new Map<number, MutableBucket>();
+  readonly #buckets = new Map<number, MutableBucket>();
   #lastBucketTime = Number.NEGATIVE_INFINITY;
   #priorSignalCounts: Partial<Record<string, number>> = {};
   #priorSignalSums: Partial<Record<string, number>> = {};
@@ -426,7 +405,7 @@ export class LiveMetricsStore {
         // An explicit gap must also clear a held value, including when a
         // disconnect or reset occurs in the same second as the last sample.
         const bucket = this.#ensureBucket(time);
-        bucket.signals.set(id, { ...createMutableSignalBucket(), unavailable: true });
+        bucket.signals.set(id, { ...emptySignalBucket(), unavailable: true });
         bucket.snapshot = null;
         Reflect.deleteProperty(this.#signalLatest, id);
       }
@@ -540,8 +519,11 @@ export class LiveMetricsStore {
   #recordSignal(signalId: string, time: number, value: number | null): void {
     const bucket = this.#ensureBucket(time);
     bucket.snapshot = null;
-    const signal = bucket.signals.get(signalId) ?? createMutableSignalBucket();
-    if (signal.unavailable) delete signal.unavailable;
+    let signal = bucket.signals.get(signalId);
+    if (!signal || signal.unavailable) {
+      signal = emptySignalBucket();
+      bucket.signals.set(signalId, signal);
+    }
     signal.count += 1;
     addToRecord(this.#signalTotals, signalId, 1);
 
@@ -563,8 +545,6 @@ export class LiveMetricsStore {
       if (!latest || time >= latest.time) this.#signalLatest[signalId] = { value, time };
       this.#signalMaximums[signalId] = Math.max(this.#signalMaximums[signalId] ?? value, value);
     }
-
-    bucket.signals.set(signalId, signal);
   }
 
   #ensureBucket(time: number): MutableBucket {
@@ -627,7 +607,7 @@ export class LiveMetricsStore {
   #createSnapshot(): MetricsSnapshot {
     // Buckets are kept in chronological order. Reuse immutable closed buckets
     // instead of cloning an hour of history each update.
-    const buckets = [...this.#buckets.values()].map((bucket) => {
+    const buckets = Array.from(this.#buckets.values(), (bucket) => {
       bucket.snapshot ??= {
         time: bucket.time,
         signals: Object.fromEntries(
@@ -669,14 +649,13 @@ export class LiveMetricsStore {
   }
 }
 
-export function signalRateOverWindow(
+function windowRate(
   buckets: readonly TelemetryBucket[],
-  signalId: string,
   now: number,
   seconds: number,
-  startedAt = buckets[0]?.time ?? now
-): number {
-  if (seconds <= 0) return 0;
+  startedAt: number
+): (signalId: string) => number {
+  if (seconds <= 0) return () => 0;
   const requestedStart = now - seconds * 1_000;
   const startsWithSession = requestedStart <= startedAt;
   const firstBucket = startsWithSession
@@ -684,12 +663,26 @@ export function signalRateOverWindow(
     : Math.ceil(requestedStart / 1_000) * 1_000;
   const observedStart = startsWithSession ? startedAt : firstBucket;
   const lastBucket = Math.floor(now / 1_000) * 1_000;
-  const visible = buckets.filter(
-    (bucket) => bucket.time >= firstBucket && bucket.time <= lastBucket
-  );
-  const total = visible.reduce((sum, bucket) => sum + (bucket.signals[signalId]?.count ?? 0), 0);
+  // Several activity signals use the same window.
+  const visible: TelemetryBucket[] = [];
+  for (const bucket of buckets) {
+    if (bucket.time >= firstBucket && bucket.time <= lastBucket) visible.push(bucket);
+  }
   const elapsedSeconds = Math.max(0, (now - observedStart) / 1_000);
-  return elapsedSeconds > 0 ? total / elapsedSeconds : 0;
+  return (signalId) => {
+    const total = visible.reduce((sum, bucket) => sum + (bucket.signals[signalId]?.count ?? 0), 0);
+    return elapsedSeconds > 0 ? total / elapsedSeconds : 0;
+  };
+}
+
+export function signalRateOverWindow(
+  buckets: readonly TelemetryBucket[],
+  signalId: string,
+  now: number,
+  seconds: number,
+  startedAt = buckets[0]?.time ?? now
+): number {
+  return windowRate(buckets, now, seconds, startedAt)(signalId);
 }
 
 const POOL_ADMIT = EVENT_DEFINITIONS.findIndex((event) => event.name === 'pool_admit_usecs');
@@ -701,14 +694,8 @@ export function detectNodeActivity(
   seconds: number,
   pooling = false
 ): NodeActivity {
-  const rate = (event: number) =>
-    signalRateOverWindow(
-      snapshot.buckets,
-      eventSignalId(event),
-      snapshot.now,
-      seconds,
-      snapshot.sessionStartedAt
-    );
+  const rateOf = windowRate(snapshot.buckets, snapshot.now, seconds, snapshot.sessionStartedAt);
+  const rate = (event: number) => rateOf(eventSignalId(event));
   const reorganizationRate = rate(2) + rate(14);
   if (reorganizationRate > 0)
     return { label: 'Reorganizing', rate: reorganizationRate, unit: 'blocks' };

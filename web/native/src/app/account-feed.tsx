@@ -195,8 +195,9 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
   );
 
   // A successful scan on another socket says nothing about this account.
+  const refusals = new Set(refused);
   const unavailable = (descriptor: string) =>
-    phase === 'unavailable' || descriptor in failed || refused.includes(descriptor);
+    phase === 'unavailable' || descriptor in failed || refusals.has(descriptor);
   const stale = (descriptor: string) =>
     descriptor in opened && (descriptor in loading || unavailable(descriptor));
   const load = (descriptor: string): AccountLoad => ({
@@ -208,13 +209,23 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
     cancel: () => feed?.cancel(descriptor),
   });
 
-  const missing = accounts.filter((descriptor) => !(descriptor in opened));
-  const pending = missing.filter((descriptor) => !unavailable(descriptor)).length;
+  let missing = 0;
+  let pending = 0;
+  let hasStale = false;
+  for (const descriptor of accounts) {
+    if (descriptor in opened) {
+      hasStale ||= stale(descriptor);
+    } else {
+      missing += 1;
+      if (!unavailable(descriptor)) pending += 1;
+    }
+  }
+
   let status: BalanceStatus = 'live';
   if (accounts.length === 0) status = 'empty';
-  else if (missing.length === accounts.length) status = pending > 0 ? 'loading' : 'unavailable';
-  else if (missing.length > 0) status = 'incomplete';
-  else if (accounts.some((descriptor) => stale(descriptor))) status = 'stale';
+  else if (missing === accounts.length) status = pending > 0 ? 'loading' : 'unavailable';
+  else if (missing > 0) status = 'incomplete';
+  else if (hasStale) status = 'stale';
 
   return { status, opened, refused, pending, load, error, setError };
 }

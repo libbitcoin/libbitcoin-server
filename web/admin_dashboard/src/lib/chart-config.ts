@@ -30,25 +30,18 @@ export const CHART_COLORS = [
 
 export type ChartScale = (typeof CHART_SCALES)[number];
 
-const signalMeasureSchema = z.enum([
-  'occurrence-count',
-  'occurrence-rate',
-  'cumulative-occurrences',
-  'payload-latest',
-  'payload-average',
-  'payload-minimum',
-  'payload-maximum',
-  'payload-sum',
-  'payload-cumulative',
-  'payload-change-rate',
-]);
+const signalMeasureSchema = z.enum(Object.keys(MEASURE_DEFINITIONS) as SignalMeasure[]);
+const idSchema = z.string().min(1).max(100);
+const titleSchema = z.string().trim().min(1).max(MAX_CHART_TITLE_LENGTH);
+const scaleSchema = z.enum(CHART_SCALES).default('linear');
+const colorSchema = z.string().regex(/^#[\da-f]{6}$/iu);
 
 const chartSeriesDefinitionSchema = z
   .object({
-    id: z.string().min(1).max(100),
-    signalId: z.string().min(1).max(100),
+    id: idSchema,
+    signalId: idSchema,
     measure: signalMeasureSchema,
-    color: z.string().regex(/^#[\da-f]{6}$/iu),
+    color: colorSchema,
     label: z.string().max(80).optional(),
     rig: z.string().min(1).max(256).optional(),
   })
@@ -56,10 +49,10 @@ const chartSeriesDefinitionSchema = z
 
 const chartDefinitionSchema = z
   .object({
-    id: z.string().min(1).max(100),
-    title: z.string().trim().min(1).max(MAX_CHART_TITLE_LENGTH),
+    id: idSchema,
+    title: titleSchema,
     visualization: z.enum(CHART_TYPES),
-    scale: z.enum(CHART_SCALES).default('linear'),
+    scale: scaleSchema,
     range: z.union([z.literal(300), z.literal(900), z.literal(3600)]),
     series: z.array(chartSeriesDefinitionSchema).min(1).max(MAX_CHART_SERIES),
   })
@@ -67,11 +60,11 @@ const chartDefinitionSchema = z
 
 const poolHistogramSchema = z
   .object({
-    id: z.string().min(1).max(100),
-    title: z.string().trim().min(1).max(MAX_CHART_TITLE_LENGTH),
+    id: idSchema,
+    title: titleSchema,
     visualization: z.literal('histogram'),
-    scale: z.enum(CHART_SCALES).default('linear'),
-    color: z.string().regex(/^#[\da-f]{6}$/iu),
+    scale: scaleSchema,
+    color: colorSchema,
   })
   .strict();
 
@@ -453,6 +446,16 @@ const METRIC_TEMPLATES: ReadonlyArray<
   ],
 ];
 
+function template(
+  id: string,
+  category: TemplateCategory,
+  chart: DashboardChartDefinition,
+  description: string,
+  label = chart.title
+): ChartTemplate {
+  return { id, category, label, description, chart };
+}
+
 export const CHART_TEMPLATES: readonly ChartTemplate[] = [
   ...[
     ['process-cpu', 'Process CPU usage', 'metrics:cpu'],
@@ -473,132 +476,65 @@ export const CHART_TEMPLATES: readonly ChartTemplate[] = [
       series: [series(id, signalId, 'payload-latest', CHART_COLORS[0])],
     },
   })),
-  {
-    id: 'mining-hashrate',
-    category: 'Mining',
-    label: 'Fleet hash rate',
-    description: 'Combined hash rate, or compare individual rigs.',
-    chart: fleetHashrate,
-  },
-  {
-    id: 'mining-shares',
-    category: 'Mining',
-    label: 'Fleet share rate',
-    description: 'Accepted and rejected shares per minute.',
-    chart: miningShares,
-  },
-  {
-    id: 'pool-fee-histogram',
-    category: 'Pool',
-    label: 'Pool fee distribution',
-    description: 'Current pool virtual size grouped by fee rate.',
-    chart: poolHistogram,
-  },
-  {
-    id: 'sync-pipeline',
-    category: 'Chain',
-    label: 'Sync pipeline',
-    description: 'Header and block lifecycle throughput.',
-    chart: syncPipeline,
-  },
-  {
-    id: 'chain-progress',
-    category: 'Chain',
-    label: 'Chain progress',
-    description: 'Canonical, organized, and confirmed heights.',
-    chart: chainProgress,
-  },
-  {
-    id: 'pool-transactions',
-    category: 'Pool',
-    label: 'Pool transactions',
-    description: 'Current pool transaction count.',
-    chart: poolTransactions,
-  },
-  {
-    id: 'transaction-archive-rate',
-    category: 'Chain',
-    label: 'Transaction archive rate',
-    description: 'Newly archived transactions per second.',
-    chart: transactionArchiveRate,
-  },
-  {
-    id: 'pool-virtual-size',
-    category: 'Pool',
-    label: 'Pool virtual size',
-    description: 'Current pool virtual size in vbytes.',
-    chart: poolVirtualSize,
-  },
-  {
-    id: 'pool-fees',
-    category: 'Pool',
-    label: 'Pool total fees',
-    description: 'Total fees currently in the pool, in satoshis.',
-    chart: poolTotalFees,
-  },
-  {
-    id: 'block-lifecycle',
-    category: 'Chain',
-    label: 'Block lifecycle',
-    description: 'Other header, block and transaction rates.',
-    chart: blockLifecycle,
-  },
-  {
-    id: 'chain-events',
-    category: 'Chain',
-    label: 'Chain and peer events',
-    description: 'Reorganizations, rejections and drops.',
-    chart: chainEvents,
-  },
-  {
-    id: 'top-latency',
-    category: 'Chain',
-    label: 'Top latency',
-    description: 'Time to confirmed top and block validation.',
-    chart: topLatency,
-  },
-  {
-    id: 'pool-admission',
-    category: 'Pool',
-    label: 'Pool transaction performance',
-    description: 'Transaction set admission stage times.',
-    chart: poolAdmission,
-  },
-  {
-    id: 'pool-blocks',
-    category: 'Pool',
-    label: 'Pool block performance',
-    description: 'Block and template stage times.',
-    chart: poolBlocks,
-  },
-  {
-    id: 'pool-rows',
-    category: 'Pool',
-    label: 'Pool rows',
-    description: 'Pool table rows at each organized block.',
-    chart: poolRows,
-  },
-  {
-    id: 'serving-latency',
-    category: 'Node',
-    label: 'Serving latency',
-    description: 'Time to serve blocks, ancestry and filters.',
-    chart: servingLatency,
-  },
-  {
-    id: 'signature-batches',
-    category: 'Node',
-    label: 'Signature batches',
-    description: 'ECDSA and Schnorr batch verification and silent payment scan times.',
-    chart: signatureBatches,
-  },
-  {
-    id: 'store-operations',
-    category: 'Node',
-    label: 'Store operations',
-    description: 'Snapshot, prune and pool compaction times.',
-    chart: storeOperations,
-  },
+  template(
+    'mining-hashrate',
+    'Mining',
+    fleetHashrate,
+    'Combined hash rate, or compare individual rigs.'
+  ),
+  template('mining-shares', 'Mining', miningShares, 'Accepted and rejected shares per minute.'),
+  template(
+    'pool-fee-histogram',
+    'Pool',
+    poolHistogram,
+    'Current pool virtual size grouped by fee rate.'
+  ),
+  template('sync-pipeline', 'Chain', syncPipeline, 'Header and block lifecycle throughput.'),
+  template(
+    'chain-progress',
+    'Chain',
+    chainProgress,
+    'Canonical, organized, and confirmed heights.'
+  ),
+  template('pool-transactions', 'Pool', poolTransactions, 'Current pool transaction count.'),
+  template(
+    'transaction-archive-rate',
+    'Chain',
+    transactionArchiveRate,
+    'Newly archived transactions per second.',
+    'Transaction archive rate'
+  ),
+  template('pool-virtual-size', 'Pool', poolVirtualSize, 'Current pool virtual size in vbytes.'),
+  template('pool-fees', 'Pool', poolTotalFees, 'Total fees currently in the pool, in satoshis.'),
+  template(
+    'block-lifecycle',
+    'Chain',
+    blockLifecycle,
+    'Other header, block and transaction rates.'
+  ),
+  template('chain-events', 'Chain', chainEvents, 'Reorganizations, rejections and drops.'),
+  template('top-latency', 'Chain', topLatency, 'Time to confirmed top and block validation.'),
+  template('pool-admission', 'Pool', poolAdmission, 'Transaction set admission stage times.'),
+  template('pool-blocks', 'Pool', poolBlocks, 'Block and template stage times.'),
+  template('pool-rows', 'Pool', poolRows, 'Pool table rows at each organized block.'),
+  template(
+    'serving-latency',
+    'Node',
+    servingLatency,
+    'Time to serve blocks, ancestry and filters.'
+  ),
+  template(
+    'signature-batches',
+    'Node',
+    signatureBatches,
+    'ECDSA and Schnorr batch verification and silent payment scan times.'
+  ),
+  template(
+    'store-operations',
+    'Node',
+    storeOperations,
+    'Snapshot, prune and pool compaction times.'
+  ),
   {
     id: 'transaction-fee-rate',
     category: 'Chain',
@@ -677,8 +613,8 @@ export function chartSignals(chart: DashboardChartDefinition): string {
 }
 
 export function createChartFromTemplate(templateId: string): DashboardChartDefinition {
-  const template = CHART_TEMPLATES.find((item) => item.id === templateId);
-  return cloneChart(template?.chart ?? syncPipeline, true);
+  const selected = CHART_TEMPLATES.find((item) => item.id === templateId);
+  return cloneChart(selected?.chart ?? syncPipeline, true);
 }
 
 export function createCustomChart(): ChartDefinition {
@@ -707,17 +643,22 @@ export function duplicateChart(chart: DashboardChartDefinition): DashboardChartD
 
 export function chartAxisUnit(chart: DashboardChartDefinition): SignalUnit | null {
   if (!isTimeSeriesChart(chart)) return 'vbytes';
-  const units = new Set(
-    chart.series.map(
-      (item) => getMeasureDefinition(getSignalDefinition(item.signalId), item.measure).unit
-    )
-  );
-  return units.size === 1 ? ([...units][0] ?? null) : null;
+  let unit: SignalUnit | null = null;
+  for (const item of chart.series) {
+    const measure = getMeasureDefinition(getSignalDefinition(item.signalId), item.measure);
+    if (unit !== null && unit !== measure.unit) return null;
+    unit = measure.unit;
+  }
+  return unit;
 }
 
 export function chartValidationError(chart: DashboardChartDefinition): string | null {
   const parsed = dashboardChartSchema.safeParse(chart);
   if (!parsed.success) return parsed.error.issues[0]?.message ?? 'Invalid chart configuration';
+  return seriesValidationError(chart);
+}
+
+function seriesValidationError(chart: DashboardChartDefinition): string | null {
   if (!isTimeSeriesChart(chart)) return null;
 
   for (const item of chart.series) {
@@ -755,8 +696,8 @@ const VERSION_2_EVENTS: readonly number[] = [
 
 const REMOVED_SIGNALS: ReadonlySet<unknown> = new Set([
   'mining:rejection-percent',
-  ...POLLED_EVENT_IDS.map(eventSignalId),
-  ...UNSERVED_EVENT_IDS.map(eventSignalId),
+  ...POLLED_EVENT_IDS.map((id) => eventSignalId(id)),
+  ...UNSERVED_EVENT_IDS.map((id) => eventSignalId(id)),
 ]);
 
 function renumberSignal(signalId: unknown, version: unknown): unknown {
@@ -806,7 +747,7 @@ export function parseChartDefinitions(value: unknown): DashboardChartDefinition[
   ) {
     return null;
   }
-  return parsed.data.charts.every((chart) => chartValidationError(chart) === null)
+  return parsed.data.charts.every((chart) => seriesValidationError(chart) === null)
     ? parsed.data.charts
     : null;
 }

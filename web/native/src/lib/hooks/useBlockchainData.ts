@@ -10,30 +10,16 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import {
-  AddressActivityItem,
-  AddressOutputs,
   BlockchainClient,
-  BlockchainClientConfiguration,
   BlockReference,
   BlockchainEventStatus,
-  BlockHeaderDetail,
-  BlockValidation,
-  BlockStats,
   BlockSummary,
   BlockchainEvent,
-  ChainBranch,
-  HeaderTop,
-  PoolFees,
-  RecentMiners,
   TemplateTransaction,
   BlockTransaction,
-  TransactionInput,
-  TransactionSizes,
   TransactionSummary,
-  TransactionOutputSpend,
   useBlockchainClient,
 } from '@/lib/api/client';
-import type { Miner } from '@/lib/utils/miner';
 
 type BlockchainQueryScope = {
   endpoint: string;
@@ -47,11 +33,14 @@ interface BlockchainQueryMeta extends Record<string, unknown> {
   blockRefresh?: BlockRefreshMode;
 }
 
-interface BlockchainQueryOptions<T> {
+interface QueryControls {
+  enabled?: boolean;
+  retry?: UseQueryOptions['retry'];
+}
+
+interface BlockchainQueryOptions<T> extends QueryControls {
   queryKey: readonly unknown[];
   queryFn: (client: BlockchainClient, context: QueryFunctionContext) => Promise<T>;
-  enabled?: boolean;
-  retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
   staleTime?: number;
   refetchInterval?: UseQueryOptions<T>['refetchInterval'];
   blockRefresh?: BlockRefreshMode;
@@ -90,24 +79,22 @@ function updateLatestBlocksCache(
     },
   });
 
+  function prepend(queryKey: readonly unknown[], limit: number) {
+    queryClient.setQueryData<BlockSummary[]>(queryKey, (previous) =>
+      [block, ...(previous ?? []).filter((item) => item.hash !== block.hash)].slice(0, limit)
+    );
+  }
+
   for (const query of queries) {
     const limit = getQueryLimit(query.queryKey[3], DEFAULT_LIVE_BLOCK_LIMIT);
     // The event fully answers a tip query. A pending page read could undo it.
     if (limit === 1) void queryClient.cancelQueries({ queryKey: query.queryKey, exact: true });
-    queryClient.setQueryData<BlockSummary[]>(query.queryKey, (prev) => {
-      const existing = prev ?? [];
-      const next = [block, ...existing.filter((item) => item.hash !== block.hash)];
-      return next.slice(0, limit);
-    });
+    prepend(query.queryKey, limit);
   }
 
-  queryClient.setQueryData<BlockSummary[]>(
+  prepend(
     [queryScope, 'blocks', 'latest', { limit: DEFAULT_LIVE_BLOCK_LIMIT }],
-    (prev) => {
-      const existing = prev ?? [];
-      const next = [block, ...existing.filter((item) => item.hash !== block.hash)];
-      return next.slice(0, DEFAULT_LIVE_BLOCK_LIMIT);
-    }
+    DEFAULT_LIVE_BLOCK_LIMIT
   );
 }
 
@@ -179,32 +166,33 @@ function invalidateBlockDependentQueries(
   });
 }
 
-function useBlockchainQuery<T>({
-  queryKey,
-  queryFn,
-  enabled,
-  retry,
-  staleTime,
-  refetchInterval,
-  blockRefresh,
-}: BlockchainQueryOptions<T>) {
-  const client = useBlockchainClient();
-
-  // Keep data isolated by node endpoint without tying it to the client instance.
-  return useQuery<T>({
+// Single, batch and on-demand reads share the same endpoint-scoped cache key.
+function scopedQuery<T>(
+  client: BlockchainClient,
+  { queryKey, queryFn, staleTime }: BlockchainQueryOptions<T>
+) {
+  return {
     queryKey: [getBlockchainQueryScope(client), ...queryKey],
-    queryFn: (context) => queryFn(client, context),
+    queryFn: (context: QueryFunctionContext) => queryFn(client, context),
+    staleTime,
+  };
+}
+
+function useBlockchainQuery<T>(options: BlockchainQueryOptions<T>) {
+  const client = useBlockchainClient();
+  const { enabled, retry, refetchInterval, blockRefresh } = options;
+  return useQuery<T>({
+    ...scopedQuery(client, options),
     enabled,
     ...(retry === undefined ? {} : { retry }),
-    staleTime,
     refetchInterval,
     meta: blockRefresh ? ({ blockRefresh } satisfies BlockchainQueryMeta) : undefined,
   });
 }
 
 // Kept current by block events, so never stale.
-export function useLatestBlocks(limit = 10) {
-  return useBlockchainQuery<BlockSummary[]>({
+export function useLatestBlocks(limit = DEFAULT_LIVE_BLOCK_LIMIT) {
+  return useBlockchainQuery({
     queryKey: ['blocks', 'latest', { limit }],
     queryFn: (client) => client.getLatestBlocks(limit),
     staleTime: Infinity,
@@ -212,7 +200,7 @@ export function useLatestBlocks(limit = 10) {
 }
 
 export function useServerConfiguration() {
-  return useBlockchainQuery<BlockchainClientConfiguration>({
+  return useBlockchainQuery({
     queryKey: ['configuration'],
     queryFn: (client) => client.getConfiguration(),
     staleTime: 60_000,
@@ -221,7 +209,7 @@ export function useServerConfiguration() {
 }
 
 export function useFees() {
-  return useBlockchainQuery<PoolFees>({
+  return useBlockchainQuery({
     queryKey: ['fees'],
     queryFn: (client) => client.getFees(),
     staleTime: 10_000,
@@ -229,9 +217,8 @@ export function useFees() {
   });
 }
 
-// Templates are refreshed by template notifications, kept once mined.
 export function useHeaderTops() {
-  return useBlockchainQuery<HeaderTop[]>({
+  return useBlockchainQuery({
     queryKey: ['headers', 'top'],
     queryFn: (client) => client.getHeaderTops(),
     blockRefresh: 'always',
@@ -239,7 +226,7 @@ export function useHeaderTops() {
 }
 
 export function useBranches(options?: { enabled?: boolean }) {
-  return useBlockchainQuery<ChainBranch[]>({
+  return useBlockchainQuery({
     queryKey: ['headers', 'branches'],
     queryFn: (client) => client.getBranches(),
     enabled: options?.enabled,
@@ -281,7 +268,7 @@ async function readPool(client: BlockchainClient): Promise<UnconfirmedPool> {
 }
 
 export function useUnconfirmedPool() {
-  return useBlockchainQuery<UnconfirmedPool>({
+  return useBlockchainQuery({
     queryKey: ['txs', 'unconfirmed', 'pool'],
     queryFn: (client) => readPool(client),
     blockRefresh: 'always',
@@ -290,8 +277,9 @@ export function useUnconfirmedPool() {
   });
 }
 
+// Templates are refreshed by template notifications, kept once mined.
 export function useTemplate(height: number, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<TemplateTransaction[]>({
+  return useBlockchainQuery({
     queryKey: ['template', { height }],
     queryFn: (client) => client.getTemplate(height),
     enabled: options?.enabled,
@@ -323,7 +311,7 @@ export function useTemplates(next: number, options?: { enabled?: boolean }) {
   });
 
   const found = results.findIndex((result) => result.data === undefined);
-  const held = found < 0 ? results.length : found;
+  const held = found === -1 ? results.length : found;
   const last = results.at(held);
   const growing = held === count && count < TEMPLATES;
   useEffect(() => {
@@ -342,7 +330,7 @@ export function useTemplateNotifications(enabled = true) {
 
 
 export function useBlockTransactionDetails(hash: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<BlockTransaction[]>({
+  return useBlockchainQuery({
     ...blockTransactionDetails(hash),
     enabled: options?.enabled,
   });
@@ -356,22 +344,15 @@ const blockTransactionDetails = (hash: string) => ({
   staleTime: Infinity,
 });
 
-const detailsData = (results: UseQueryResult<BlockTransaction[]>[]) =>
+const queryData = <T>(results: UseQueryResult<T>[]) =>
   results.map((result) => result.data);
 
 // The tx details of each block, in the order of the block hashes, where read.
 export function useBlocksTransactionDetails(hashes: readonly string[]) {
   const client = useBlockchainClient();
   return useQueries({
-    queries: hashes.map((hash) => {
-      const { queryKey, queryFn, staleTime } = blockTransactionDetails(hash);
-      return {
-        queryKey: [getBlockchainQueryScope(client), ...queryKey],
-        queryFn: (context: { signal: AbortSignal }) => queryFn(client, context),
-        staleTime,
-      };
-    }),
-    combine: detailsData,
+    queries: hashes.map((hash) => scopedQuery(client, blockTransactionDetails(hash))),
+    combine: queryData<BlockTransaction[]>,
   });
 }
 
@@ -399,7 +380,7 @@ const blockTransactionHashes = (hash: string) => ({
 });
 
 export function useBlockTransactionHashes(hash: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<string[]>({ ...blockTransactionHashes(hash), enabled: options?.enabled });
+  return useBlockchainQuery({ ...blockTransactionHashes(hash), enabled: options?.enabled });
 }
 
 // The tx hash at a position of a block, from its cached tx hashes where by hash.
@@ -409,33 +390,21 @@ export function useBlockTransactionHashAt() {
   return useCallback(
     async (block: BlockReference, position: number) => {
       if (block.chain !== 'hash') return client.getBlockTransactionHash(block, position);
-      const { queryKey, queryFn, staleTime } = blockTransactionHashes(block.id);
-      const hashes = await queryClient.fetchQuery({
-        queryKey: [getBlockchainQueryScope(client), ...queryKey],
-        queryFn: () => queryFn(client),
-        staleTime,
-      });
+      const hashes = await queryClient.fetchQuery(
+        scopedQuery(client, blockTransactionHashes(block.id))
+      );
       return hashes.at(position) ?? client.getBlockTransactionHash(block, position);
     },
     [client, queryClient]
   );
 }
 
-const queryData = (results: UseQueryResult<string[]>[]) => results.map((result) => result.data);
-
 // The tx hashes of each block, in the order of the block hashes, where read.
 export function useBlocksTransactionHashes(hashes: readonly string[]) {
   const client = useBlockchainClient();
   return useQueries({
-    queries: hashes.map((hash) => {
-      const { queryKey, queryFn, staleTime } = blockTransactionHashes(hash);
-      return {
-        queryKey: [getBlockchainQueryScope(client), ...queryKey],
-        queryFn: () => queryFn(client),
-        staleTime,
-      };
-    }),
-    combine: queryData,
+    queries: hashes.map((hash) => scopedQuery(client, blockTransactionHashes(hash))),
+    combine: queryData<string[]>,
   });
 }
 
@@ -445,7 +414,7 @@ export function useTemplateTransactionHashes(
 ) {
   // A replacement tip at the same height can have a different next template.
   const tip = options?.tipHash;
-  return useBlockchainQuery<string[]>({
+  return useBlockchainQuery({
     queryKey: tip ? ['template', { height }, 'inclusion', tip] : ['template', { height }, 'txs'],
     queryFn: (client, context) => client.getTemplateTransactionHashes(height, context.signal),
     enabled: options?.enabled,
@@ -485,14 +454,8 @@ export function useNetwork() {
   return { network: data?.network, params: data?.wallet };
 }
 
-export function useBlockHeader(
-  hashOrHeight: string,
-  options?: {
-    enabled?: boolean;
-    retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
-  }
-) {
-  return useBlockchainQuery<BlockHeaderDetail>({
+export function useBlockHeader(hashOrHeight: string, options?: QueryControls) {
+  return useBlockchainQuery({
     queryKey: ['block', hashOrHeight, 'header'],
     queryFn: (client) => client.getBlockHeader(hashOrHeight),
     enabled: (options?.enabled ?? true) && Boolean(hashOrHeight.trim()),
@@ -502,7 +465,7 @@ export function useBlockHeader(
 }
 
 export function useBlockStats(hashOrHeight: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<BlockStats>({
+  return useBlockchainQuery({
     queryKey: ['block', hashOrHeight, 'stats'],
     queryFn: (client) => client.getBlockStats(hashOrHeight),
     enabled: (options?.enabled ?? true) && Boolean(hashOrHeight.trim()),
@@ -511,7 +474,7 @@ export function useBlockStats(hashOrHeight: string, options?: { enabled?: boolea
 }
 
 export function useBlockMiner(hash: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<Miner | null>({
+  return useBlockchainQuery({
     queryKey: ['block', hash, 'miner'],
     queryFn: (client) => client.getBlockMiner(hash),
     enabled: (options?.enabled ?? true) && Boolean(hash.trim()),
@@ -520,7 +483,7 @@ export function useBlockMiner(hash: string, options?: { enabled?: boolean }) {
 }
 
 export function useRecentMiners(count: number) {
-  return useBlockchainQuery<RecentMiners>({
+  return useBlockchainQuery({
     queryKey: ['blocks', 'miners', { count }],
     queryFn: (client, { signal }) => client.getRecentMiners(count, signal),
     blockRefresh: 'always',
@@ -528,7 +491,7 @@ export function useRecentMiners(count: number) {
 }
 
 export function useBlockValidation(hash: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<BlockValidation>({
+  return useBlockchainQuery({
     queryKey: ['block', hash, 'validation'],
     queryFn: (client) => client.getBlockValidation(hash),
     enabled: (options?.enabled ?? true) && Boolean(hash.trim()),
@@ -537,21 +500,15 @@ export function useBlockValidation(hash: string, options?: { enabled?: boolean }
 }
 
 export function useBlockCoinbase(hashOrHeight: string) {
-  return useBlockchainQuery<TransactionSummary | null>({
+  return useBlockchainQuery({
     queryKey: ['block', hashOrHeight, 'coinbase'],
     queryFn: (client) => client.getBlockCoinbase(hashOrHeight),
     enabled: Boolean(hashOrHeight.trim()),
   });
 }
 
-export function useTransactionHeader(
-  txid: string,
-  options?: {
-    enabled?: boolean;
-    retry?: boolean | number | ((failureCount: number, error: Error) => boolean);
-  }
-) {
-  return useBlockchainQuery<TransactionSummary>({
+export function useTransactionHeader(txid: string, options?: QueryControls) {
+  return useBlockchainQuery({
     queryKey: ['transaction', txid, 'header'],
     queryFn: (client) => client.getTransactionHeader(txid),
     enabled: (options?.enabled ?? true) && Boolean(txid.trim()),
@@ -561,7 +518,7 @@ export function useTransactionHeader(
 }
 
 export function useTransaction(txid: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<TransactionSummary>({
+  return useBlockchainQuery({
     queryKey: ['transaction', txid],
     queryFn: (client) => client.getTransaction(txid),
     enabled: options?.enabled ?? Boolean(txid.trim()),
@@ -570,7 +527,7 @@ export function useTransaction(txid: string, options?: { enabled?: boolean }) {
 }
 
 export function useTransactionPrunedInputs(txid: string, options?: { enabled?: boolean }) {
-  return useBlockchainQuery<TransactionInput[]>({
+  return useBlockchainQuery({
     queryKey: ['transaction', txid, 'inputs', 'pruned'],
     queryFn: (client) => client.getPrunedInputs(txid),
     enabled: (options?.enabled ?? true) && Boolean(txid.trim()),
@@ -583,7 +540,7 @@ export function useTransactionOutputScriptHex(
   outputIndex: number,
   options?: { enabled?: boolean }
 ) {
-  return useBlockchainQuery<string>({
+  return useBlockchainQuery({
     queryKey: ['transaction', txid, 'output', outputIndex, 'scriptHex'],
     queryFn: (client) => client.getTransactionOutputScriptHex(txid, outputIndex),
     enabled: (options?.enabled ?? true) && Boolean(txid.trim()),
@@ -596,7 +553,7 @@ export function useTransactionInputScriptHex(
   inputIndex: number,
   options?: { enabled?: boolean }
 ) {
-  return useBlockchainQuery<string>({
+  return useBlockchainQuery({
     queryKey: ['transaction', txid, 'input', inputIndex, 'scriptHex'],
     queryFn: (client) => client.getTransactionInputScriptHex(txid, inputIndex),
     enabled: (options?.enabled ?? true) && Boolean(txid.trim()),
@@ -605,7 +562,7 @@ export function useTransactionInputScriptHex(
 }
 
 export function useAddressUtxos(address: string, turbo: boolean, enabled = true) {
-  return useBlockchainQuery<AddressOutputs>({
+  return useBlockchainQuery({
     queryKey: ['address', address, 'utxos', turbo],
     queryFn: (client) => client.getAddressUtxos(address, turbo),
     enabled: enabled && Boolean(address.trim()),
@@ -615,7 +572,7 @@ export function useAddressUtxos(address: string, turbo: boolean, enabled = true)
 
 // Refetched on notification of a change to the address, not by block.
 export function useAddressOutputs(address: string, turbo: boolean) {
-  return useBlockchainQuery<AddressOutputs>({
+  return useBlockchainQuery({
     queryKey: ['address', address, 'outputs', turbo],
     queryFn: (client) => client.getAddressOutputs(address, turbo),
     enabled: Boolean(address.trim()),
@@ -623,7 +580,7 @@ export function useAddressOutputs(address: string, turbo: boolean) {
 }
 
 export function useAddressTransactions(address: string, turbo: boolean) {
-  return useBlockchainQuery<AddressActivityItem[]>({
+  return useBlockchainQuery({
     queryKey: ['address', address, 'transactions', turbo],
     queryFn: (client) => client.getAddressTransactions(address, turbo),
     enabled: Boolean(address.trim()),
@@ -633,7 +590,7 @@ export function useAddressTransactions(address: string, turbo: boolean) {
 
 export function useTransactionOutputSpends(txid: string, outputIndices: number[]) {
   const queryClient = useQueryClient();
-  return useBlockchainQuery<TransactionOutputSpend[]>({
+  return useBlockchainQuery({
     queryKey: ['transaction', txid, 'outputSpends', outputIndices],
     // A reorg resets these, so a confirmed spend is kept until then.
     queryFn: (client, { queryKey }) =>
@@ -644,7 +601,7 @@ export function useTransactionOutputSpends(txid: string, outputIndices: number[]
 }
 
 export function useTransactionSizes(txid: string, enabled = true) {
-  return useBlockchainQuery<TransactionSizes>({
+  return useBlockchainQuery({
     queryKey: ['transaction', txid, 'sizes'],
     queryFn: (client) => client.getTransactionSizes(txid),
     enabled,
@@ -712,12 +669,9 @@ function useBlockchainEvents(subscribe: (event: BlockchainEvent) => void) {
   }, [subscribe]);
 
   useEffect(() => {
-    const unsubscribe = client.subscribeToEvents((event) => {
+    return client.subscribeToEvents((event) => {
       subscribeRef.current(event);
     });
-    return () => {
-      unsubscribe();
-    };
   }, [client]);
 }
 

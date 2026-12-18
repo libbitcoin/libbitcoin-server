@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { ALL_LOG_FILTER } from '@/lib/admin-contract';
+import { selectChartData } from '@/lib/chart-data';
 import { selectEventWindow } from '@/lib/event-window';
 import { LiveMetricsStore } from '@/lib/live-metrics';
 import { selectLogWindow } from '@/lib/log-window';
-import { reuseRows } from '@/lib/telemetry-worker-protocol';
+import { applyMetricsUpdate, createMetricsUpdate, reuseRows } from '@/lib/telemetry-worker-protocol';
 
 // Header archived events (0) of consecutive values from one.
 function ingestHeaders(store: LiveMetricsStore, count: number): void {
@@ -71,4 +72,29 @@ test('live_metrics__reconnect_reset__filtered_event_keeps_the_new_value', () => 
   });
   const displayed = reuseRows(previous, window.events);
   expect(displayed.map((event) => event.value)).toEqual([333]);
+});
+
+test('a late worker update fills the right second and reuses unchanged buckets', () => {
+  let now = 1_200;
+  const store = new LiveMetricsStore(() => now, false);
+  now = 5_100;
+  store.ingest({ event: 0, value: 50, time: now });
+  store.flush();
+  const first = store.getSnapshot();
+  store.ingest({ event: 0, value: 30, time: 3_500 });
+  store.ingest({ event: 0, value: 51, time: now });
+  store.flush();
+  const update = createMetricsUpdate(store.getSnapshot(), first);
+  expect(update.buckets.map((bucket) => bucket.time)).toEqual([3_000, 5_000]);
+  const next = applyMetricsUpdate(first, structuredClone(update));
+  expect(next.buckets[0]).toBe(first.buckets[0]);
+  const chart = selectChartData(next, {
+    id: 'headers',
+    title: 'Header count',
+    visualization: 'bar',
+    scale: 'linear',
+    range: 300,
+    series: [{ id: 'archived', signalId: 'event:0', measure: 'occurrence-count', color: '#ffa022' }],
+  });
+  expect(chart.data).toEqual([[2, 3, 4, 5], [0, 1, 0, 2]]);
 });

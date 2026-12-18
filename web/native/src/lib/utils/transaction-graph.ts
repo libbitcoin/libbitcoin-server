@@ -11,20 +11,27 @@ export const GRAPH_OUTPUT_WIDTH = 220;
 const HASH = /^[0-9a-f]{64}$/iu;
 
 export function graphNodes(root: string, candidates: readonly string[]) {
-  return [
-    ...new Set([root, ...candidates].map((id) => id.toLowerCase()).filter((id) => HASH.test(id))),
-  ].slice(0, GRAPH_NODE_LIMIT);
+  const ids = new Set<string>();
+  const add = (candidate: string) => {
+    const id = candidate.toLowerCase();
+    if (HASH.test(id)) ids.add(id);
+  };
+  add(root);
+  for (const candidate of candidates) {
+    add(candidate);
+    if (ids.size === GRAPH_NODE_LIMIT) break;
+  }
+  return [...ids];
 }
 
 export function readGraphNodes(root: string, fragment: string) {
   const raw = new URLSearchParams(fragment.slice(1)).get('nodes');
   const candidates = raw?.split(',') ?? [];
-  return {
-    ids: graphNodes(root, candidates),
-    truncated:
-      new Set([root, ...candidates]).size > GRAPH_NODE_LIMIT ||
-      candidates.some((id) => !HASH.test(id)),
-  };
+  const unique = new Set([root]);
+  const truncated = candidates.some(
+    (id) => !HASH.test(id) || unique.add(id).size > GRAPH_NODE_LIMIT
+  );
+  return { ids: graphNodes(root, candidates), truncated };
 }
 
 export interface GraphEdge {
@@ -45,27 +52,38 @@ export interface GraphOutputGroup {
   spenders: string[];
 }
 
+function append<K, V>(groups: Map<K, V[]>, key: K, value: V) {
+  const group = groups.get(key);
+  if (group) group.push(value);
+  else groups.set(key, [value]);
+}
+
 /** Group by the complete outpoint, never by value or abbreviated transaction ID. */
+function edgesByOutput(edges: readonly GraphEdge[]) {
+  const groups = new Map<string, GraphEdge[]>();
+  for (const edge of edges) append(groups, `${edge.from}:${String(edge.output)}`, edge);
+  return groups;
+}
+
 export function graphOutputGroups(edges: readonly GraphEdge[]): GraphOutputGroup[] {
-  const groups = new Map<string, GraphOutputGroup>();
-  for (const edge of edges) {
-    const id = `${edge.from}:${String(edge.output)}`;
-    let group = groups.get(id);
-    if (!group) {
-      group = {
-        id,
-        from: edge.from,
-        output: edge.output,
-        value: edge.value,
-        edges: [],
-        spenders: [],
-      };
-      groups.set(id, group);
-    }
-    group.edges.push(edge);
-    if (!group.spenders.includes(edge.to)) group.spenders.push(edge.to);
+  return Array.from(edgesByOutput(edges), ([id, members]) => {
+    const { from, output, value, to } = members[0];
+    const spenders = members.length === 1 ? [to] : [...new Set(members.map((edge) => edge.to))];
+    return { id, from, output, value, edges: members, spenders };
+  });
+}
+
+/** Vertical offsets of labeled outputs, centered on the source card in discovery order. */
+export function graphLabelOffsets(groups: readonly GraphOutputGroup[], amounts: boolean) {
+  const siblings = new Map<string, string[]>();
+  for (const { from, id, spenders } of groups)
+    if (amounts || spenders.length > 1) append(siblings, from, id);
+  const offsets = new Map<string, number>();
+  for (const ids of siblings.values()) {
+    const center = (ids.length - 1) / 2;
+    for (const [index, id] of ids.entries()) offsets.set(id, (index - center) * 64);
   }
-  return [...groups.values()];
+  return offsets;
 }
 
 export function formatGraphFeeRate(tx: GraphTransaction): string {
@@ -101,6 +119,12 @@ export function graphEdges(
   return { edges, total };
 }
 
+interface LayoutNode {
+  rank: number;
+  incoming: number;
+  children: Set<LayoutNode>;
+}
+
 /** Lay out a bounded DAG in spending order. Shared parents occupy one card. */
 export function layoutGraph(
   ids: readonly string[],
@@ -109,38 +133,40 @@ export function layoutGraph(
   labels = true,
   stable = false
 ) {
-  const rank = new Map(ids.map((id) => [id, 0]));
-  const children = new Map(ids.map((id) => [id, new Set<string>()]));
-  const incoming = new Map(ids.map((id) => [id, 0]));
+  const nodes = new Map<string, LayoutNode>();
+  for (const id of ids) nodes.set(id, { rank: 0, incoming: 0, children: new Set() });
   for (const edge of edges) {
-    const next = children.get(edge.from);
-    if (!next || !incoming.has(edge.to) || next.has(edge.to)) continue;
-    next.add(edge.to);
-    incoming.set(edge.to, (incoming.get(edge.to) ?? 0) + 1);
+    const parent = nodes.get(edge.from);
+    const child = nodes.get(edge.to);
+    if (!parent || !child || parent.children.has(child)) continue;
+    parent.children.add(child);
+    child.incoming++;
   }
-  const ready = ids.filter((id) => incoming.get(id) === 0);
-  for (let index = 0; index < ready.length; index++) {
-    const id = ready[index];
-    for (const child of children.get(id) ?? []) {
-      rank.set(child, Math.max(rank.get(child) ?? 0, (rank.get(id) ?? 0) + 1));
-      incoming.set(child, (incoming.get(child) ?? 1) - 1);
-      if (incoming.get(child) === 0) ready.push(child);
+  const ready: LayoutNode[] = [];
+  for (const id of ids) {
+    const node = nodes.get(id);
+    if (node?.incoming === 0) ready.push(node);
+  }
+  for (const node of ready) {
+    for (const child of node.children) {
+      child.rank = Math.max(child.rank, node.rank + 1);
+      child.incoming--;
+      if (child.incoming === 0) ready.push(child);
     }
   }
   const columns = new Map<number, string[]>();
-  for (const id of ids) {
-    const column = rank.get(id) ?? 0;
-    columns.set(column, [...(columns.get(column) ?? []), id]);
-  }
-  const rootRank = rank.get(root) ?? 0;
+  for (const id of ids) append(columns, nodes.get(id)?.rank ?? 0, id);
+  const rootRank = nodes.get(root)?.rank ?? 0;
   const positions = new Map<string, { x: number; y: number }>();
   const outputs = new Map<string, number>();
-  for (const group of graphOutputGroups(edges).filter(
-    (group) => labels || group.spenders.length > 1
-  ))
-    outputs.set(group.from, (outputs.get(group.from) ?? 0) + 1);
+  for (const group of edgesByOutput(edges).values()) {
+    const { from, to } = group[0];
+    if (labels || group.some((edge) => edge.to !== to))
+      outputs.set(from, (outputs.get(from) ?? 0) + 1);
+  }
   for (const [column, members] of columns) {
-    // Reserve room for each output's label, even while amounts are hidden.
+    const x = (column - rootRank) * 560;
+    // Competing spends still need a label while amounts are hidden.
     const heights = members.map((id) =>
       Math.max(GRAPH_CARD_HEIGHT, (outputs.get(id) ?? 0) * GRAPH_OUTPUT_SPACING)
     );
@@ -155,7 +181,7 @@ export function layoutGraph(
             : index % 2 === 1
               ? below + heights[index] / 2
               : above - heights[index] / 2;
-        positions.set(id, { x: (column - rootRank) * 560, y });
+        positions.set(id, { x, y });
         if (index > 0 && index % 2 === 1) below = y + heights[index] / 2 + 45;
         else if (index > 0) above = y - heights[index] / 2 - 45;
       }
@@ -163,10 +189,7 @@ export function layoutGraph(
     }
     let y = -(heights.reduce((sum, height) => sum + height, 0) + (members.length - 1) * 45) / 2;
     for (const [index, id] of members.entries()) {
-      positions.set(id, {
-        x: (column - rootRank) * 560,
-        y: y + heights[index] / 2,
-      });
+      positions.set(id, { x, y: y + heights[index] / 2 });
       y += heights[index] + 45;
     }
   }

@@ -32,17 +32,23 @@ export function assignSlots(
   for (const [id, slot] of Object.entries(previous)) if (present.has(id)) slots[id] = slot;
 
   const order = ranked(rigs);
-  const free = (): number | undefined => {
-    const used = new Set(Object.values(slots));
-    for (let slot = 0; slot < FLEET_COLORS; slot += 1) if (!used.has(slot)) return slot;
-    return undefined;
-  };
+  function lowestUnpinned() {
+    for (let i = order.length - 1; i >= 0; i -= 1) {
+      const rig = order[i];
+      if (rig.id in slots && !pinned.has(rig.id)) return rig;
+    }
+  }
+
+  const used = new Set(Object.values(slots));
+  const free = Array.from({ length: FLEET_COLORS }, (_, i) => i)
+    .filter((slot) => !used.has(slot))
+    .reverse();
 
   for (const rig of order) {
     if (!pinned.has(rig.id) || rig.id in slots) continue;
-    let slot = free();
+    let slot = free.pop();
     if (slot === undefined) {
-      const evict = [...order].reverse().find((entry) => entry.id in slots && !pinned.has(entry.id));
+      const evict = lowestUnpinned();
       if (!evict) break;
       slot = slots[evict.id];
       delete slots[evict.id];
@@ -52,7 +58,7 @@ export function assignSlots(
 
   for (const rig of order) {
     if (rig.id in slots) continue;
-    const slot = free();
+    const slot = free.pop();
     if (slot === undefined) break;
     slots[rig.id] = slot;
   }
@@ -114,9 +120,9 @@ export function fleetSeries(
   slots: FleetSlots,
   hidden: ReadonlySet<string>
 ): FleetSeries {
-  const times = [...new Set(rigs.flatMap((rig) => rig.history.map(([time]) => time)))].sort(
-    (a, b) => a - b
-  );
+  const stamps = new Set<number>();
+  for (const rig of rigs) for (const [time] of rig.history) stamps.add(time);
+  const times = [...stamps].sort((a, b) => a - b);
   const index = new Map(times.map((time, position) => [time, position]));
   const ratesOf = (rig: MiningRig): number[] => {
     const rates = new Array<number>(times.length).fill(0);

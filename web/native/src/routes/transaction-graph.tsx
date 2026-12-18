@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { z } from 'zod';
 import { CopyButton } from '@/components/copy-button';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
 import { Spinner } from '@/components/spinner';
@@ -12,12 +11,13 @@ import { useBlockchainClient } from '@/lib/api/client';
 import { fetchGraphSpenders } from '@/lib/api/transaction-graph';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { useGraphWorkspace } from '@/lib/hooks/useGraphWorkspace';
-import { useGraphData } from '@/lib/hooks/useGraphData';
+import { useGraphData, type GraphLookup } from '@/lib/hooks/useGraphData';
 import { useGraphLive } from '@/lib/hooks/useGraphLive';
 import {
   defaultGraphView,
+  GRAPH_GROUP_SIZE,
   graphBranches,
-  graphViewSchema,
+  snapshotViewSchema,
   visibleGraph,
   type GraphCluster,
   type GraphViewport,
@@ -31,7 +31,6 @@ import {
   GRAPH_NODE_LIMIT,
   type GraphEdge,
 } from '@/lib/utils/transaction-graph';
-import { GRAPH_GROUP_SIZE } from '@/lib/graph-workspace';
 import {
   transactionGraphPath,
   transactionInputPath,
@@ -56,15 +55,26 @@ export function TransactionGraphPage() {
   );
 }
 
-const snapshotViewSchema = z.object({
-  kind: z.literal('libbitcoin-transaction-graph-snapshot'),
-  version: z.literal(1),
-  root: z.string().regex(/^[0-9a-f]{64}$/u),
-  workspace: z.object({
-    ids: z.array(z.string().regex(/^[0-9a-f]{64}$/u)).max(GRAPH_NODE_LIMIT),
-    view: graphViewSchema,
-  }),
-});
+// Keep inferred outpoints in graph order, replacing them with authoritative lookups.
+function conflictLookups(
+  edges: GraphEdge[],
+  selected: string,
+  inputs: Set<string>,
+  lookups: GraphLookup[]
+) {
+  const byOutput = new Map<string, GraphLookup>();
+  for (const group of graphOutputGroups(edges)) {
+    if (group.from !== selected && !inputs.has(group.id)) continue;
+    byOutput.set(group.id, {
+      point: { hash: group.from, index: group.output },
+      kind: group.from === selected ? 'output' : 'input',
+      spenders: group.edges.map((item) => ({ hash: item.to, index: item.input })),
+      failed: false,
+    });
+  }
+  for (const item of lookups) byOutput.set(`${item.point.hash}:${String(item.point.index)}`, item);
+  return [...byOutput.values()];
+}
 
 function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
   const client = useBlockchainClient();
@@ -108,28 +118,14 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
   const inputPoints = new Set(
     model.selected?.inputs?.map((point) => `${point.hash}:${String(point.index)}`)
   );
-  const parents = [
-    ...new Set([
-      ...model.parents,
-      ...allEdges.edges.filter((item) => item.to === selected).map((item) => item.from),
-    ]),
-  ];
-  const spenders = [
-    ...new Set([
-      ...model.spenders,
-      ...allEdges.edges.filter((item) => item.from === selected).map((item) => item.to),
-    ]),
-  ];
-  const competitors = [
-    ...new Set([
-      ...model.competitors,
-      ...allEdges.edges
-        .filter(
-          (item) => item.to !== selected && inputPoints.has(`${item.from}:${String(item.output)}`)
-        )
-        .map((item) => item.to),
-    ]),
-  ];
+  const parents = [...model.parents];
+  const spenders = [...model.spenders];
+  const competitors = [...model.competitors];
+  for (const item of allEdges.edges) {
+    if (item.to === selected) parents.push(item.from);
+    else if (inputPoints.has(`${item.from}:${String(item.output)}`)) competitors.push(item.to);
+    if (item.from === selected) spenders.push(item.to);
+  }
   const branches = graphBranches(selected, parents, spenders, competitors, state.ids);
   const visible = visibleGraph(branches, state.view, state.ids);
   const visibleKey = visible.ids.join(',');
@@ -143,9 +139,10 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       false
     );
   }, [visibleKey, state.view.autoDiscover, root, change]);
+  const nodesById = new Map(model.nodes.map((node) => [node.txid, node]));
   const displayedNodes = visible.ids.map(
     (txid) =>
-      model.nodes.find((node) => node.txid === txid) ?? {
+      nodesById.get(txid) ?? {
         txid,
         data: undefined,
         error: state.ids.length >= GRAPH_NODE_LIMIT,
@@ -165,8 +162,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
   const live = useGraphLive(client, watched, state.view.live, model.refresh);
   const busy = model.queries.some((query) => query.isFetching) || model.discovery.isFetching;
   const errors = model.queries.filter((query) => query.isError).length;
-  const checked = model.lookups.filter((item) => item.kind === 'output').length;
-  const failed = model.lookups.filter((item) => item.failed).length;
+  const { outputsChecked, failed, conflictCount } = model;
   const complete = Boolean(
     model.selected &&
     model.selected.inputs !== null &&
@@ -175,31 +171,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
     !failed &&
     !model.discovery.isError
   );
-  const known = [...new Set([selected, ...parents, ...spenders, ...competitors, ...state.ids])];
-  const conflictCount = model.lookups.filter(
-    (item) => new Set(item.spenders?.map((point) => point.hash)).size > 1
-  ).length;
-  const conflicts = [
-    ...new Map([
-      ...graphOutputGroups(allEdges.edges)
-        .filter((group) => group.from === selected || inputPoints.has(group.id))
-        .map(
-          (group) =>
-            [
-              group.id,
-              {
-                point: { hash: group.from, index: group.output },
-                kind: group.from === selected ? ('output' as const) : ('input' as const),
-                spenders: group.edges.map((item) => ({ hash: item.to, index: item.input })),
-                failed: false,
-              },
-            ] as const
-        ),
-      ...model.lookups.map(
-        (item) => [`${item.point.hash}:${String(item.point.index)}`, item] as const
-      ),
-    ]).values(),
-  ];
+  const known = branches.reduce((count, branch) => count + branch.ids.length, 1);
   const closeMobileTools = () => {
     if (!mobileToolsOpen) return;
     if (container.current) container.current.scrollTop = 0;
@@ -228,41 +200,37 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
     setSearch('');
     closeMobileTools();
   };
-  const add = (ids: string[]) => {
-    change((current) => ({
-      ...current,
-      ids: graphNodes(root, [...current.ids, ...ids]),
-      view: { ...current.view, hidden: current.view.hidden.filter((id) => !ids.includes(id)) },
-    }));
-    if (new Set([...state.ids, ...ids]).size > GRAPH_NODE_LIMIT)
-      setNotice(
-        `Only ${String(GRAPH_NODE_LIMIT)} transaction details can be loaded in one workspace. Additional connections remain discoverable.`
-      );
-  };
   const closeInspector = () => {
     view({ inspector: false });
     inspectorToggle.current?.focus();
   };
-  const reveal = (ids: string[]) => {
+  const add = (ids: string[], reveal = false) => {
+    const requested = new Set(ids);
     change((current) => {
       const expanded = { ...current.view.expanded };
-      for (const branch of branches) {
-        const last = branch.ids.reduce(
-          (found, id, index) => (ids.includes(id) ? index : found),
-          -1
-        );
-        if (last >= 0)
-          expanded[branch.key] = Math.max(expanded[branch.key] ?? GRAPH_GROUP_SIZE, last + 1);
+      if (reveal) {
+        for (const branch of branches) {
+          const last = branch.ids.reduce(
+            (found, id, index) => (requested.has(id) ? index : found),
+            -1
+          );
+          if (last >= 0)
+            expanded[branch.key] = Math.max(expanded[branch.key] ?? GRAPH_GROUP_SIZE, last + 1);
+        }
       }
       return {
         ids: graphNodes(root, [...current.ids, ...ids]),
         view: {
           ...current.view,
-          hidden: current.view.hidden.filter((id) => !ids.includes(id)),
+          hidden: current.view.hidden.filter((id) => !requested.has(id)),
           expanded,
         },
       };
     });
+    if (!reveal && new Set([...state.ids, ...ids]).size > GRAPH_NODE_LIMIT)
+      setNotice(
+        `Only ${String(GRAPH_NODE_LIMIT)} transaction details can be loaded in one workspace. Additional connections remain discoverable.`
+      );
   };
   const expand = (cluster: GraphCluster) => {
     const count = Math.min(GRAPH_NODE_LIMIT, cluster.ids.length, cluster.shown + GRAPH_GROUP_SIZE);
@@ -333,8 +301,11 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
     setEdge(next);
     view({ inspector: true, panel: 'transaction' });
   };
-  const filtered = search.trim()
-    ? known.filter((id) => id.includes(search.trim().toLowerCase())).slice(0, 8)
+  const term = search.trim().toLowerCase();
+  const filtered = term
+    ? [selected, ...branches.flatMap((branch) => branch.ids)]
+        .filter((id) => id.includes(term))
+        .slice(0, 8)
     : [];
   return (
     <div
@@ -344,14 +315,11 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       onKeyDown={(event) => {
         if ((event.target as HTMLElement).closest('input, textarea, select, [contenteditable]'))
           return;
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        const key = event.key.toLowerCase();
+        if ((event.ctrlKey || event.metaKey) && (key === 'z' || key === 'y')) {
           event.preventDefault();
-          if (event.shiftKey) workspace.redo();
+          if (key === 'y' || event.shiftKey) workspace.redo();
           else workspace.undo();
-        }
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
-          event.preventDefault();
-          workspace.redo();
         }
         if (event.key === 'Escape') {
           const menu = event.currentTarget.querySelector<HTMLDetailsElement>('details[open]');
@@ -492,26 +460,19 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       </header>
       <div className="graph-workspace-toolbar" id="graph-toolbar">
         <div className="graph-tool-group" role="group" aria-label="Graph view">
-          <button
-            type="button"
-            className="graph-tool"
-            aria-pressed={state.view.mode === 'focus'}
-            onClick={() => {
-              view({ mode: 'focus', viewport: null });
-            }}
-          >
-            Focus
-          </button>
-          <button
-            type="button"
-            className="graph-tool"
-            aria-pressed={state.view.mode === 'overview'}
-            onClick={() => {
-              view({ mode: 'overview', viewport: null });
-            }}
-          >
-            Overview
-          </button>
+          {(['focus', 'overview'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              className="graph-tool"
+              aria-pressed={state.view.mode === mode}
+              onClick={() => {
+                view({ mode, viewport: null });
+              }}
+            >
+              {mode === 'focus' ? 'Focus' : 'Overview'}
+            </button>
+          ))}
         </div>
         <div className="graph-search">
           <input
@@ -585,7 +546,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       </div>
       <div className="graph-workspace-status" id="graph-status">
         <span>
-          {visible.ids.length} shown · {known.length} known · {state.ids.length} loaded
+          {visible.ids.length} shown · {known} known · {state.ids.length} loaded
         </span>
         <button
           type="button"
@@ -596,13 +557,15 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
             setDetailsOpen(!detailsOpen);
           }}
         >
-          {busy
-            ? <Spinner label="Updating…" className="" />
-            : complete
-              ? 'Connections checked'
-              : state.view.autoDiscover
-                ? 'Discovery incomplete'
-                : 'Discovery paused'}{' '}
+          {busy ? (
+            <Spinner label="Updating…" className="" />
+          ) : complete ? (
+            'Connections checked'
+          ) : state.view.autoDiscover ? (
+            'Discovery incomplete'
+          ) : (
+            'Discovery paused'
+          )}{' '}
           <span aria-hidden="true">⌄</span>
         </button>
         <label>
@@ -627,23 +590,29 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
               view({ live: event.target.checked });
             }}
           />
-          {!state.view.live
-            ? 'Updates paused'
-            : live.connected
+          {state.view.live
+            ? live.connected
               ? `Live · ${String(live.connected)} watched`
-              : 'Polling · 30s'}
+              : 'Polling · 30s'
+            : 'Updates paused'}
         </label>
-        <button type="button" className="graph-tool" disabled={busy} onClick={() => model.refresh()}>
+        <button
+          type="button"
+          className="graph-tool"
+          disabled={busy}
+          onClick={() => {
+            model.refresh();
+          }}
+        >
           Refresh
         </button>
       </div>
       {detailsOpen && (
         <div className="graph-discovery-detail" role="status">
           <span>
-            {checked} / {model.selected?.outputs?.length ?? 0} outputs checked ·{' '}
-            {model.lookups.filter((item) => item.kind === 'input').length} input outpoints checked
-            for competitors · {new Set([...parents, ...spenders, ...competitors]).size} direct
-            transactions found.
+            {outputsChecked} / {model.selected?.outputs?.length ?? 0} outputs checked ·{' '}
+            {model.lookups.length - outputsChecked} input outpoints checked for competitors ·{' '}
+            {new Set([...parents, ...spenders, ...competitors]).size} direct transactions found.
           </span>
           {failed > 0 && <span>{failed} lookups failed. Retained results may be stale.</span>}
           {model.selected?.inputs === null && <span>Inputs unavailable.</span>}
@@ -832,7 +801,9 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
                       tx={model.selected}
                       endpoint={endpoint}
                       ids={state.ids}
-                      add={reveal}
+                      add={(ids) => {
+                        add(ids, true);
+                      }}
                       select={select}
                       queue={model.queue}
                       live={state.view.live}
@@ -846,7 +817,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
               {state.view.panel === 'conflicts' && (
                 <GraphConflicts
                   key={selected}
-                  lookups={conflicts}
+                  lookups={conflictLookups(allEdges.edges, selected, inputPoints, model.lookups)}
                   transactions={model.data}
                   stale={new Set(model.nodes.filter((node) => node.error).map((node) => node.txid))}
                   selected={selected}
@@ -876,7 +847,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
                   <button
                     type="button"
                     className="graph-tool"
-                    disabled={!live.activity.length}
+                    disabled={live.activity.length === 0}
                     onClick={live.clearActivity}
                   >
                     Clear activity

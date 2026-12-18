@@ -18,23 +18,48 @@ export interface GraphLookup {
   failed: boolean;
 }
 
+function summarizeLookups(pages: GraphLookup[][] | undefined, selected: string) {
+  const lookups = pages?.flat() ?? [];
+  const spenders = new Set<string>();
+  const competitors = new Set<string>();
+  let outputsChecked = 0;
+  let failed = 0;
+  let conflictCount = 0;
+  for (const item of lookups) {
+    if (item.kind === 'output') outputsChecked++;
+    if (item.failed) failed++;
+    const points = item.spenders;
+    if (!points?.length) continue;
+    if (points.some((point) => point.hash !== points[0].hash)) conflictCount++;
+    const ids = item.kind === 'output' ? spenders : competitors;
+    for (const point of points) ids.add(point.hash);
+  }
+  competitors.delete(selected);
+  return {
+    lookups,
+    outputsChecked,
+    failed,
+    conflictCount,
+    spenders: [...spenders],
+    competitors: [...competitors],
+  };
+}
+
 export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
   const queryClient = useQueryClient();
   const [queue] = useState(() => graphRequestQueue());
+  const transactionKey = (id: string) => [endpoint, 'transaction-graph', id] as const;
+  const read = (id: string, signal: AbortSignal) =>
+    fetchGraphTransaction(
+      endpoint,
+      id,
+      signal,
+      queryClient.getQueryData<GraphTransaction>(transactionKey(id))
+    );
   const queries = useQueries({
     queries: workspace.ids.map((txid) => ({
-      queryKey: [endpoint, 'transaction-graph', txid],
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        queue(
-          () =>
-            fetchGraphTransaction(
-              endpoint,
-              txid,
-              signal,
-              queryClient.getQueryData<GraphTransaction>([endpoint, 'transaction-graph', txid])
-            ),
-          signal
-        ),
+      queryKey: transactionKey(txid),
+      queryFn: ({ signal }: { signal: AbortSignal }) => queue(() => read(txid, signal), signal),
       staleTime: GRAPH_REFRESH_MS,
       // A confirmed tx changes only with the chain, which is refreshed by event.
       refetchInterval: (query: { state: { data?: GraphTransaction } }) =>
@@ -55,23 +80,24 @@ export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
   );
   const selectedQuery = queries[workspace.ids.indexOf(workspace.view.selected)];
   const selected = selectedQuery.data;
-  const points = useMemo(() => {
-    const inputs = selected?.coinbase
-      ? []
-      : [
-          ...new Map(
-            (selected?.inputs ?? [])
-              .filter((point) => !/^0{64}$/u.test(point.hash))
-              .map((point) => [`${point.hash}:${String(point.index)}`, point])
-          ).values(),
-        ];
-    return [
-      ...inputs.map((point) => ({ point, kind: 'input' as const })),
+  const { points, parents } = useMemo(() => {
+    const inputs = new Map<string, GraphPoint>();
+    const ids = new Set<string>();
+    if (!selected?.coinbase) {
+      for (const point of selected?.inputs ?? []) {
+        if (/^0{64}$/u.test(point.hash)) continue;
+        inputs.set(`${point.hash}:${String(point.index)}`, point);
+        ids.add(point.hash);
+      }
+    }
+    const points = [
+      ...Array.from(inputs.values(), (point) => ({ point, kind: 'input' as const })),
       ...(selected?.outputs ?? []).map((_, index) => ({
         point: { hash: workspace.view.selected, index },
         kind: 'output' as const,
       })),
     ];
+    return { points, parents: [...ids] };
   }, [selected, workspace.view.selected]);
   // Finish the initial scan before periodic refreshes recheck earlier pages.
   const canRefreshDiscovery = (pages?: GraphLookup[][]) =>
@@ -123,28 +149,10 @@ export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
   useEffect(() => {
     if (workspace.view.autoDiscover && hasNextPage && !isFetching && !isError) void fetchNextPage();
   }, [workspace.view.autoDiscover, hasNextPage, isFetching, isError, fetchNextPage, pages]);
-  const lookups = discovery.data?.pages.flat() ?? [];
-  const parents = [
-    ...new Set(
-      selected?.coinbase
-        ? []
-        : (selected?.inputs?.map((point) => point.hash).filter((id) => !/^0{64}$/u.test(id)) ?? [])
-    ),
-  ];
-  const spenders = [
-    ...new Set(
-      lookups
-        .filter((item) => item.kind === 'output')
-        .flatMap((item) => item.spenders?.map((point) => point.hash) ?? [])
-    ),
-  ];
-  const competitors = [
-    ...new Set(
-      lookups
-        .filter((item) => item.kind === 'input')
-        .flatMap((item) => item.spenders?.map((point) => point.hash) ?? [])
-    ),
-  ].filter((id) => id !== workspace.view.selected);
+  const connections = useMemo(
+    () => summarizeLookups(discovery.data?.pages, workspace.view.selected),
+    [discovery.data?.pages, workspace.view.selected]
+  );
   // All txs, or only those not confirmed where the chain only advanced.
   const refresh = (options?: { confirmed?: boolean }) => {
     void queryClient.invalidateQueries(
@@ -170,13 +178,8 @@ export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
   };
   const load = (id: string, signal: AbortSignal) =>
     queue(async () => {
-      const value = await fetchGraphTransaction(
-        endpoint,
-        id,
-        signal,
-        queryClient.getQueryData<GraphTransaction>([endpoint, 'transaction-graph', id])
-      );
-      queryClient.setQueryData([endpoint, 'transaction-graph', id], value);
+      const value = await read(id, signal);
+      queryClient.setQueryData(transactionKey(id), value);
       return value;
     }, signal);
   return {
@@ -187,10 +190,8 @@ export function useGraphData(endpoint: string, workspace: GraphWorkspace) {
     selectedQuery,
     discovery,
     points,
-    lookups,
     parents,
-    spenders,
-    competitors,
+    ...connections,
     queue,
     refresh,
     load,
