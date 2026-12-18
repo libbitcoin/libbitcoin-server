@@ -324,9 +324,21 @@ BC_AUTO_TEST_CASE(bitcoind_rest__headers_bin__count_two_from_block5__expected)
     BC_REQUIRE_EQUAL(rest_data("/rest/headers/2/" + block5 + ".bin"), to_chunk(expected));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rest__headers_count_zero__not_found)
+BC_AUTO_TEST_CASE(bitcoind_rest__headers_count_zero__bad_request)
 {
-    BC_REQUIRE_EQUAL(rest_status("/rest/headers/0/" + block5 + ".json"), status::not_found);
+    BC_REQUIRE_EQUAL(rest_status("/rest/headers/0/" + block5 + ".json"), status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rest__headers_count_above_maximum__bad_request)
+{
+    BC_REQUIRE_EQUAL(rest_status("/rest/headers/" + block5 + ".json?count=2001"), status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rest__headers_leading_zero_count__expected)
+{
+    const auto result = rest_json("/rest/headers/" + block5 + ".json?count=02");
+    BC_REQUIRE(result.is_array());
+    BC_REQUIRE_EQUAL(result.as_array().size(), 2u);
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rest__headers_unknown__not_found)
@@ -395,6 +407,11 @@ BC_AUTO_TEST_CASE(bitcoind_rest__blockfilter_unknown__not_found)
     BC_REQUIRE_EQUAL(rest_status("/rest/blockfilter/basic/" + unknown_hash + ".bin"), status::not_found);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rest__blockfilter_unknown_type__bad_request)
+{
+    BC_REQUIRE_EQUAL(rest_status("/rest/blockfilter/extended/" + block0 + ".bin"), status::bad_request);
+}
+
 // blockfilterheaders
 // ----------------------------------------------------------------------------
 
@@ -430,6 +447,11 @@ BC_AUTO_TEST_CASE(bitcoind_rest__blockfilterheaders_json__genesis__expected)
 BC_AUTO_TEST_CASE(bitcoind_rest__blockfilterheaders_unknown__not_found)
 {
     BC_REQUIRE_EQUAL(rest_status("/rest/blockfilterheaders/basic/1/" + unknown_hash + ".bin"), status::not_found);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rest__blockfilterheaders_count_above_maximum__bad_request)
+{
+    BC_REQUIRE_EQUAL(rest_status("/rest/blockfilterheaders/basic/" + block0 + ".bin?count=2001"), status::bad_request);
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rest__blockfilterheaders_missing_filter_head__internal_server_error)
@@ -559,6 +581,20 @@ BC_AUTO_TEST_CASE(bitcoind_rest__spenttxouts_json__block13__prevouts_per_tx)
     BC_REQUIRE_EQUAL(result.at(2).at(0).at("value").to_number<double>(), 9 / 100'000'000.0);
     BC_REQUIRE_EQUAL(as_text(result.at(2).at(0).at("scriptPubKey").at("hex")), encode_base16(spent13().script().to_data(false)));
     BC_REQUIRE_EQUAL(as_text(result.at(2).at(0).at("scriptPubKey").at("address")), "1BaMPFdqMUQ46BV8iRcwbVfsam57oBLMM");
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+BC_FIXTURE_TEST_SUITE(bitcoind_rest_unfiltered_tests, bitcoind_unfiltered_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rest__blockfilter__unfiltered__bad_request)
+{
+    BC_REQUIRE_EQUAL(rest_status("/rest/blockfilter/basic/" + block0 + ".bin"), status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rest__blockfilterheaders__unfiltered__bad_request)
+{
+    BC_REQUIRE_EQUAL(rest_status("/rest/blockfilterheaders/basic/" + block0 + ".bin"), status::bad_request);
 }
 
 BC_AUTO_TEST_SUITE_END()
