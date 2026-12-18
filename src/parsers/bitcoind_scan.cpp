@@ -52,9 +52,8 @@ code expand_scan_signings(wallet::descriptor::signing::list& out,
     uint32_t begin{};
     uint32_t end{};
 
-    // bitcoind's default and maximum ranges for ranged descriptors.
+    // bitcoind's default range for ranged descriptors.
     constexpr uint32_t default_range = 1'000;
-    constexpr uint32_t maximum_range = 1'000'000;
 
     if (std::holds_alternative<string_t>(item.value()))
     {
@@ -81,10 +80,6 @@ code expand_scan_signings(wallet::descriptor::signing::list& out,
         return error::bitcoind::invalid_parameter;
     }
 
-    if (to_bool(shift_right(end, 31u)) ||
-        floored_subtract(end, begin) >= maximum_range)
-        return error::bitcoind::invalid_parameter;
-
     const wallet::descriptor parsed{ expression, context };
     if (!parsed)
         return error::bitcoind::invalid_address_or_key;
@@ -108,20 +103,34 @@ code expand_scan_signings(wallet::descriptor::signing::list& out,
 bool parse_scan_range(uint32_t& begin, uint32_t& end,
     const value_t& range) NOEXCEPT
 {
+    // bitcoind's maximum range for ranged descriptors.
+    constexpr uint32_t maximum_range = 1'000'000;
+
     const auto& value = range.value();
     if (std::holds_alternative<number_t>(value))
-        return to_integer(end, std::get<number_t>(value));
-
-    if (!std::holds_alternative<array_t>(value))
+    {
+        if (!to_integer(end, std::get<number_t>(value)))
+            return false;
+    }
+    else if (std::holds_alternative<array_t>(value))
+    {
+        const auto& pair = std::get<array_t>(value);
+        if (pair.size() != two ||
+            !std::holds_alternative<number_t>(pair.front().value()) ||
+            !std::holds_alternative<number_t>(pair.back().value()) ||
+            !to_integer(begin, std::get<number_t>(pair.front().value())) ||
+            !to_integer(end, std::get<number_t>(pair.back().value())) ||
+            end < begin)
+            return false;
+    }
+    else
+    {
         return false;
+    }
 
-    const auto& pair = std::get<array_t>(value);
-    return pair.size() == two &&
-        std::holds_alternative<number_t>(pair.front().value()) &&
-        std::holds_alternative<number_t>(pair.back().value()) &&
-        to_integer(begin, std::get<number_t>(pair.front().value())) &&
-        to_integer(end, std::get<number_t>(pair.back().value())) &&
-        end >= begin;
+    // bitcoind bounds the end below 2^31 and the range below its maximum.
+    return !to_bool(shift_right(end, 31u)) &&
+        (end - begin) < maximum_range;
 }
 
 BC_POP_WARNING()

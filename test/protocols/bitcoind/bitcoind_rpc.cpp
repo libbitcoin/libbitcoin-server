@@ -901,6 +901,60 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__combinerawtransaction__multisig_partials__merged
     BC_REQUIRE(ops.at(2).data() == endorse2);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__combinerawtransaction__multisig_partial__padded_empty)
+{
+    using namespace chain;
+    const ec_secret secret1{ { 0x01 } };
+    const ec_secret secret2{ { 0x02 } };
+    const ec_secret secret3{ { 0x03 } };
+    ec_compressed point1{};
+    ec_compressed point2{};
+    ec_compressed point3{};
+    BC_REQUIRE(secret_to_public(point1, secret1));
+    BC_REQUIRE(secret_to_public(point2, secret2));
+    BC_REQUIRE(secret_to_public(point3, secret3));
+
+    // A block paying 2-of-3 multisig of the derived keys, confirmed at 10.
+    constexpr uint64_t value = 100'000'000;
+    const script multisig{ script::to_pay_multisig_pattern(2, ec_compresseds{ point1, point2, point3 }) };
+    const block block10
+    {
+        header{ 0x31323334, test::block9_hash, hash_digest{ 0x10, 0xcc }, 0x41424344, 0x51525354, 0x61626364 },
+        transactions{ transaction{ 1, inputs{ input{ point{}, script{}, witness{}, 0x01 } }, outputs{ output{ value, multisig } }, 0 } }
+    };
+
+    BC_REQUIRE(query_.set(block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(block10.hash()), true));
+
+    // A spend of the multisig output, endorsed by the second key only.
+    const point prevout{ block10.transactions_ptr()->front()->hash(false), 0 };
+    const output out{ 1, script{ script::to_pay_key_hash_pattern(short_hash{}) } };
+    const transaction spend{ 1, inputs{ input{ prevout, script{}, witness{}, 0xffffffff } }, outputs{ out }, 0 };
+
+    endorsement endorse2{};
+    BC_REQUIRE(spend.create_endorsement(endorse2, secret2, multisig, 0, value, coverage::hash_all, script_version::unversioned, flags::no_rules));
+
+    const script partial2{ operations{ { opcode::push_size_0 }, { data_chunk{ endorse2 }, false } } };
+    const transaction variant2{ 1, inputs{ input{ prevout, partial2, witness{}, 0xffffffff } }, outputs{ out }, 0 };
+
+    const auto params = R"([[")" + encode_base16(spend.to_data(true)) + R"(",")" + encode_base16(variant2.to_data(true)) + R"("]])";
+    const auto response = rpc("combinerawtransaction", params);
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    data_chunk data{};
+    BC_REQUIRE(decode_base16(data, as_text(response.at("result"))));
+
+    const transaction merged{ data, true };
+    BC_REQUIRE(merged.is_valid());
+
+    // bitcoind: [0, endorse2, 0] for one of two required endorsements.
+    const auto& ops = merged.inputs_ptr()->front()->script().ops();
+    BC_REQUIRE_EQUAL(ops.size(), 3u);
+    BC_REQUIRE(ops.at(0).code() == opcode::push_size_0);
+    BC_REQUIRE(ops.at(1).data() == endorse2);
+    BC_REQUIRE(ops.at(2).code() == opcode::push_size_0);
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__combinerawtransaction__script_hash_multisig_partials__merged_with_redeem_script)
 {
     using namespace chain;
@@ -3374,7 +3428,7 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptorinfo__wpkh__expected)
 // The derived address round-trips to the bip386 vector script.
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__tr_bip386__expected)
 {
-    const auto response = rpc("deriveaddresses", "[\"tr(a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd)\"]");
+    const auto response = rpc("deriveaddresses", "[\"tr(a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd)#dh4fyxrd\"]");
     const auto& result = response.at("result");
     BC_REQUIRE_EQUAL(result.as_array().size(), 1u);
     const auto address = as_text(result.at(0));
@@ -3385,13 +3439,13 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__tr_bip386__expected)
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__ranged_without_range__invalid)
 {
-    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)\"]");
+    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)#8nhtvxel\"]");
     REQUIRE_NO_THROW_TRUE(response.as_object().contains("error"));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__range_pair__two_addresses)
 {
-    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)\", [3, 4]]");
+    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)#8nhtvxel\", [3, 4]]");
     const auto& result = response.at("result");
     BC_REQUIRE_EQUAL(result.as_array().size(), 2u);
     BC_REQUIRE(as_text(result.at(0)).starts_with("1"));
@@ -4332,6 +4386,11 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptorinfo__invalid__invalid_address)
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__invalid__invalid_address)
 {
     BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"bogus\"]"), -5));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__missing_checksum__invalid_address)
+{
+    BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"tr(a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd)\"]"), -5));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__no_address__invalid_address)

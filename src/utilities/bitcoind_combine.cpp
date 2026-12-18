@@ -66,6 +66,11 @@ static operations merge_endorsements(const transaction& tx, uint32_t index,
         }
     }
 
+    // Missing endorsements are padded with empty pushes exactly as bitcoind
+    // SignStep, which pads half of them (rounded up).
+    for (size_t pad{}; pad + ops.size() < complete; ++pad)
+        ops.push_back(operation{ opcode::push_size_0 });
+
     return ops;
 }
 
