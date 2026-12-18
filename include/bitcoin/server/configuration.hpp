@@ -76,8 +76,14 @@ public:
     server::settings server;
 
 protected:
+    /// Any stratum server is enabled.
+    bool stratum() const NOEXCEPT;
+
     /// Decode signet keys, stratum on a solution challenge requires keys.
     virtual code initialize_signet() NOEXCEPT;
+
+    /// Stratum requires relay, as the tx pool is closed without it.
+    virtual code initialize_mining() NOEXCEPT;
 
     /// Parse wallet accounts, each must be a canonical public descriptor.
     virtual code initialize_wallet() NOEXCEPT;

@@ -46,7 +46,16 @@ code configuration::initialize() NOEXCEPT
     if (const auto ec = initialize_signet())
         return ec;
 
+    if (const auto ec = initialize_mining())
+        return ec;
+
     return initialize_wallet();
+}
+
+bool configuration::stratum() const NOEXCEPT
+{
+    return server.stratum_v1.enabled() || server.stratum_v2.enabled() ||
+        server.stratum_sl.enabled();
 }
 
 // Stratum on a signet that requires a solution requires keys that sign it.
@@ -57,10 +66,8 @@ code configuration::initialize_signet() NOEXCEPT
 
     auto ec = server.signet.initialize(bitcoin.signet_challenge,
         bitcoin.prefix.versions());
-    const auto stratum = server.stratum_v1.enabled() ||
-        server.stratum_v2.enabled() || server.stratum_sl.enabled();
 
-    if (!ec && stratum && server.signet.keys.empty() &&
+    if (!ec && stratum() && server.signet.keys.empty() &&
         !is_open_challenge(bitcoin.signet_challenge))
         ec = network::error::invalid_configuration;
 
@@ -68,6 +75,16 @@ code configuration::initialize_signet() NOEXCEPT
         server.failure = "signet";
 
     return ec;
+}
+
+// Stratum serves templates of the tx pool, which is closed without relay.
+code configuration::initialize_mining() NOEXCEPT
+{
+    if (!stratum() || network.enable_relay)
+        return error::success;
+
+    server.failure = "stratum";
+    return network::error::invalid_configuration;
 }
 
 code configuration::initialize_wallet() NOEXCEPT
