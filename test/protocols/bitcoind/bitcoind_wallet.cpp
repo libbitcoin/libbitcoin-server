@@ -177,6 +177,29 @@ BC_AUTO_TEST_CASE(bitcoind_wallet__importdescriptors__missing_checksum__invalid_
     BC_REQUIRE_EQUAL(response.at("result").at(0).at("error").at("code").as_int64(), -5);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_wallet__importdescriptors__range_end_above_32_bits__invalid_parameter)
+{
+    rpc("createwallet", R"(["w", true])");
+    const auto response = rpc("importdescriptors", R"([[{"desc":")" + receive() + R"(","timestamp":"now","range":4294967296}]])");
+    BC_REQUIRE(!response.at("result").at(0).at("success").as_bool());
+    BC_REQUIRE_EQUAL(response.at("result").at(0).at("error").at("code").as_int64(), -8);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__importdescriptors__next_index_above_range__invalid_parameter)
+{
+    rpc("createwallet", R"(["w", true])");
+    const auto response = rpc("importdescriptors", R"([[{"desc":")" + receive() + R"(","timestamp":"now","range":[0,9],"next_index":4294967296}]])");
+    BC_REQUIRE(!response.at("result").at(0).at("success").as_bool());
+    BC_REQUIRE_EQUAL(response.at("result").at(0).at("error").at("code").as_int64(), -8);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__importdescriptors__unranged_next_index__ignored)
+{
+    rpc("createwallet", R"(["w", true])");
+    const auto response = rpc("importdescriptors", R"([[{"desc":")" + rival_raw() + R"(","timestamp":"now","next_index":5}]])");
+    BC_REQUIRE(response.at("result").at(0).at("success").as_bool());
+}
+
 BC_AUTO_TEST_CASE(bitcoind_wallet__importdescriptors__private_key__wallet_error)
 {
     rpc("createwallet", R"(["w", true])");
@@ -261,6 +284,12 @@ BC_AUTO_TEST_CASE(bitcoind_wallet__rescanblockchain__default__zero_to_top)
     const auto response = rpc("rescanblockchain");
     BC_REQUIRE_EQUAL(response.at("result").at("start_height").as_int64(), 0);
     BC_REQUIRE_EQUAL(response.at("result").at("stop_height").as_int64(), 9);
+}
+
+BC_AUTO_TEST_CASE(bitcoind_wallet__rescanblockchain__stop_height_above_domain__invalid_parameter)
+{
+    rpc("createwallet", R"(["w", true])");
+    BC_REQUIRE_EQUAL(code_of(rpc("rescanblockchain", "[0, 1e300]")), -8);
 }
 
 // gettransaction, listtransactions, listsinceblock
