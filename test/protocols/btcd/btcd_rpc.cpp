@@ -1593,6 +1593,17 @@ BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__count_below_history__truncate
     BC_REQUIRE_EQUAL(as_text(result.front().at("txid")), encode_hash(coinbase.hash(false)));
 }
 
+BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__history_exceeds_maximum__invalid_parameter)
+{
+    config_.server.btcd.maximum_history = 1;
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.set(test::mock_block11, database::context{ 0, 11, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+
+    const auto result = rpc_error("searchrawtransactions", std::format(R"(["{}"])", found_address));
+    BC_REQUIRE_EQUAL(result, invalid_parameter.value());
+}
+
 BC_AUTO_TEST_CASE(btcd_rpc__searchrawtransactions__vinextra_addressable_prevout__prevout_address)
 {
     BC_REQUIRE(query_.set(test::mock_block13, database::context{ 0, 10, 0 }, {}, false, false));
