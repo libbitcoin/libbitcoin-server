@@ -289,6 +289,11 @@ protected:
     void blockchain_block_headers(size_t starting, size_t quantity,
         size_t waypoint, bool single) NOEXCEPT;
 
+    /// Common implementation for headers.subscribe and its notifications.
+    bool get_header_value(system::json::value& out,
+        const database::header_link& link, size_t height,
+        bool raw) const NOEXCEPT;
+
     /// Completion handlers (for long-running or other async queries).
     /// -----------------------------------------------------------------------
 
@@ -541,6 +546,7 @@ private:
     network::deadline::ptr ping_timer_;
     std::atomic_bool subscribed_height_{};
     std::atomic_bool subscribed_header_{};
+    std::atomic_bool subscribed_raw_header_{};
     std::atomic_bool subscribed_address_{};
     std::atomic_bool subscribed_outpoint_{};
     std::atomic_bool queued_address_{};

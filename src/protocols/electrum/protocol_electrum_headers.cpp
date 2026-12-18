@@ -371,55 +371,55 @@ void protocol_electrum::handle_blockchain_headers_subscribe(const code& ec,
         return;
     }
 
+    // Notifications take the form of the subscription.
+    subscribed_raw_header_.store(raw, relaxed);
     subscribed_header_.store(true, relaxed);
 
     size_t top{};
     const auto& query = archive();
     const auto link = query.to_top_confirmed();
-    if (!query.get_height(top, link))
+    system::json::value value{};
+    if (!query.get_height(top, link) ||
+        !get_header_value(value, link, top, raw))
     {
         send_code(error::electrum::daemon_error);
         return;
     }
 
-    system::json::value value{};
+    send_result(std::move(value));
+}
+
+// private
+bool protocol_electrum::get_header_value(system::json::value& out,
+    const database::header_link& link, size_t height, bool raw) const NOEXCEPT
+{
+    const auto& query = archive();
     if (raw)
     {
         const auto header = query.get_wire_header(link);
         if (header.empty())
-        {
-            send_code(error::electrum::daemon_error);
-            return;
-        }
+            return false;
 
-        value =
+        out =
         {
-            { "height", top },
+            { "height", height },
             { "hex", encode_base16(header) }
         };
-    }
-    else
-    {
-        const auto header = query.get_header(link);
-        if (!header)
-        {
-            send_code(error::electrum::daemon_error);
-            return;
-        }
 
-        // !raw is a custom electrumx serialization.
-        value = value_from(electrumx(*header));
-        if (!value.is_object())
-        {
-            send_code(error::electrum::daemon_error);
-            return;
-        }
-
-        auto& object = value.as_object();
-        object["block_height"] = top;
+        return true;
     }
 
-    send_result(std::move(value));
+    const auto header = query.get_header(link);
+    if (!header)
+        return false;
+
+    // !raw is a custom electrumx serialization.
+    out = value_from(electrumx(*header));
+    if (!out.is_object())
+        return false;
+
+    out.as_object()["block_height"] = height;
+    return true;
 }
 
 // height/header notifications.
@@ -457,9 +457,11 @@ void protocol_electrum::do_header(node::header_t link) NOEXCEPT
 
     const auto& query = archive();
     const auto height = query.get_height(link);
-    const auto header = query.get_wire_header(link);
+    const auto raw = subscribed_raw_header_.load(relaxed);
 
-    if (height.is_terminal())
+    system::json::value value{};
+    if (height.is_terminal() ||
+        !get_header_value(value, link, height.value, raw))
     {
         LOGF("Electrum header not found (" << link << ").");
         return;
@@ -468,11 +470,7 @@ void protocol_electrum::do_header(node::header_t link) NOEXCEPT
     send_notification(network::rpc::version::v2,
         "blockchain.headers.subscribe", array_t
         {
-            object_t
-            {
-                { "height", height.value },
-                { "hex", encode_base16(header) }
-            }
+            std::move(value)
         });
 }
 
