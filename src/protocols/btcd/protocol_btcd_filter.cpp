@@ -1037,8 +1037,7 @@ code protocol_btcd::match_filters(array_t& out, size_t height,
         if (stopping_)
             return database::error::query_canceled;
 
-        const auto fault = match_addresses(matched, sub, key, heights);
-        if (fault == database::error::query_canceled)
+        if (const auto fault = match_addresses(matched, sub, key, heights))
             return fault;
     }
 
@@ -1069,8 +1068,7 @@ code protocol_btcd::match_receives(std::vector<array_t>& out,
         if (stopping_)
             return database::error::query_canceled;
 
-        const auto fault = match_addresses(received, sub, key, heights);
-        if (fault == database::error::query_canceled)
+        if (const auto fault = match_addresses(received, sub, key, heights))
             return fault;
     }
 
