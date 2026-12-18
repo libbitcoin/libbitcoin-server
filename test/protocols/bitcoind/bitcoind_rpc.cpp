@@ -4763,6 +4763,13 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__testmempoolaccept__empty__error)
     BC_REQUIRE(has_error(response));
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__testmempoolaccept__above_maximum_package__invalid_parameter)
+{
+    const string_list rawtxs(add1(server::protocol::maximum_package), "\"0000\"");
+    const auto response = rpc("testmempoolaccept", "[[" + system::join(rawtxs, ",") + "]]");
+    BC_REQUIRE_MESSAGE(has_code(response, -8), serialize(response));
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__testmempoolaccept__coinbase__coinbase_token)
 {
     const auto tx0 = encode_base16(test::genesis.transactions_ptr()->front()->to_data(true));
