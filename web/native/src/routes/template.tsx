@@ -9,7 +9,6 @@ import { TransactionTable } from '@/components/transaction-table';
 import { errorStatus } from '@/lib/api/errors';
 import {
   useLatestBlocks,
-  useLatestTemplateHeight,
   usePrefetchTemplate,
   useTemplateNotifications,
   useTemplate,
@@ -74,11 +73,12 @@ export function TemplatePage() {
   const updated = txs ? Math.floor(dataUpdatedAt / 1000) : undefined;
   const { data: hashes } = useTemplateTransactionHashes(height);
   const previous = previousPath(height, top?.height, suffix);
-  // Paging stops one past the last template, as notified or found.
+  // Paging stops at the last template, the one the pool drains to.
   useTemplateNotifications();
-  const latest = useLatestTemplateHeight();
   const absent = isError && errorStatus(error) === 404;
-  const more = latest === undefined ? !absent : height <= latest;
+  const successor = useTemplate(height + 1, { enabled: !absent });
+  const drained = successor.isError && errorStatus(successor.error) === 404;
+  const more = !absent && !drained;
   const next = more ? `${templatePath(height + 1)}${suffix}` : null;
 
   // The top when this height was opened. A template already mined then opens

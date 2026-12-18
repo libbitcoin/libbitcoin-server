@@ -552,10 +552,24 @@ private:
     void complete_get_template(const code& ec,
         const node::block_template::cptr& held, uint32_t height,
         template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
-    void send_template_summary(const node::block_template& held) NOEXCEPT;
-    void send_template_txs(const node::block_template& held,
+    void handle_successor(const code& ec,
+        const node::pool_template_cptr& successor,
+        const node::block_template::cptr& held, uint32_t height,
+        template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_successor(const code& ec,
+        const node::pool_template_cptr& successor,
+        const node::block_template::cptr& held, uint32_t height,
+        template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
+    void send_template_error(const code& ec) NOEXCEPT;
+    void send_template_view(const system::chain::context& context,
+        const database::tx_links& links, uint64_t fees, template_view view,
         uint8_t media) NOEXCEPT;
-    void send_template_txs_details(const node::block_template& held,
+    void send_template_summary(size_t height,
+        const database::tx_links& links, uint64_t fees) NOEXCEPT;
+    void send_template_txs(const database::tx_links& links,
+        uint8_t media) NOEXCEPT;
+    void send_template_txs_details(const system::chain::context& context,
+        const database::tx_links& links, uint64_t fees,
         uint8_t media) NOEXCEPT;
 
     using fees_ptr = std::shared_ptr<system::json::object>;

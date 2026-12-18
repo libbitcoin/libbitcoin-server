@@ -340,17 +340,6 @@ export function useTemplateNotifications(enabled = true) {
   useEffect(() => (enabled ? client.watchTemplates?.() : undefined), [client, enabled]);
 }
 
-// The height of the latest template notified, if any.
-export function useLatestTemplateHeight(): number | undefined {
-  const client = useBlockchainClient();
-  const { data } = useQuery<number | null>({
-    queryKey: [getBlockchainQueryScope(client), 'template', 'latest'],
-    queryFn: () => null,
-    enabled: false,
-    staleTime: Infinity,
-  });
-  return data ?? undefined;
-}
 
 export function useBlockTransactionDetails(hash: string, options?: { enabled?: boolean }) {
   return useBlockchainQuery<BlockTransaction[]>({
@@ -754,12 +743,14 @@ export function useBlockchainEventStatus(): BlockchainEventStatus {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
-// A query of the template at a height: [scope, 'template', { height }, ...].
+// A query of a template at or above a height, as those above it are of the
+// pool it drains: [scope, 'template', { height }, ...].
 function isTemplateQuery(key: readonly unknown[], scope: BlockchainQueryScope, height: number) {
   const [candidate, kind, target] = key;
   if (!isMatchingQueryScope(candidate, scope) || kind !== 'template') return false;
   if (!target || typeof target !== 'object') return false;
-  return (target as { height?: unknown }).height === height;
+  const at = (target as { height?: unknown }).height;
+  return typeof at === 'number' && at >= height;
 }
 
 export function BlockchainEventCacheUpdater() {
@@ -804,7 +795,6 @@ export function BlockchainEventCacheUpdater() {
     (event: BlockchainEvent) => {
       if (event.type === 'template.new') {
         const { height } = event.payload;
-        queryClient.setQueryData([queryScope, 'template', 'latest'], height);
         // Invalidation reuses a pending first read. Abort the superseded
         // hash list so even the first inclusion check reads the new template.
         void queryClient.cancelQueries({
