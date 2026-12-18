@@ -203,6 +203,7 @@ export interface TransactionSummary {
   receivedTime?: number;
   feeSats?: number | null;
   feeRate?: number | null;
+  virtual?: number;
   nominal?: number;
   size?: number;
   weight?: number;
@@ -350,7 +351,7 @@ export interface BlockchainClient {
   /** Txs of the template of the block at height, in block order (less the coinbase). */
   getTemplate(height: number): Promise<TemplateTransaction[]>;
   /** Hashes of the txs of the template of the block at height, in block order. */
-  getTemplateTransactionHashes(height: number): Promise<string[]>;
+  getTemplateTransactionHashes(height: number, signal?: AbortSignal): Promise<string[]>;
   /** Pool identified from the block's coinbase, null when unrecognized. */
   getBlockMiner(hashOrHeight: string): Promise<Miner | null>;
   getRecentMiners(count: number, signal?: AbortSignal): Promise<RecentMiners>;

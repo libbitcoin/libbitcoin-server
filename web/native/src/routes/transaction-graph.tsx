@@ -200,6 +200,13 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
       ),
     ]).values(),
   ];
+  const closeMobileTools = () => {
+    if (!mobileToolsOpen) return;
+    if (container.current) container.current.scrollTop = 0;
+    const menu = container.current?.querySelector<HTMLDetailsElement>('details[open]');
+    if (menu) menu.open = false;
+    setMobileToolsOpen(false);
+  };
   const select = (id: string) => {
     if (!state.ids.includes(id) && state.ids.length >= GRAPH_NODE_LIMIT) {
       setNotice(
@@ -219,10 +226,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
     }));
     setEdge(undefined);
     setSearch('');
-    if (mobileToolsOpen) {
-      if (container.current) container.current.scrollTop = 0;
-      setMobileToolsOpen(false);
-    }
+    closeMobileTools();
   };
   const add = (ids: string[]) => {
     change((current) => ({
@@ -325,6 +329,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
   };
   const inspectEdge = (next: GraphEdge) => {
     if (next.from !== selected && next.to !== selected) select(next.to);
+    else closeMobileTools();
     setEdge(next);
     view({ inspector: true, panel: 'transaction' });
   };
@@ -379,12 +384,8 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
           aria-expanded={mobileToolsOpen}
           aria-controls="graph-actions graph-toolbar graph-status graph-canvas-tools"
           onClick={() => {
-            if (mobileToolsOpen) {
-              if (container.current) container.current.scrollTop = 0;
-              const menu = container.current?.querySelector<HTMLDetailsElement>('details[open]');
-              if (menu) menu.open = false;
-            }
-            setMobileToolsOpen(!mobileToolsOpen);
+            if (mobileToolsOpen) closeMobileTools();
+            else setMobileToolsOpen(true);
           }}
         >
           {mobileToolsOpen ? 'Done' : 'Tools'}
@@ -574,10 +575,7 @@ function GraphSession({ root, endpoint }: { root: string; endpoint: string }) {
             aria-controls="graph-inspector"
             aria-expanded={state.view.inspector}
             onClick={() => {
-              if (!state.view.inspector) {
-                if (container.current) container.current.scrollTop = 0;
-                setMobileToolsOpen(false);
-              }
+              if (!state.view.inspector) closeMobileTools();
               view({ inspector: !state.view.inspector });
             }}
           >
