@@ -218,6 +218,17 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__stopped_key__not_notified)
     BC_REQUIRE_EQUAL(to_string(ws_receive()), encode_base16(coinbase2().hash(false)));
 }
 
+BC_AUTO_TEST_CASE(native__ws_address_subscribe__text_then_data__each_own_format)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(!ws_get_text("/v1/address/" + funded() + "/subscribe?format=text").empty());
+    BC_REQUIRE(!ws_get_data("/v1/address/" + funded2() + "/subscribe?format=data").empty());
+    notify(node::chases::transaction{ query_.to_tx(coinbase1().hash(false)).value });
+    BC_REQUIRE_EQUAL(to_string(ws_receive()), encode_base16(coinbase1().hash(false)));
+    notify(node::chases::transaction{ query_.to_tx(coinbase2().hash(false)).value });
+    BC_REQUIRE_EQUAL(ws_receive(), to_chunk(coinbase2().hash(false)));
+}
+
 BC_AUTO_TEST_CASE(native__ws_address_subscribe__maximum_subscriptions__bad_request)
 {
     config_.server.native.maximum_subscriptions = 1;

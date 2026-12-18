@@ -64,8 +64,7 @@ void parser::derive_buckets() NOEXCEPT
             database.tx.expected, contested, target);
 
     if (!is_configured("table.strong.buckets"))
-        database.strong.buckets = possible_narrow_cast<uint32_t>(
-            database.tx.expected);
+        database.strong.buckets = limit<uint32_t>(database.tx.expected);
 
     if (!is_configured("table.ins.buckets"))
         database.ins.buckets = table::ins::derive_buckets(
