@@ -495,7 +495,7 @@ void protocol_bitcoind_transaction::handle_test_mempool_accept(const code& ec,
         return;
     }
 
-    if (rawtxs.empty())
+    if (rawtxs.empty() || rawtxs.size() > maximum_package)
     {
         send_error(error::bitcoind::invalid_parameter);
         return;
