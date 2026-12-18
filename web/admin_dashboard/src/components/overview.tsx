@@ -10,15 +10,18 @@ import {
   formatCapacity,
   formatTimestamp,
 } from '@/lib/format';
-import { detectNodeActivity, type MetricsSnapshot } from '@/lib/live-metrics';
+import { detectNodeActivity, type MetricsSnapshot, type NodeActivity } from '@/lib/live-metrics';
 import type { ConnectionPhase, ConnectionStatus } from '@/lib/reconnecting-websocket';
 import { eventSignalId } from '@/lib/signal-catalog';
 import { type ChainSync, SYNC_PROGRESS_HIDE_THRESHOLD_BLOCKS } from '@/lib/sync-status';
 import type { NativeTelemetry } from '@/lib/use-telemetry';
 import { averageRate, nextBlockRate } from '@/lib/pool-rates';
 import { serverIdentity, type AdminMetricsState } from '@/lib/admin-metrics';
-import type { NativeFees } from '@/lib/native-contract';
-import { MetricItem } from './metric-item';
+import { POOL_STALE_AFTER_MS, type NativeFees } from '@/lib/native-contract';
+import { PAGE_TITLE } from '@/lib/styles';
+import { MetricIcon, MetricItem } from './metric-item';
+import { NodeSyncProgress } from './node-sync-progress';
+import { TelemetryDashboard } from './telemetry-dashboard';
 
 // The pool queries are unavailable until the node is current.
 function refusal(source: string, text: string): string | null {
@@ -30,10 +33,12 @@ function refusal(source: string, text: string): string | null {
 function ExplorerLink({
   explorer,
   path,
+  indicator = false,
   children,
 }: {
   explorer: string | undefined;
   path: string;
+  indicator?: boolean;
   children: ReactNode;
 }) {
   if (!explorer) return <>{children}</>;
@@ -42,15 +47,18 @@ function ExplorerLink({
       href={`${explorer}${path}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-accent hover:text-accentSecondary"
+      className={indicator ? 'hover:text-accent' : 'text-accent hover:text-accentSecondary'}
     >
       {children}
+      {indicator && (
+        <MetricIcon
+          name="link"
+          className="text-accent ml-1 align-[0.14em] max-sm:size-3.5 sm:ml-2"
+        />
+      )}
     </a>
   );
 }
-import { NodeSyncProgress } from './node-sync-progress';
-import { TelemetryDashboard } from './telemetry-dashboard';
-import { PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/styles';
 
 interface OverviewProps {
   adminMetrics: AdminMetricsState;
@@ -84,13 +92,25 @@ export function Overview({
   const host = adminMetrics.status === 'ready' ? adminMetrics.host : null;
   const metricsDisabled = adminMetrics.status === 'disabled';
   const configuration = native.configuration;
-  const pooling = configuration?.network?.relay === true && sync?.blocksRemaining === 0;
+  const current = sync?.blocksRemaining === 0 && !sync.diverged;
+  const pooling = configuration?.network?.relay === true && current;
   const activity = detectNodeActivity(metrics, 10, pooling);
-  const pool = pooling ? metrics.poolSnapshot?.data : undefined;
+  const snapshot = pooling ? metrics.poolSnapshot : null;
+  const pool =
+    snapshot && metrics.now - snapshot.receivedAt < POOL_STALE_AFTER_MS ? snapshot.data : null;
+  const poolStatus = snapshot
+    ? 'Pool data stale'
+    : pooling
+      ? 'Waiting for pool data'
+      : 'Not pooling';
   const coin = coinOf(configuration?.forks ?? []);
   // Admin and native share one socket when their endpoints match.
   const shared = endpoints.adminUrl === endpoints.nativeUrl;
   const connection = combineStatus(adminStatus, native.status, shared);
+  const lastFrame = connection.lastMessageAt
+    ? `Last frame ${formatTimestamp(connection.lastMessageAt, false)}`
+    : 'Waiting for the first frame';
+  const connectionDetail = `${lastFrame} · ${formatInteger(connection.reconnects)} reconnect${connection.reconnects === 1 ? '' : 's'}`;
   const warnings = [
     adminStatus.error ? `${shared ? 'Connection' : 'Admin'}: ${adminStatus.error}` : null,
     native.status.error && !shared ? `Native: ${native.status.error}` : null,
@@ -120,84 +140,119 @@ export function Overview({
         </ErrorPanel>
       )}
 
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+      <div className="space-y-4 tabular-nums sm:space-y-6">
+        <header className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] sm:text-sm">
           <h1 className={PAGE_TITLE}>Overview</h1>
-          <p className={PAGE_SUBTITLE}>The chain, pool and telemetry of this node.</p>
+          <span
+            className={`ml-auto inline-flex items-center gap-2 font-medium sm:ml-0 ${current ? 'text-emerald-300' : sync ? 'text-amber-300' : 'text-textMuted'}`}
+          >
+            <span className="size-1.75 rounded-full bg-current ring-4 ring-current/10" />
+            {current
+              ? 'In sync'
+              : sync?.diverged
+                ? 'Diverged'
+                : sync
+                  ? 'Syncing'
+                  : 'Waiting for data'}
+          </span>
+          <span className="text-textMuted flex min-w-0 items-center gap-2 font-medium max-sm:w-full sm:ml-auto">
+            <MetricIcon
+              name="signal"
+              className={connection.phase === 'connected' ? 'text-emerald-300' : 'text-amber-300'}
+            />
+            <span className="wrap-anywhere">
+              {connection.phase === 'connected'
+                ? toWebSocketUrl(endpoints.adminUrl).replace(/\/$/u, '')
+                : phaseLabels[connection.phase]}
+            </span>
+          </span>
+          <span className="text-textMuted border-accentSecondary/25 hidden border-l pl-4 leading-4 md:block">
+            {connectionDetail}
+          </span>
+        </header>
+
+        <NodeSyncProgress sync={sync} />
+
+        <div>
+          <dl
+            aria-label="Node summary"
+            className="border-accentSecondary/20 grid grid-cols-2 gap-y-6 border-y py-5 sm:py-6 lg:grid-cols-4"
+          >
+            <MetricItem
+              icon={<MetricIcon name="block" className="text-accent" />}
+              label="Chain height"
+              value={
+                native.top === null ? (
+                  '—'
+                ) : (
+                  <ExplorerLink explorer={explorer} path="/v1/top" indicator>
+                    {formatInteger(native.top)}
+                  </ExplorerLink>
+                )
+              }
+              detail={
+                native.transport === 'none' ? 'Waiting for native API' : nativeSyncDescription(sync)
+              }
+            />
+            <MetricItem
+              icon={<MetricIcon name="activity" className="text-emerald-300" />}
+              label="Current activity"
+              value={
+                activity.label === 'Pooling' || activity.label === 'Idle' ? (
+                  activity.label
+                ) : (
+                  <span className="block text-xl sm:text-2xl">{activity.label}</span>
+                )
+              }
+              detail={activityDetail(activity)}
+            />
+            <MetricItem
+              icon={<MetricIcon name="pool" className="text-accentSecondary" />}
+              label="Transaction pool"
+              value={
+                pool ? (
+                  <ExplorerLink explorer={explorer} path="/v1/txs/unconfirmed" indicator>
+                    {formatInteger(pool.count)} <small className={unitStyle}>tx</small>
+                  </ExplorerLink>
+                ) : (
+                  '—'
+                )
+              }
+              detail={
+                pool ? (
+                  <>
+                    {formatMvb(pool.virtual)}&nbsp;MvB · {formatBtc(pool.fee)}&nbsp;BTC
+                    <span className="max-sm:sr-only"> in fees</span>
+                  </>
+                ) : (
+                  poolStatus
+                )
+              }
+            />
+            <MetricItem
+              icon={<MetricIcon name="fee" className="text-amber-300" />}
+              label="Average fee rate"
+              value={
+                pool ? (
+                  <ExplorerLink explorer={explorer} path="/v1/fees" indicator>
+                    {formatSatsPerVbyte(averageRate(pool))}{' '}
+                    <small className={unitStyle}>sat/vB</small>
+                  </ExplorerLink>
+                ) : (
+                  '—'
+                )
+              }
+              detail={pool ? nextBlockDetail(pool) : poolStatus}
+            />
+          </dl>
+          <ServerSummary
+            state={adminMetrics}
+            metrics={metrics}
+            transport={native.transport}
+            connectionDetail={connectionDetail}
+          />
         </div>
-      </header>
-
-      <NodeSyncProgress sync={sync} />
-
-      <dl aria-label="Node summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricItem
-          label="Current top"
-          value={
-            native.top === null ? '—' : <ExplorerLink explorer={explorer} path="/v1/top">{formatInteger(native.top)}</ExplorerLink>
-          }
-          detail={
-            native.transport === 'none'
-              ? 'Waiting for native API'
-              : `${nativeSyncDescription(sync)} · via ${
-                  native.transport === 'websocket' ? 'native WebSocket' : 'fallback query'
-                }`
-          }
-        />
-        <MetricItem
-          label="Current activity"
-          value={activity.label}
-          detail={
-            activity.rate > 0
-              ? `${formatRate(activity.rate, activity.unit)} over the last 10 seconds`
-              : activity.label === 'Pooling'
-                ? 'No pool admissions in the last 10 seconds'
-                : 'No lifecycle events in the last 10 seconds'
-          }
-          numeric={false}
-        />
-        <MetricItem
-          label="Pool size"
-          value={
-            pool ? (
-              <ExplorerLink explorer={explorer} path="/v1/txs/unconfirmed">{`${formatInteger(pool.count)} transactions`}</ExplorerLink>
-            ) : (
-              '—'
-            )
-          }
-          detail={pool ? `${formatBtc(pool.fee)} btc fees · ${formatMvb(pool.virtual)} MvB` : 'Not pooling'}
-        />
-        <MetricItem
-          label="Fee rate"
-          value={
-            pool ? (
-              <ExplorerLink explorer={explorer} path="/v1/fees">{`${formatSatsPerVbyte(averageRate(pool))} sat/vB`}</ExplorerLink>
-            ) : (
-              '—'
-            )
-          }
-          detail={pool ? nextBlockDetail(pool) : 'Not pooling'}
-        />
-        <ServerSummary state={adminMetrics} now={metrics.now} />
-        <MetricItem
-          label="Collection uptime"
-          value={formatElapsed(metrics.now - metrics.sessionStartedAt)}
-          detail={`${formatInteger(metrics.totalEvents)} events · ${formatInteger(metrics.totalLogs)} logs`}
-        />
-        <MetricItem
-          label="Connection"
-          value={
-            connection.phase === 'connected'
-              ? toWebSocketUrl(endpoints.adminUrl).replace(/\/$/u, '')
-              : '[disconnected]'
-          }
-          detail={`${
-            connection.lastMessageAt
-              ? `Last frame ${formatTimestamp(connection.lastMessageAt)}`
-              : 'Waiting for the first frame'
-          } · ${String(connection.reconnects)} reconnect${connection.reconnects === 1 ? '' : 's'}`}
-          numeric={false}
-        />
-      </dl>
+      </div>
 
       <TelemetryDashboard metrics={metrics} metricsDisabled={metricsDisabled} host={host} />
 
@@ -397,7 +452,18 @@ const startFormatter = new Intl.DateTimeFormat(undefined, {
   timeStyle: 'medium',
 });
 
-function ServerSummary({ state, now }: { state: AdminMetricsState; now: number }) {
+function ServerSummary({
+  state,
+  metrics,
+  transport,
+  connectionDetail,
+}: {
+  state: AdminMetricsState;
+  metrics: MetricsSnapshot;
+  transport: NativeTelemetry['transport'];
+  connectionDetail: string;
+}) {
+  const { now } = metrics;
   const identity = useMemo(
     () => (state.status === 'ready' ? serverIdentity(state.families) : null),
     [state]
@@ -426,27 +492,79 @@ function ServerSummary({ state, now }: { state: AdminMetricsState; now: number }
     }
   }
 
+  const counts = `${formatInteger(metrics.totalEvents)} events · ${formatInteger(metrics.totalLogs)} logs`;
   return (
-    <>
-      <MetricItem
-        label="Server version"
-        value={identity?.version ?? '—'}
-        detail={
-          cores || limit ? (
-            <>
-              {cores && (
-                <span className="block">
-                  {formatInteger(cores)} logical {cores === 1 ? 'core' : 'cores'}
-                </span>
-              )}
-              {limit && <span className="block">File descriptor limit {formatInteger(limit)}</span>}
-            </>
-          ) : identity?.version ? 'Libbitcoin Server' : unavailable
-        }
-      />
-      <MetricItem label="Node uptime" value={uptime} detail={startDetail} />
-    </>
+    <details className="group text-textMuted border-accentSecondary/20 border-b text-[13px] sm:text-sm">
+      <summary className="grid cursor-pointer list-none grid-cols-2 items-center gap-x-3 gap-y-3 py-4 sm:flex sm:flex-wrap sm:gap-x-4 xl:gap-x-7 [&::-webkit-details-marker]:hidden">
+        <span className={summaryItem}>
+          <MetricIcon name="server" />
+          <span>
+            Server<span className="sr-only"> version</span>
+          </span>
+          <strong className="text-textPrimary font-semibold">{identity?.version ?? '—'}</strong>
+        </span>
+        <span className={summaryItem}>
+          <MetricIcon name="clock" />
+          <span>Node uptime</span>
+          <strong className="text-textPrimary font-semibold">{uptime}</strong>
+        </span>
+        <span className={summaryItem}>
+          <MetricIcon name="timer" />
+          <span>
+            Collection<span className="sr-only"> uptime</span>
+          </span>
+          <strong className="text-textPrimary font-semibold">
+            {formatElapsed(now - metrics.sessionStartedAt)}
+          </strong>
+        </span>
+        <span className="border-accentSecondary/25 hidden border-l pl-6 lg:block">{counts}</span>
+        <span className="text-accent hover:text-accentSecondary col-start-2 row-start-1 ml-auto flex items-center gap-1.5 font-medium">
+          Details
+          <MetricIcon name="chevron" className="group-open:rotate-180" />
+        </span>
+      </summary>
+      <div className="flex flex-col gap-x-6 gap-y-1.5 pb-5 sm:flex-row sm:flex-wrap">
+        {(cores || limit) && (
+          <span>
+            {cores && `${formatInteger(cores)} logical ${cores === 1 ? 'core' : 'cores'}`}
+            {cores && limit && ' · '}
+            {limit && `File descriptor limit ${formatInteger(limit)}`}
+          </span>
+        )}
+        <span>{startDetail}</span>
+        <span>
+          {transport === 'websocket'
+            ? 'Native WebSocket'
+            : transport === 'rest'
+              ? 'Native fallback query'
+              : 'Waiting for native API'}
+        </span>
+        <span className="lg:hidden">{counts}</span>
+        <span className="md:hidden">{connectionDetail}</span>
+      </div>
+    </details>
   );
+}
+
+const unitStyle = 'text-textMuted text-sm leading-none font-normal tracking-normal sm:text-[17px]';
+const summaryItem =
+  'flex min-w-0 flex-wrap items-center gap-x-1.5 wrap-anywhere sm:gap-x-2 max-[365px]:[&>svg]:hidden';
+
+const phaseLabels = {
+  connecting: 'Connecting…',
+  reconnecting: 'Reconnecting…',
+  idle: 'Disconnected',
+};
+
+function activityDetail({ label, rate, unit }: NodeActivity): string {
+  if (label === 'Pooling') {
+    return rate > 0
+      ? `${formatRate(rate, 'tx')} admitted · last 10s`
+      : 'No pool admissions in the last 10 seconds';
+  }
+  return rate > 0
+    ? `${formatRate(rate, unit)} · last 10s`
+    : 'No lifecycle events in the last 10 seconds';
 }
 
 const PHASE_RANK: Record<ConnectionPhase, number> = {
@@ -550,5 +668,5 @@ function formatSatsPerVbyte(rate: number | null): string {
 function nextBlockDetail(pool: NativeFees): string {
   const rate = nextBlockRate(pool);
   if (rate === null) return 'Pool fits in the next block';
-  return `next block ≥ ${formatSatsPerVbyte(rate)} sat/vB`;
+  return `Next block ≥ ${formatSatsPerVbyte(rate)} sat/vB`;
 }
