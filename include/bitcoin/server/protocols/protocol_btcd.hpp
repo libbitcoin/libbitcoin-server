@@ -230,6 +230,8 @@ protected:
     using notifications_ptr = std::shared_ptr<notifications>;
     using history = database::history;
     using histories = database::histories;
+    using pending_histories = std::vector<std::pair<histories,
+        database::tx_links>>;
     using cursor_t = database::height_link;
 
     struct address_watch final
@@ -278,6 +280,13 @@ protected:
         const array_ptr& finished, const gate_t::ptr& gate) NOEXCEPT;
 
     void do_search_raw_transactions(const system::hashes& keys, bool verbose,
+        size_t skip, size_t count, bool prevouts, bool reverse,
+        const std::set<std::string>& filter,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void finish_search_raw_transactions(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<database::tx_links>& confirmed,
+        const std::shared_ptr<pending_histories>& pending, bool verbose,
         size_t skip, size_t count, bool prevouts, bool reverse,
         const std::set<std::string>& filter,
         const gate_t::ptr& gate) NOEXCEPT;
