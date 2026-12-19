@@ -1770,17 +1770,17 @@ void protocol_bitcoind_blockchain::do_scan_blocks(
                 heights.insert(entry.tx.height());
     }
 
+    array_t relevant{};
+    for (const auto height: heights)
+        relevant.emplace_back(encode_hash(query.get_header_key(
+            query.to_confirmed(height))));
+
     // A reorganization across the pinned top voids the scan.
     if (!query.is_confirmed_block(link))
     {
         POST(fail, error::bitcoind::internal_error, gate);
         return;
     }
-
-    array_t relevant{};
-    for (const auto height: heights)
-        relevant.emplace_back(encode_hash(query.get_header_key(
-            query.to_confirmed(height))));
 
     object_t result
     {
