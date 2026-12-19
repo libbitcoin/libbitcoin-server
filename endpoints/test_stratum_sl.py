@@ -793,8 +793,6 @@ def dropped(miner: Miner, share: dict, reason: str):
     assert miner.closed()
 
 
-@pytest.mark.xfail(strict=True, raises=Closed, reason="closed without the "
-    "specified response: the channel stops on protocol violation first")
 def test_share_before_register_dropped(connection: Miner):
     share = {"share_id": 3, "target_id": 0, "job_id": 0, "nonce": 0,
              "ntime": int(time.time()), "version": 0x20000000,
