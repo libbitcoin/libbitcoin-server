@@ -675,10 +675,17 @@ void protocol_bitcoind_mining::do_submit_header(const code& ec,
 {
     BC_ASSERT(stranded());
     using namespace error::bitcoind;
-    if (ec)
-        send_error(translate(ec, verify_error));
-    else
+    if (!ec)
+    {
         send_result(null_t{});
+        return;
+    }
+
+    const auto fault = translate(ec, verify_error);
+    if (fault != verify_error)
+        send_error(fault);
+    else
+        send_error_message(fault, reject(ec));
 }
 
 // bip22: template mode only (not bip23 proposals).

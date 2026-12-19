@@ -456,14 +456,11 @@ void protocol_bitcoind::handle_row(diagnostics::row&& value,
     POST(do_add_row, std::move(value), captured);
 }
 
-void protocol_bitcoind::do_add_row(const diagnostics::row& value,
+void protocol_bitcoind::do_add_row(diagnostics::row& value,
     const diagnostics::rows_ptr& captured) NOEXCEPT
 {
     BC_ASSERT(stranded());
-
-    BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
-    captured->push_back(value);
-    BC_POP_WARNING()
+    captured->push_back(std::move(value));
 }
 
 // Totals capture.

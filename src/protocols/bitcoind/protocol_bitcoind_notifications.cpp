@@ -97,7 +97,10 @@ void protocol_bitcoind_notifications::handle_get_zmq_notifications(
     array_t notifications{};
     const auto& zmq = server_settings().zmq;
     add_zmq_notifications(notifications, zmq.binds);
-    add_zmq_notifications(notifications, zmq.safes);
+
+    // Secured bindings are bound only with a key.
+    if (zmq.secure())
+        add_zmq_notifications(notifications, zmq.safes);
     send_result(std::move(notifications));
 }
 

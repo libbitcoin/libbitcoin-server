@@ -206,7 +206,8 @@ void protocol_sparrow::handle_blockchain_silent_payments_subscribe(
     POST_NOTIFY(do_silent_subscribe, address, std::move(subscription), gate());
 }
 
-// A resubscription never narrows its start and always rescans its history.
+// A resubscription of the same cut kind never narrows its start, and any
+// resubscription rescans its history.
 void protocol_sparrow::do_silent_subscribe(const std::string& address,
     const silent_subscription& subscription, const gate_t::ptr& gate) NOEXCEPT
 {
@@ -452,11 +453,14 @@ bool protocol_sparrow::to_cut(silent_cut& out,
 
     if (const auto text = std::get_if<string_t>(&value.value()))
     {
+        uint32_t start{}, stop{};
         const auto parts = split(*text, "-");
-        if (parts.size() != two || !deserialize(out.start, parts.front()) ||
-            !deserialize(out.stop, parts.back()) || out.start > out.stop)
+        if (parts.size() != two || !deserialize(start, parts.front()) ||
+            !deserialize(stop, parts.back()) || start > stop)
             return false;
 
+        out.start = start;
+        out.stop = stop;
         out.time = out.start >= timestamp;
         return out.time == (out.stop >= timestamp);
     }
