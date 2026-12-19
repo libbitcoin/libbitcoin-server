@@ -901,6 +901,60 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__combinerawtransaction__multisig_partials__merged
     BC_REQUIRE(ops.at(2).data() == endorse2);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__combinerawtransaction__multisig_partial__padded_empty)
+{
+    using namespace chain;
+    const ec_secret secret1{ { 0x01 } };
+    const ec_secret secret2{ { 0x02 } };
+    const ec_secret secret3{ { 0x03 } };
+    ec_compressed point1{};
+    ec_compressed point2{};
+    ec_compressed point3{};
+    BC_REQUIRE(secret_to_public(point1, secret1));
+    BC_REQUIRE(secret_to_public(point2, secret2));
+    BC_REQUIRE(secret_to_public(point3, secret3));
+
+    // A block paying 2-of-3 multisig of the derived keys, confirmed at 10.
+    constexpr uint64_t value = 100'000'000;
+    const script multisig{ script::to_pay_multisig_pattern(2, ec_compresseds{ point1, point2, point3 }) };
+    const block block10
+    {
+        header{ 0x31323334, test::block9_hash, hash_digest{ 0x10, 0xcc }, 0x41424344, 0x51525354, 0x61626364 },
+        transactions{ transaction{ 1, inputs{ input{ point{}, script{}, witness{}, 0x01 } }, outputs{ output{ value, multisig } }, 0 } }
+    };
+
+    BC_REQUIRE(query_.set(block10, database::context{ 0, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(block10.hash()), true));
+
+    // A spend of the multisig output, endorsed by the second key only.
+    const point prevout{ block10.transactions_ptr()->front()->hash(false), 0 };
+    const output out{ 1, script{ script::to_pay_key_hash_pattern(short_hash{}) } };
+    const transaction spend{ 1, inputs{ input{ prevout, script{}, witness{}, 0xffffffff } }, outputs{ out }, 0 };
+
+    endorsement endorse2{};
+    BC_REQUIRE(spend.create_endorsement(endorse2, secret2, multisig, 0, value, coverage::hash_all, script_version::unversioned, flags::no_rules));
+
+    const script partial2{ operations{ { opcode::push_size_0 }, { data_chunk{ endorse2 }, false } } };
+    const transaction variant2{ 1, inputs{ input{ prevout, partial2, witness{}, 0xffffffff } }, outputs{ out }, 0 };
+
+    const auto params = R"([[")" + encode_base16(spend.to_data(true)) + R"(",")" + encode_base16(variant2.to_data(true)) + R"("]])";
+    const auto response = rpc("combinerawtransaction", params);
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+
+    data_chunk data{};
+    BC_REQUIRE(decode_base16(data, as_text(response.at("result"))));
+
+    const transaction merged{ data, true };
+    BC_REQUIRE(merged.is_valid());
+
+    // bitcoind: [0, endorse2, 0] for one of two required endorsements.
+    const auto& ops = merged.inputs_ptr()->front()->script().ops();
+    BC_REQUIRE_EQUAL(ops.size(), 3u);
+    BC_REQUIRE(ops.at(0).code() == opcode::push_size_0);
+    BC_REQUIRE(ops.at(1).data() == endorse2);
+    BC_REQUIRE(ops.at(2).code() == opcode::push_size_0);
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__combinerawtransaction__script_hash_multisig_partials__merged_with_redeem_script)
 {
     using namespace chain;
@@ -1340,12 +1394,18 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__createrawtransaction__explicit_sequence__overrid
     BC_REQUIRE_EQUAL(response.at("result").at("vin").at(0).at("sequence").as_int64(), 42);
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__createrawtransaction__array_outputs__repeated_address)
+BC_AUTO_TEST_CASE(bitcoind_rpc__createrawtransaction__array_outputs_repeated_address__invalid_parameter)
 {
     const auto txid = encode_hash(test::block1.transactions_ptr()->front()->hash(false));
-    const auto created = rpc("createrawtransaction", "[[{\"txid\":\"" + txid + "\",\"vout\":0}], [{\"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\": 0.001}, {\"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\": 0.002}]]");
-    const auto response = rpc("decoderawtransaction", "[\"" + as_text(created.at("result")) + "\"]");
-    BC_REQUIRE_EQUAL(response.at("result").at("vout").as_array().size(), 2u);
+    const auto response = rpc("createrawtransaction", "[[{\"txid\":\"" + txid + "\",\"vout\":0}], [{\"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\": 0.001}, {\"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\": 0.002}]]");
+    BC_REQUIRE_MESSAGE(has_code(response, -8), serialize(response));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__createrawtransaction__array_outputs_repeated_data__invalid_parameter)
+{
+    const auto txid = encode_hash(test::block1.transactions_ptr()->front()->hash(false));
+    const auto response = rpc("createrawtransaction", "[[{\"txid\":\"" + txid + "\",\"vout\":0}], [{\"data\": \"deadbeef\"}, {\"data\": \"cafe\"}]]");
+    BC_REQUIRE_MESSAGE(has_code(response, -8), serialize(response));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__createrawtransaction__version_three__decodes)
@@ -1999,9 +2059,9 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getmempoolentry__invalid_hash__invalid_parameter
     BC_REQUIRE(has_code(rpc("getmempoolentry", "[\"nothex\"]"), -8));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__getrawmempool__verbose_and_sequence__invalid_params)
+BC_AUTO_TEST_CASE(bitcoind_rpc__getrawmempool__verbose_and_sequence__invalid_parameter)
 {
-    BC_REQUIRE(has_code(rpc("getrawmempool", "[true,true]"), -32602));
+    BC_REQUIRE(has_code(rpc("getrawmempool", "[true,true]"), -8));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__pending__core_shaped_params__expected_code)
@@ -3057,10 +3117,22 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptoractivity__unknown_block__not_found)
 // scanblocks
 
 // The fixture runs with block filters disabled.
-BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__bad_action__invalid)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__unknown_action__invalid_parameter)
 {
-    const auto response = rpc("scanblocks", "[\"status\", []]");
-    REQUIRE_NO_THROW_TRUE(response.as_object().contains("error"));
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"bogus\", []]"), -8));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__status__null)
+{
+    const auto response = rpc("scanblocks", "[\"status\"]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__abort__false)
+{
+    const auto response = rpc("scanblocks", "[\"abort\"]");
+    REQUIRE_NO_THROW_FALSE(response.at("result").as_bool());
 }
 
 // gettxoutsetinfo
@@ -3188,11 +3260,11 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__gettxoutsetinfo__above_top__invalid_address)
 
 // preciousblock
 
-// Only a cached (tied) branch is prioritizable, an organized one is not.
-BC_AUTO_TEST_CASE(bitcoind_rpc__preciousblock__archived__invalid_address)
+BC_AUTO_TEST_CASE(bitcoind_rpc__preciousblock__archived__null)
 {
     const auto response = rpc("preciousblock", hash_param(test::block5_hash));
-    BC_REQUIRE(has_code(response, -5));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    REQUIRE_NO_THROW_TRUE(response.at("result").is_null());
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__preciousblock__unknown__invalid_address)
@@ -3281,13 +3353,13 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__scantxoutset__block1_script__expected)
 }
 
 // bitcoind's maximum descriptor range (ParseDescriptorRange).
-BC_AUTO_TEST_CASE(bitcoind_rpc__scantxoutset__range_too_large__invalid)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scantxoutset__range_too_large__invalid_parameter)
 {
     const auto response = rpc("scantxoutset", "[\"start\", [{\"desc\": "
         "\"pk(04678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61de"
         "b649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5f)\","
         " \"range\": [0, 1000000]}]]");
-    BC_REQUIRE(has_error(response));
+    BC_REQUIRE_MESSAGE(has_code(response, -8), serialize(response));
 }
 
 // The scan path serves without the address index (recovery-grade).
@@ -3356,7 +3428,7 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptorinfo__wpkh__expected)
 // The derived address round-trips to the bip386 vector script.
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__tr_bip386__expected)
 {
-    const auto response = rpc("deriveaddresses", "[\"tr(a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd)\"]");
+    const auto response = rpc("deriveaddresses", "[\"tr(a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd)#dh4fyxrd\"]");
     const auto& result = response.at("result");
     BC_REQUIRE_EQUAL(result.as_array().size(), 1u);
     const auto address = as_text(result.at(0));
@@ -3367,13 +3439,13 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__tr_bip386__expected)
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__ranged_without_range__invalid)
 {
-    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)\"]");
+    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)#8nhtvxel\"]");
     REQUIRE_NO_THROW_TRUE(response.as_object().contains("error"));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__range_pair__two_addresses)
 {
-    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)\", [3, 4]]");
+    const auto response = rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)#8nhtvxel\", [3, 4]]");
     const auto& result = response.at("result");
     BC_REQUIRE_EQUAL(result.as_array().size(), 2u);
     BC_REQUIRE(as_text(result.at(0)).starts_with("1"));
@@ -3524,6 +3596,14 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__waitforblockheight__at_top__immediate_top)
     BC_REQUIRE_EQUAL(as_text(result.at("hash")), block9);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__waitforblockheight__negative_height__immediate_top)
+{
+    const auto response = rpc("waitforblockheight", "[-1]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(response.at("result").at("height").as_int64(), 9);
+    BC_REQUIRE_EQUAL(as_text(response.at("result").at("hash")), block9);
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__waitforblock__confirmed_hash__immediate_top)
 {
     const auto response = rpc("waitforblock", "[\"" + std::string{ block9 } + "\"]");
@@ -3559,6 +3639,16 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__createrawtransaction__data_output__op_return)
     BC_REQUIRE_EQUAL(as_text(out.at("scriptPubKey").at("asm")), "OP_RETURN -1874767326");
     BC_REQUIRE_EQUAL(as_text(out.at("scriptPubKey").at("type")), "nulldata");
     BC_REQUIRE(!out.at("scriptPubKey").as_object().contains("address"));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__createrawtransaction__data_output_above_null_data_size__op_return)
+{
+    const std::string data(two * add1(chain::max_null_data_size), '0');
+    const auto txid = encode_hash(test::block1.transactions_ptr()->front()->hash(false));
+    const auto created = rpc("createrawtransaction", "[[{\"txid\":\"" + txid + "\",\"vout\":0}], {\"data\": \"" + data + "\"}]");
+    const auto response = rpc("decoderawtransaction", "[\"" + as_text(created.at("result")) + "\"]");
+    const auto& out = response.at("result").at("vout").at(0);
+    BC_REQUIRE_EQUAL(as_text(out.at("scriptPubKey").at("hex")), "6a4c51" + data);
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__createpsbt__data_output__decodes)
@@ -3958,6 +4048,19 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__stop_below_start__misc_error)
     BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [\"" + genesis_pk + "\"], 5, 2]"), -1));
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__stop_above_top__misc_error)
+{
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [\"" + genesis_pk + "\"], 0, 1000]"), -1));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__empty_scanobjects__no_blocks)
+{
+    const auto response = rpc("scanblocks", "[\"start\", [], 0, 0]");
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE(response.at("result").at("relevant_blocks").as_array().empty());
+    BC_REQUIRE(response.at("result").at("completed").as_bool());
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__invalid_descriptor__invalid_address)
 {
     BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [\"bogus\"], 0, 0]"), -5));
@@ -3977,24 +4080,24 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__numeric_range__genesis_block)
     BC_REQUIRE(result.at("completed").as_bool());
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__scan_object_without_desc__error)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__scan_object_without_desc__invalid_parameter)
 {
-    BC_REQUIRE(has_error(rpc("scanblocks", "[\"start\", [{\"range\": 5}], 0, 0]")));
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [{\"range\": 5}], 0, 0]"), -8));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__numeric_scan_object__error)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__numeric_scan_object__invalid_parameter)
 {
-    BC_REQUIRE(has_error(rpc("scanblocks", "[\"start\", [1], 0, 0]")));
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [1], 0, 0]"), -8));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__descending_range__error)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__descending_range__invalid_parameter)
 {
-    BC_REQUIRE(has_error(rpc("scanblocks", "[\"start\", [{\"desc\": \"" + genesis_pk + "\", \"range\": [5, 1]}], 0, 0]")));
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [{\"desc\": \"" + genesis_pk + "\", \"range\": [5, 1]}], 0, 0]"), -8));
 }
 
-BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__string_range__error)
+BC_AUTO_TEST_CASE(bitcoind_rpc__scanblocks__string_range__invalid_parameter)
 {
-    BC_REQUIRE(has_error(rpc("scanblocks", "[\"start\", [{\"desc\": \"" + genesis_pk + "\", \"range\": \"5\"}], 0, 0]")));
+    BC_REQUIRE(has_code(rpc("scanblocks", "[\"start\", [{\"desc\": \"" + genesis_pk + "\", \"range\": \"5\"}], 0, 0]"), -8));
 }
 
 // scantxoutset
@@ -4144,6 +4247,8 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__global_xpubs__expected)
     BC_REQUIRE_EQUAL(as_text(xpubs.at(0).at("master_fingerprint")), "d90c6a4f");
     BC_REQUIRE_EQUAL(as_text(xpubs.at(1).at("xpub")), "tpubDBkJeJo2X94YsvtBEU1eKoibEWiNv51nW5iHhs6VZp59jsE6nen8KZMFyGHuGbCvqjRqirgeMcfpVBkttpUUT6brm4duzSGoZeTbhqCNUu6");
     BC_REQUIRE_EQUAL(as_text(xpubs.at(1).at("master_fingerprint")), "d90c6a4f");
+    BC_REQUIRE_EQUAL(as_text(xpubs.at(0).at("path")), "m/174h/0h");
+    BC_REQUIRE_EQUAL(as_text(xpubs.at(1).at("path")), "m/174h/1h");
 }
 
 // The bip174 updater vector with an unknown global key (0x0a) of value 0x01.
@@ -4172,6 +4277,67 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__annotated__expected)
     BC_REQUIRE_EQUAL(as_text(result.at("outputs").at(0).at("redeem_script").at("hex")), "51");
     BC_REQUIRE_EQUAL(as_text(result.at("outputs").at(0).at("witness_script").at("hex")), "51");
     BC_REQUIRE_EQUAL(as_text(result.at("outputs").at(0).at("unknown").at("3f")), "01");
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__annotated__empty_global_maps)
+{
+    const auto response = rpc("decodepsbt", "[\"" PSBT_ANNOTATED "\"]");
+    const auto& result = response.at("result");
+    BC_REQUIRE(result.at("global_xpubs").as_array().empty());
+    BC_REQUIRE(result.at("proprietary").as_array().empty());
+    BC_REQUIRE(result.at("unknown").as_object().empty());
+}
+
+// PSBT_ANNOTATED with the sighash type of input 0 set to zero (undefined).
+#define PSBT_SIGHASH_ZERO "cHNidP8BAJoCAAAAAljoeiG1ba8MI76OcHBFbDNvfLqlyHV5JPVFiHuyq911AAAAAAD/////g40EJ9DsZQpoqka7CwmK6kQiwHGyyng1Kgd5WdB86h0BAAAAAP////8CcKrwCAAAAAAWABTYXCtx0AYLCcmIauuBXlCZHdoSTQDh9QUAAAAAFgAUAK6pouXw+HaliN9VRuh0LR2HAI8AAAAAAAEDBAAAAAABPwEBAQC7AgAAAAGq1zkxAYvSX4SuQAtohIvgnbcG6sKsGCmLq+5xq2VviwAAAABIRzBEAiBY9vx8ajPhsxVI1IHIJsAVvTATWq1CzWd5Datm0q0kOwIgShztJgTGc1tjk+W0FpHdeLAPDFlC+591GFb6qTgVfboB/v///wKA8PoCAAAAABepFA+5RjQhaWuCyDOvJBx4wX3b3kk0h9DyCicBAAAAF6kUKcp0+KCPgZmUKBhcl7XYUuQGP2GHZQAAAAEER1IhApWDvzmuCmCXR60Zmt3WNPphCFWdbFzTm0whg/GrluB/IQLath/0mhTban0CsM0fu3j8SxgxK1tOVNrk26L7/vU211KuIgYClYO/Oa4KYJdHrRma3dY0+mEIVZ1sXNObTCGD8auW4H8Q2QxqTwAAAIAAAACAAAAAgCIGAtq2H/SaFNtqfQKwzR+7ePxLGDErW05U2uTbovv+9TbXENkMak8AAACAAAAAgAEAAIAAAQMEAwAAAAEBIADC6wsAAAAAF6kUt/X69A49QKWkWbHbNTXyty+pIeiHAQQiACCMI1MXN0O1ld+0oHtyuo5C43l9p06H/n2ddJfjsgKJAwEFR1IhAwidwQx6xttU+RMpr2FzM9s4jOrQwjH3IzedG5kDCwLcIQI63ZBPPW3PWd25BrDe4jUpt/+57VDl6GFRkmhgIh8Oc1KuIgYCOt2QTz1tz1nduQaw3uI1Kbf/ue1Q5ehhUZJoYCIfDnMQ2QxqTwAAAIAAAACAAwAAgCIGAwidwQx6xttU+RMpr2FzM9s4jOrQwjH3IzedG5kDCwLcENkMak8AAACAAAAAgAIAAIAAAQABUQEBAVEBPwEBIgIDqaTDf1mW06ol26xrVwrwZQOUSSlCRgs1R1Ptnuylh3EQ2QxqTwAAAIAAAACABAAAgAAiAgJ/Y5l1fS7/VaE2rQLGhLGDi2VW5fG2s0KCqUtrUAUQlhDZDGpPAAAAgAAAAIAFAACAAA=="
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__undefined_sighash__empty_name)
+{
+    const auto response = rpc("decodepsbt", "[\"" PSBT_SIGHASH_ZERO "\"]");
+    BC_REQUIRE_EQUAL(as_text(response.at("result").at("inputs").at(0).at("sighash")), "");
+}
+
+// PSBT_ANNOTATED with a global proprietary key (identifier "bs", subtype 1,
+// key 0x02) of value 0x03.
+#define PSBT_PROPRIETARY "cHNidP8BAJoCAAAAAljoeiG1ba8MI76OcHBFbDNvfLqlyHV5JPVFiHuyq911AAAAAAD/////g40EJ9DsZQpoqka7CwmK6kQiwHGyyng1Kgd5WdB86h0BAAAAAP////8CcKrwCAAAAAAWABTYXCtx0AYLCcmIauuBXlCZHdoSTQDh9QUAAAAAFgAUAK6pouXw+HaliN9VRuh0LR2HAI8AAAAABvwCYnMBAgEDAAEDBIIAAAABPwEBAQC7AgAAAAGq1zkxAYvSX4SuQAtohIvgnbcG6sKsGCmLq+5xq2VviwAAAABIRzBEAiBY9vx8ajPhsxVI1IHIJsAVvTATWq1CzWd5Datm0q0kOwIgShztJgTGc1tjk+W0FpHdeLAPDFlC+591GFb6qTgVfboB/v///wKA8PoCAAAAABepFA+5RjQhaWuCyDOvJBx4wX3b3kk0h9DyCicBAAAAF6kUKcp0+KCPgZmUKBhcl7XYUuQGP2GHZQAAAAEER1IhApWDvzmuCmCXR60Zmt3WNPphCFWdbFzTm0whg/GrluB/IQLath/0mhTban0CsM0fu3j8SxgxK1tOVNrk26L7/vU211KuIgYClYO/Oa4KYJdHrRma3dY0+mEIVZ1sXNObTCGD8auW4H8Q2QxqTwAAAIAAAACAAAAAgCIGAtq2H/SaFNtqfQKwzR+7ePxLGDErW05U2uTbovv+9TbXENkMak8AAACAAAAAgAEAAIAAAQMEAwAAAAEBIADC6wsAAAAAF6kUt/X69A49QKWkWbHbNTXyty+pIeiHAQQiACCMI1MXN0O1ld+0oHtyuo5C43l9p06H/n2ddJfjsgKJAwEFR1IhAwidwQx6xttU+RMpr2FzM9s4jOrQwjH3IzedG5kDCwLcIQI63ZBPPW3PWd25BrDe4jUpt/+57VDl6GFRkmhgIh8Oc1KuIgYCOt2QTz1tz1nduQaw3uI1Kbf/ue1Q5ehhUZJoYCIfDnMQ2QxqTwAAAIAAAACAAwAAgCIGAwidwQx6xttU+RMpr2FzM9s4jOrQwjH3IzedG5kDCwLcENkMak8AAACAAAAAgAIAAIAAAQABUQEBAVEBPwEBIgIDqaTDf1mW06ol26xrVwrwZQOUSSlCRgs1R1Ptnuylh3EQ2QxqTwAAAIAAAACABAAAgAAiAgJ/Y5l1fS7/VaE2rQLGhLGDi2VW5fG2s0KCqUtrUAUQlhDZDGpPAAAAgAAAAIAFAACAAA=="
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__global_proprietary__proprietary)
+{
+    const auto response = rpc("decodepsbt", "[\"" PSBT_PROPRIETARY "\"]");
+    const auto& result = response.at("result");
+    const auto& proprietary = result.at("proprietary");
+    BC_REQUIRE_EQUAL(proprietary.as_array().size(), 1u);
+    BC_REQUIRE_EQUAL(as_text(proprietary.at(0).at("identifier")), "6273");
+    BC_REQUIRE_EQUAL(proprietary.at(0).at("subtype").as_int64(), 1);
+    BC_REQUIRE_EQUAL(as_text(proprietary.at(0).at("key")), "fc0262730102");
+    BC_REQUIRE_EQUAL(as_text(proprietary.at(0).at("value")), "03");
+    BC_REQUIRE(result.at("unknown").as_object().empty());
+}
+
+// PSBT_PROPRIETARY with an identifier length of 2^63 - 1 in a 10 byte key.
+#define PSBT_PROPRIETARY_OVERSIZED "cHNidP8BAJoCAAAAAljoeiG1ba8MI76OcHBFbDNvfLqlyHV5JPVFiHuyq911AAAAAAD/////g40EJ9DsZQpoqka7CwmK6kQiwHGyyng1Kgd5WdB86h0BAAAAAP////8CcKrwCAAAAAAWABTYXCtx0AYLCcmIauuBXlCZHdoSTQDh9QUAAAAAFgAUAK6pouXw+HaliN9VRuh0LR2HAI8AAAAACvz//////////38BAwABAwSCAAAAAT8BAQEAuwIAAAABqtc5MQGL0l+ErkALaISL4J23BurCrBgpi6vucatlb4sAAAAASEcwRAIgWPb8fGoz4bMVSNSByCbAFb0wE1qtQs1neQ2rZtKtJDsCIEoc7SYExnNbY5PltBaR3XiwDwxZQvufdRhW+qk4FX26Af7///8CgPD6AgAAAAAXqRQPuUY0IWlrgsgzryQceMF9295JNIfQ8gonAQAAABepFCnKdPigj4GZlCgYXJe12FLkBj9hh2UAAAABBEdSIQKVg785rgpgl0etGZrd1jT6YQhVnWxc05tMIYPxq5bgfyEC2rYf9JoU22p9ArDNH7t4/EsYMStbTlTa5Nui+/71NtdSriIGApWDvzmuCmCXR60Zmt3WNPphCFWdbFzTm0whg/GrluB/ENkMak8AAACAAAAAgAAAAIAiBgLath/0mhTban0CsM0fu3j8SxgxK1tOVNrk26L7/vU21xDZDGpPAAAAgAAAAIABAACAAAEDBAMAAAABASAAwusLAAAAABepFLf1+vQOPUClpFmx2zU18rcvqSHohwEEIgAgjCNTFzdDtZXftKB7crqOQuN5fadOh/59nXSX47ICiQMBBUdSIQMIncEMesbbVPkTKa9hczPbOIzq0MIx9yM3nRuZAwsC3CECOt2QTz1tz1nduQaw3uI1Kbf/ue1Q5ehhUZJoYCIfDnNSriIGAjrdkE89bc9Z3bkGsN7iNSm3/7ntUOXoYVGSaGAiHw5zENkMak8AAACAAAAAgAMAAIAiBgMIncEMesbbVPkTKa9hczPbOIzq0MIx9yM3nRuZAwsC3BDZDGpPAAAAgAAAAIACAACAAAEAAVEBAQFRAT8BASICA6mkw39ZltOqJdusa1cK8GUDlEkpQkYLNUdT7Z7spYdxENkMak8AAACAAAAAgAQAAIAAIgICf2OZdX0u/1WhNq0CxoSxg4tlVuXxtrNCgqlLa1AFEJYQ2QxqTwAAAIAAAACABQAAgAA="
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__oversized_proprietary_identifier__unknown)
+{
+    const auto response = rpc("decodepsbt", "[\"" PSBT_PROPRIETARY_OVERSIZED "\"]");
+    const auto& result = response.at("result");
+    BC_REQUIRE(result.at("proprietary").as_array().empty());
+    BC_REQUIRE_EQUAL(as_text(result.at("unknown").at("fcffffffffffffffff7f")), "03");
+}
+
+// bitcoind test/functional/data/rpc_psbt.json valid[44] (psbt v2 modifiable 0x06).
+#define PSBT_MODIFIABLE "cHNidP8BAgQCAAAAAQQBAQEFAQIBBgEGAfsEAgAAAAABAFICAAAAAcGqJW4hS5ahgi+T3kK/87Xz/40FGTBuNRXXUVpegFsSAAAAAAD/////ARjGmjsAAAAAFgAUsKOvFEIIQSaTyn0WaFK1LbCu8G4AAAAAAQEfGMaaOwAAAAAWABSwo68UQghBJpPKfRZoUrUtsK7wbgEOIAsK2SFBnByHGXNdctxzn56p4GONH+TB7vD5lECEgV/IAQ8EAAAAAAAiAgLWAfhIRqZ1X3dr4A49nej7EKzJNfuDxF+wFi1MrVq3khj2nYc+VAAAgAEAAIAAAACAAAAAACoAAAABAwgACK8vAAAAAAEEFgAUxDD2TEdW2jENvRoIVXLvKZkmJywAIgIC42+/9T3VNAcM+P05ZhRoDzV6m4Xbc0C/HPp0XSrXs0AY9p2HPlQAAIABAACAAAAAgAEAAABkAAAAAQMIi73rCwAAAAABBBYAFE3Rk6yWSlasG54cyoRU/i9HT4UTAA=="
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__v2_modifiable__flags)
+{
+    const auto response = rpc("decodepsbt", "[\"" PSBT_MODIFIABLE "\"]");
+    const auto& result = response.at("result");
+    BC_REQUIRE_EQUAL(result.at("input_count").as_int64(), 1);
+    BC_REQUIRE_EQUAL(result.at("output_count").as_int64(), 2);
+    BC_REQUIRE(!result.at("inputs_modifiable").as_bool());
+    BC_REQUIRE(result.at("outputs_modifiable").as_bool());
+    BC_REQUIRE(result.at("has_sighash_single").as_bool());
+    BC_REQUIRE(!result.as_object().contains("tx_modifiable"));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__decodepsbt__finalized__final_scripts)
@@ -4220,6 +4386,11 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getdescriptorinfo__invalid__invalid_address)
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__invalid__invalid_address)
 {
     BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"bogus\"]"), -5));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__missing_checksum__invalid_address)
+{
+    BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"tr(a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd)\"]"), -5));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__no_address__invalid_address)
@@ -4746,6 +4917,13 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__testmempoolaccept__empty__error)
 {
     const auto response = rpc("testmempoolaccept", "[[]]");
     BC_REQUIRE(has_error(response));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__testmempoolaccept__above_maximum_package__invalid_parameter)
+{
+    const string_list rawtxs(add1(server::protocol::maximum_package), "\"0000\"");
+    const auto response = rpc("testmempoolaccept", "[[" + system::join(rawtxs, ",") + "]]");
+    BC_REQUIRE_MESSAGE(has_code(response, -8), serialize(response));
 }
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__testmempoolaccept__coinbase__coinbase_token)

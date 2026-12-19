@@ -495,7 +495,7 @@ void protocol_bitcoind_transaction::handle_test_mempool_accept(const code& ec,
         return;
     }
 
-    if (rawtxs.empty())
+    if (rawtxs.empty() || rawtxs.size() > maximum_package)
     {
         send_error(error::bitcoind::invalid_parameter);
         return;
@@ -869,25 +869,21 @@ void protocol_bitcoind_transaction::handle_decode_psbt(const code& ec,
         result.emplace("tx", std::move(tx));
     }
 
-    if (!doc.xpubs().empty())
+    array_t xpubs{};
+    for (const auto& key: doc.xpubs())
     {
-        array_t xpubs{};
-        for (const auto& key: doc.xpubs())
+        auto checked = key.key;
+        append_checksum(checked);
+        const auto fingerprint = to_little_endian(key.origin.fingerprint);
+        xpubs.emplace_back(object_t
         {
-            auto checked = key.key;
-            append_checksum(checked);
-            const auto fingerprint = to_little_endian(key.origin.fingerprint);
-            xpubs.emplace_back(object_t
-            {
-                { "xpub", encode_base58(checked) },
-                { "master_fingerprint", encode_base16(fingerprint) },
-                { "path", to_key_path(key.origin.path) }
-            });
-        }
-
-        result.emplace("global_xpubs", std::move(xpubs));
+            { "xpub", encode_base58(checked) },
+            { "master_fingerprint", encode_base16(fingerprint) },
+            { "path", to_key_path(key.origin.path) }
+        });
     }
 
+    result.emplace("global_xpubs", std::move(xpubs));
     result.emplace("psbt_version", doc.version());
 
     if (!version0)
@@ -897,12 +893,24 @@ void protocol_bitcoind_transaction::handle_decode_psbt(const code& ec,
             result.emplace("fallback_locktime",
                 doc.fallback_locktime().value());
 
+        result.emplace("input_count", to64(doc.inputs().size()));
+        result.emplace("output_count", to64(doc.outputs().size()));
+
+        // BIP370 modifiable flags: inputs, outputs, has sighash single.
         if (doc.tx_modifiable().has_value())
-            result.emplace("tx_modifiable", doc.tx_modifiable().value());
+        {
+            const auto flags = doc.tx_modifiable().value();
+            result.emplace("inputs_modifiable", get_right(flags, 0));
+            result.emplace("outputs_modifiable", get_right(flags, 1));
+            result.emplace("has_sighash_single", get_right(flags, 2));
+        }
     }
 
-    if (!doc.others().empty())
-        result.emplace("unknown", to_unknown(doc.others()));
+    object_t unknown{};
+    array_t proprietary{};
+    to_others(unknown, proprietary, doc.others());
+    result.emplace("proprietary", std::move(proprietary));
+    result.emplace("unknown", std::move(unknown));
 
     array_t ins{};
     for (const auto& in: doc.inputs())
@@ -1017,9 +1025,9 @@ void protocol_bitcoind_transaction::handle_utxo_update_psbt(const code& ec,
     descriptor::signing::list signings{};
     for (const auto& item: descriptors)
     {
-        if (!expand_scan_signings(signings, item, context_))
+        if (const auto failed = expand_scan_signings(signings, item, context_))
         {
-            send_error(error::bitcoind::invalid_address_or_key);
+            send_error(failed);
             return;
         }
     }

@@ -944,9 +944,9 @@ void protocol_bitcoind_blockchain::do_scan_tx_out_set(
     chain::scripts scripts{};
     for (const auto& item: *objects)
     {
-        if (!expand_scan_object(scripts, item, context_))
+        if (const auto failed = expand_scan_object(scripts, item, context_))
         {
-            POST(fail, error::bitcoind::invalid_address_or_key, gate);
+            POST(fail, failed, gate);
             return;
         }
     }
@@ -1453,9 +1453,9 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
     chain::scripts derived{};
     for (const auto& item: *scanobjects)
     {
-        if (!expand_scan_object(derived, item, context_))
+        if (const auto failed = expand_scan_object(derived, item, context_))
         {
-            POST(fail, error::bitcoind::invalid_address_or_key, gate);
+            POST(fail, failed, gate);
             return;
         }
     }
@@ -1643,6 +1643,13 @@ void protocol_bitcoind_blockchain::handle_precious_block(const code& ec,
         return;
     }
 
+    // An archived block is organized, as bitcoind it is known (null).
+    if (archive().is_header(hash))
+    {
+        send_result(null_t{});
+        return;
+    }
+
     // The block may be cached (tied branch), so the organizer resolves it.
     prioritize(hash, BIND(handle_prioritize, _1, _2, gate()));
 }
@@ -1673,11 +1680,24 @@ void protocol_bitcoind_blockchain::do_precious_block(const code& ec,
 // Exact index matching produces no false positives to optionally filter.
 void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
     rpc_interface::scan_blocks, const std::string& action,
-    const array_t& scanobjects, double start_height, double stop_height,
-    const std::string& filtertype, const object_t&) NOEXCEPT
+    const std::optional<array_t>& scanobjects, double start_height,
+    double stop_height, const std::string& filtertype, const object_t&) NOEXCEPT
 {
     if (stopped(ec))
         return;
+
+    // Each scan completes with its response, so there is never one to report.
+    if (action == "status")
+    {
+        send_result(null_t{});
+        return;
+    }
+
+    if (action == "abort")
+    {
+        send_result(value{ false });
+        return;
+    }
 
     if (action != "start")
     {
@@ -1691,7 +1711,7 @@ void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
         return;
     }
 
-    if (scanobjects.empty())
+    if (!scanobjects.has_value())
     {
         send_error(error::bitcoind::misc_error);
         return;
@@ -1714,19 +1734,18 @@ void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
         return;
     }
 
-    to = std::min(to, top);
-    if (from > to)
+    if (from > to || to > top)
     {
         send_error(error::bitcoind::misc_error);
         return;
     }
 
     chain::scripts scripts{};
-    for (const auto& item: scanobjects)
+    for (const auto& item: scanobjects.value())
     {
-        if (!expand_scan_object(scripts, item, context_))
+        if (const auto failed = expand_scan_object(scripts, item, context_))
         {
-            send_error(error::bitcoind::invalid_address_or_key);
+            send_error(failed);
             return;
         }
     }
@@ -1789,8 +1808,9 @@ void protocol_bitcoind_blockchain::handle_wait_for_block_height(const code& ec,
     if (stopped(ec))
         return;
 
+    // Any top is at or above a negative height (target zero).
     size_t target{};
-    if (!to_integer(target, height))
+    if (height >= 0.0 && !to_integer(target, height))
     {
         send_error(error::bitcoind::invalid_parameter);
         return;
@@ -2007,7 +2027,8 @@ void protocol_bitcoind_blockchain::handle_get_raw_mempool(const code& ec,
 
     if (verbose && mempool_sequence)
     {
-        send_error(error::bitcoind::invalid_params);
+        send_error_message(error::bitcoind::invalid_parameter,
+            "Verbose results cannot contain mempool sequence values.");
         return;
     }
 
