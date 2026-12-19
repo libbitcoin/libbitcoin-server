@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { Spinner } from '@/components/spinner';
 import { ErrorPanel } from '@/components/error-notice';
 import { FitHash } from '@/components/fit-hash';
+import { MetricIcon } from '@/components/metric-item';
 import { FleetChart, PinIcon, bandColor } from '@/components/fleet-chart';
 import { HashrateChart } from '@/components/hashrate-chart';
 import {
@@ -27,8 +28,7 @@ import {
   formatShortRelativeTime,
 } from '@/lib/mining/format';
 
-// The node's mining console: the rigs of its mining services, by
-// service, the detail of the one chosen, and the blocks they found.
+// Blocks found by the fleet, its rigs by service and the detail of the one chosen.
 export function Mining({ metrics, explorer, error }: {
   metrics: Pick<WorkerMetricsStore, 'subscribeMining' | 'getMining'>;
   explorer?: string;
@@ -41,7 +41,7 @@ export function Mining({ metrics, explorer, error }: {
   const [focus, setFocus] = useState<string | null>(null);
   const now = useCurrentTime();
   const rigs = useMemo(() => mining?.rigs ?? [], [mining]);
-  const rig = rigs.find((entry) => entry.id === chosen) ?? rigs[0];
+  const rig = rigs.find((entry) => entry.id === chosen) ?? rigs.at(0);
   const fleet = rigs.reduce((sum, entry) => sum + entry.hashrate, 0);
   // The list is by hashrate: services by their total, rigs within each.
   const ranked = [...rigs].sort((a, b) => b.hashrate - a.hashrate || a.id.localeCompare(b.id));
@@ -93,6 +93,10 @@ export function Mining({ metrics, explorer, error }: {
         )}
       </header>
 
+      {mining && mining.blocks.length > 0 && (
+        <Blocks blocks={mining.blocks} names={names} now={now} explorer={explorer} />
+      )}
+
       {!mining && error ? (
         <ErrorPanel title="Mining feed unavailable" error={error} />
       ) : rigs.length === 0 ? (
@@ -143,7 +147,7 @@ export function Mining({ metrics, explorer, error }: {
                   color="var(--theme-text-muted)"
                   rate={formatHashrate(
                     rigs
-                      .filter((entry) => slots[entry.id] === undefined && !hidden.has(entry.id))
+                      .filter((entry) => !Object.hasOwn(slots, entry.id) && !hidden.has(entry.id))
                       .reduce((sum, entry) => sum + entry.hashrate, 0)
                   )}
                   dimmed={focus !== null && focus !== OTHER}
@@ -162,7 +166,7 @@ export function Mining({ metrics, explorer, error }: {
                   {ranked
                     .filter((entry) => entry.service === service)
                     .map((entry) => {
-                      const slot = slots[entry.id];
+                      const slot = Object.hasOwn(slots, entry.id) ? slots[entry.id] : undefined;
                       const key = slot === undefined ? OTHER : entry.id;
                       const isPinned = pinned.has(entry.id);
                       return (
@@ -203,8 +207,6 @@ export function Mining({ metrics, explorer, error }: {
           </div>
         </>
       )}
-
-      {mining && mining.blocks.length > 0 && <Blocks mining={mining} now={now} explorer={explorer} />}
     </div>
   );
 }
@@ -509,16 +511,79 @@ function RigDetail({ rig, now }: { rig: MiningRig; now: number }) {
   );
 }
 
-function Blocks({
-  mining,
+function BlockDetails({
+  block,
+  name,
+  latest,
   now,
   explorer,
 }: {
-  mining: AdminMiningFrame;
+  block: AdminMiningFrame['blocks'][number];
+  name: string;
+  latest: boolean;
   now: number;
   explorer?: string;
 }) {
-  const names = new Map(mining.rigs.map((rig) => [rig.id, rigName(rig)]));
+  const id = useId();
+  const heightStyle = latest
+    ? 'text-[21px] leading-snug tracking-tight max-[365px]:text-lg sm:text-[27px]'
+    : 'text-accent text-base';
+
+  // On narrow screens the hash gets its own line, with room for the copy button.
+  const details = (
+    <span className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm max-[365px]:gap-x-2 sm:text-[15px] md:grid-cols-[9rem_8rem_minmax(7rem,14%)_minmax(0,1fr)] md:gap-x-4">
+      <span className={`flex items-center gap-1 font-semibold group-hover:underline ${heightStyle}`}>
+        {formatInteger(block.height)}
+        {explorer && <MetricIcon name="link" className="text-accent" />}
+      </span>
+      <span
+        id={`${id}-time`}
+        className="flex items-center gap-1.5 whitespace-nowrap max-sm:text-[13px] max-sm:text-textMuted max-[365px]:text-xs"
+        title={new Date(block.time).toLocaleString()}
+      >
+        <MetricIcon name="clock" className="text-textMuted max-sm:hidden" />
+        {formatShortRelativeTime(block.time / 1000, now)}
+      </span>
+      <span id={`${id}-rig`} className="flex min-w-0 items-center gap-1.5 max-md:justify-end">
+        <span className="text-textMuted max-[365px]:sr-only">Rig</span>
+        <span className="truncate font-medium" title={name}>{name}</span>
+      </span>
+      <span
+        data-fit
+        className="text-textMuted mr-8 min-w-0 overflow-hidden font-mono text-[13px]/10 whitespace-nowrap max-md:col-span-full sm:text-sm/10 md:text-right md:leading-9"
+      >
+        <FitHash value={block.hash} />
+      </span>
+    </span>
+  );
+
+  return explorer ? (
+    <a
+      href={`${explorer}/v1/block/hash/${encodeURIComponent(block.hash)}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`View block ${String(block.height)} in explorer (opens in a new tab)`}
+      aria-describedby={`${id}-time ${id}-rig`}
+      className="group block"
+    >
+      {details}
+    </a>
+  ) : details;
+}
+
+function Blocks({
+  blocks,
+  names,
+  now,
+  explorer,
+}: {
+  blocks: AdminMiningFrame['blocks'];
+  names: ReadonlyMap<string, string>;
+  now: number;
+  explorer?: string;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const earlier = blocks.length - 1;
   const [copy, setCopy] = useState<{
     hash: string;
     status: 'copying' | 'copied' | 'failed';
@@ -541,91 +606,93 @@ function Blocks({
   }
 
   return (
-    <section className="border-accent/30 bg-surface/80 rounded-2xl border p-5">
-      <h3 className="text-accent mb-3 text-lg font-semibold">Blocks found</h3>
-      <div className={TABLE_FRAME}>
-        <table className="w-full text-sm tabular-nums">
-          <thead className={TABLE_HEADER}>
-            <tr>
-              <th className="w-px px-4 py-3 whitespace-nowrap">Height</th>
-              <th className="w-px px-4 py-3 whitespace-nowrap">Found</th>
-              <th className="px-4 py-3">Hash</th>
-              <th className="w-px px-4 py-3 whitespace-nowrap">Rig</th>
-            </tr>
-          </thead>
-          <tbody>
-            {mining.blocks.map((block) => (
-              <tr key={block.hash} className="border-accent/10 border-t">
-                <td className="px-4 py-2 whitespace-nowrap">{formatInteger(block.height)}</td>
-                <td className="px-4 py-2 whitespace-nowrap">
-                  {formatShortRelativeTime(block.time / 1000, now)}
-                </td>
-                <td className="min-w-[8rem] max-w-0 px-4 py-2 font-mono whitespace-nowrap">
-                  <div className="flex items-center gap-2">
-                    <span
-                      data-fit
-                      title={block.hash}
-                      className="block min-w-0 flex-1 overflow-hidden"
-                    >
-                      {explorer ? (
-                        <a
-                          href={`${explorer}/v1/block/hash/${encodeURIComponent(block.hash)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`View block ${String(block.height)} in explorer (opens in a new tab)`}
-                          className="text-accent hover:text-accentSecondary hover:underline"
-                        >
-                          <FitHash value={block.hash} />
-                        </a>
-                      ) : (
-                        <FitHash value={block.hash} />
-                      )}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Copy full hash of block ${String(block.height)}`}
-                      title={
-                        copy?.hash === block.hash && copy.status === 'copied'
-                          ? 'Copied'
-                          : 'Copy full block hash'
-                      }
-                      disabled={copy?.status === 'copying'}
-                      onClick={() => {
-                        void copyHash(block.hash);
-                      }}
-                      className="text-textMuted hover:text-accent shrink-0 rounded p-1 disabled:opacity-50"
-                    >
-                      <svg
-                        width="16"
-                        height="16"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        {copy?.hash === block.hash && copy.status === 'copied' ? (
-                          <path d="m5 12 4 4L19 6" />
-                        ) : (
-                          <>
-                            <rect x="8" y="8" width="12" height="12" rx="2" />
-                            <path d="M16 8V4H4v12h4" />
-                          </>
-                        )}
-                      </svg>
-                    </button>
-                  </div>
-                </td>
-                <td className="px-4 py-2 whitespace-nowrap">
-                  {names.get(block.rig) ?? block.rig}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <section
+      aria-labelledby="found-blocks-title"
+      className="bg-surface rounded-2xl border border-emerald-300/40 bg-linear-to-r from-emerald-300/8 to-transparent to-55% px-4 py-3 tabular-nums sm:px-5 sm:py-4"
+    >
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-2">
+        <h2 id="found-blocks-title" className="flex items-center gap-2 text-[17px] font-semibold text-emerald-300 max-[365px]:text-base sm:text-lg">
+          <svg
+            viewBox="0 0 32 32"
+            className="size-5.5 sm:size-7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            aria-hidden
+          >
+            <path d="M3 10.5 14 4l11 6.5L14 17Z" fill="currentColor" fillOpacity=".25" />
+            <path d="M3 10.5V23l11 6.5L25 23V10.5M14 17v12.5" />
+            <path d="M3 10.5V23l11 6.5V17Z" fill="currentColor" fillOpacity=".1" stroke="none" />
+            <path d="M25.5 1v5M23 3.5h5M29.5 9v2M28.5 10h2" />
+          </svg>
+          Blocks found
+        </h2>
+        {earlier > 0 && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            aria-controls="found-blocks"
+            className="text-accent flex items-center gap-1 py-2 text-[13px] underline-offset-4 hover:underline max-[365px]:text-xs sm:text-sm"
+            onClick={() => {
+              setExpanded(!expanded);
+            }}
+          >
+            {expanded ? 'Hide history' : `${formatInteger(earlier)} earlier ${earlier === 1 ? 'block' : 'blocks'}`}
+            <MetricIcon name="chevron" className={expanded ? 'rotate-180' : ''} />
+          </button>
+        )}
       </div>
+      <ol id="found-blocks" className="divide-textMuted/20 mt-1 divide-y">
+        {(expanded ? blocks : blocks.slice(0, 1)).map((block, index) => {
+          const copied = copy?.hash === block.hash && copy.status === 'copied';
+          return (
+            <li key={block.hash} className="py-2 first:pt-0 last:pb-0">
+              <div className="relative" title={block.hash}>
+                <BlockDetails
+                  block={block}
+                  name={names.get(block.rig) ?? block.rig}
+                  latest={index === 0}
+                  now={now}
+                  explorer={explorer}
+                />
+                <button
+                  type="button"
+                  aria-label={`Copy full hash of block ${String(block.height)}`}
+                  title={copied ? 'Copied' : 'Copy full block hash'}
+                  disabled={copy?.status === 'copying'}
+                  onClick={() => {
+                    void copyHash(block.hash);
+                  }}
+                  className="text-textMuted hover:text-accent absolute right-0 bottom-0 -mr-2 grid size-10 place-items-center rounded disabled:opacity-50 md:size-9"
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    {copied ? (
+                      <path d="m5 12 4 4L19 6" />
+                    ) : (
+                      <>
+                        <rect x="8" y="8" width="12" height="12" rx="2" />
+                        <path d="M16 8V4H4v12h4" />
+                      </>
+                    )}
+                  </svg>
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
       <div role="status" className="text-textMuted text-xs">
         {copy && (
           <p className="mt-3">
