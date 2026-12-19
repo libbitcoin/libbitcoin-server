@@ -721,10 +721,6 @@ checked against the vectors of the
 Any network serves for all but the blocks, which need regtest. The coinbase is
 either closed or open, so cover both by running against a node of each.
 
-Expected failures, each a difference from the specification: a share before
-registration closes the connection without its `invalid-session` response, and
-job identifiers are of the session, not of the server.
-
 ```ini
 [stratum_sl]
 bind = 127.0.0.1:19038

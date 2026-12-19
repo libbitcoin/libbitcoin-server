@@ -168,11 +168,13 @@ void rig::set_notified(double difficulty) NOEXCEPT
     notified_ = difficulty;
 }
 
-uint32_t rig::issue(const job::cptr& job, bool clean) NOEXCEPT
+uint32_t rig::issue(const job::cptr& job, bool clean,
+    uint32_t minimum) NOEXCEPT
 {
+    const auto id = std::max(next_, minimum);
     const auto prior = current();
     if (prior && prior->held->previous != job->held->previous)
-        superseded_ = next_;
+        superseded_ = id;
 
     if (clean)
     {
@@ -183,9 +185,15 @@ uint32_t rig::issue(const job::cptr& job, bool clean) NOEXCEPT
     if (jobs_.size() >= maximum_jobs)
         jobs_.pop_front();
 
-    const auto id = next_++;
+    next_ = add1(id);
     jobs_.emplace_back(id, job);
     return id;
+}
+
+void rig::replace(const job::cptr& job) NOEXCEPT
+{
+    BC_ASSERT(!jobs_.empty());
+    jobs_.back().second = job;
 }
 
 rig::job::cptr rig::find(uint32_t id) const NOEXCEPT

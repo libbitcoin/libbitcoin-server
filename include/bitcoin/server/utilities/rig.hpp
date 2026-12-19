@@ -139,8 +139,12 @@ public:
     void set_notified(double difficulty) NOEXCEPT;
 
     /// Retain the job, all others and their shares dropped if clean,
-    /// returning its identifier.
-    uint32_t issue(const job::cptr& job, bool clean) NOEXCEPT;
+    /// returning its identifier, which is not below the minimum.
+    uint32_t issue(const job::cptr& job, bool clean,
+        uint32_t minimum={}) NOEXCEPT;
+
+    /// Replace the current job, retaining its identifier.
+    void replace(const job::cptr& job) NOEXCEPT;
 
     /// The job of the identifier, empty if not retained.
     job::cptr find(uint32_t id) const NOEXCEPT;
