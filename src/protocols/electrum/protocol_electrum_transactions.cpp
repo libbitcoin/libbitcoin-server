@@ -31,6 +31,8 @@ using namespace network::rpc;
 using namespace network::messages;
 using namespace std::placeholders;
 
+constexpr auto tx_pruned = "Transaction not available (pruned data)";
+
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 // The specification requires that at least 25 transactions are accepted.
@@ -269,10 +271,20 @@ void protocol_electrum::handle_blockchain_transaction_get(const code& ec,
 
     const auto& query = archive();
     const auto link = query.to_tx(hash);
-    if (link.is_terminal() || query.is_pruned_tx(link))
+    if (link.is_terminal())
     {
         // electrumx passes tx lookup to its daemon, failing as daemon error.
         send_code(error::electrum::daemon_error);
+        return;
+    }
+
+    if (query.is_pruned_tx(link))
+    {
+        send_error(
+        {
+            .code = code{ error::electrum::daemon_error }.value(),
+            .message = tx_pruned
+        });
         return;
     }
 

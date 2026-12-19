@@ -540,6 +540,14 @@ BC_AUTO_TEST_CASE(esplora__tx_hex__pruned__not_found)
     BC_REQUIRE_EQUAL(get_status("/tx/" + encode_hash(test::pruned_block10.transactions_ptr()->back()->hash(false)) + "/hex"), http::status::not_found);
 }
 
+BC_AUTO_TEST_CASE(esplora__tx_outspends__pruned__unspent)
+{
+    const auto response = get_json("/tx/" + encode_hash(test::pruned_block10.transactions_ptr()->back()->hash(false)) + "/outspends");
+    BC_REQUIRE(response.is_array());
+    BC_REQUIRE_EQUAL(response.as_array().size(), 1u);
+    BC_REQUIRE(!response.as_array().front().as_object().at("spent").as_bool());
+}
+
 BC_AUTO_TEST_CASE(esplora__tx_hex__pruned_coinbase__ok)
 {
     BC_REQUIRE_EQUAL(get_status("/tx/" + encode_hash(test::pruned_block10.transactions_ptr()->front()->hash(false)) + "/hex"), http::status::ok);

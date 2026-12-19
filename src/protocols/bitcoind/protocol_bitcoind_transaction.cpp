@@ -59,6 +59,7 @@ constexpr auto decode_failed =
     "TX decode failed. Make sure the tx has at least one input.";
 constexpr auto inputs_missing = "Inputs missing or spent";
 constexpr auto outputs_known = "Transaction outputs already in utxo set";
+constexpr auto tx_pruned = "Transaction not available (pruned data)";
 
 double protocol_bitcoind_transaction::created_version(
     double requested) const NOEXCEPT
@@ -275,8 +276,14 @@ void protocol_bitcoind_transaction::handle_get_raw_transaction(const code& ec,
     constexpr auto witness = true;
     const auto& query = archive();
     const auto link = query.to_tx(hash);
+    if (query.is_pruned_tx(link))
+    {
+        send_error_message(error::bitcoind::invalid_address_or_key, tx_pruned);
+        return;
+    }
+
     size_t size{};
-    if (query.is_pruned_tx(link) || !query.get_tx_size(size, link, witness))
+    if (!query.get_tx_size(size, link, witness))
     {
         send_error(error::bitcoind::invalid_address_or_key, txid);
         return;
