@@ -327,8 +327,6 @@ def service_socket(request, admin_config: dict, native_config: dict):
     out.close()
 
 
-@pytest.mark.xfail(strict=True,
-    reason="a bad query value is answered, then the websocket is closed")
 def test_websocket_bad_query_keeps_connection(service_socket: Socket):
     """As a bad target, a bad query value is answered and the next served."""
     assert service_socket.text(_BAD_QUERY[service_socket.service]) == \
