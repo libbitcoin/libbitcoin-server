@@ -281,6 +281,13 @@ protected:
         size_t skip, size_t count, bool prevouts, bool reverse,
         const std::set<std::string>& filter,
         const gate_t::ptr& gate) NOEXCEPT;
+    void finish_search_raw_transactions(const code& ec,
+        const node::pool_states_cptr& states,
+        const std::shared_ptr<database::tx_links>& confirmed,
+        const std::shared_ptr<pending_histories>& pending, bool verbose,
+        size_t skip, size_t count, bool prevouts, bool reverse,
+        const std::set<std::string>& filter,
+        const gate_t::ptr& gate) NOEXCEPT;
     void complete_search_raw_transactions(const code& ec,
         const array_ptr& found, const gate_t::ptr& gate) NOEXCEPT;
 

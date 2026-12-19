@@ -852,13 +852,24 @@ void protocol_btcd::do_search_raw_transactions(const hashes& keys,
     BC_ASSERT(!stranded());
 
     database::touches matched{};
-    auto& query = archive();
+    const auto& query = archive();
     const auto limit = btcd_options().maximum_history;
+    const auto conflicts = btcd_options().conflicts;
+    const database::pool_outcome outcome{ btcd_options().balance };
+    const auto links = to_shared<database::tx_links>();
+    const auto pending = to_shared<pending_histories>();
+    const auto receipts = to_shared<database::pool_receipts>();
     for (const auto& key: keys)
     {
         database::touches part{};
-        if (const auto fault = query.get_confirmed_touches(stopping_, part,
-            key, zero, max_size_t, limit, turbo_))
+        auto fault = query.get_confirmed_touches(stopping_, part, key, zero,
+            max_size_t, limit, turbo_);
+
+        if (!fault)
+            fault = get_pending(*pending, *links, *receipts, stopping_, key,
+                limit, conflicts, outcome);
+
+        if (fault)
         {
             if (fault == database::error::query_canceled)
                 return;
@@ -875,12 +886,48 @@ void protocol_btcd::do_search_raw_transactions(const hashes& keys,
     if (keys.size() > one)
         database::touch::sort_and_merge(matched);
 
-    // Touches ascend in block order, btcd's default order.
+    const auto confirmed = to_shared<database::tx_links>();
+    confirmed->reserve(matched.size());
+    for (const auto& touch: matched)
+        confirmed->push_back(touch.link);
+
+    get_outcome_states(links, receipts, conflicts, outcome,
+        BIND(finish_search_raw_transactions, _1, _2, confirmed, pending,
+            verbose, skip, count, prevouts, reverse, filter, gate));
+}
+
+void protocol_btcd::finish_search_raw_transactions(const code& ec,
+    const node::pool_states_cptr& states,
+    const std::shared_ptr<database::tx_links>& confirmed,
+    const std::shared_ptr<pending_histories>& pending, bool verbose,
+    size_t skip, size_t count, bool prevouts, bool reverse,
+    const std::set<std::string>& filter, const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    if (ec)
+    {
+        POST_BTCD(complete_search_raw_transactions, ec, to_shared<array_t>(),
+            gate);
+        return;
+    }
+
+    // Confirmed in block order then pooled, btcd's default order.
+    auto& links = *confirmed;
+    if (!get_pending_links(links, *pending, *states))
+    {
+        POST_BTCD(complete_search_raw_transactions,
+            error::btcd::internal_error, to_shared<array_t>(), gate);
+        return;
+    }
+
+    const auto& query = archive();
+
     if (reverse)
-        std::reverse(matched.begin(), matched.end());
+        std::reverse(links.begin(), links.end());
 
     array_t found{};
-    for (const auto& touch: matched)
+    for (const auto& link: links)
     {
         if (stopping_)
             return;
@@ -894,7 +941,6 @@ void protocol_btcd::do_search_raw_transactions(const hashes& keys,
         if (found.size() == count)
             break;
 
-        const auto& link = touch.link;
         if (query.is_pruned_tx(link))
         {
             constexpr auto code = error::btcd::invalid_address_or_key;
