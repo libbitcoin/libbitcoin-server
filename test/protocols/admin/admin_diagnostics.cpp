@@ -250,6 +250,12 @@ BC_AUTO_TEST_CASE(admin__ws_dispatch__missing_subcomponent__bad_request)
     BC_REQUIRE(ws_get_text("/v1/log").starts_with("Bad Request"));
 }
 
+BC_AUTO_TEST_CASE(admin__ws_dispatch__missing_subcomponent__target_named)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/log").starts_with("Bad Request [target=/v1/log\n"));
+}
+
 // native (websockets)
 // ----------------------------------------------------------------------------
 
