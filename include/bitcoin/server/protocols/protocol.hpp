@@ -36,6 +36,8 @@ class BCS_API protocol
 public:
     typedef std::shared_ptr<protocol> ptr;
     using gate_t = network::channel::gate_t;
+    using pending_histories = std::vector<std::pair<database::histories,
+        database::tx_links>>;
 
     /// Connections are dropped until the confirmed chain is current.
     static constexpr bool delayed{ true };
@@ -180,6 +182,17 @@ public:
         const std::atomic_bool& cancel, const system::hash_digest& key,
         size_t limit, bool conflicts,
         database::pool_outcome outcome) const NOEXCEPT;
+
+    /// Unconfirmed history of the address appended to pending, its links to
+    /// links and its receipts, if presented by their value, to receipts.
+    code get_pending(pending_histories& pending, database::tx_links& links,
+        database::pool_receipts& receipts, const std::atomic_bool& cancel,
+        const system::hash_digest& key, size_t limit, bool conflicts,
+        database::pool_outcome outcome) const NOEXCEPT;
+
+    /// Links of pending histories by states appended, each once, in order.
+    bool get_pending_links(database::tx_links& out, pending_histories& pending,
+        const database::pool_states& states) const NOEXCEPT;
 
     /// Pool states of links, by outcome of receipts if not conflicts.
     void get_presented_states(const node::tx_links_cptr& links,

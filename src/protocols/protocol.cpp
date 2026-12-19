@@ -19,6 +19,7 @@
 #include <bitcoin/server/protocols/protocol.hpp>
 
 #include <algorithm>
+#include <unordered_set>
 #include <bitcoin/server/define.hpp>
 
 namespace libbitcoin {
@@ -149,6 +150,48 @@ code protocol::get_receipts(database::pool_receipts& out,
 
     out.insert(out.end(), receipts.cbegin(), receipts.cend());
     return error::success;
+}
+
+code protocol::get_pending(pending_histories& pending,
+    database::tx_links& links, database::pool_receipts& receipts,
+    const std::atomic_bool& cancel, const hash_digest& key, size_t limit,
+    bool conflicts, database::pool_outcome outcome) const NOEXCEPT
+{
+    const auto turbo = database_settings().turbo;
+    auto& [history, unconfirmed] = pending.emplace_back();
+    if (const auto ec = archive().get_unconfirmed_history(cancel, history,
+        unconfirmed, key, limit, turbo))
+        return ec;
+
+    if (const auto ec = get_receipts(receipts, cancel, key, limit, conflicts,
+        outcome))
+        return ec;
+
+    links.insert(links.end(), unconfirmed.cbegin(), unconfirmed.cend());
+    return error::success;
+}
+
+bool protocol::get_pending_links(database::tx_links& out,
+    pending_histories& pending,
+    const database::pool_states& states) const NOEXCEPT
+{
+    const auto& query = archive();
+    std::unordered_set<database::tx_link::integer> seen{};
+    for (auto& [history, unconfirmed]: pending)
+    {
+        if (!database::history::filter_sort_and_dedup(history, unconfirmed,
+            states))
+            return false;
+
+        for (const auto& item: history)
+        {
+            const auto link = query.to_tx(item.tx.hash());
+            if (seen.insert(link.value).second)
+                out.push_back(link);
+        }
+    }
+
+    return true;
 }
 
 void protocol::get_presented_states(const node::tx_links_cptr& links,
