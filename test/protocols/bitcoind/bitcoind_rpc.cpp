@@ -5338,6 +5338,17 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__importmempool__invalid_tx__skipped)
     BC_REQUIRE(pooled.at("result").as_array().empty());
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__importmempool__pooled_tx__skipped)
+{
+    const auto sent = rpc("sendrawtransaction", send_param(test::tx1c));
+    const auto path = write_file("import.dat", mempool_data(test::tx1c));
+    const auto response = rpc("importmempool", import_param(path));
+    const auto pooled = rpc("getrawmempool", "[]");
+    BC_REQUIRE_MESSAGE(sent.is_object() && sent.as_object().contains("result"), serialize(sent));
+    BC_REQUIRE_MESSAGE(response.is_object() && response.as_object().contains("result"), serialize(response));
+    BC_REQUIRE_EQUAL(pooled.at("result").as_array().size(), 1u);
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rpc__importmempool__missing_file__misc_error)
 {
     BC_REQUIRE(has_code(rpc("importmempool", import_param(TEST_DIRECTORY + "/missing.dat")), -1));

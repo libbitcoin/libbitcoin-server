@@ -2564,10 +2564,17 @@ void protocol_bitcoind_blockchain::handle_import(const code& ec, size_t,
     const chain::transactions_cptr& txs, size_t index,
     const gate_t::ptr& gate) NOEXCEPT
 {
+    // A tx refused by the pool does not end the import, other failure does.
+    const auto refused = ec == node::error::insufficient_fee ||
+        ec == node::error::duplicate_transaction ||
+        ec == database::error::pool_limit;
+
+    const auto failed = ec && (network::error::error_category::contains(ec) ||
+        node::error::error_category::contains(ec) ||
+        database::error::error_category::contains(ec));
+
     const auto& query = archive();
-    if (ec == network::error::service_stopped ||
-        ec == node::error::pooling_disabled ||
-        query.is_fault() || query.is_full())
+    if ((failed && !refused) || query.is_fault() || query.is_full())
     {
         POST(fail, error::bitcoind::misc_error, gate);
         return;
