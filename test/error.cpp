@@ -362,6 +362,12 @@ BC_AUTO_TEST_CASE(error_t__electrum_translate__depth_limited__excessive_history)
     BC_REQUIRE(error::electrum::translate(ec, error::electrum::bad_request) == error::electrum::excessive_history);
 }
 
+BC_AUTO_TEST_CASE(error_t__electrum_translate__table_disabled__method_not_found)
+{
+    const code ec{ database::error::table_disabled };
+    BC_REQUIRE(error::electrum::translate(ec, error::electrum::bad_request) == error::electrum::method_not_found);
+}
+
 BC_AUTO_TEST_CASE(error_t__electrum_translate__database_code__daemon_error)
 {
     const code ec{ database::error::integrity };
@@ -387,6 +393,12 @@ BC_AUTO_TEST_CASE(error_t__btcd_translate__btcd_code__unchanged)
     BC_REQUIRE(error::btcd::translate(ec, error::btcd::misc_error) == ec);
 }
 
+BC_AUTO_TEST_CASE(error_t__btcd_translate__table_disabled__unimplemented)
+{
+    const code ec{ database::error::table_disabled };
+    BC_REQUIRE(error::btcd::translate(ec, error::btcd::invalid_parameter) == error::btcd::unimplemented);
+}
+
 BC_AUTO_TEST_CASE(error_t__btcd_translate__database_code__internal_error)
 {
     const code ec{ database::error::integrity };
@@ -410,6 +422,12 @@ BC_AUTO_TEST_CASE(error_t__bitcoind_translate__bitcoind_code__unchanged)
 {
     const code ec{ error::bitcoind::invalid_parameter };
     BC_REQUIRE(error::bitcoind::translate(ec, error::bitcoind::misc_error) == ec);
+}
+
+BC_AUTO_TEST_CASE(error_t__bitcoind_translate__table_disabled__method_not_found)
+{
+    const code ec{ database::error::table_disabled };
+    BC_REQUIRE(error::bitcoind::translate(ec, error::bitcoind::misc_error) == error::bitcoind::method_not_found);
 }
 
 BC_AUTO_TEST_CASE(error_t__bitcoind_translate__database_code__internal_error)
