@@ -371,7 +371,8 @@ void protocol_native::handle_get_block_header_context(const code& ec,
         { "bip360", context.is_enabled(chain::flags::bip360_rule) },
         { "bip_csmux", context.is_enabled(chain::flags::bip_csmux_rule) },
         { "bip_panic", context.is_enabled(chain::flags::bip_panic_rule) },
-        { "bip_hashcover", context.is_enabled(chain::flags::bip_hashcover_rule) }
+        { "bip_hashcover", context.is_enabled(chain::flags::bip_hashcover_rule) },
+        { "bip_p521", context.is_enabled(chain::flags::bip_p521_rule) }
     };
 
     send_json(std::move(object));
