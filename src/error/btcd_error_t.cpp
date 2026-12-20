@@ -81,6 +81,9 @@ code translate(const code& ec, error_t failure) NOEXCEPT
     if (error_category::contains(ec))
         return ec;
 
+    if (ec == database::error::table_disabled)
+        return unimplemented;
+
     if (database::error::error_category::contains(ec))
         return internal_error;
 
