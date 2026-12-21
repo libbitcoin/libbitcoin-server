@@ -18,6 +18,13 @@ export interface TemplateElement {
 
 export const BLOCK_VIRTUAL_SIZE = 1_000_000;
 
+// The virtual size of txs as of a block is of their weight, which the rounded
+// virtual sizes of the txs can sum past.
+export function blockVirtualSize(elements: readonly TemplateElement[]): number {
+  const weight = elements.reduce((sum, element) => sum + (element.weight ?? 4 * element.virtual), 0);
+  return Math.ceil(weight / 4);
+}
+
 // Each cluster of a template is one chunk of the view, its members in template
 // order. Cluster ids are local to a template, so they are made global here.
 export function toPoolTemplates(
