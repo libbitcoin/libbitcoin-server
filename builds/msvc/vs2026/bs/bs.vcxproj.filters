@@ -262,10 +262,10 @@
     <None Include="..\..\..\..\web\admin_dashboard\src\components\spinner.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
-    <None Include="..\..\..\..\web\admin_dashboard\src\components\sync-status-notifier.tsx">
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\stream-history.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
-    <None Include="..\..\..\..\web\admin_dashboard\src\components\stream-history.tsx">
+    <None Include="..\..\..\..\web\admin_dashboard\src\components\sync-status-notifier.tsx">
       <Filter>web\admin_dashboard\src\components</Filter>
     </None>
     <None Include="..\..\..\..\web\admin_dashboard\src\components\telemetry-dashboard.tsx">
@@ -541,6 +541,9 @@
     <None Include="..\..\..\..\web\native\src\components\command-palette.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\components\confirmation-analyzer.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\components\copy-button.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
@@ -657,6 +660,9 @@
     </None>
     <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts">
       <Filter>web\native\src\lib\api</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\confirmation.ts">
+      <Filter>web\native\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\graph-export.ts">
       <Filter>web\native\src\lib</Filter>
@@ -887,6 +893,9 @@
       <Filter>web\native</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\address-feed.test.ts">
+      <Filter>web\native\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\confirmation.test.ts">
       <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts">
