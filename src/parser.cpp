@@ -281,7 +281,6 @@ static void set_migrated(database::envelope& stored,
     stored.forks.bip360 = configured.bitcoin.forks.bip360;
     stored.forks.bip_csmux = configured.bitcoin.forks.bip_csmux;
     stored.forks.bip_panic = configured.bitcoin.forks.bip_panic;
-    stored.forks.bip_hashcover = configured.bitcoin.forks.bip_hashcover;
     stored.forks.bip_p521 = configured.bitcoin.forks.bip_p521;
 }
 
@@ -699,22 +698,17 @@ options_metadata parser::load_settings() THROWS
     (
         "forks.bip_csmux",
         setting<bool>(&configured.bitcoin.forks.bip_csmux),
-        "Leaf version 0xc2 (signature scheme multiplexing), defaults to {} (soft fork)."
+        "Leaf version 0xc2, 6,000 byte elements and public keys typed by size, defaults to {} (soft fork)."
     )
     (
         "forks.bip_panic",
         setting<bool>(&configured.bitcoin.forks.bip_panic),
-        "SHRINCS, and P-521 with bip_p521, as bip_csmux signature schemes, defaults to {} (soft fork)."
-    )
-    (
-        "forks.bip_hashcover",
-        setting<bool>(&configured.bitcoin.forks.bip_hashcover),
-        "SHRINCS signature opcodes in tapscript, defaults to {} (soft fork)."
+        "SHRINCS public keys in leaf version 0xc2, defaults to {} (soft fork)."
     )
     (
         "forks.bip_p521",
         setting<bool>(&configured.bitcoin.forks.bip_p521),
-        "P-521 schnorr public keys in tapscript, defaults to {} (soft fork)."
+        "P-521 schnorr public keys in leaf version 0xc2, defaults to {} (soft fork)."
     )
     (
         "forks.time_warp_patch",
