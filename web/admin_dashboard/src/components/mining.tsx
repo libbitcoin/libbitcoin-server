@@ -31,6 +31,8 @@ import {
   formatShortRelativeTime,
 } from '@/lib/mining/format';
 
+const DAY = 86_400_000;
+
 // The hashrate of the fleet or of the chosen rig, its rigs by service, the
 // blocks they found and their recent shares.
 export function Mining({ metrics, explorer, error }: {
@@ -46,6 +48,9 @@ export function Mining({ metrics, explorer, error }: {
   const now = useCurrentTime();
   const rigs = useMemo(() => mining?.rigs ?? [], [mining]);
   const blocks = mining?.blocks ?? [];
+  // The newest block is announced for a day after it is found.
+  const latest = blocks.at(0);
+  const recent = latest !== undefined && now - latest.time < DAY;
   // A rig that closes leaves the fleet chosen.
   const rig = rigs.find((entry) => entry.id === chosen);
   const fleet = rigs.reduce((sum, entry) => sum + entry.hashrate, 0);
@@ -101,9 +106,7 @@ export function Mining({ metrics, explorer, error }: {
         )}
       </header>
 
-      {mining && mining.blocks.length > 0 && (
-        <Blocks blocks={mining.blocks} names={names} now={now} explorer={explorer} />
-      )}
+      {recent && <Blocks block={latest} names={names} now={now} explorer={explorer} />}
 
       {!mining && error ? (
         <ErrorPanel title="Mining feed unavailable" error={error} />
@@ -672,25 +675,19 @@ function BlockTable({
 function BlockDetails({
   block,
   name,
-  latest,
   now,
   explorer,
 }: {
   block: AdminMiningFrame['blocks'][number];
   name: string;
-  latest: boolean;
   now: number;
   explorer?: string;
 }) {
   const id = useId();
-  const heightStyle = latest
-    ? 'text-[21px] leading-snug tracking-tight max-[365px]:text-lg sm:text-[27px]'
-    : 'text-accent text-base';
-
   // On narrow screens the hash gets its own line, with room for the copy button.
   const details = (
     <span className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 text-sm max-[365px]:gap-x-2 sm:text-[15px] md:grid-cols-[9rem_8rem_minmax(7rem,14%)_minmax(0,1fr)] md:gap-x-4">
-      <span className={`flex items-center gap-1 font-semibold group-hover:underline ${heightStyle}`}>
+      <span className="flex items-center gap-1 text-[21px] leading-snug font-semibold tracking-tight group-hover:underline max-[365px]:text-lg sm:text-[27px]">
         {formatInteger(block.height)}
         {explorer && <MetricIcon name="link" className="text-accent" />}
       </span>
@@ -730,18 +727,16 @@ function BlockDetails({
 }
 
 function Blocks({
-  blocks,
+  block,
   names,
   now,
   explorer,
 }: {
-  blocks: AdminMiningFrame['blocks'];
+  block: AdminMiningFrame['blocks'][number];
   names: ReadonlyMap<string, string>;
   now: number;
   explorer?: string;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const earlier = blocks.length - 1;
   const copy = useCopy();
 
   return (
@@ -766,41 +761,13 @@ function Blocks({
             <path d="M3 10.5V23l11 6.5V17Z" fill="currentColor" fillOpacity=".1" stroke="none" />
             <path d="M25.5 1v5M23 3.5h5M29.5 9v2M28.5 10h2" />
           </svg>
-          Blocks found
+          Block found
         </h2>
-        {earlier > 0 && (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls="found-blocks"
-            className="text-accent flex items-center gap-1 py-2 text-[13px] underline-offset-4 hover:underline max-[365px]:text-xs sm:text-sm"
-            onClick={() => {
-              setExpanded(!expanded);
-            }}
-          >
-            {expanded ? 'Hide history' : `${formatInteger(earlier)} earlier ${earlier === 1 ? 'block' : 'blocks'}`}
-            <MetricIcon name="chevron" className={expanded ? 'rotate-180' : ''} />
-          </button>
-        )}
       </div>
-      <ol id="found-blocks" className="divide-textMuted/20 mt-1 divide-y">
-        {(expanded ? blocks : blocks.slice(0, 1)).map((block, index) => {
-          return (
-            <li key={block.hash} className="py-2 first:pt-0 last:pb-0">
-              <div className="relative" title={block.hash}>
-                <BlockDetails
-                  block={block}
-                  name={names.get(block.rig) ?? block.rig}
-                  latest={index === 0}
-                  now={now}
-                  explorer={explorer}
-                />
-                <CopyButton copy={copy} block={block} className="absolute right-0 bottom-0 -mr-2 grid size-10 place-items-center md:size-9" />
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      <div className="relative mt-1" title={block.hash}>
+        <BlockDetails block={block} name={names.get(block.rig) ?? block.rig} now={now} explorer={explorer} />
+        <CopyButton copy={copy} block={block} className="absolute right-0 bottom-0 -mr-2 grid size-10 place-items-center md:size-9" />
+      </div>
       <CopyStatus copy={copy} />
     </section>
   );
