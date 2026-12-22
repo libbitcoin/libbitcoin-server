@@ -1,3 +1,5 @@
+import { formatInteger } from '@/lib/format';
+
 const UNITS = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s', 'EH/s'];
 
 export function formatHashrate(rate: number): string {
@@ -60,4 +62,15 @@ export function formatShortRelativeTime(timestamp?: number | null, now = Date.no
           : [Math.round(size / 86_400), 'day'];
   const text = `${String(count)} ${unit}${count === 1 ? '' : 's'}`;
   return seconds > 0 ? `in ${text}` : `${text} ago`;
+}
+
+// A count of a noun, singular for one.
+export function formatCount(count: number, noun: string): string {
+  return `${formatInteger(count)} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+// The distinct values, listed while two or fewer, else counted.
+export function formatDistinct(values: readonly string[], noun: string): string {
+  const distinct = [...new Set(values)].sort();
+  return distinct.length > 2 ? formatCount(distinct.length, noun) : distinct.join(' · ');
 }

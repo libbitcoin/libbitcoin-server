@@ -8,7 +8,8 @@ export interface HashrateSample {
   rate: number;
 }
 
-const HEIGHT = 200;
+// The height of both charts, which share a panel.
+export const HEIGHT = 260;
 const LEFT = 72;
 const RIGHT = 12;
 const TOP = 12;
