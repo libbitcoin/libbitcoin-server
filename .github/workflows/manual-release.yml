@@ -789,7 +789,7 @@ jobs:
         env:
           # Secrets only via env — never ${{ secrets.* }} inside run: text
           CERTIFICATE: ${{ secrets.AAD_CERTIFICATE }}
-          CERTIFICATE_PASSWORD: ${{ secrets.AAD_CERTIFICATE_PASSWORD }}
+          CERTIFICATE_PASSPHRASE: ${{ secrets.AAD_CERTIFICATE_PASSPHRASE }}
           API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
           API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           API_KEY: ${{ secrets.APPLE_API_KEY }}
@@ -814,7 +814,7 @@ jobs:
 
           # Materialize secrets only on a restricted temp path; never echo them
           printf '%s' "${CERTIFICATE}" | base64 --decode > "${KEYS}/certificate.p12"
-          printf '%s' "${CERTIFICATE_PASSWORD}" > "${KEYS}/password"
+          printf '%s' "${CERTIFICATE_PASSPHRASE}" > "${KEYS}/password"
           printf '%s\n' "${API_KEY}" > "${KEYS}/key.p8"
           chmod 0600 "${KEYS}/certificate.p12" "${KEYS}/password" "${KEYS}/key.p8"
 
