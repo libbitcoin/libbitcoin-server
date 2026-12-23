@@ -33,9 +33,6 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 template <typename Number>
 static bool to_number(Number& out, const std::string_view& token) NOEXCEPT
 {
-    if (token.empty() || (token.size() > one && token.starts_with('0')))
-        return false;
-
     const auto end = std::next(token.data(), token.size());
     const auto result = std::from_chars(token.data(), end, out);
     return result.ec == std::errc{} && result.ptr == end;

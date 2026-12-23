@@ -71,6 +71,15 @@ BC_AUTO_TEST_CASE(parsers__bitcoind_query__malformed_boolean__false)
     BC_REQUIRE(!bitcoind_query(out, target));
 }
 
+BC_AUTO_TEST_CASE(parsers__bitcoind_query__leading_zero_count__overlays_target_default)
+{
+    request_t out{};
+    const auto target = "/rest/headers/" + test_hash + ".json?count=07";
+    BC_REQUIRE(!bitcoind_target(out, target));
+    BC_REQUIRE(bitcoind_query(out, target));
+    BC_REQUIRE_EQUAL(std::get<uint32_t>(params_of(out).at("count").value()), 7u);
+}
+
 BC_AUTO_TEST_CASE(parsers__bitcoind_query__malformed_count__false)
 {
     request_t out{};

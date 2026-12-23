@@ -83,7 +83,6 @@ BC_AUTO_TEST_CASE(parsers__bitcoind_target__error_paths__expected)
         { "/rest/spenttxouts/nothex.json", server::error::invalid_hash },
         { "/rest/blockhashbyheight", server::error::missing_target },
         { "/rest/blockhashbyheight/abc.json", server::error::invalid_number },
-        { "/rest/blockhashbyheight/01.json", server::error::invalid_number },
         { "/rest/headers", server::error::missing_target },
         { "/rest/headers/abc/" + test_hash + ".json", server::error::invalid_number },
         { "/rest/headers/3", server::error::invalid_target },
@@ -91,7 +90,7 @@ BC_AUTO_TEST_CASE(parsers__bitcoind_target__error_paths__expected)
         { "/rest/deploymentinfo/nothex.json", server::error::invalid_hash },
         { "/rest/deploymentinfo/" + test_hash + ".bin", server::error::invalid_target },
         { "/rest/blockfilter", server::error::missing_target },
-        { "/rest/blockfilter/extended/" + test_hash + ".json", server::error::invalid_target },
+        { "/rest/blockfilter/extended/" + test_hash + ".json", server::error::invalid_argument },
         { "/rest/blockfilter/basic", server::error::missing_hash },
         { "/rest/blockfilterheaders/basic", server::error::missing_hash },
         { "/rest/blockpart", server::error::missing_hash },
@@ -258,6 +257,14 @@ BC_AUTO_TEST_CASE(parsers__bitcoind_target__blockhashbyheight_zero__block_hash)
     BC_REQUIRE_EQUAL(std::get<uint32_t>(params_of(out).at("height").value()), 0u);
 }
 
+BC_AUTO_TEST_CASE(parsers__bitcoind_target__blockhashbyheight_leading_zero__block_hash)
+{
+    request_t out{};
+    BC_REQUIRE(!bitcoind_target(out, "/rest/blockhashbyheight/007.json"));
+    BC_REQUIRE_EQUAL(out.method, "block_hash");
+    BC_REQUIRE_EQUAL(std::get<uint32_t>(params_of(out).at("height").value()), 7u);
+}
+
 // headers
 
 BC_AUTO_TEST_CASE(parsers__bitcoind_target__headers__block_headers)
@@ -399,10 +406,10 @@ BC_AUTO_TEST_CASE(parsers__bitcoind_target__blockfilterheaders_no_type__missing_
     BC_REQUIRE_EQUAL(bitcoind_target(out, "/rest/blockfilterheaders"), server::error::missing_target);
 }
 
-BC_AUTO_TEST_CASE(parsers__bitcoind_target__blockfilterheaders_extended__invalid_target)
+BC_AUTO_TEST_CASE(parsers__bitcoind_target__blockfilterheaders_extended__invalid_argument)
 {
     request_t out{};
-    BC_REQUIRE_EQUAL(bitcoind_target(out, "/rest/blockfilterheaders/extended/" + test_hash + ".json"), server::error::invalid_target);
+    BC_REQUIRE_EQUAL(bitcoind_target(out, "/rest/blockfilterheaders/extended/" + test_hash + ".json"), server::error::invalid_argument);
 }
 
 BC_AUTO_TEST_CASE(parsers__bitcoind_target__blockfilterheaders_invalid_count__invalid_number)
