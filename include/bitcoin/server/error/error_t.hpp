@@ -75,6 +75,10 @@ enum error_t : uint8_t
 // No current need for error_code equivalence mapping.
 DECLARE_ERROR_T_CODE_CATEGORY(error, BCS_API);
 
+/// A submitted tx is rejected for itself, by a validation code or a tx pool
+/// policy code, as opposed to a stopped, faulted or disabled node.
+BCS_API bool is_rejection(const code& ec) NOEXCEPT;
+
 } // namespace error
 } // namespace server
 } // namespace libbitcoin

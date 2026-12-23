@@ -146,7 +146,7 @@ void protocol_electrum::handle_blockchain_address_subscribe(const code& ec,
         return;
     }
 
-    scripthash_subscribe(hash, notify_t::address);
+    scripthash_subscribe(hash, notify_t::address, address);
 }
 
 // utilities
