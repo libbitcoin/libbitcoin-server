@@ -4330,6 +4330,18 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__getzmqnotifications__one_binding__five_publisher
 
 BC_AUTO_TEST_SUITE_END()
 
+BC_FIXTURE_TEST_SUITE(zmq_unkeyed_tests, zmq_unkeyed_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__getzmqnotifications__unkeyed_safe__clear_publishers_only)
+{
+    const auto response = rpc("getzmqnotifications");
+    const auto& result = response.at("result");
+    BC_REQUIRE_EQUAL(result.as_array().size(), 5u);
+    BC_REQUIRE_EQUAL(as_text(result.at(4).at("address")), "tcp://127.0.0.1:28332");
+}
+
+BC_AUTO_TEST_SUITE_END()
+
 // block filters disabled
 // ----------------------------------------------------------------------------
 

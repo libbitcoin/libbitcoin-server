@@ -45,8 +45,6 @@ uint32_t median_time(const node::query& query,
     return time;
 }
 
-BC_POP_WARNING()
-
 fee_histogram to_fee_histogram(database::fee_rates rates, size_t bin) NOEXCEPT
 {
     const auto rate = [](const database::fee_rate& tx) NOEXCEPT
@@ -179,8 +177,6 @@ fee_histogram to_compact_fee_histogram(const database::fee_rates& rates,
 
 // mempool.dat
 // ----------------------------------------------------------------------------
-
-BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
 constexpr uint64_t mempool_unobfuscated = 1;
 constexpr uint64_t mempool_obfuscated = 2;

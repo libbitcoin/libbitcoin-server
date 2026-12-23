@@ -2241,6 +2241,14 @@ void protocol_bitcoind_blockchain::handle_import_mempool(const code& ec,
 
     for (const auto& [name, value]: options.value_or(object_t{}))
     {
+        if (name != "use_current_time" &&
+            name != "apply_fee_delta_priority" &&
+            name != "apply_unbroadcast_set")
+        {
+            send_error(error::bitcoind::invalid_parameter);
+            return;
+        }
+
         if (!std::holds_alternative<boolean_t>(value.value()))
         {
             send_error(error::bitcoind::type_error);
@@ -2497,12 +2505,15 @@ void protocol_bitcoind_blockchain::do_import_mempool(
 {
     BC_ASSERT(!stranded());
 
-    ifstream file(to_path(filepath), std::ios::binary);
-    data_chunk data(std::istreambuf_iterator<char>(file),
-        std::istreambuf_iterator<char>{});
+    std::error_code ec{};
+    const auto path = to_path(filepath);
+    const auto size = std::filesystem::file_size(path, ec);
+    data_chunk data(ec ? zero : possible_narrow_cast<size_t>(size));
+    ifstream file(path, std::ios::binary);
+    file.read(pointer_cast<char>(data.data()), data.size());
 
     const auto txs = to_shared<chain::transaction_cptrs>();
-    if (!file.is_open() || !parse_mempool(*txs, data))
+    if (ec || !file || !parse_mempool(*txs, data))
     {
         POST(fail, error::bitcoind::misc_error, gate);
         return;

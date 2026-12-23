@@ -304,6 +304,11 @@ void protocol_electrum::do_outpoint_unsubscribe(const point& prevout,
 void protocol_electrum::complete_outpoint_unsubscribe(bool found,
     const gate_t::ptr&) NOEXCEPT
 {
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
     send_result(found);
 }
 
