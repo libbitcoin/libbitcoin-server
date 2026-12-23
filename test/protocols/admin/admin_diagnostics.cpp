@@ -232,6 +232,16 @@ BC_AUTO_TEST_CASE(admin__ws_log_subscribe__invalid_filter__bad_request)
     BC_REQUIRE(ws_get_text("/v1/log/subscribe?filter=xyz").starts_with("Bad Request"));
 }
 
+BC_AUTO_TEST_CASE(admin__ws_log_subscribe__invalid_filter__next_answered)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto invalid = ws_get_text("/v1/log/subscribe?filter=xyz");
+    const auto next = ws_get_json("/v1/log/subscribe?filter=1024");
+    BC_REQUIRE_EQUAL(invalid, "Bad Request");
+    REQUIRE_NO_THROW_TRUE(next.at("previous").is_int64());
+    BC_REQUIRE_EQUAL(next.at("previous").as_int64(), 0);
+}
+
 BC_AUTO_TEST_CASE(admin__ws_log_subscribe__html__not_acceptable)
 {
     BC_REQUIRE(!ws_upgrade());
@@ -248,6 +258,12 @@ BC_AUTO_TEST_CASE(admin__ws_dispatch__missing_subcomponent__bad_request)
 {
     BC_REQUIRE(!ws_upgrade());
     BC_REQUIRE(ws_get_text("/v1/log").starts_with("Bad Request"));
+}
+
+BC_AUTO_TEST_CASE(admin__ws_dispatch__missing_subcomponent__target_named)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/log").starts_with("Bad Request [target=/v1/log\n"));
 }
 
 // native (websockets)
