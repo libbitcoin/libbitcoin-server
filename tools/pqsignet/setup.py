@@ -20,6 +20,7 @@ network = signet
 bip360 = true
 bip_csmux = true
 bip_panic = true
+bip_p521 = true
 
 [server]
 url = http://127.0.0.1:38180

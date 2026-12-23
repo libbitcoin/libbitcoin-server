@@ -14,7 +14,7 @@ DEPTH = 32
 FEE = 3000
 
 # The output types a bot cycles through.
-KINDS = ["wpkh", "panic-stateful", "taproot", "panic-stateless"]
+KINDS = ["wpkh", "panic-stateful", "taproot", "panic-stateless", "p521"]
 
 
 class BxError(Exception):
@@ -60,13 +60,16 @@ def depth_option(kind: str) -> list[str]:
 LEAF_VERSION = 194
 
 
-def leaf(kind: str, shrincs: str) -> str:
+def leaf(kind: str, shrincs: str, p521: str) -> str:
     """The script tree leaf of a P2MR kind."""
-    key = bx("shrincs-public", *depth_option(kind), shrincs)
+    if kind == "p521":
+        key = bx("p521-public", p521)
+    else:
+        key = bx("shrincs-public", *depth_option(kind), shrincs)
     return f"[{key}] checksig"
 
 
-def script(kind: str, ec: str, shrincs: str) -> str:
+def script(kind: str, ec: str, shrincs: str, p521: str) -> str:
     """The output script of a kind."""
     if kind == "wpkh":
         address = bx("ec-to-witness", stdin=bx("ec-to-public", ec))
@@ -74,15 +77,15 @@ def script(kind: str, ec: str, shrincs: str) -> str:
         address = bx("ec-to-taproot", stdin=bx("ec-to-public", ec))
     else:
         root = bx("taproot-root", "-v", LEAF_VERSION,
-                  stdin=leaf(kind, shrincs))
+                  stdin=leaf(kind, shrincs, p521))
         address = bx("p2mr-address", stdin=root)
     return bx("witness-to-script", stdin=address)
 
 
-def witness(kind: str, ec: str, shrincs: str, count: int, value: int,
-            tx: str) -> str:
+def witness(kind: str, ec: str, shrincs: str, p521: str, count: int,
+            value: int, tx: str) -> str:
     """The witness of input 0 of the one input transaction spending a kind."""
-    previous = script(kind, ec, shrincs)
+    previous = script(kind, ec, shrincs, p521)
     if kind == "wpkh":
         hash160 = previous[previous.index("[") + 1:previous.rindex("]")]
         text = f"dup hash160 [{hash160}] equalverify checksig"
@@ -93,17 +96,20 @@ def witness(kind: str, ec: str, shrincs: str, count: int, value: int,
         signature = bx("input-sign", "--taproot", "--prevout",
                        f"{previous}:{value}", ec, "", tx)
         return f"[{signature}]"
-    text = leaf(kind, shrincs)
+    text = leaf(kind, shrincs, p521)
     options = ["--prevout", f"{previous}:{value}"]
-    if stateful(kind):
-        options += ["--depth", DEPTH, "--count", count]
-    signature = bx("shrincs-sign", *options, shrincs, text, tx)
+    if kind == "p521":
+        signature = bx("p521-sign", *options, p521, text, tx)
+    else:
+        if stateful(kind):
+            options += ["--depth", DEPTH, "--count", count]
+        signature = bx("shrincs-sign", *options, shrincs, text, tx)
     control = bx("p2mr-control", "-v", LEAF_VERSION)
     return f"[{signature}] [{bx('script-encode', text)}] [{control}]"
 
 
-def sign(kind: str, ec: str, shrincs: str, count: int, value: int,
+def sign(kind: str, ec: str, shrincs: str, p521: str, count: int, value: int,
          tx: str) -> str:
     """The transaction with the witness of its input 0 set."""
     return bx("input-set", "--witness",
-              witness(kind, ec, shrincs, count, value, tx), "", tx)
+              witness(kind, ec, shrincs, p521, count, value, tx), "", tx)

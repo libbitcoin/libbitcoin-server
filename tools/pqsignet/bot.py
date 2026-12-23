@@ -15,7 +15,7 @@ import time
 
 import lib
 
-FIELDS = ["EC", "SHRINCS", "COUNT", "TXID", "INDEX", "VALUE", "KIND",
+FIELDS = ["EC", "SHRINCS", "P521", "COUNT", "TXID", "INDEX", "VALUE", "KIND",
           "COIN_SHRINCS", "SPENDS"]
 NUMBERS = {"COUNT", "INDEX", "VALUE", "SPENDS"}
 
@@ -50,12 +50,13 @@ class Bot:
         if os.path.exists(self.path):
             raise SystemExit(f"{self.path} exists")
         shrincs = lib.random(48)
+        p521 = lib.bx("p521-new", stdin=lib.random(66))
         self.state = {
             "EC": lib.bx("ec-new", stdin=lib.random(32)), "SHRINCS": shrincs,
-            "COUNT": 0, "TXID": "", "INDEX": 0, "VALUE": 0, "KIND": "wpkh",
-            "COIN_SHRINCS": shrincs, "SPENDS": 0}
+            "P521": p521, "COUNT": 0, "TXID": "", "INDEX": 0, "VALUE": 0,
+            "KIND": "wpkh", "COIN_SHRINCS": shrincs, "SPENDS": 0}
         self.save()
-        return lib.script("wpkh", self.state["EC"], shrincs)
+        return lib.script("wpkh", self.state["EC"], shrincs, p521)
 
     def fund(self, txid: str, index: int, value: int) -> None:
         self.load()
@@ -84,11 +85,13 @@ class Bot:
 
         following = lib.KINDS[(lib.KINDS.index(kind) + 1) % len(lib.KINDS)]
         value = state["VALUE"] - lib.FEE
-        output = lib.script(following, state["EC"], state["SHRINCS"])
+        output = lib.script(following, state["EC"], state["SHRINCS"],
+                            state["P521"])
         tx = lib.bx("tx-encode", "--version", 2, "--input",
                     f"{state['TXID']}:{state['INDEX']}", "--output",
                     f"{output}:{value}")
-        signed = lib.sign(kind, state["EC"], coin, count, state["VALUE"], tx)
+        signed = lib.sign(kind, state["EC"], coin, state["P521"], count,
+                          state["VALUE"], tx)
 
         try:
             lib.bx("send-tx", signed)
