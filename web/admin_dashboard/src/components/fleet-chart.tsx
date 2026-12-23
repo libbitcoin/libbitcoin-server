@@ -1,10 +1,9 @@
 import { useMemo, useState, type PointerEvent } from 'react';
 import { CHART_COLORS } from '@/lib/chart-config';
-import { hashrateAxes, useChartWidth } from './hashrate-chart';
+import { HEIGHT, hashrateAxes, useChartWidth } from './hashrate-chart';
 import { FLEET, OTHER, type FleetSeries } from '@/lib/mining/fleet';
 import { formatHashrate } from '@/lib/mining/format';
 
-const HEIGHT = 260;
 const LEFT = 72;
 const TOP = 12;
 const BOTTOM = 24;

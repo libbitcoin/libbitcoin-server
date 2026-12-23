@@ -157,3 +157,18 @@ export function fleetSeries(
   const current = bands.reduce((sum, band) => sum + band.current, 0);
   return { times, bands, total, current, others };
 }
+
+// A share of the rig of the id.
+export interface RigShare {
+  rig: string;
+  share: MiningRig['shares'][number];
+}
+
+// The most recent shares of the rigs, newest first, as many as a rig keeps.
+export function fleetShares(rigs: readonly MiningRig[]): RigShare[] {
+  const limit = Math.max(0, ...rigs.map((rig) => rig.shares.length));
+  return rigs
+    .flatMap((rig) => rig.shares.map((share) => ({ rig: rig.id, share })))
+    .sort((a, b) => b.share.time - a.share.time)
+    .slice(0, limit);
+}

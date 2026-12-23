@@ -1,5 +1,11 @@
 import { expect, test } from 'vitest';
-import { formatDifficulty, formatDuration, formatHashrate } from '@/lib/mining/format';
+import {
+  formatCount,
+  formatDifficulty,
+  formatDistinct,
+  formatDuration,
+  formatHashrate,
+} from '@/lib/mining/format';
 
 test('formatHashrate scales units', () => {
   expect(formatHashrate(0)).toBe('0 H/s');
@@ -19,4 +25,15 @@ test('formatDuration picks the largest unit', () => {
 test('formatDifficulty', () => {
   expect(formatDifficulty(undefined)).toBe('—');
   expect(formatDifficulty(0.00064)).toBe('0.000640');
+});
+
+test('formatCount', () => {
+  expect(formatCount(1, 'rig')).toBe('1 rig');
+  expect(formatCount(7, 'rig')).toBe('7 rigs');
+});
+
+test('formatDistinct lists up to two values, else counts them', () => {
+  expect(formatDistinct(['tcp', 'tcp'], 'transport')).toBe('tcp');
+  expect(formatDistinct(['tcp', 'noise', 'tcp'], 'transport')).toBe('noise · tcp');
+  expect(formatDistinct(['tcp', 'noise', 'tls'], 'transport')).toBe('3 transports');
 });
