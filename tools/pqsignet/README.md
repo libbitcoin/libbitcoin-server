@@ -1,7 +1,7 @@
 # Post-quantum signet kit
 
 Scripts that run a private signed signet with the post-quantum forks active:
-P2MR (BIP 360), CHECKSIGMUX, PANIC and Hashcover, with SHRINCS signatures.
+P2MR (BIP 360), leaf version 0xc2 and PANIC, with SHRINCS signatures.
 One `bs` node signs the blocks, a CPU miner keeps them coming, and a set of
 bots creates transactions of every output type in every block.
 
@@ -69,7 +69,7 @@ BX=$(command -v bx) CFG=~/pqsignet/node/bx.cfg \
   kept.
 - The node holds the challenge key and signs every stratum job. A miner
   searches the nonce only.
-- The four forks are set in `[forks]` and activated by
+- The three forks are set in `[forks]` and activated by
   `bip9_bit4_start = 4294967295`.
 - Blocks target 60 seconds and the difficulty retargets every 60 blocks, by at
   most a factor of four. It starts at the signet minimum.
@@ -83,16 +83,14 @@ Each bot holds one coin and pays it to itself, with the next output type of
 this cycle:
 
 ```
-wpkh → panic-stateful → hashcover-stateful → taproot → panic-stateless
-     → hashcover-stateless → wpkh
+wpkh → panic-stateful → taproot → panic-stateless → wpkh
 ```
 
 | Type | Output | Spend |
 |---|---|---|
 | `wpkh` | P2WPKH | ECDSA signature |
 | `taproot` | P2TR, key path | Schnorr signature |
-| `panic-*` | P2MR, leaf `[03<shrincs key>] checksig`, leaf version `0xc2` | SHRINCS signature and hash type |
-| `hashcover-*` | P2MR, leaf `[<shrincs key>] checkshrincs`, leaf version `0xc0` | SHRINCS signature |
+| `panic-*` | P2MR, leaf `[<shrincs key>] checksig`, leaf version `0xc2` | SHRINCS signature and hash type |
 
 A stateless SHRINCS signature is 5778 bytes. A stateful one (unbalanced tree
 of depth 32) is 549 bytes plus 16 per signature made before it. A stateful

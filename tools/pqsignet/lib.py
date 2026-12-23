@@ -14,8 +14,7 @@ DEPTH = 32
 FEE = 3000
 
 # The output types a bot cycles through.
-KINDS = ["wpkh", "panic-stateful", "hashcover-stateful", "taproot",
-         "panic-stateless", "hashcover-stateless"]
+KINDS = ["wpkh", "panic-stateful", "taproot", "panic-stateless"]
 
 
 class BxError(Exception):
@@ -57,17 +56,14 @@ def depth_option(kind: str) -> list[str]:
     return ["--depth", str(DEPTH)] if stateful(kind) else []
 
 
-def leaf_version(kind: str) -> int:
-    """0xc2 (CHECKSIGMUX) or 0xc0 (tapscript)."""
-    return 194 if kind.startswith("panic-") else 192
+# The leaf version of a P2MR kind, 0xc2.
+LEAF_VERSION = 194
 
 
 def leaf(kind: str, shrincs: str) -> str:
     """The script tree leaf of a P2MR kind."""
     key = bx("shrincs-public", *depth_option(kind), shrincs)
-    if kind.startswith("panic-"):
-        return f"[03{key}] checksig"
-    return f"[{key}] checkshrincs"
+    return f"[{key}] checksig"
 
 
 def script(kind: str, ec: str, shrincs: str) -> str:
@@ -77,7 +73,7 @@ def script(kind: str, ec: str, shrincs: str) -> str:
     elif kind == "taproot":
         address = bx("ec-to-taproot", stdin=bx("ec-to-public", ec))
     else:
-        root = bx("taproot-root", "-v", leaf_version(kind),
+        root = bx("taproot-root", "-v", LEAF_VERSION,
                   stdin=leaf(kind, shrincs))
         address = bx("p2mr-address", stdin=root)
     return bx("witness-to-script", stdin=address)
@@ -99,12 +95,10 @@ def witness(kind: str, ec: str, shrincs: str, count: int, value: int,
         return f"[{signature}]"
     text = leaf(kind, shrincs)
     options = ["--prevout", f"{previous}:{value}"]
-    if kind.startswith("hashcover-"):
-        options.append("--tapscript")
     if stateful(kind):
         options += ["--depth", DEPTH, "--count", count]
     signature = bx("shrincs-sign", *options, shrincs, text, tx)
-    control = bx("p2mr-control", "-v", leaf_version(kind))
+    control = bx("p2mr-control", "-v", LEAF_VERSION)
     return f"[{signature}] [{bx('script-encode', text)}] [{control}]"
 
 

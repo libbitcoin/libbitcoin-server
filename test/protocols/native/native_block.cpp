@@ -664,7 +664,7 @@ BC_AUTO_TEST_CASE(native__block_header_context__json__expected)
     BC_REQUIRE(!state.at("unconfirmable").as_bool());
 
     const auto& forks = object.at("forks").as_object();
-    BC_REQUIRE_EQUAL(forks.size(), 24u);
+    BC_REQUIRE_EQUAL(forks.size(), 23u);
     BC_REQUIRE(!forks.at("bip16").as_bool());
     BC_REQUIRE(!forks.at("bip30").as_bool());
     BC_REQUIRE(!forks.at("bip34").as_bool());
@@ -678,7 +678,6 @@ BC_AUTO_TEST_CASE(native__block_header_context__json__expected)
     BC_REQUIRE(!forks.at("bip360").as_bool());
     BC_REQUIRE(!forks.at("bip_csmux").as_bool());
     BC_REQUIRE(!forks.at("bip_panic").as_bool());
-    BC_REQUIRE(!forks.at("bip_hashcover").as_bool());
     BC_REQUIRE(!forks.at("bip_p521").as_bool());
 }
 
@@ -691,22 +690,6 @@ BC_AUTO_TEST_CASE(native__block_header_context__bip_p521_context__only_bip_p521)
 
     const auto& forks = response.as_object().at("forks").as_object();
     BC_REQUIRE(forks.at("bip_p521").as_bool());
-    BC_REQUIRE(!forks.at("bip_hashcover").as_bool());
-    BC_REQUIRE(!forks.at("bip_panic").as_bool());
-    BC_REQUIRE(!forks.at("bip_csmux").as_bool());
-    BC_REQUIRE(!forks.at("bip360").as_bool());
-}
-
-BC_AUTO_TEST_CASE(native__block_header_context__bip_hashcover_context__only_bip_hashcover)
-{
-    BC_REQUIRE(query_.set(test::mock_block10, database::context{ chain::flags::bip_hashcover_rule, 10, 0 }, {}, false, false));
-    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
-    const auto response = get_json("/v1/block/confirmed/10/header/context?format=json");
-    BC_REQUIRE(response.is_object());
-
-    const auto& forks = response.as_object().at("forks").as_object();
-    BC_REQUIRE(forks.at("bip_hashcover").as_bool());
-    BC_REQUIRE(!forks.at("bip_p521").as_bool());
     BC_REQUIRE(!forks.at("bip_panic").as_bool());
     BC_REQUIRE(!forks.at("bip_csmux").as_bool());
     BC_REQUIRE(!forks.at("bip360").as_bool());
