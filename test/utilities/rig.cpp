@@ -85,6 +85,29 @@ BC_AUTO_TEST_CASE(rig__issue__clean__prior_jobs_dropped)
     BC_REQUIRE_EQUAL(channel.find(1)->timestamp, 11u);
 }
 
+BC_AUTO_TEST_CASE(rig__issue__identifier_above_next__identifier_then_next)
+{
+    server::rig channel{ 1.0 };
+    const auto first = channel.issue(make_job(10), false, 42);
+    const auto second = channel.issue(make_job(11), false);
+    BC_REQUIRE_EQUAL(first, 42u);
+    BC_REQUIRE_EQUAL(second, 43u);
+    BC_REQUIRE_EQUAL(channel.find(42)->timestamp, 10u);
+    BC_REQUIRE(channel.issued(43));
+    BC_REQUIRE(!channel.issued(44));
+}
+
+BC_AUTO_TEST_CASE(rig__replace__current__identifier_retained)
+{
+    server::rig channel{ 1.0 };
+    issue_jobs(channel, 10, 2);
+    channel.replace(make_job(12));
+    const auto next = channel.issue(make_job(13), false);
+    BC_REQUIRE_EQUAL(next, 2u);
+    BC_REQUIRE_EQUAL(channel.find(0)->timestamp, 10u);
+    BC_REQUIRE_EQUAL(channel.find(1)->timestamp, 12u);
+}
+
 BC_AUTO_TEST_CASE(rig__issue__above_maximum__oldest_dropped)
 {
     server::rig channel{ 1.0 };
@@ -198,6 +221,29 @@ BC_AUTO_TEST_CASE(rig__superseded__later_previous__prior_true)
     BC_REQUIRE(channel.superseded(0));
     BC_REQUIRE(channel.superseded(1));
     BC_REQUIRE(!channel.superseded(2));
+}
+
+BC_AUTO_TEST_CASE(rig__issued__below_first_identifier__false)
+{
+    server::rig channel{ 1.0 };
+    channel.issue(make_job(10), false, 42);
+    channel.issue(make_job(11), false, 44);
+    BC_REQUIRE(!channel.issued(0));
+    BC_REQUIRE(!channel.issued(41));
+    BC_REQUIRE(channel.issued(42));
+    BC_REQUIRE(channel.issued(43));
+    BC_REQUIRE(channel.issued(44));
+    BC_REQUIRE(!channel.issued(45));
+}
+
+BC_AUTO_TEST_CASE(rig__superseded__identifier_above_next__below_identifier_true)
+{
+    server::rig channel{ 1.0 };
+    channel.issue(make_job(10, hash_of(1)), false, 2);
+    channel.issue(make_job(11, hash_of(2)), true, 6);
+    BC_REQUIRE(channel.superseded(2));
+    BC_REQUIRE(channel.superseded(5));
+    BC_REQUIRE(!channel.superseded(6));
 }
 
 BC_AUTO_TEST_CASE(rig__superseded__same_previous__false)

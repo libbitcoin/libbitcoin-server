@@ -271,6 +271,22 @@ struct stratum_sl_miner_setup_fixture
     }
 };
 
+/// As ten block, signing signet solutions, so each rig has its own jobs.
+struct stratum_sl_signed_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_signed_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            return test::setup_ten_block_store(query);
+        }, [](configuration& config)
+        {
+            config.server.signet.keys = { system::ec_secret{ 0x01 } };
+        })
+    {
+    }
+};
+
 /// Store with a pooled transaction, so the template has a branch and fees.
 struct stratum_sl_broadcast_setup_fixture
   : stratum_sl_setup_fixture
@@ -303,6 +319,51 @@ struct stratum_sl_regtest_setup_fixture
         })
     {
     }
+};
+
+/// As regtest, with a connection for another miner.
+struct stratum_sl_two_miner_setup_fixture
+  : stratum_sl_setup_fixture
+{
+    inline stratum_sl_two_miner_setup_fixture()
+      : stratum_sl_setup_fixture([](test::query_t& query)
+        {
+            using namespace system::chain;
+            const system::settings regtest{ selection::regtest };
+            return query.initialize(regtest.genesis_block);
+        }, [](configuration& config)
+        {
+            using namespace system::chain;
+            config.bitcoin = system::settings{ selection::regtest };
+            config.server.stratum_sl.connections = 2;
+            config.server.stratum_sl.payout_address_ =
+                address(0x42, selection::regtest);
+        })
+    {
+        other_.connect(binding());
+    }
+
+    inline ~stratum_sl_two_miner_setup_fixture()
+    {
+        other_.close();
+    }
+
+    // Register the other miner, receiving its first job.
+    inline mining_job::cptr start_other()
+    {
+        register_request request{};
+        request.user_identity = "other";
+        if (other_.upgrade())
+            return {};
+
+        other_.write_binary(to_stream(request));
+        const auto response = other_.read_binary();
+        const auto target = other_.read_binary();
+        return to_message<mining_job>(other_.read_binary());
+    }
+
+private:
+    rpc_client other_{ io_ };
 };
 
 /// Regtest genesis store, the miner adding graffiti and allocating the reward.

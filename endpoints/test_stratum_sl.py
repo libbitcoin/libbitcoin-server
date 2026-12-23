@@ -793,8 +793,6 @@ def dropped(miner: Miner, share: dict, reason: str):
     assert miner.closed()
 
 
-@pytest.mark.xfail(strict=True, raises=Closed, reason="closed without the "
-    "specified response: the channel stops on protocol violation first")
 def test_share_before_register_dropped(connection: Miner):
     share = {"share_id": 3, "target_id": 0, "job_id": 0, "nonce": 0,
              "ntime": int(time.time()), "version": 0x20000000,
@@ -1032,8 +1030,6 @@ def test_rig_in_mining_snapshot(connection: Miner, admin_config: dict):
     assert (block["height"], block["rig"]) == (height, rig["id"])
 
 
-@pytest.mark.xfail(strict=True, reason="job identifiers are of the session, "
-    "specified as of the server (a job is sent to all miners unchanged)")
 def test_job_same_for_each_miner(miner: Miner, stratum_sl_config: dict):
     miner.mine(rolled=6)
     other = Miner(stratum_sl_config)

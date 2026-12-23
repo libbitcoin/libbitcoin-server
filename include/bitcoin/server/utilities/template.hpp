@@ -39,6 +39,15 @@ BCS_API std::optional<uint32_t> easy_timestamp(
 BCS_API uint32_t work_required(const system::chain::context& ctx,
     uint32_t timestamp, const system::settings& settings) NOEXCEPT;
 
+/// Time of the job of the template common to all rigs, as of now.
+BCS_API uint32_t job_timestamp(const node::block_template& held, uint32_t now,
+    const system::settings& settings) NOEXCEPT;
+
+/// Identifier of the job of the template common to all rigs with the
+/// timestamp, above that of any prior job of the process.
+BCS_API uint32_t job_identifier(const node::block_template& held,
+    uint32_t timestamp, const system::settings& settings) NOEXCEPT;
+
 /// Value of the coinbase of the template, its subsidy and fees.
 BCS_API uint64_t coinbase_value(const node::block_template& held,
     const system::settings& settings) NOEXCEPT;

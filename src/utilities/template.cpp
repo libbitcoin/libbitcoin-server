@@ -82,6 +82,28 @@ uint32_t work_required(const context& ctx, uint32_t timestamp,
         settings.proof_of_work_limit : ctx.work_required;
 }
 
+// The time is that of the template, until that of the easier work.
+uint32_t job_timestamp(const node::block_template& held, uint32_t now,
+    const system::settings& settings) NOEXCEPT
+{
+    const auto& ctx = held.context;
+    const auto minimum = minimum_timestamp(ctx, settings);
+    const auto timestamp = std::max(held.time_held, minimum);
+    const auto easy = easy_timestamp(ctx, settings);
+    return easy && (now >= easy.value()) ?
+        std::max(timestamp, easy.value()) : timestamp;
+}
+
+// A template has up to two jobs, the second of the easier work.
+uint32_t job_identifier(const node::block_template& held, uint32_t timestamp,
+    const system::settings& settings) NOEXCEPT
+{
+    const auto easy = easy_timestamp(held.context, settings);
+    const auto second = easy && (timestamp >= easy.value());
+    return possible_narrow_cast<uint32_t>(shift_left(held.sequence) +
+        to_int(second));
+}
+
 uint64_t coinbase_value(const node::block_template& held,
     const system::settings& settings) NOEXCEPT
 {

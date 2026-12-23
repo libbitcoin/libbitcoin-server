@@ -139,13 +139,20 @@ public:
     void set_notified(double difficulty) NOEXCEPT;
 
     /// Retain the job, all others and their shares dropped if clean,
-    /// returning its identifier.
+    /// returning its identifier, the next of the rig.
     uint32_t issue(const job::cptr& job, bool clean) NOEXCEPT;
+
+    /// Retain the job, all others and their shares dropped if clean,
+    /// returning the identifier, which is not below the next of the rig.
+    uint32_t issue(const job::cptr& job, bool clean, uint32_t id) NOEXCEPT;
+
+    /// Replace the current job, retaining its identifier.
+    void replace(const job::cptr& job) NOEXCEPT;
 
     /// The job of the identifier, empty if not retained.
     job::cptr find(uint32_t id) const NOEXCEPT;
 
-    /// The identifier was issued, whether or not retained.
+    /// The identifier is within those issued, whether or not retained.
     bool issued(uint32_t id) const NOEXCEPT;
 
     /// The identifier was issued before a job of a later previous block.
@@ -179,6 +186,7 @@ private:
     double floor_{};
     double notified_{};
     size_t shares_{};
+    uint32_t first_{ max_uint32 };
     uint32_t next_{};
     uint32_t superseded_{};
 };

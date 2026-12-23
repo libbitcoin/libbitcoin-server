@@ -67,6 +67,10 @@ public:
     /// True if jobs carry a signet solution, so only the nonce is rolled.
     bool is_signed() const NOEXCEPT;
 
+    /// True if the job of a template is the same for all rigs of the service,
+    /// so is not issued again at another difficulty.
+    virtual bool is_common() const NOEXCEPT;
+
     /// The coinbase prefix of the job, derived for a pool template.
     system::data_chunk job_prefix(const job& job) const NOEXCEPT;
 
@@ -106,7 +110,8 @@ public:
     /// Set the difficulty of the rig, at or above its floor.
     void suggest(rig& rig, double difficulty) NOEXCEPT;
 
-    /// Issue the current job again at rig difficulty and a later time.
+    /// Issue the current job again at rig difficulty, and a later time unless
+    /// common.
     void refresh(rig& rig) NOEXCEPT;
 
     /// Move the difficulty of the rig toward the share interval.
