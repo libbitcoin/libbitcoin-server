@@ -107,6 +107,34 @@ inline void write_http(Stream& stream, Message&& message) NOEXCEPT
     BC_REQUIRE_EQUAL(ec, network::error::success);
 }
 
+// The response to a HEAD request through its header, and the text that follows
+// it until close, the response to a closing GET of the same target.
+template <typename Stream>
+inline std::pair<std::string, std::string> get_head(Stream& stream,
+    std::string_view target) NOEXCEPT
+{
+    namespace http = network::http;
+    http::message<true, http::string_body> head{ http::verb::head, target, http::version_1_1 };
+    head.set(http::field::host, "localhost");
+    head.set(http::field::accept_encoding, "gzip");
+    auto get = head;
+    get.method(http::verb::get);
+    get.keep_alive(false);
+    write_http(stream, head);
+    write_http(stream, get);
+
+    constexpr std::string_view delimiter{ "\r\n\r\n" };
+
+    // Larger than both responses, so the read ends at the close.
+    std::string text(4096, '\0');
+    network::code ec{};
+    text.resize(network::io::read(stream, network::io::buffer(text), ec));
+    BC_REQUIRE_EQUAL(ec, network::error::peer_disconnect);
+
+    const auto size = text.find(delimiter) + delimiter.size();
+    return { text.substr(0, size), text.substr(size) };
+}
+
 // The bytes of a buffer as text.
 inline std::string to_string(const network::io::const_buffer& buffer) NOEXCEPT
 {

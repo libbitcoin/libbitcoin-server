@@ -171,7 +171,7 @@ std::string protocol_native::allowed(
     if (to_target(model, request.target()))
         return protocol_html::allowed(request);
 
-    return takes_body(model.method) ? "POST" : "GET";
+    return takes_body(model.method) ? "POST" : "GET, HEAD";
 }
 
 // Handle post method.

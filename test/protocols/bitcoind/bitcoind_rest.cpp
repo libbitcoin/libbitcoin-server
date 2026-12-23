@@ -503,6 +503,14 @@ BC_AUTO_TEST_CASE(bitcoind_rest__getutxos_over_limit__bad_request)
 // options and post
 // ----------------------------------------------------------------------------
 
+BC_AUTO_TEST_CASE(bitcoind_rest__chain_information__head__header_only)
+{
+    const auto [head, next] = rest_head("/rest/chaininfo.json");
+    BC_REQUIRE(head.starts_with("HTTP/1.1 200 OK\r\n"));
+    BC_REQUIRE(next.starts_with("HTTP/1.1 200 OK\r\n"));
+    BC_REQUIRE(next.find("\"blocks\":9") != std::string::npos);
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rest__options__allowed__ok)
 {
     BC_REQUIRE_EQUAL(options_status("/"), status::ok);

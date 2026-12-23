@@ -243,6 +243,15 @@ BC_AUTO_TEST_CASE(esplora__compression__deflate__decoded)
     BC_REQUIRE_EQUAL(response.body(), "9");
 }
 
+BC_AUTO_TEST_CASE(esplora__compression__head__header_only)
+{
+    const auto [head, next] = get_head("/blocks/tip/height");
+    BC_REQUIRE(head.starts_with("HTTP/1.1 200 OK\r\n"));
+    BC_REQUIRE(head.find("Content-Encoding: gzip\r\n") != std::string::npos);
+    BC_REQUIRE(head.find("Vary: accept-encoding\r\n") != std::string::npos);
+    BC_REQUIRE(next.starts_with("HTTP/1.1 200 OK\r\n"));
+}
+
 BC_AUTO_TEST_CASE(esplora__compression__identity__not_coded)
 {
     const auto response = get_response("/blocks/tip/height", http::field::accept_encoding, "identity");

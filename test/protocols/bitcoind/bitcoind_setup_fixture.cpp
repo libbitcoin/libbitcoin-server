@@ -259,6 +259,12 @@ bitcoind_setup_fixture::options_origin_status(std::string_view target,
     return status_of(client_.stream(), request);
 }
 
+std::pair<std::string, std::string> bitcoind_setup_fixture::rest_head(
+    std::string_view target)
+{
+    return test::get_head(client_.stream(), target);
+}
+
 bitcoind_setup_fixture::status
 bitcoind_setup_fixture::rest_status(std::string_view target)
 {
