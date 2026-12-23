@@ -1523,17 +1523,9 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
     const auto receipts = to_shared<database::pool_receipts>();
     for (const auto& script: derived)
     {
-        auto& [history, unconfirmed] = pending->emplace_back();
         const auto key = sha256_hash(script.to_data(false));
-        auto ec = query.get_unconfirmed_history(stopping_, history,
-            unconfirmed, key, options().maximum_history,
-            database_settings().turbo);
-
-        if (!ec)
-            ec = get_receipts(*receipts, stopping_, key,
-                options().maximum_history, conflicts, outcome);
-
-        if (ec)
+        if (const auto ec = get_pending(*pending, *links, *receipts,
+            stopping_, key, options().maximum_history, conflicts, outcome))
         {
             if (ec == database::error::depth_limited)
             {
@@ -1549,8 +1541,6 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
             POST(fail, error::bitcoind::internal_error, gate);
             return;
         }
-
-        links->insert(links->end(), unconfirmed.cbegin(), unconfirmed.cend());
     }
 
     using watch_t = std::unordered_set<std::string>;
@@ -1575,26 +1565,14 @@ void protocol_bitcoind_blockchain::finish_get_descriptor_activity(
         return;
     }
 
-    const auto& query = archive();
     database::tx_links links{};
-    std::unordered_set<database::tx_link::integer> seen{};
-    for (auto& [history, unconfirmed]: *pending)
+    if (!get_pending_links(links, *pending, *states))
     {
-        if (!database::history::filter_sort_and_dedup(history, unconfirmed,
-            *states))
-        {
-            POST(fail, error::bitcoind::internal_error, gate);
-            return;
-        }
-
-        for (const auto& item: history)
-        {
-            const auto link = query.to_tx(item.tx.hash());
-            if (seen.insert(link.value).second)
-                links.push_back(link.value);
-        }
+        POST(fail, error::bitcoind::internal_error, gate);
+        return;
     }
 
+    const auto& query = archive();
     for (const auto& link: links)
     {
         const auto tx = query.get_transaction(link, true);
