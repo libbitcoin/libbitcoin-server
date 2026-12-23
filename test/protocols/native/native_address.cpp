@@ -218,6 +218,17 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__stopped_key__not_notified)
     BC_REQUIRE_EQUAL(to_string(ws_receive()), encode_base16(coinbase2().hash(false)));
 }
 
+BC_AUTO_TEST_CASE(native__ws_address_subscribe__text_then_data__each_own_format)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(!ws_get_text("/v1/address/" + funded() + "/subscribe?format=text").empty());
+    BC_REQUIRE(!ws_get_data("/v1/address/" + funded2() + "/subscribe?format=data").empty());
+    notify(node::chases::transaction{ query_.to_tx(coinbase1().hash(false)).value });
+    BC_REQUIRE_EQUAL(to_string(ws_receive()), encode_base16(coinbase1().hash(false)));
+    notify(node::chases::transaction{ query_.to_tx(coinbase2().hash(false)).value });
+    BC_REQUIRE_EQUAL(ws_receive(), to_chunk(coinbase2().hash(false)));
+}
+
 BC_AUTO_TEST_CASE(native__ws_address_subscribe__maximum_subscriptions__bad_request)
 {
     config_.server.native.maximum_subscriptions = 1;
@@ -245,6 +256,19 @@ BC_AUTO_TEST_CASE(native__ws_address_subscribe__confirmed_receipt__added_outpoin
     BC_REQUIRE_EQUAL(data.at("outpoints").as_array().size(), 1u);
     BC_REQUIRE_EQUAL(data.at("outpoints").at(0), value_from(outpoint1()));
     BC_REQUIRE(data.at("removed").as_array().empty());
+}
+
+BC_AUTO_TEST_CASE(native__ws_address_subscribe__json_then_text__json_notified)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/address/" + funded() + "/subscribe?format=json").empty());
+    BC_REQUIRE(ws_get_text("/v1/address/" + funded2() + "/subscribe?format=text").empty());
+    notify(node::chases::transaction{ query_.to_tx(coinbase1().hash(false)).value });
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::block1.hash()), true));
+    notify(node::chases::block{ query_.to_header(test::block1.hash()).value });
+    const auto notification = test::parse_json(to_string(ws_receive()));
+    BC_REQUIRE_EQUAL(notification.at("notify").as_string(), "address");
+    BC_REQUIRE_EQUAL(notification.at("data").at("address").as_string(), funded());
 }
 
 BC_AUTO_TEST_CASE(native__ws_address_subscribe__reorganized_receipt__removed_outpoint)

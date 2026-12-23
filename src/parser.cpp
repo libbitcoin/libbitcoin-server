@@ -63,9 +63,10 @@ void parser::derive_buckets() NOEXCEPT
         database.tx.buckets = table::transaction::derive_buckets(
             database.tx.expected, contested, target);
 
+    // The strong table is indexed by tx link, so bounded by its terminal.
     if (!is_configured("table.strong.buckets"))
-        database.strong.buckets = possible_narrow_cast<uint32_t>(
-            database.tx.expected);
+        database.strong.buckets = limit(database.tx.expected,
+            table::strong::link::terminal);
 
     if (!is_configured("table.ins.buckets"))
         database.ins.buckets = table::ins::derive_buckets(

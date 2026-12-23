@@ -184,7 +184,7 @@ void protocol_native::get_account_view(uint8_t media,
         state->id = ++subscription_id_;
         pending_accounts_.insert_or_assign(watched.encoded(), state->id);
         hold_touches();
-        address_subscribe_.store(media_type::application_json, relaxed);
+        address_subscribe_.store(true, relaxed);
     }
 
     PARALLEL(do_get_account, media, state, view, gate());
@@ -424,7 +424,7 @@ void protocol_native::release_address(const hash_digest& key) NOEXCEPT
         address_holders_.erase(holder);
 
     if (address_holders_.empty() && is_zero(touch_holders_))
-        address_subscribe_.store(media_type::unknown, relaxed);
+        address_subscribe_.store(false, relaxed);
 }
 
 void protocol_native::hold_touches() NOEXCEPT
@@ -442,7 +442,7 @@ database::address_touches protocol_native::release_touches() NOEXCEPT
         held_touches_.clear();
 
     if (address_holders_.empty() && is_zero(touch_holders_))
-        address_subscribe_.store(media_type::unknown, relaxed);
+        address_subscribe_.store(false, relaxed);
 
     return touches;
 }
@@ -508,7 +508,7 @@ bool protocol_native::subscribe_account(const account_state& state) NOEXCEPT
             silent_subscribe_.store(true, relaxed);
     }
 
-    address_subscribe_.store(media_type::application_json, relaxed);
+    address_subscribe_.store(true, relaxed);
     return true;
 }
 
@@ -542,11 +542,8 @@ void protocol_native::do_settled() NOEXCEPT
         if (!state.unconfirmed.empty())
             update_account(name, {});
 
-    if (address_subscribe_.load(relaxed) != media_type::application_json)
-        return;
-
     for (const auto& [key, state]: address_subscriptions_)
-        if (state.unconfirmed)
+        if (state.unconfirmed && state.media == media_type::application_json)
             update_address(key);
 }
 

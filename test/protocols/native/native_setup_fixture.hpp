@@ -375,6 +375,7 @@ struct native_stratum_sl_setup_fixture
             return test::setup_ten_block_store(query);
         }, [](server::configuration& config)
         {
+            config.network.enable_relay = true;
             config.server.stratum_sl.connections = 1;
             config.server.stratum_sl.graffiti_budget = 16;
             config.server.stratum_sl.miner_outputs = 1;

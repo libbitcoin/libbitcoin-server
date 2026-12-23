@@ -369,6 +369,7 @@ private:
     struct address_subscription
     {
         uint64_t id{};
+        media_type media{ media_type::unknown };
         bool turbo{};
         database::outpoints outpoints{};
         bool unconfirmed{};
@@ -673,7 +674,7 @@ private:
 
     std::atomic_bool output_subscribe_{};
 
-    std::atomic<media_type> address_subscribe_{ media_type::unknown };
+    std::atomic_bool address_subscribe_{};
     std::atomic_bool silent_subscribe_{};
     std::atomic_bool silent_queued_{};
 
