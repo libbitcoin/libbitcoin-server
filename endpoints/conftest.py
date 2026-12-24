@@ -415,6 +415,15 @@ def pytest_addoption(parser):
         help="Port for the zmq publisher (default: 28332)"
     )
 
+    # Faucet options
+    parser.addoption(
+        "--faucet-wallet",
+        action="store",
+        default=None,
+        help="URL of a bitcoind wallet (JSON-RPC, regtest) that is a peer of "
+             "the server, which funds the faucet and confirms its payments"
+    )
+
     # General options
     parser.addoption(
         "--timeout",
@@ -831,4 +840,13 @@ def zmq_config(request):
         "port": int(request.config.getoption("--zmq-port")),
         "timeout": float(request.config.getoption("--timeout")),
         "subscription_timeout": float(request.config.getoption("--subscription-timeout"))
+    }
+
+
+@pytest.fixture(scope="session")
+def faucet_config(request):
+    """Configuration for faucet tests."""
+    return {
+        "wallet": request.config.getoption("--faucet-wallet"),
+        "timeout": float(request.config.getoption("--timeout"))
     }
