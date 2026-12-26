@@ -1010,4 +1010,13 @@ BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__pruned_verbose__daemon_e
     BC_REQUIRE_EQUAL(response.at("error").as_object().at("code").as_int64(), code{ server::error::electrum::daemon_error }.value());
 }
 
+BC_AUTO_TEST_CASE(electrum__blockchain_transaction_get__pruned__pruned_message)
+{
+    BC_REQUIRE(handshake(electrum::version::v1_0));
+
+    const auto txid = system::encode_hash(test::pruned_block10.transactions_ptr()->back()->hash(false));
+    const auto response = get(R"({"id":79,"method":"blockchain.transaction.get","params":[")" + txid + R"(",false]})" "\n");
+    BC_REQUIRE_EQUAL(response.at("error").as_object().at("message").as_string(), "Transaction not available (pruned data)");
+}
+
 BC_AUTO_TEST_SUITE_END()

@@ -808,7 +808,8 @@ void protocol_bitcoind_rest::handle_get_chain_information(const code& ec,
         return;
     }
 
-    send_json(object
+    const auto pruned = node_settings().limited_blocks;
+    object out
     {
         { "chain", chain_name(system_settings()) },
         { "blocks", blocks },
@@ -818,8 +819,13 @@ void protocol_bitcoind_rest::handle_get_chain_information(const code& ec,
         { "difficulty", header->difficulty() },
         { "time", header->timestamp() },
         { "mediantime", median_time(query, system_settings(), link) },
-        { "pruned", node_settings().limited_blocks }
-    });
+        { "pruned", pruned }
+    };
+
+    if (pruned)
+        out["pruneheight"] = prune_height(get_pruned_height());
+
+    send_json(std::move(out));
 }
 
 // bitcoind's bip64 form: dummy version, height, output.

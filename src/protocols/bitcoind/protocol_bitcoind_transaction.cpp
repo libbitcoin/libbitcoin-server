@@ -275,8 +275,14 @@ void protocol_bitcoind_transaction::handle_get_raw_transaction(const code& ec,
     constexpr auto witness = true;
     const auto& query = archive();
     const auto link = query.to_tx(hash);
+    if (query.is_pruned_tx(link))
+    {
+        send_error_message(error::bitcoind::invalid_address_or_key, tx_pruned);
+        return;
+    }
+
     size_t size{};
-    if (query.is_pruned_tx(link) || !query.get_tx_size(size, link, witness))
+    if (!query.get_tx_size(size, link, witness))
     {
         send_error(error::bitcoind::invalid_address_or_key, txid);
         return;

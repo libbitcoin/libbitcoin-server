@@ -52,6 +52,13 @@ BC_AUTO_TEST_CASE(bitcoind_rest__chaininfo_json__main_nine)
     BC_REQUIRE_EQUAL(as_text(result.at("bestblockhash")), block9);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rest__chaininfo_json__not_pruned__no_pruneheight)
+{
+    const auto result = rest_json("/rest/chaininfo.json");
+    BC_REQUIRE(!result.at("pruned").as_bool());
+    BC_REQUIRE(!result.as_object().contains("pruneheight"));
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rest__deploymentinfo_json__top__height_nine)
 {
     const auto result = rest_json("/rest/deploymentinfo.json");
@@ -861,6 +868,13 @@ BC_AUTO_TEST_CASE(bitcoind_rest__chaininfo__rpc_scoped_credential__forbidden)
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(bitcoind_rest_pruned_tests, bitcoind_pruned_setup_fixture)
+
+BC_AUTO_TEST_CASE(bitcoind_rest__chaininfo_json__pruned__first_unpruned_height)
+{
+    const auto result = rest_json("/rest/chaininfo.json");
+    BC_REQUIRE(result.at("pruned").as_bool());
+    BC_REQUIRE_EQUAL(result.at("pruneheight").as_int64(), 11);
+}
 
 BC_AUTO_TEST_CASE(bitcoind_rest__block_bin__pruned__not_found)
 {
