@@ -135,6 +135,8 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_template_txs_details, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_template_subscribe, _1, _2, _3, _4, _5);
     SUBSCRIBE_NATIVE(handle_get_fees, _1, _2, _3, _4);
+    SUBSCRIBE_NATIVE(handle_get_fees_recommended, _1, _2, _3, _4);
+    SUBSCRIBE_NATIVE(handle_get_retarget, _1, _2, _3, _4);
 
     // Header methods.
     SUBSCRIBE_NATIVE(handle_get_headers, _1, _2, _3, _4);

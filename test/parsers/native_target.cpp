@@ -2206,9 +2206,63 @@ BC_AUTO_TEST_CASE(parsers__native_target__fees_valid__expected)
     BC_REQUIRE_EQUAL(version, 42u);
 }
 
-BC_AUTO_TEST_CASE(parsers__native_target__fees_extra_segment__extra_segment)
+BC_AUTO_TEST_CASE(parsers__native_target__fees_invalid_component__invalid_component)
 {
     const std::string path = "/v3/fees/extra";
+    request_t out{};
+    BC_REQUIRE_EQUAL(native_target(out, path), server::error::invalid_component);
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__fees_recommended_valid__expected)
+{
+    const std::string path = "/v42/fees/recommended";
+
+    request_t request{};
+    BC_REQUIRE(!native_target(request, path));
+    BC_REQUIRE_EQUAL(request.method, "fees_recommended");
+    BC_REQUIRE(request.params.has_value());
+
+    const auto& params = request.params.value();
+    BC_REQUIRE(std::holds_alternative<object_t>(params));
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(object.size(), 1u);
+
+    const auto version = std::get<uint8_t>(object.at("version").value());
+    BC_REQUIRE_EQUAL(version, 42u);
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__fees_recommended_extra_segment__extra_segment)
+{
+    const std::string path = "/v3/fees/recommended/extra";
+    request_t out{};
+    BC_REQUIRE_EQUAL(native_target(out, path), server::error::extra_segment);
+}
+
+// retarget
+
+BC_AUTO_TEST_CASE(parsers__native_target__retarget_valid__expected)
+{
+    const std::string path = "/v42/retarget";
+
+    request_t request{};
+    BC_REQUIRE(!native_target(request, path));
+    BC_REQUIRE_EQUAL(request.method, "retarget");
+    BC_REQUIRE(request.params.has_value());
+
+    const auto& params = request.params.value();
+    BC_REQUIRE(std::holds_alternative<object_t>(params));
+
+    const auto& object = std::get<object_t>(request.params.value());
+    BC_REQUIRE_EQUAL(object.size(), 1u);
+
+    const auto version = std::get<uint8_t>(object.at("version").value());
+    BC_REQUIRE_EQUAL(version, 42u);
+}
+
+BC_AUTO_TEST_CASE(parsers__native_target__retarget_extra_segment__extra_segment)
+{
+    const std::string path = "/v3/retarget/extra";
     request_t out{};
     BC_REQUIRE_EQUAL(native_target(out, path), server::error::extra_segment);
 }

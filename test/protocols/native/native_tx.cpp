@@ -333,6 +333,75 @@ BC_AUTO_TEST_CASE(native__fees__data__not_acceptable)
     BC_REQUIRE_EQUAL(get_status("/v1/fees?format=data"), http::status::not_acceptable);
 }
 
+BC_AUTO_TEST_CASE(native__fees_recommended__relay_disabled__not_implemented)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/fees/recommended?format=json"), status::not_implemented);
+}
+
+BC_AUTO_TEST_CASE(native__fees_recommended__text__not_acceptable)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/fees/recommended?format=text"), http::status::not_acceptable);
+}
+
+// retarget
+// ----------------------------------------------------------------------------
+
+BC_AUTO_TEST_CASE(native__retarget__ten_blocks__expected)
+{
+    const auto response = get_json("/v1/retarget?format=json");
+    BC_REQUIRE(response.is_object());
+
+    const auto& object = response.as_object();
+    BC_REQUIRE_EQUAL(object.size(), 13u);
+    BC_REQUIRE_EQUAL(object.at("height").as_int64(), 9);
+    BC_REQUIRE_EQUAL(object.at("interval").as_int64(), 2016);
+    BC_REQUIRE_EQUAL(object.at("next").as_int64(), 2016);
+    BC_REQUIRE_EQUAL(object.at("remaining").as_int64(), 2007);
+    BC_REQUIRE_EQUAL(object.at("progress").as_double(), 9.0 * 100.0 / 2016.0);
+    BC_REQUIRE_EQUAL(object.at("change").as_double(), -75.0);
+    BC_REQUIRE_EQUAL(object.at("previous").as_double(), 0.0);
+    BC_REQUIRE_EQUAL(object.at("start").as_int64(), 1231006505);
+    BC_REQUIRE_EQUAL(object.at("offset").as_double(), 0.0);
+}
+
+BC_AUTO_TEST_CASE(native__get_retarget_state__top__success_expected)
+{
+    retarget_state state{};
+    BC_REQUIRE(!get_retarget_state(state, query_, config_.bitcoin, 9));
+    BC_REQUIRE_EQUAL(state.height, 9u);
+    BC_REQUIRE_EQUAL(state.start, 1231006505u);
+    BC_REQUIRE_EQUAL(state.window, 0u);
+    BC_REQUIRE_EQUAL(state.top, test::block9.header().timestamp());
+    BC_REQUIRE_EQUAL(state.previous, 0.0);
+}
+
+BC_AUTO_TEST_CASE(native__get_retarget_state__above_top__not_found)
+{
+    retarget_state state{};
+    BC_REQUIRE_EQUAL(get_retarget_state(state, query_, config_.bitcoin, 10), database::error::not_found);
+}
+
+BC_AUTO_TEST_CASE(native__retarget__not_difficult__capped_average_offset)
+{
+    config_.bitcoin.forks.difficult = false;
+
+    const auto response = get_json("/v1/retarget?format=json");
+    BC_REQUIRE(response.is_object());
+    BC_REQUIRE_EQUAL(response.as_object().at("average").as_double(), 1'200.0);
+    BC_REQUIRE_EQUAL(response.as_object().at("offset").as_double(), -1'200.0);
+}
+
+BC_AUTO_TEST_CASE(native__retarget__retarget_disabled__not_implemented)
+{
+    config_.bitcoin.forks.retarget = false;
+    BC_REQUIRE_EQUAL(get_status("/v1/retarget?format=json"), status::not_implemented);
+}
+
+BC_AUTO_TEST_CASE(native__retarget__text__not_acceptable)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/retarget?format=text"), http::status::not_acceptable);
+}
+
 // template
 // ----------------------------------------------------------------------------
 
@@ -371,6 +440,11 @@ BC_AUTO_TEST_CASE(native__ws_fees__closed_pool__service_unavailable)
     BC_REQUIRE(ws_get_text("/v1/fees").starts_with("Service Unavailable"));
 }
 
+BC_AUTO_TEST_CASE(native__fees_recommended__closed_pool__service_unavailable)
+{
+    BC_REQUIRE_EQUAL(get_status("/v1/fees/recommended?format=json"), status::service_unavailable);
+}
+
 BC_AUTO_TEST_CASE(native__template__closed_pool__service_unavailable)
 {
     BC_REQUIRE_EQUAL(get_status("/v1/template/10?format=json"), status::service_unavailable);
@@ -401,6 +475,22 @@ BC_AUTO_TEST_CASE(native__fees__empty_pool__zeros)
     BC_REQUIRE_EQUAL(estimates.at("basic").as_object().size(), 5u);
     BC_REQUIRE(estimates.at("economical").as_object().contains("1"));
     BC_REQUIRE(estimates.at("economical").as_object().contains("144"));
+}
+
+BC_AUTO_TEST_CASE(native__fees_recommended__empty_pool__minimum)
+{
+    config_.node.pool.minimum_fee_rate = 0.0000152587890625;
+
+    const auto response = get_json("/v1/fees/recommended?format=json");
+    BC_REQUIRE(response.is_object());
+
+    const auto& object = response.as_object();
+    BC_REQUIRE_EQUAL(object.size(), 5u);
+    BC_REQUIRE_EQUAL(object.at("fastest").as_double(), 1'526.0 / 1'000.0);
+    BC_REQUIRE_EQUAL(object.at("half_hour").as_double(), 1'526.0 / 1'000.0);
+    BC_REQUIRE_EQUAL(object.at("hour").as_double(), 1'526.0 / 1'000.0);
+    BC_REQUIRE_EQUAL(object.at("economy").as_double(), 1'526.0 / 1'000.0);
+    BC_REQUIRE_EQUAL(object.at("minimum").as_double(), 1'526.0 / 1'000.0);
 }
 
 BC_AUTO_TEST_CASE(native__ws_fees__empty_pool__json)
@@ -811,6 +901,195 @@ BC_AUTO_TEST_CASE(native__tx__pruned_header__ok)
 BC_AUTO_TEST_CASE(native__tx__pruned_coinbase_data__ok)
 {
     BC_REQUIRE_EQUAL(get_status("/v1/tx/" + coinbase1_hash + "?format=data"), http::status::ok);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// to_recommended_fees
+
+BC_AUTO_TEST_SUITE(native_recommended_tests)
+
+using take_t = system::pool::algorithm::take_t;
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__no_blocks__ceilinged_minimum)
+{
+    const auto fees = to_recommended_fees({}, 100, 1'000);
+    BC_REQUIRE_EQUAL(fees.fastest, 1'000u);
+    BC_REQUIRE_EQUAL(fees.half_hour, 1'000u);
+    BC_REQUIRE_EQUAL(fees.hour, 1'000u);
+    BC_REQUIRE_EQUAL(fees.economy, 1'000u);
+    BC_REQUIRE_EQUAL(fees.minimum, 1'000u);
+}
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__no_blocks_unit_increment__minimum)
+{
+    const auto fees = to_recommended_fees({}, 100, 1);
+    BC_REQUIRE_EQUAL(fees.fastest, 100u);
+    BC_REQUIRE_EQUAL(fees.minimum, 100u);
+}
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__half_block__minimum)
+{
+    const node::pool_blocks blocks{ { take_t{ 50'000, 2'000'000 } } };
+    const auto fees = to_recommended_fees(blocks, 100, 1);
+    BC_REQUIRE_EQUAL(fees.fastest, 100u);
+}
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__median_below_minimum__minimum)
+{
+    const node::pool_blocks blocks{ { take_t{ 50, 4'000'000 } } };
+    const auto fees = to_recommended_fees(blocks, 100, 1);
+    BC_REQUIRE_EQUAL(fees.fastest, 100u);
+}
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__full_blocks__means_of_medians)
+{
+    const node::pool_blocks blocks
+    {
+        { take_t{ 10'000, 4'000'000 } },
+        { take_t{ 5'000, 4'000'000 } },
+        { take_t{ 2'000, 4'000'000 } },
+        { take_t{ 1'000, 4'000'000 } }
+    };
+
+    const auto fees = to_recommended_fees(blocks, 100, 1'000);
+    BC_REQUIRE_EQUAL(fees.fastest, 10'000u);
+    BC_REQUIRE_EQUAL(fees.half_hour, 8'000u);
+    BC_REQUIRE_EQUAL(fees.hour, 5'000u);
+    BC_REQUIRE_EQUAL(fees.economy, 2'000u);
+    BC_REQUIRE_EQUAL(fees.minimum, 1'000u);
+}
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__partial_last_block__discounted)
+{
+    const node::pool_blocks blocks{ { take_t{ 4'000, 3'000'000 } } };
+    const auto fees = to_recommended_fees(blocks, 100, 1'000);
+    BC_REQUIRE_EQUAL(fees.fastest, 2'000u);
+    BC_REQUIRE_EQUAL(fees.half_hour, 1'000u);
+    BC_REQUIRE_EQUAL(fees.hour, 1'000u);
+    BC_REQUIRE_EQUAL(fees.economy, 1'000u);
+}
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__weighted_median__heaviest_rate)
+{
+    const node::pool_blocks blocks
+    {
+        { take_t{ 9'000, 1'000'000 }, take_t{ 1'000, 3'000'000 } }
+    };
+
+    const auto fees = to_recommended_fees(blocks, 100, 1);
+    BC_REQUIRE_EQUAL(fees.fastest, 1'000u);
+}
+
+BC_AUTO_TEST_CASE(native__to_recommended_fees__rising_rates__not_rising_by_priority)
+{
+    const node::pool_blocks blocks
+    {
+        { take_t{ 2'000, 4'000'000 } },
+        { take_t{ 6'000, 4'000'000 } }
+    };
+
+    const auto fees = to_recommended_fees(blocks, 100, 1'000);
+    BC_REQUIRE_EQUAL(fees.fastest, 4'000u);
+    BC_REQUIRE_EQUAL(fees.half_hour, 4'000u);
+    BC_REQUIRE_EQUAL(fees.hour, 1'000u);
+    BC_REQUIRE_EQUAL(fees.economy, 1'000u);
+}
+
+BC_AUTO_TEST_SUITE_END()
+
+// to_retarget_estimate
+
+BC_AUTO_TEST_SUITE(native_retarget_tests)
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__window_on_schedule__unchanged_spacing)
+{
+    const system::settings settings{ system::chain::selection::mainnet };
+    const retarget_state state{ .height = 20'260, .start = 1'000'000, .window = 758'200, .top = 1'059'400 };
+    const auto retarget = to_retarget_estimate(state, settings, 1'060'000);
+    BC_REQUIRE_EQUAL(retarget.height, 20'260u);
+    BC_REQUIRE_EQUAL(retarget.next, 22'176u);
+    BC_REQUIRE_EQUAL(retarget.remaining, 1'916u);
+    BC_REQUIRE_EQUAL(retarget.progress, 100.0 * 100.0 / 2016.0);
+    BC_REQUIRE_EQUAL(retarget.expected, 100.0);
+    BC_REQUIRE_EQUAL(retarget.average, 600.0);
+    BC_REQUIRE_EQUAL(retarget.adjusted, 600.0);
+    BC_REQUIRE_EQUAL(retarget.change, (600.0 / (301'800.0 / 504.0) - 1.0) * 100.0);
+    BC_REQUIRE_EQUAL(retarget.offset, 0.0);
+}
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__window_previous_change__scaled_prior)
+{
+    const system::settings settings{ system::chain::selection::mainnet };
+    const retarget_state state{ .height = 20'260, .start = 1'000'000, .window = 758'200, .previous = 10.0 };
+    const auto retarget = to_retarget_estimate(state, settings, 1'060'000);
+    const auto span = 60'000.0 + 241'800.0 * (1.0 + 10.0 / 100.0);
+    BC_REQUIRE_EQUAL(retarget.previous, 10.0);
+    BC_REQUIRE_EQUAL(retarget.adjusted, span / 503.0);
+    BC_REQUIRE_EQUAL(retarget.change, (600.0 / (span / 504.0) - 1.0) * 100.0);
+}
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__past_window__period_average)
+{
+    const system::settings settings{ system::chain::selection::mainnet };
+    const retarget_state state{ .height = 21'160, .start = 1'000'000, .window = 1'300'000 };
+    const auto retarget = to_retarget_estimate(state, settings, 1'500'000);
+    BC_REQUIRE_EQUAL(retarget.remaining, 1'016u);
+    BC_REQUIRE_EQUAL(retarget.average, 500.0);
+    BC_REQUIRE_EQUAL(retarget.adjusted, 500.0);
+    BC_REQUIRE_EQUAL(retarget.change, (600.0 / (500'000.0 / 1001.0) - 1.0) * 100.0);
+}
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__last_block__top_timestamp)
+{
+    const system::settings settings{ system::chain::selection::mainnet };
+    const retarget_state state{ .height = 22'175, .start = 1'000'000, .window = 1'900'000, .top = 2'209'000 };
+    const auto retarget = to_retarget_estimate(state, settings, 3'000'000);
+    BC_REQUIRE_EQUAL(retarget.remaining, 1u);
+    BC_REQUIRE_EQUAL(retarget.average, 2'000'000.0 / 2015.0);
+    BC_REQUIRE_EQUAL(retarget.change, (600.0 / (1'209'000.0 / 2016.0) - 1.0) * 100.0);
+}
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__first_block_no_time__spacing_maximum_change)
+{
+    const system::settings settings{ system::chain::selection::mainnet };
+    const retarget_state state{ .height = 20'160, .start = 1'000'000, .top = 1'000'000 };
+    const auto retarget = to_retarget_estimate(state, settings, 1'000'000);
+    BC_REQUIRE_EQUAL(retarget.progress, 0.0);
+    BC_REQUIRE_EQUAL(retarget.remaining, 2'016u);
+    BC_REQUIRE_EQUAL(retarget.expected, 0.0);
+    BC_REQUIRE_EQUAL(retarget.average, 600.0);
+    BC_REQUIRE_EQUAL(retarget.change, 300.0);
+}
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__slow_period__minimum_change)
+{
+    const system::settings settings{ system::chain::selection::mainnet };
+    const retarget_state state{ .height = 9, .start = 1'000'000, .top = 1'000'000 };
+    const auto retarget = to_retarget_estimate(state, settings, 2'000'000'000);
+    BC_REQUIRE_EQUAL(retarget.change, -75.0);
+    BC_REQUIRE_EQUAL(retarget.offset, 0.0);
+}
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__not_difficult_recent_top__average_offset)
+{
+    system::settings settings{ system::chain::selection::mainnet };
+    settings.forks.difficult = false;
+    const retarget_state state{ .height = 9, .start = 1'000'000, .top = 1'005'000 };
+    const auto retarget = to_retarget_estimate(state, settings, 1'010'000);
+    BC_REQUIRE_EQUAL(retarget.average, 10'000.0 / 9.0);
+    BC_REQUIRE_EQUAL(retarget.offset, -1'200.0);
+}
+
+BC_AUTO_TEST_CASE(native__to_retarget_estimate__not_difficult_slow_period__capped_average)
+{
+    system::settings settings{ system::chain::selection::mainnet };
+    settings.forks.difficult = false;
+    const retarget_state state{ .height = 9, .start = 1'000'000, .top = 1'899'950 };
+    const auto retarget = to_retarget_estimate(state, settings, 1'900'000);
+    BC_REQUIRE_EQUAL(retarget.average, 1'200.0);
+    BC_REQUIRE_EQUAL(retarget.adjusted, 900'000.0 / 9.0);
+    BC_REQUIRE_EQUAL(retarget.offset, -50.0);
 }
 
 BC_AUTO_TEST_SUITE_END()

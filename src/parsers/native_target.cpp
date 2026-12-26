@@ -521,7 +521,22 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
     }
     else if (target == "fees")
     {
-        method = "fees";
+        if (segment == segments.size())
+        {
+            method = "fees";
+        }
+        else
+        {
+            const auto component = segments[segment++];
+            if (component == "recommended")
+                method = "fees_recommended";
+            else
+                return error::invalid_component;
+        }
+    }
+    else if (target == "retarget")
+    {
+        method = "retarget";
     }
     else if (target == "headers")
     {

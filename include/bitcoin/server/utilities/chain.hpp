@@ -54,6 +54,67 @@ BCS_API fee_summary to_fee_summary(database::fee_rates rates,
 BCS_API std::vector<fee_histogram> to_projection_histograms(
     const node::pool_blocks& blocks, size_t bin) NOEXCEPT;
 
+/// Recommended fee rates (satoshis per virtual kilobyte), by priority.
+struct recommended_fees
+{
+    uint64_t fastest{};
+    uint64_t half_hour{};
+    uint64_t hour{};
+    uint64_t economy{};
+    uint64_t minimum{};
+};
+
+/// The projected blocks read by to_recommended_fees.
+constexpr size_t recommended_blocks = 4;
+
+/// Rates for the first three projected blocks from their median rates, in
+/// multiples of increment, not below minimum and not rising as priority falls
+/// (mempool.space).
+BCS_API recommended_fees to_recommended_fees(const node::pool_blocks& blocks,
+    uint64_t minimum, uint64_t increment) NOEXCEPT;
+
+/// The confirmed chain as read by to_retarget_estimate.
+struct retarget_state
+{
+    /// Height of the confirmed top.
+    size_t height{};
+
+    /// Timestamps of the first block of the period, of the first block of
+    /// the sliding window (zero if below it), and of the top.
+    uint32_t start{};
+    uint32_t window{};
+    uint32_t top{};
+
+    /// Difficulty change at the first block of the period (percent).
+    double previous{};
+};
+
+/// The confirmed chain state at the height for a retarget estimate, not_found
+/// if a header of the period is not confirmed (the height is above the top).
+BCS_API code get_retarget_state(retarget_state& out, const node::query& query,
+    const system::settings& settings, size_t height) NOEXCEPT;
+
+/// Estimate of the next retarget, times in seconds.
+struct retarget_estimate
+{
+    size_t height{};
+    size_t next{};
+    size_t remaining{};
+    double progress{};
+    double change{};
+    double previous{};
+    double expected{};
+    double average{};
+    double adjusted{};
+    double offset{};
+};
+
+/// Progress and difficulty change of the retarget period at the time now,
+/// over a sliding window of a quarter period early in the period, the
+/// average not above the minimum difficulty spacing (mempool.space).
+BCS_API retarget_estimate to_retarget_estimate(const retarget_state& state,
+    const system::settings& settings, uint64_t now) NOEXCEPT;
+
 /// Fee histogram with bins growing by a tenth, partial omitted (electrumx).
 BCS_API fee_histogram to_compact_fee_histogram(
     const database::fee_rates& rates, size_t bin) NOEXCEPT;
