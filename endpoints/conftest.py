@@ -39,6 +39,21 @@ def pytest_addoption(parser):
         help="Port for esplora REST API (default: 3000)"
     )
 
+    # mempool.space options (an independent service on its own binding,
+    # serving the esplora interface plus the mempool.space methods).
+    parser.addoption(
+        "--mempool-space-host",
+        action="store",
+        default="localhost",
+        help="Host for the mempool.space interface (default: localhost)"
+    )
+    parser.addoption(
+        "--mempool-space-port",
+        action="store",
+        default="9280",
+        help="Port for the mempool.space interface (default: 9280)"
+    )
+
     # Admin web options
     parser.addoption(
         "--admin-host",
@@ -625,6 +640,18 @@ def esplora_config(request):
     """Configuration for esplora REST API tests."""
     host = request.config.getoption("--esplora-host")
     port = int(request.config.getoption("--esplora-port"))
+    return {
+        "host": host,
+        "port": port,
+        "base_url": f"http://{host}:{port}"
+    }
+
+
+@pytest.fixture(scope="session")
+def mempool_space_config(request):
+    """Configuration for mempool.space interface tests."""
+    host = request.config.getoption("--mempool-space-host")
+    port = int(request.config.getoption("--mempool-space-port"))
     return {
         "host": host,
         "port": port,

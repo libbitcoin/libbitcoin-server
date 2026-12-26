@@ -8,8 +8,9 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | Interface | Protocol | Test file | Tests |
 |-----------|----------|-----------|------:|
 | **Smoke** (any network) | HTTP pages, heights, node log | `test_smoke.py` | 10 |
-| **Native REST** | HTTP + JSON | `test_native.py` | 79 |
+| **Native REST** | HTTP + JSON | `test_native.py` | 87 |
 | **Esplora REST** | HTTP + JSON, websocket | `test_esplora.py` | 49 |
+| **mempool.space** | HTTP + JSON | `test_mempool_space.py` | 22 |
 | **bitcoind REST** | HTTP + JSON/hex/binary | `test_bitcoind_rest.py` | 15 |
 | **bitcoind RPC** | HTTP + JSON-RPC | `test_bitcoind_rpc.py` | 38 |
 | **btcd** | websocket/HTTP + JSON-RPC 1.0 | `test_btcd_rpc.py` | 43 |
@@ -58,6 +59,10 @@ connections = 32
 
 [esplora]
 bind = 127.0.0.1:3000
+connections = 32
+
+[mempool_space]
+bind = 127.0.0.1:9280
 connections = 32
 
 [bitcoind]
@@ -135,6 +140,7 @@ All options have localhost defaults.
 |--------|---------|-----|
 | `--native-host`, `--native-port` | localhost, 8181 | native REST |
 | `--esplora-host`, `--esplora-port` | localhost, 3000 | Esplora REST |
+| `--mempool-space-host`, `--mempool-space-port` | localhost, 9280 | mempool.space |
 | `--admin-host`, `--admin-port` | localhost, 8080 | admin pages |
 | `--web-channel` | none | an installed browser for the web page tests, e.g. `chrome` (default: playwright's chromium) |
 | `--bitcoind-rpc-host`, `--bitcoind-rpc-port` | localhost, 8332 | bitcoind JSON-RPC |
@@ -248,6 +254,20 @@ estimates, invalid targets, and the websocket interface.
 
 ```bash
 pytest test_esplora.py --esplora-port=3000
+```
+
+### test_mempool_space.py — mempool.space
+
+The mempool.space service, on its own binding: the Esplora interface plus
+`/v1/fees/recommended` and `/v1/difficulty-adjustment`, every target with or
+without a leading `/api`. Spot checks Esplora dispatch and that the Esplora
+service accepts neither `/api` nor the `/v1` methods, checks the fields,
+units and bounds of both methods, and compares the difficulty adjustment with
+the native `/v1/retarget`. The fee cases need an open pool
+(`requires_pool`). The suite skips when no mempool.space service is bound.
+
+```bash
+pytest test_mempool_space.py --mempool-space-port=9280 --esplora-port=3000
 ```
 
 ### test_web_*.py — Web pages

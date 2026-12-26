@@ -939,3 +939,78 @@ def template_summary_keys(native_config, height: int) -> set:
 def test_template_next_summary(native_config):
     """Test /v1/template/{height} of the next block is its summary"""
     assert template_summary_keys(native_config, confirmed_top(native_config) + 1) == {"height", "count", "virtual", "weight", "fees", "clusters"}
+
+
+# ═══════════════════════════════════════════════════════════════════════════════
+# RETARGET AND RECOMMENDED FEES
+# ═══════════════════════════════════════════════════════════════════════════════
+
+RETARGET_KEYS = {"height", "interval", "next", "remaining", "progress", "change", "previous", "start", "estimate", "expected", "average", "adjusted", "offset"}
+RECOMMENDED_KEYS = {"fastest", "half_hour", "hour", "economy", "minimum"}
+
+
+def get_retarget(native_config) -> dict:
+    """The retarget estimate."""
+    url = f"{native_config['base_url']}/retarget?format=json"
+    response = requests.get(url, timeout=TestConfig.DEFAULT_HTTP_TIMEOUT)
+    response.raise_for_status()
+    return response.json()
+
+
+def test_retarget_keys(native_config):
+    """Test /v1/retarget returns the retarget estimate"""
+    assert set(get_retarget(native_config)) == RETARGET_KEYS
+
+
+def test_retarget_heights(native_config):
+    """Test /v1/retarget next height is the period boundary above its height"""
+    retarget = get_retarget(native_config)
+    assert retarget["next"] % retarget["interval"] == 0
+    assert retarget["next"] == retarget["height"] + retarget["remaining"]
+    assert 0 < retarget["remaining"] <= retarget["interval"]
+
+
+def test_retarget_ranges(native_config):
+    """Test /v1/retarget progress and changes are percentages within the retarget bounds"""
+    retarget = get_retarget(native_config)
+    assert 0.0 <= retarget["progress"] < 100.0
+    assert -75.0 <= retarget["change"] <= 300.0
+    assert -75.0 <= retarget["previous"] <= 300.0
+
+
+def test_retarget_times(native_config):
+    """Test /v1/retarget times are unix seconds, the estimate after now"""
+    now = time.time()
+    retarget = get_retarget(native_config)
+    assert retarget["estimate"] >= int(now)
+    assert 0 < retarget["start"] <= now + 7200
+    assert retarget["average"] > 0
+    assert retarget["adjusted"] > 0
+    assert retarget["offset"] <= 0
+
+
+def test_retarget_text_not_acceptable(native_config):
+    """Test /v1/retarget is json only"""
+    url = f"{native_config['base_url']}/retarget?format=text"
+    assert requests.get(url, timeout=TestConfig.DEFAULT_HTTP_TIMEOUT).status_code == 406
+
+
+@pytest.mark.requires_pool
+def test_fees_recommended_keys(native_config):
+    """Test /v1/fees/recommended returns the recommended rates"""
+    assert set(get_json(native_config["base_url"], "fees/recommended")) == RECOMMENDED_KEYS
+
+
+@pytest.mark.requires_pool
+def test_fees_recommended_ordered(native_config):
+    """Test /v1/fees/recommended rates are ordered from fastest down to the minimum"""
+    fees = get_json(native_config["base_url"], "fees/recommended")
+    rates = [fees[key] for key in ("fastest", "half_hour", "hour", "economy", "minimum")]
+    assert rates == sorted(rates, reverse=True)
+    assert rates[-1] > 0
+
+
+def test_fees_recommended_text_not_acceptable(native_config):
+    """Test /v1/fees/recommended is json only"""
+    url = f"{native_config['base_url']}/fees/recommended?format=text"
+    assert requests.get(url, timeout=TestConfig.DEFAULT_HTTP_TIMEOUT).status_code == 406
