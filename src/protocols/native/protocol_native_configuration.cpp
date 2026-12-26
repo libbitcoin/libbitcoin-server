@@ -91,6 +91,7 @@ void protocol_native::handle_get_configuration(const code& ec,
     advertise("electrum", services.electrum, {});
     advertise("sparrow", services.sparrow, {});
     advertise("esplora", services.esplora, {});
+    advertise("mempool_space", services.mempool_space, {});
     advertise("stratum_v1", services.stratum_v1, mining(services.stratum_v1));
     advertise("stratum_v2", services.stratum_v2, mining(services.stratum_v2));
     auto local = mining(services.stratum_sl);

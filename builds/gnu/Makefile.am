@@ -76,6 +76,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/parsers/btcd_filter.cpp \
     ${srcdir}/../../src/parsers/electrum_request.cpp \
     ${srcdir}/../../src/parsers/esplora_target.cpp \
+    ${srcdir}/../../src/parsers/mempool_space_target.cpp \
     ${srcdir}/../../src/parsers/native_query.cpp \
     ${srcdir}/../../src/parsers/native_target.cpp \
     ${srcdir}/../../src/protocols/protocol.cpp \
@@ -123,6 +124,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/esplora/protocol_esplora_block.cpp \
     ${srcdir}/../../src/protocols/esplora/protocol_esplora_mempool.cpp \
     ${srcdir}/../../src/protocols/esplora/protocol_esplora_transaction.cpp \
+    ${srcdir}/../../src/protocols/mempool_space/protocol_mempool_space.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_account.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_address.cpp \
@@ -260,6 +262,7 @@ include_bitcoin_server_interfaces_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/interfaces/electrum.hpp \
     ${srcdir}/../../include/bitcoin/server/interfaces/esplora.hpp \
     ${srcdir}/../../include/bitcoin/server/interfaces/interfaces.hpp \
+    ${srcdir}/../../include/bitcoin/server/interfaces/mempool_space.hpp \
     ${srcdir}/../../include/bitcoin/server/interfaces/native.hpp \
     ${srcdir}/../../include/bitcoin/server/interfaces/sparrow.hpp \
     ${srcdir}/../../include/bitcoin/server/interfaces/stratum_v1.hpp \
@@ -279,6 +282,7 @@ include_bitcoin_server_parsers_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/parsers/btcd_filter.hpp \
     ${srcdir}/../../include/bitcoin/server/parsers/electrum_request.hpp \
     ${srcdir}/../../include/bitcoin/server/parsers/esplora_target.hpp \
+    ${srcdir}/../../include/bitcoin/server/parsers/mempool_space_target.hpp \
     ${srcdir}/../../include/bitcoin/server/parsers/native_query.hpp \
     ${srcdir}/../../include/bitcoin/server/parsers/native_target.hpp \
     ${srcdir}/../../include/bitcoin/server/parsers/parsers.hpp
@@ -316,6 +320,7 @@ include_bitcoin_server_protocols_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_esplora.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_html.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_http.hpp \
+    ${srcdir}/../../include/bitcoin/server/protocols/protocol_mempool_space.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_mining.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_native.hpp \
     ${srcdir}/../../include/bitcoin/server/protocols/protocol_rpc.hpp \
@@ -411,6 +416,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/parsers/bitcoind_query.cpp \
     ${srcdir}/../../test/parsers/bitcoind_target.cpp \
     ${srcdir}/../../test/parsers/esplora_target.cpp \
+    ${srcdir}/../../test/parsers/mempool_space_target.cpp \
     ${srcdir}/../../test/parsers/native_query.cpp \
     ${srcdir}/../../test/parsers/native_target.cpp \
     ${srcdir}/../../test/protocols/admin/admin_diagnostics.cpp \
@@ -443,6 +449,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/esplora/esplora_websocket.cpp \
     ${srcdir}/../../test/protocols/fixture/rpc_client.cpp \
     ${srcdir}/../../test/protocols/fixture/rpc_setup_fixture.cpp \
+    ${srcdir}/../../test/protocols/mempool_space/mempool_space.cpp \
     ${srcdir}/../../test/protocols/native/native_account.cpp \
     ${srcdir}/../../test/protocols/native/native_address.cpp \
     ${srcdir}/../../test/protocols/native/native_block.cpp \

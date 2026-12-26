@@ -51,6 +51,11 @@ static void collect_services(metric_families& out,
         std::tuple{ service::esplora, "esplora", settings.esplora.connections },
         std::tuple
         {
+            service::mempool_space, "mempool_space",
+            settings.mempool_space.connections
+        },
+        std::tuple
+        {
             service::stratum_v1, "stratum_v1", settings.stratum_v1.connections
         },
         std::tuple

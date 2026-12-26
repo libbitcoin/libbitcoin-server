@@ -826,6 +826,8 @@ static const std::string browser
     "allow_opaque_origin = true\n"
     "[sparrow]\n" "host = localhost\n" "origin = example.com\n"
     "allow_opaque_origin = true\n"
+    "[mempool_space]\n" "host = localhost\n" "origin = example.com\n"
+    "allow_opaque_origin = true\n"
     "[stratum_v1]\n" "host = localhost\n" "origin = example.com\n"
     "allow_opaque_origin = true\n"
     "[stratum_v2]\n" "host = localhost\n" "origin = example.com\n"
@@ -847,6 +849,9 @@ BC_AUTO_TEST_CASE(parser__parse__browser_policy__expected)
     BC_REQUIRE_EQUAL(services.sparrow.hosts.size(), 1u);
     BC_REQUIRE_EQUAL(services.sparrow.origins.size(), 1u);
     BC_REQUIRE(services.sparrow.allow_opaque_origin);
+    BC_REQUIRE_EQUAL(services.mempool_space.hosts.size(), 1u);
+    BC_REQUIRE_EQUAL(services.mempool_space.origins.size(), 1u);
+    BC_REQUIRE(services.mempool_space.allow_opaque_origin);
     BC_REQUIRE_EQUAL(services.stratum_v1.hosts.size(), 1u);
     BC_REQUIRE_EQUAL(services.stratum_v1.origins.size(), 1u);
     BC_REQUIRE(services.stratum_v1.allow_opaque_origin);

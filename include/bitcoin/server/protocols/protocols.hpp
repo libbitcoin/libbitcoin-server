@@ -44,6 +44,7 @@
 #include <bitcoin/server/protocols/protocol_electrum.hpp>
 #include <bitcoin/server/protocols/protocol_electrum_version.hpp>
 #include <bitcoin/server/protocols/protocol_esplora.hpp>
+#include <bitcoin/server/protocols/protocol_mempool_space.hpp>
 #include <bitcoin/server/protocols/protocol_native.hpp>
 #include <bitcoin/server/protocols/protocol_html.hpp>
 #include <bitcoin/server/protocols/protocol_http.hpp>
@@ -121,6 +122,7 @@ server::protocol → node::protocol
 ├── protocol_zmq                       → network::protocol_rpc<channel_zmq>
 └── protocol_http                      → network::protocol_http
     ├── protocol_esplora
+    │   └── protocol_mempool_space (+ dispatcher<mempool_space>)
     ├── protocol_html
     │   ├── protocol_accounting
     │   ├── protocol_admin

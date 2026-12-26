@@ -281,6 +281,21 @@ void server_node::start_esplora(const code& ec,
     }
 
     attach_esplora_session()->start(
+        std::bind(&server_node::start_mempool_space, this, _1, handler));
+}
+
+void server_node::start_mempool_space(const code& ec,
+    const result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (ec)
+    {
+        handler(ec);
+        return;
+    }
+
+    attach_mempool_space_session()->start(
         std::bind(&server_node::start_stratum_v1, this, _1, handler));
 }
 
@@ -422,6 +437,12 @@ session_esplora::ptr server_node::attach_esplora_session() NOEXCEPT
 {
     return net::attach<session_esplora>(*this, config_,
         config_.server.esplora, service::esplora);
+}
+
+session_mempool_space::ptr server_node::attach_mempool_space_session() NOEXCEPT
+{
+    return net::attach<session_mempool_space>(*this, config_,
+        config_.server.mempool_space, service::mempool_space);
 }
 
 session_stratum_v1::ptr server_node::attach_stratum_v1_session() NOEXCEPT

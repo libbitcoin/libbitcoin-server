@@ -133,6 +133,7 @@
     <ClCompile Include="..\..\..\..\src\parsers\btcd_filter.cpp" />
     <ClCompile Include="..\..\..\..\src\parsers\electrum_request.cpp" />
     <ClCompile Include="..\..\..\..\src\parsers\esplora_target.cpp" />
+    <ClCompile Include="..\..\..\..\src\parsers\mempool_space_target.cpp" />
     <ClCompile Include="..\..\..\..\src\parsers\native_query.cpp" />
     <ClCompile Include="..\..\..\..\src\parsers\native_target.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\accounting\protocol_accounting.cpp" />
@@ -176,6 +177,7 @@
     <ClCompile Include="..\..\..\..\src\protocols\esplora\protocol_esplora_block.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\esplora\protocol_esplora_mempool.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\esplora\protocol_esplora_transaction.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\mempool_space\protocol_mempool_space.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_account.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_address.cpp" />
@@ -266,6 +268,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\interfaces\electrum.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\interfaces\esplora.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\interfaces\interfaces.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\interfaces\mempool_space.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\interfaces\native.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\interfaces\sparrow.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\interfaces\stratum_v1.hpp" />
@@ -281,6 +284,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\btcd_filter.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\electrum_request.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\esplora_target.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\mempool_space_target.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\native_query.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\native_target.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\parsers\parsers.hpp" />
@@ -314,6 +318,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_esplora.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_html.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_http.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_mempool_space.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_mining.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_native.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\protocols\protocol_rpc.hpp" />

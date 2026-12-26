@@ -725,6 +725,20 @@ BC_AUTO_TEST_CASE(server__esplora_server__initialize_context_above_implemented__
     BC_REQUIRE(instance.initialize_context() == network::error::invalid_configuration);
 }
 
+BC_AUTO_TEST_CASE(server__mempool_space_server__defaults__expected)
+{
+    const server::settings::embedded_pages admin{};
+    const server::settings::embedded_pages native{};
+    const server::settings instance{ selection::none, native, admin };
+    const auto& server = instance.mempool_space;
+
+    BC_REQUIRE_EQUAL(server.name, "mempool_space");
+    BC_REQUIRE_EQUAL(server.maximum_history, 0u);
+    BC_REQUIRE(!server.conflicts);
+    BC_REQUIRE(database::pool_outcome{ server.balance } == database::pool_outcome::expected);
+    BC_REQUIRE_EQUAL(server.protocol_version, 30000u);
+}
+
 BC_AUTO_TEST_CASE(server__sparrow_server__defaults__expected)
 {
     const server::settings::embedded_pages admin{};
@@ -1008,6 +1022,8 @@ BC_AUTO_TEST_CASE(server__settings__initialize_mainnet__service_ports)
     BC_REQUIRE_EQUAL(instance.sparrow.safe_port, 8643u);
     BC_REQUIRE_EQUAL(instance.esplora.bind_port, 8780u);
     BC_REQUIRE_EQUAL(instance.esplora.safe_port, 8743u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.bind_port, 9280u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.safe_port, 9243u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.bind_port, 8880u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.safe_port, 8843u);
     BC_REQUIRE_EQUAL(instance.stratum_v2.bind_port, 8980u);
@@ -1031,6 +1047,7 @@ BC_AUTO_TEST_CASE(server__settings__mainnet__service_limits)
     BC_REQUIRE_EQUAL(instance.electrum.maximum_request, encoded);
     BC_REQUIRE_EQUAL(instance.sparrow.maximum_request, encoded);
     BC_REQUIRE_EQUAL(instance.esplora.maximum_request, encoded);
+    BC_REQUIRE_EQUAL(instance.mempool_space.maximum_request, encoded);
     BC_REQUIRE(instance.bitcoind.error_status);
     BC_REQUIRE(!instance.btcd.error_status);
 }
@@ -1057,6 +1074,8 @@ BC_AUTO_TEST_CASE(server__settings__initialize_testnet4__offset_ports_testnet_wa
     BC_REQUIRE_EQUAL(instance.sparrow.safe_port, 48643u);
     BC_REQUIRE_EQUAL(instance.esplora.bind_port, 48780u);
     BC_REQUIRE_EQUAL(instance.esplora.safe_port, 48743u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.bind_port, 49280u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.safe_port, 49243u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.bind_port, 48880u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.safe_port, 48843u);
     BC_REQUIRE_EQUAL(instance.stratum_v2.bind_port, 48980u);
@@ -1085,6 +1104,8 @@ BC_AUTO_TEST_CASE(server__settings__initialize_testnet5__offset_ports_testnet_wa
     BC_REQUIRE_EQUAL(instance.sparrow.safe_port, 58643u);
     BC_REQUIRE_EQUAL(instance.esplora.bind_port, 58780u);
     BC_REQUIRE_EQUAL(instance.esplora.safe_port, 58743u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.bind_port, 59280u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.safe_port, 59243u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.bind_port, 58880u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.safe_port, 58843u);
     BC_REQUIRE_EQUAL(instance.stratum_v2.bind_port, 58980u);
@@ -1113,6 +1134,8 @@ BC_AUTO_TEST_CASE(server__settings__initialize_regtest_network__offset_ports)
     BC_REQUIRE_EQUAL(instance.sparrow.safe_port, 28643u);
     BC_REQUIRE_EQUAL(instance.esplora.bind_port, 28780u);
     BC_REQUIRE_EQUAL(instance.esplora.safe_port, 28743u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.bind_port, 29280u);
+    BC_REQUIRE_EQUAL(instance.mempool_space.safe_port, 29243u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.bind_port, 28880u);
     BC_REQUIRE_EQUAL(instance.stratum_v1.safe_port, 28843u);
     BC_REQUIRE_EQUAL(instance.stratum_v2.bind_port, 28980u);

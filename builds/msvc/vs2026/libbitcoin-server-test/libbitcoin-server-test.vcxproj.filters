@@ -40,35 +40,38 @@
     <Filter Include="src\protocols\fixture">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-00000000000A}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\native">
+    <Filter Include="src\protocols\mempool_space">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-00000000000B}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\sparrow">
+    <Filter Include="src\protocols\native">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-00000000000C}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\statsd">
+    <Filter Include="src\protocols\sparrow">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-00000000000D}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\stratum_sl">
+    <Filter Include="src\protocols\statsd">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-00000000000E}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\stratum_v1">
+    <Filter Include="src\protocols\stratum_sl">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-00000000000F}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\stratum_v2">
+    <Filter Include="src\protocols\stratum_v1">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-000000000001}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\protocols\zmq">
+    <Filter Include="src\protocols\stratum_v2">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-000000000002}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\pyzmq">
+    <Filter Include="src\protocols\zmq">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-000000000003}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\serializers">
+    <Filter Include="src\pyzmq">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-000000000004}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\utilities">
+    <Filter Include="src\serializers">
       <UniqueIdentifier>{66A0E586-2E3A-448F-0000-000000000005}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\utilities">
+      <UniqueIdentifier>{66A0E586-2E3A-448F-0000-000000000006}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -106,6 +109,9 @@
       <Filter>src\parsers</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\parsers\esplora_target.cpp">
+      <Filter>src\parsers</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\test\parsers\mempool_space_target.cpp">
       <Filter>src\parsers</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\parsers\native_query.cpp">
@@ -203,6 +209,9 @@
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\fixture\rpc_setup_fixture.cpp">
       <Filter>src\protocols\fixture</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\..\test\protocols\mempool_space\mempool_space.cpp">
+      <Filter>src\protocols\mempool_space</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\..\test\protocols\native\native_account.cpp">
       <Filter>src\protocols\native</Filter>
@@ -334,6 +343,9 @@
     </ClInclude>
     <ClInclude Include="..\..\..\..\test\protocols\fixture\rpc_setup_fixture.hpp">
       <Filter>src\protocols\fixture</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\..\test\protocols\mempool_space\mempool_space_setup_fixture.hpp">
+      <Filter>src\protocols\mempool_space</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\..\test\protocols\native\native_setup_fixture.hpp">
       <Filter>src\protocols\native</Filter>

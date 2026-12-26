@@ -260,6 +260,7 @@ void parser::select_paths() NOEXCEPT
     secured(configured.server.electrum);
     secured(configured.server.sparrow);
     secured(configured.server.esplora);
+    secured(configured.server.mempool_space);
     secured(configured.server.stratum_v1);
     secured(configured.server.stratum_v2);
     secured(configured.server.stratum_sl);
@@ -2773,6 +2774,148 @@ options_metadata parser::load_settings() THROWS
     (
         "esplora.compression",
         setting<bool>(&configured.server.esplora.compression),
+        "Compress response bodies as accepted by the request (gzip, deflate), defaults to {}."
+    )
+    /* [mempool_space] */
+    (
+        "mempool_space.bind",
+        setting<network::config::authorities>(&configured.server.mempool_space.binds),
+        "IP address to bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "mempool_space.safe",
+        setting<network::config::authorities>(&configured.server.mempool_space.safes),
+        "IP address to secure bind, multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "mempool_space.cert_auth",
+        setting<config::path>(&configured.server.mempool_space.cert_auth),
+        "The trusted client certificate directory (*.PEM), enables client authentication."
+    )
+    (
+        "mempool_space.cert_path",
+        setting<config::path>(&configured.server.mempool_space.cert_path),
+        "The path to the server certificate file (.PEM), defaults to {}."
+    )
+    (
+        "mempool_space.key_path",
+        setting<config::path>(&configured.server.mempool_space.key_path),
+        "The path to the server private key file (.PEM), defaults to {}."
+    )
+    (
+        "mempool_space.key_pass",
+        secret<std::string>(&configured.server.mempool_space.key_pass),
+        "The password to decrypt the server private key file (.PEM), optional."
+    )
+    (
+        "mempool_space.advertise",
+        setting<system::config::urls>(&configured.server.mempool_space.advertise),
+        "The public [http|https://]host[:port] url, ws on its port, multiple allowed, defaults to {} (none)."
+    )
+    (
+        "mempool_space.credential",
+        secret<network::config::credentials>(&configured.server.mempool_space.credentials),
+        "The 'username:password[:method,...]' authorization (not secure), multiple allowed."
+    )
+    (
+        "mempool_space.authorize_timeout_seconds",
+        setting<uint32_t>(&configured.server.mempool_space.authorize_timeout_seconds),
+        "The seconds to authorize a connection if required, defaults to {} (0 is unlimited)."
+    )
+    (
+        "mempool_space.address_connections",
+        setting<uint16_t>(&configured.server.mempool_space.address_connections),
+        "The maximum number of connections per address, defaults to {} (unlimited)."
+    )
+    (
+        "mempool_space.connections",
+        setting<uint16_t>(&configured.server.mempool_space.connections),
+        "The required maximum number of connections, defaults to {}."
+    )
+    (
+        "mempool_space.rate_limit",
+        setting<uint32_t>(&configured.server.mempool_space.rate_limit),
+        "The send rate limit in bytes per second, defaults to {} (network controls)."
+    )
+    (
+        "mempool_space.connect_timeout_seconds",
+        setting<uint32_t>(&configured.server.mempool_space.connect_timeout_seconds),
+        "The time limit for connection establishment, defaults to {} (network controls)."
+    )
+    (
+        "mempool_space.inactivity_minutes",
+        setting<uint32_t>(&configured.server.mempool_space.inactivity_minutes),
+        "The idle timeout (http keep-alive), defaults to {}."
+    )
+    (
+        "mempool_space.expiration_minutes",
+        setting<uint32_t>(&configured.server.mempool_space.expiration_minutes),
+        "The maximum connection duration, defaults to {}."
+    )
+    (
+        "mempool_space.minimum_buffer",
+        setting<uint32_t>(&configured.server.mempool_space.minimum_buffer),
+        "The minimum retained read buffer size, defaults to {}."
+    )
+    (
+        "mempool_space.maximum_backlog",
+        setting<uint32_t>(&configured.server.mempool_space.maximum_backlog),
+        "The maximum write backlog of a channel, defaults to {}."
+    )
+    (
+        "mempool_space.maximum_buffer",
+        setting<uint32_t>(&configured.server.mempool_space.maximum_buffer),
+        "The maximum json response buffer size, defaults to {}."
+    )
+    (
+        "mempool_space.maximum_request",
+        setting<uint32_t>(&configured.server.mempool_space.maximum_request),
+        "The maximum allowed request size, defaults to {}."
+    )
+    (
+        "mempool_space.server",
+        setting<std::string>(&configured.server.mempool_space.server),
+        "The server name (http header), defaults to {}."
+    )
+    (
+        "mempool_space.protocol_version",
+        setting<uint32_t>(&configured.server.mempool_space.protocol_version),
+        "The interface version (10000 major, 100 minor, patch), defaults to {}."
+    )
+    (
+        "mempool_space.maximum_history",
+        setting<uint32_t>(&configured.server.mempool_space.maximum_history),
+        "The maximum number of address history entries, defaults to {} (0 disables)."
+    )
+    (
+        "mempool_space.conflicts",
+        setting<bool>(&configured.server.mempool_space.conflicts),
+        "Present conflicting unconfirmed transactions together, defaults to {}."
+    )
+    (
+        "mempool_space.balance",
+        setting<server::balance_outcome>(&configured.server.mempool_space.balance),
+        ("The conflict outcome of balances, and of address results without conflicts (" +
+            server::balance_outcome::names() + "), defaults to {}.").c_str()
+    )
+    (
+        "mempool_space.host",
+        setting<network::config::endpoints>(&configured.server.mempool_space.hosts),
+        "The host name (http verification), multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "mempool_space.origin",
+        setting<network::config::endpoints>(&configured.server.mempool_space.origins),
+        "The allowed origin (see CORS), multiple allowed, defaults to {} (disabled)."
+    )
+    (
+        "mempool_space.allow_opaque_origin",
+        setting<bool>(&configured.server.mempool_space.allow_opaque_origin),
+        "Allow requests from opaque origin (see CORS), defaults to {}."
+    )
+    (
+        "mempool_space.compression",
+        setting<bool>(&configured.server.mempool_space.compression),
         "Compress response bodies as accepted by the request (gzip, deflate), defaults to {}."
     )
     /* [stratum_v1] */

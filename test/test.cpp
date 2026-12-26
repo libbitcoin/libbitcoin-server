@@ -218,6 +218,7 @@ void configure(server::configuration& out) NOEXCEPT
     service(services.electrum);
     service(services.sparrow);
     service(services.esplora);
+    service(services.mempool_space);
     service(services.stratum_v1);
     service(services.zmq);
     service(services.stratum_v2);
@@ -255,6 +256,7 @@ void ephemeral(server::configuration& out) NOEXCEPT
     service(services.electrum);
     service(services.sparrow);
     service(services.esplora);
+    service(services.mempool_space);
     service(services.stratum_v1);
     service(services.stratum_v2);
     service(services.zmq);

@@ -101,7 +101,7 @@ std::string protocol_esplora::allowed(
     const http::request& request) const NOEXCEPT
 {
     rpc::request_t model{};
-    if (esplora_target(model, request.target()) || !is_active(model.method))
+    if (parse_target(model, request.target()) || !is_active(model.method))
         return protocol_http::allowed(request);
 
     return takes_body(model.method) ? "POST" : "GET";
@@ -144,6 +144,18 @@ void protocol_esplora::handle_receive_get(const code& ec,
 // Dispatch.
 // ----------------------------------------------------------------------------
 
+code protocol_esplora::parse_target(rpc::request_t& out,
+    const std::string_view& target) const NOEXCEPT
+{
+    return esplora_target(out, target);
+}
+
+code protocol_esplora::notify_request(const rpc::request_t& model) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    return dispatcher_.notify(model);
+}
+
 bool protocol_esplora::try_dispatch_object(const http::request& request) NOEXCEPT
 {
     BC_ASSERT(stranded());
@@ -153,7 +165,7 @@ bool protocol_esplora::try_dispatch_object(const http::request& request) NOEXCEP
     BC_POP_WARNING()
 
     rpc::request_t model{};
-    if (esplora_target(model, target) || !is_active(model.method))
+    if (parse_target(model, target) || !is_active(model.method))
         return false;
 
     if (takes_body(model.method))
@@ -169,7 +181,7 @@ bool protocol_esplora::try_dispatch_object(const http::request& request) NOEXCEP
         return true;
     }
 
-    if (dispatcher_.notify(model))
+    if (notify_request(model))
         send_bad_request();
 
     return true;
@@ -203,7 +215,7 @@ void protocol_esplora::handle_receive_post(const code& ec,
 
     set_request(post);
     rpc::request_t model{};
-    if (esplora_target(model, post->target()) || !is_active(model.method))
+    if (parse_target(model, post->target()) || !is_active(model.method))
     {
         send_not_found();
         return;
@@ -237,7 +249,7 @@ void protocol_esplora::handle_receive_post(const code& ec,
         return;
     }
 
-    if (dispatcher_.notify(model))
+    if (notify_request(model))
         send_bad_request();
 }
 
@@ -263,7 +275,7 @@ void protocol_esplora::dispatch_websocket(const http::request& request) NOEXCEPT
 
     rpc::request_t model{};
     const auto target = frame.substr(zero, split);
-    if (esplora_target(model, target) || !is_active(model.method))
+    if (parse_target(model, target) || !is_active(model.method))
     {
         send_not_found(request);
         return;
@@ -287,7 +299,7 @@ void protocol_esplora::dispatch_websocket(const http::request& request) NOEXCEPT
         return;
     }
 
-    if (dispatcher_.notify(model))
+    if (notify_request(model))
         send_bad_request(request);
 }
 

@@ -735,4 +735,18 @@ BC_AUTO_TEST_CASE(parsers__esplora_target__fee_estimates_extra_segment__extra_se
     BC_REQUIRE_EQUAL(esplora_target(out, "/fee-estimates/extra"), server::error::extra_segment);
 }
 
+// mempool.space targets are not esplora targets.
+
+BC_AUTO_TEST_CASE(parsers__esplora_target__v1__invalid_target)
+{
+    request_t out{};
+    BC_REQUIRE_EQUAL(esplora_target(out, "/v1/fees/recommended"), server::error::invalid_target);
+}
+
+BC_AUTO_TEST_CASE(parsers__esplora_target__api__invalid_target)
+{
+    request_t out{};
+    BC_REQUIRE_EQUAL(esplora_target(out, "/api/blocks/tip/height"), server::error::invalid_target);
+}
+
 BC_AUTO_TEST_SUITE_END()

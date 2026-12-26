@@ -36,6 +36,7 @@ using session_accounting = session_server<protocol_accounting>;
 using session_admin = session_server<protocol_admin, protocol_accounting>;
 using session_native = session_server<protocol_native>;
 using session_esplora = session_server<protocol_esplora>;
+using session_mempool_space = session_server<protocol_mempool_space>;
 using session_bitcoind = session_handshake<protocol_bitcoind_version,
     protocol_bitcoind_rest,
     protocol_bitcoind_blockchain, protocol_bitcoind_control,
@@ -106,6 +107,8 @@ server::session → node::session
     ╞══ session_admin      = server::session_server<protocol_admin, protocol_accounting>
     ╞══ session_native     = server::session_server<protocol_native>
     ╞══ session_esplora    = server::session_server<protocol_esplora>
+    ╞══ session_mempool_space = server::session_server<
+    │       protocol_mempool_space>
     ╞══ session_stratum_v1 = server::session_server<protocol_stratum_v1>
     ╞══ session_zmq        = server::session_server<protocol_zmq>
     └── server::session_handshake<...Protocols>

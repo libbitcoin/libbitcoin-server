@@ -60,6 +60,7 @@
 #include <bitcoin/server/interfaces/electrum.hpp>
 #include <bitcoin/server/interfaces/esplora.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
+#include <bitcoin/server/interfaces/mempool_space.hpp>
 #include <bitcoin/server/interfaces/native.hpp>
 #include <bitcoin/server/interfaces/sparrow.hpp>
 #include <bitcoin/server/interfaces/stratum_v1.hpp>
@@ -74,6 +75,7 @@
 #include <bitcoin/server/parsers/btcd_filter.hpp>
 #include <bitcoin/server/parsers/electrum_request.hpp>
 #include <bitcoin/server/parsers/esplora_target.hpp>
+#include <bitcoin/server/parsers/mempool_space_target.hpp>
 #include <bitcoin/server/parsers/native_query.hpp>
 #include <bitcoin/server/parsers/native_target.hpp>
 #include <bitcoin/server/parsers/parsers.hpp>
@@ -106,6 +108,7 @@
 #include <bitcoin/server/protocols/protocol_esplora.hpp>
 #include <bitcoin/server/protocols/protocol_html.hpp>
 #include <bitcoin/server/protocols/protocol_http.hpp>
+#include <bitcoin/server/protocols/protocol_mempool_space.hpp>
 #include <bitcoin/server/protocols/protocol_mining.hpp>
 #include <bitcoin/server/protocols/protocol_native.hpp>
 #include <bitcoin/server/protocols/protocol_rpc.hpp>

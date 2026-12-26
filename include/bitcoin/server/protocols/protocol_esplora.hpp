@@ -126,6 +126,10 @@ protected:
         const network::http::method::post::cptr& post) NOEXCEPT override;
 
     /// Dispatch.
+    virtual code parse_target(network::rpc::request_t& out,
+        const std::string_view& target) const NOEXCEPT;
+    virtual code notify_request(
+        const network::rpc::request_t& model) NOEXCEPT;
     virtual bool try_dispatch_object(
         const network::http::request& request) NOEXCEPT;
     void dispatch_websocket(

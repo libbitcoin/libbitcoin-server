@@ -106,6 +106,7 @@
     <ClCompile Include="..\..\..\..\test\parsers\bitcoind_query.cpp" />
     <ClCompile Include="..\..\..\..\test\parsers\bitcoind_target.cpp" />
     <ClCompile Include="..\..\..\..\test\parsers\esplora_target.cpp" />
+    <ClCompile Include="..\..\..\..\test\parsers\mempool_space_target.cpp" />
     <ClCompile Include="..\..\..\..\test\parsers\native_query.cpp" />
     <ClCompile Include="..\..\..\..\test\parsers\native_target.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\admin\admin_diagnostics.cpp" />
@@ -140,6 +141,7 @@
     <ClCompile Include="..\..\..\..\test\protocols\esplora\esplora_websocket.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\fixture\rpc_client.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\fixture\rpc_setup_fixture.cpp" />
+    <ClCompile Include="..\..\..\..\test\protocols\mempool_space\mempool_space.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_account.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_address.cpp" />
     <ClCompile Include="..\..\..\..\test\protocols\native\native_block.cpp" />
@@ -199,6 +201,7 @@
     <ClInclude Include="..\..\..\..\test\protocols\esplora\esplora_setup_fixture.hpp" />
     <ClInclude Include="..\..\..\..\test\protocols\fixture\rpc_client.hpp" />
     <ClInclude Include="..\..\..\..\test\protocols\fixture\rpc_setup_fixture.hpp" />
+    <ClInclude Include="..\..\..\..\test\protocols\mempool_space\mempool_space_setup_fixture.hpp" />
     <ClInclude Include="..\..\..\..\test\protocols\native\native_setup_fixture.hpp" />
     <ClInclude Include="..\..\..\..\test\protocols\stratum_sl\stratum_sl_setup_fixture.hpp" />
     <ClInclude Include="..\..\..\..\test\protocols\stratum_v1\stratum_v1_setup_fixture.hpp" />

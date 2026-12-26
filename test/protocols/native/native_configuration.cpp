@@ -288,6 +288,15 @@ BC_AUTO_TEST_CASE(server_node__run__esplora_unavailable__failure)
     }));
 }
 
+BC_AUTO_TEST_CASE(server_node__run__mempool_space_unavailable__failure)
+{
+    BC_REQUIRE(run([](server::configuration& config)
+    {
+        config.server.mempool_space.binds = { { unavailable } };
+        config.server.mempool_space.connections = 1;
+    }));
+}
+
 BC_AUTO_TEST_CASE(server_node__run__stratum_v1_unavailable__failure)
 {
     BC_REQUIRE(run([](server::configuration& config)

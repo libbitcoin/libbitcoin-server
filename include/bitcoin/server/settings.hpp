@@ -434,6 +434,16 @@ public:
         balance_outcome balance{ database::pool_outcome::expected };
     };
 
+    /// mempool.space interface settings, independent of esplora. The
+    /// mempool.space api adds no settings to esplora, but derives them as it
+    /// serves that interface.
+    struct BCS_API mempool_space_server
+      : public esplora_server
+    {
+        using base = esplora_server;
+        using base::base;
+    };
+
     /// html (http/s) document server settings (has directory/default).
     /// For web servers that expose a local file system directory.
     struct BCS_API html_server
@@ -671,6 +681,9 @@ public:
 
     /// esplora compat interface (http/s + websocket, RESTful json)
     esplora_server esplora{ "esplora" };
+
+    /// mempool.space compat interface (esplora plus mempool.space api)
+    mempool_space_server mempool_space{ "mempool_space" };
 
     /// stratum v1 compat interface (tcp/s, json-rpc-v1, auth handshake)
     stratum_v1_server stratum_v1{ "stratum_v1" };

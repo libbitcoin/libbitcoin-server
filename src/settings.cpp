@@ -153,6 +153,7 @@ settings::settings(system::chain::selection context,
     electrum.maximum_request = encoded;
     sparrow.maximum_request = encoded;
     esplora.maximum_request = encoded;
+    mempool_space.maximum_request = encoded;
 }
 
 // The service contexts are read from configured files, once, at startup.
@@ -202,6 +203,8 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     stratum_sl.safe_port = port(9043);
     accounting.bind_port = port(9180);
     accounting.safe_port = port(9143);
+    mempool_space.bind_port = port(9280);
+    mempool_space.safe_port = port(9243);
 
     // Service bindings without a port take the service's default port.
     admin.default_ports();
@@ -212,6 +215,7 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     electrum.default_ports();
     sparrow.default_ports();
     esplora.default_ports();
+    mempool_space.default_ports();
     stratum_v1.default_ports();
     stratum_v2.default_ports();
     stratum_sl.default_ports();
@@ -225,6 +229,7 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     electrum.default_buffers();
     sparrow.default_buffers();
     esplora.default_buffers();
+    mempool_space.default_buffers();
     stratum_v1.default_buffers();
     stratum_v2.default_buffers();
     stratum_sl.default_buffers();
@@ -263,6 +268,7 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
     if (const auto ec = initialize(electrum)) return ec;
     if (const auto ec = initialize(sparrow)) return ec;
     if (const auto ec = initialize(esplora)) return ec;
+    if (const auto ec = initialize(mempool_space)) return ec;
     if (const auto ec = initialize(stratum_v1)) return ec;
     if (const auto ec = initialize(stratum_v2)) return ec;
     if (const auto ec = initialize(stratum_sl)) return ec;

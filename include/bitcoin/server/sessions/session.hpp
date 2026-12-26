@@ -39,6 +39,7 @@ enum class service : uint8_t
     electrum,
     sparrow,
     esplora,
+    mempool_space,
     stratum_v1,
     stratum_v2,
     stratum_sl,
