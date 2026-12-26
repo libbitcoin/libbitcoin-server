@@ -20,6 +20,7 @@ import {
   TransactionSummary,
   useBlockchainClient,
 } from '@/lib/api/client';
+import type { FaucetBalance } from '@/lib/faucet';
 
 type BlockchainQueryScope = {
   endpoint: string;
@@ -205,6 +206,20 @@ export function useServerConfiguration() {
     queryFn: (client) => client.getConfiguration(),
     staleTime: 60_000,
     refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : false),
+  });
+}
+
+export function useFaucetBalance(enabled: boolean) {
+  return useBlockchainQuery<FaucetBalance>({
+    queryKey: ['faucet', 'balance'],
+    queryFn: (client) => {
+      if (!client.getFaucetBalance) throw new Error('The faucet balance is not available.');
+      return client.getFaucetBalance();
+    },
+    enabled,
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+    blockRefresh: 'always',
   });
 }
 

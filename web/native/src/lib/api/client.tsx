@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
+import type { FaucetBalance } from '@/lib/faucet';
 import type { Miner } from '@/lib/utils/miner';
 import { createLibbitcoinClient } from './providers/libbitcoin';
 import type { PoolLease, PoolListener } from './request-pool';
@@ -137,6 +138,8 @@ export interface BlockchainClientConfiguration {
   donateName?: string;
   /** The donation message of the node. */
   donateMessage?: string;
+  /** The faucet of the node, if it pays claims. */
+  faucet?: Faucet;
   /** Height at and below which tx inputs (scripts and witnesses) are pruned. */
   pruned?: number;
   /** Advertised services, by configuration section name (as served). */
@@ -318,6 +321,17 @@ export interface BlockchainClientMetadata {
   description?: string;
 }
 
+/** The faucet of a node: the address it pays from, and what and how often it pays. */
+export interface Faucet {
+  address: string;
+  /** Satoshis paid by a claim. */
+  amount?: number;
+  /** Minutes between the claims of a client or address. */
+  cooldownMinutes?: number;
+  /** Satoshis paid within a day at most, zero if unlimited. */
+  dailyLimit?: number;
+}
+
 export interface BlockchainClient {
   metadata: BlockchainClientMetadata;
   getConfiguration(): Promise<BlockchainClientConfiguration>;
@@ -371,6 +385,10 @@ export interface BlockchainClient {
   /** Every output received by the address, spent or not. */
   getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs>;
   getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]>;
+  /** Claim a faucet payment to the address, the id of the paying tx. */
+  claimFaucet?(address: string): Promise<string>;
+  /** The spendable and immature satoshis of the faucet. */
+  getFaucetBalance?(): Promise<FaucetBalance>;
   /** The outputs of an address (script hash) held by its subscription. */
   holdAddressOutputs?(hash: string, turbo: boolean): AddressOutputsHold;
   subscribeToEvents(handler: BlockchainEventHandler): () => void;

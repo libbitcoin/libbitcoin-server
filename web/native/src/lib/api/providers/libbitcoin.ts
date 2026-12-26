@@ -48,6 +48,7 @@ import {
 } from './libbitcoin-mapper';
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
 import { transactionRate } from '@/lib/utils/format';
+import { claimFaucet, FAUCET_BALANCE_TARGET, parseFaucetBalance, type FaucetBalance } from '@/lib/faucet';
 import { isAddressPath } from '@/lib/utils/routes';
 import { replyStatus, requestPool, type PoolLease, type PoolListener, type SocketReply } from '@/lib/api/request-pool';
 
@@ -209,6 +210,10 @@ const configurationSchema = z.object({
     donate_address: z.string().nullable().optional(),
     donate_name: z.string().nullable().optional(),
     donate_message: z.string().nullable().optional(),
+    faucet_address: z.string().nullable().optional(),
+    faucet_amount: z.number().int().nonnegative().optional(),
+    faucet_cooldown_minutes: z.number().int().nonnegative().optional(),
+    faucet_daily_limit: z.number().int().nonnegative().optional(),
   }),
   forks: z.record(z.string(), z.boolean()),
   server: z
@@ -255,6 +260,16 @@ function normalizeConfiguration(raw: unknown): BlockchainClientConfiguration {
     ...(wallet.donate_address ? { donateAddress: wallet.donate_address } : {}),
     ...(wallet.donate_name ? { donateName: wallet.donate_name } : {}),
     ...(wallet.donate_message ? { donateMessage: wallet.donate_message } : {}),
+    ...(wallet.faucet_address
+      ? {
+          faucet: {
+            address: wallet.faucet_address,
+            amount: wallet.faucet_amount,
+            cooldownMinutes: wallet.faucet_cooldown_minutes,
+            dailyLimit: wallet.faucet_daily_limit,
+          },
+        }
+      : {}),
     ...(typeof store.pruned === 'number' ? { pruned: store.pruned } : {}),
     server: served.server ?? {},
     source: raw,
@@ -1803,6 +1818,14 @@ export function createLibbitcoinClient({
       const nextOffset = offset + ADDRESS_PAGE_SIZE;
       const nextCursor = nextOffset < outputs.length ? String(nextOffset) : null;
       return buildAddressLedgerPage(baseUrl, outputs.outpoints(offset, nextOffset), nextCursor);
+    },
+
+    claimFaucet(address: string): Promise<string> {
+      return claimFaucet(baseUrl, address);
+    },
+
+    async getFaucetBalance(): Promise<FaucetBalance> {
+      return parseFaucetBalance(await fetchJson<unknown>(baseUrl, FAUCET_BALANCE_TARGET));
     },
 
     holdAddressOutputs(hash: string, turbo: boolean): AddressOutputsHold {

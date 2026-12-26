@@ -37,7 +37,11 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 server_node::server_node(query& query, const configuration& configuration,
     const logger& log) NOEXCEPT
   : full_node(query, configuration, log),
-    config_(configuration)
+    config_(configuration),
+    faucet_(configuration.server.wallet.faucet_amount,
+        configuration.server.wallet.faucet_fee_rate,
+        configuration.server.wallet.faucet_cooldown_minutes,
+        configuration.server.wallet.faucet_daily_limit)
 {
 }
 
@@ -70,6 +74,92 @@ const configuration& server_node::server_config() const NOEXCEPT
 const settings& server_node::server_settings() const NOEXCEPT
 {
     return config_.server;
+}
+
+// Faucet.
+// ----------------------------------------------------------------------------
+
+void server_node::open_claim(const std::string& client,
+    const hash_digest& payee, faucet::open_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    io::post(strand(),
+        std::bind(&server_node::do_open_claim, this, client, payee,
+            std::move(handler)));
+}
+
+void server_node::do_open_claim(const std::string& client,
+    const hash_digest& payee,
+    const faucet::open_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    size_t claim{};
+    const auto ec = faucet_.open(claim, client, payee, faucet::clock::now());
+    handler(ec, claim);
+}
+
+void server_node::fund_claim(size_t claim,
+    const std::shared_ptr<unspent_outputs>& unspent, size_t top,
+    const chain::script& payee, faucet::fund_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    io::post(strand(),
+        std::bind(&server_node::do_fund_claim, this, claim, unspent, top,
+            payee, std::move(handler)));
+}
+
+void server_node::do_fund_claim(size_t claim,
+    const std::shared_ptr<unspent_outputs>& unspent, size_t top,
+    const chain::script& payee,
+    const faucet::fund_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    outpoints spent{};
+    const auto ec = faucet_.fund(spent, claim, *unspent, top, payee);
+    handler(ec, spent);
+}
+
+void server_node::close_claim(size_t claim, bool paid) NOEXCEPT
+{
+    io::post(strand(),
+        std::bind(&server_node::do_close_claim, this, claim, paid));
+}
+
+void server_node::do_close_claim(size_t claim, bool paid) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    faucet_.close(claim, paid);
+}
+
+void server_node::fetch_claimed(faucet::paid_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    io::post(strand(),
+        std::bind(&server_node::do_fetch_claimed, this, std::move(handler)));
+}
+
+void server_node::do_fetch_claimed(
+    const faucet::paid_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handler(error::success, faucet_.paid(faucet::clock::now()));
 }
 
 // Sequences.

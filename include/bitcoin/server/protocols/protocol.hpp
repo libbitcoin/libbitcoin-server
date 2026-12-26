@@ -135,6 +135,35 @@ public:
         return session_->metrics();
     }
 
+    /// Open a claim of the client paying the payee.
+    inline void open_claim(const std::string& client,
+        const system::hash_digest& payee,
+        faucet::open_handler&& handler) const NOEXCEPT
+    {
+        session_->open_claim(client, payee, std::move(handler));
+    }
+
+    /// Hold the unspent outputs that fund the open claim.
+    inline void fund_claim(size_t claim,
+        const std::shared_ptr<database::unspent_outputs>& unspent, size_t top,
+        const system::chain::script& payee,
+        faucet::fund_handler&& handler) const NOEXCEPT
+    {
+        session_->fund_claim(claim, unspent, top, payee, std::move(handler));
+    }
+
+    /// Close the open claim, paid or not.
+    inline void close_claim(size_t claim, bool paid) const NOEXCEPT
+    {
+        session_->close_claim(claim, paid);
+    }
+
+    /// The satoshis of the claims of the day, paid or open.
+    inline void fetch_claimed(faucet::paid_handler&& handler) const NOEXCEPT
+    {
+        session_->fetch_claimed(std::move(handler));
+    }
+
     /// The latest metrics snapshot, null if none.
     inline void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT

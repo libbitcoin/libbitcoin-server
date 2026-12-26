@@ -187,6 +187,13 @@ BC_AUTO_TEST_CASE(admin__native_configuration__donate_payout_accounts__ordered)
     BC_REQUIRE_EQUAL(system::json::serialize(response.at("admin").at("accounts")), expected);
 }
 
+BC_AUTO_TEST_CASE(admin__native_configuration__faucet_address__faucet_account)
+{
+    config_.server.wallet.faucet_address = system::wallet::address{ "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" };
+    const auto response = get_json("/v1/configuration?format=json");
+    BC_REQUIRE_EQUAL(response.at("admin").at("accounts").at("faucet").as_string(), "addr(bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4)");
+}
+
 BC_AUTO_TEST_CASE(admin__native_top__default__not_acceptable)
 {
     BC_REQUIRE(get_status("/v1/top") == status::not_acceptable);

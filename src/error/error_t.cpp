@@ -59,7 +59,13 @@ DEFINE_ERROR_T_MESSAGE_MAP(error)
     { maximum_depth, "maximum_depth" },
     { wrong_version, "wrong_version" },
     { server_error, "server_error" },
-    { max_fee_exceeded, "max_fee_exceeded" }
+    { max_fee_exceeded, "max_fee_exceeded" },
+
+    // server (faucet codes)
+    { faucet_cooldown, "faucet_cooldown" },
+    { faucet_exhausted, "faucet_exhausted" },
+    { faucet_unfunded, "faucet_unfunded" },
+    { faucet_unsigned, "faucet_unsigned" }
 };
 
 DEFINE_ERROR_T_CATEGORY(error, "server", "server code")

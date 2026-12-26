@@ -69,7 +69,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE_EQUAL(prefix.at("hd_public").as_int64(), 0x0488b21e);
 
     const auto& wallet = object.at("wallet").as_object();
-    BC_REQUIRE_EQUAL(wallet.size(), 3u);
+    BC_REQUIRE_EQUAL(wallet.size(), 7u);
     BC_REQUIRE(wallet.at("donate_address").is_null());
     BC_REQUIRE(wallet.at("donate_name").is_null());
     BC_REQUIRE(wallet.at("donate_message").is_null());
