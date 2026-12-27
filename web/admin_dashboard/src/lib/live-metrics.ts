@@ -106,8 +106,6 @@ export interface MetricsSnapshot {
   signalSums: Readonly<Partial<Record<string, number>>>;
   signalLatest: Readonly<Partial<Record<string, SignalValueSnapshot>>>;
   signalMaximums: Readonly<Partial<Record<string, number>>>;
-  recentLogs: readonly RecentLog[];
-  recentEvents: readonly RecentEvent[];
   lastLogAt: number | null;
   lastEventAt: number | null;
   poolSnapshot: NativeFeesSnapshot | null;
@@ -289,7 +287,7 @@ export class LiveMetricsStore {
 
   readonly getSnapshot = (): MetricsSnapshot => this.#snapshot;
 
-  // Stream panes can read the current rings without materializing chart history.
+  // Only stream panes need sorted rows. Chart snapshots never materialize them.
   readonly getRecentLogs = (): readonly RecentLog[] => this.#logs.newestFirst();
   readonly getRecentEvents = (): readonly RecentEvent[] => this.#events.newestFirst();
 
@@ -638,8 +636,6 @@ export class LiveMetricsStore {
       signalSums: { ...this.#signalSums },
       signalLatest: cloneSignalValues(this.#signalLatest),
       signalMaximums: { ...this.#signalMaximums },
-      recentLogs: this.#logs.newestFirst(),
-      recentEvents: this.#events.newestFirst(),
       lastLogAt: this.#lastLogAt,
       lastEventAt: this.#lastEventAt,
       poolSnapshot: this.#poolSnapshot,
