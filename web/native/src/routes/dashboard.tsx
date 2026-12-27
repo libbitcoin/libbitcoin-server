@@ -17,6 +17,7 @@ import {
   useServerConfiguration,
 } from '@/lib/hooks/useBlockchainData';
 import { RelativeTime } from '@/components/relative-time';
+import { RetargetPanel } from '@/components/retarget-panel';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import {
   formatBytes,
@@ -284,6 +285,8 @@ export function DashboardPage() {
             />
             <PanelStat label="Miner" value={<BlockMinerValue hash={latestBlock?.hash} known={knownMiner(latestBlock)} />} />
           </div>
+
+          <RetargetPanel />
         </div>
 
         <div className="grid gap-6">

@@ -217,6 +217,17 @@ export function useFees() {
   });
 }
 
+// The headers of the retarget period, where the network retargets.
+export function useRetargetState(enabled: boolean) {
+  return useBlockchainQuery({
+    queryKey: ['retarget'],
+    queryFn: (client) => client.getRetargetState(),
+    enabled,
+    blockRefresh: 'always',
+    staleTime: 30_000,
+  });
+}
+
 export function useHeaderTops() {
   return useBlockchainQuery({
     queryKey: ['headers', 'top'],
