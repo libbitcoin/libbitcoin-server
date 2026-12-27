@@ -31,9 +31,8 @@ namespace http = network::http;
 static const system::chain::script& faucet_script() NOEXCEPT
 {
     using namespace system;
-    static const system::settings mainnet{ chain::selection::mainnet };
     static const auto instance = wallet::address{ FAUCET_ADDRESS }
-        .output_script(mainnet.prefix);
+        .output_script(wallet::ctx::btc::main);
     return instance;
 }
 
