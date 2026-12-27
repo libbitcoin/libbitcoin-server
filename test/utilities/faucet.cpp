@@ -374,6 +374,65 @@ BC_AUTO_TEST_CASE(faucet__fund__maximum_inputs_required__all_spent)
     BC_REQUIRE_EQUAL(spent.size(), faucet::maximum_inputs);
 }
 
+// get_state
+
+BC_AUTO_TEST_CASE(faucet__get_state__no_coins_claims_or_limit__empty)
+{
+    const faucet instance{ amount, 1.0, 10, 0 };
+    const auto state = instance.get_state("client1", faucet::time{}, top);
+    BC_REQUIRE_EQUAL(state.spendable, 0u);
+    BC_REQUIRE_EQUAL(state.next_claim.count(), 0);
+    BC_REQUIRE(!state.daily_remaining);
+    BC_REQUIRE_EQUAL(state.daily_reset.count(), 0);
+}
+
+BC_AUTO_TEST_CASE(faucet__get_state__immature_coinbase_and_deposit__mature_and_payment_spendable)
+{
+    faucet instance{ amount, 1.0, 10, 0 };
+    instance.update(to_tx(1, 1, top - 98, zero), false);
+    instance.update(to_tx(2, 10, top - 99, zero), false);
+    instance.update(to_tx(3, 100), false);
+    instance.update(to_tx(4, 1'000, {}), true);
+    instance.update(to_tx(5, 10'000, {}), false);
+    BC_REQUIRE_EQUAL(instance.get_state("client1", faucet::time{}, top).spendable, 1'110u);
+}
+
+BC_AUTO_TEST_CASE(faucet__get_state__claimed__cooldown_of_client_only)
+{
+    faucet instance{ amount, 1.0, 10, 0 };
+    BC_REQUIRE(!instance.open({ "client1", payee, faucet::time{} }));
+    BC_REQUIRE_EQUAL(instance.get_state("client1", faucet::time{ 4min }, top).next_claim.count(), 360);
+    BC_REQUIRE_EQUAL(instance.get_state("client1", faucet::time{ 4min + 1ms }, top).next_claim.count(), 360);
+    BC_REQUIRE_EQUAL(instance.get_state("client1", faucet::time{ 11min }, top).next_claim.count(), 0);
+    BC_REQUIRE_EQUAL(instance.get_state("client2", faucet::time{ 4min }, top).next_claim.count(), 0);
+}
+
+BC_AUTO_TEST_CASE(faucet__get_state__daily_limit_unclaimed__all_remaining)
+{
+    const faucet instance{ amount, 1.0, 0, amount };
+    const auto state = instance.get_state("client1", faucet::time{}, top);
+    BC_REQUIRE_EQUAL(state.daily_remaining.value(), amount);
+    BC_REQUIRE_EQUAL(state.daily_reset.count(), 0);
+}
+
+BC_AUTO_TEST_CASE(faucet__get_state__daily_limit_claimed__less_remaining_until_reset)
+{
+    faucet instance{ amount, 1.0, 0, amount + 1u };
+    BC_REQUIRE(!instance.open({ "client1", payee, faucet::time{} }));
+    const auto state = instance.get_state("client2", faucet::time{ 23h }, top);
+    BC_REQUIRE_EQUAL(state.daily_remaining.value(), 1u);
+    BC_REQUIRE_EQUAL(state.daily_reset.count(), 3'600);
+}
+
+BC_AUTO_TEST_CASE(faucet__get_state__day_elapsed__all_remaining)
+{
+    faucet instance{ amount, 1.0, 0, amount };
+    BC_REQUIRE(!instance.open({ "client1", payee, faucet::time{} }));
+    const auto state = instance.get_state("client1", faucet::time{ 24h }, top);
+    BC_REQUIRE_EQUAL(state.daily_remaining.value(), amount);
+    BC_REQUIRE_EQUAL(state.daily_reset.count(), 0);
+}
+
 // update
 
 BC_AUTO_TEST_CASE(faucet__update__unconfirmed_deposit__faucet_unfunded)

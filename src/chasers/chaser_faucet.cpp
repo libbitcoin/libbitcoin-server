@@ -254,6 +254,38 @@ void chaser_faucet::do_claim(const std::string& client,
         do_pay();
 }
 
+void chaser_faucet::get_state(const std::string& client,
+    faucet::state_handler&& handler) NOEXCEPT
+{
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    POST(do_get_state, client, std::move(handler));
+}
+
+void chaser_faucet::do_get_state(const std::string& client,
+    const faucet::state_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    if (closed())
+    {
+        handler(network::error::service_stopped, {});
+        return;
+    }
+
+    if (!loaded())
+    {
+        handler(node::error::pooling_disabled, {});
+        return;
+    }
+
+    handler(error::success, faucet_.get_state(client, faucet::clock::now(),
+        height_));
+}
+
 // private
 void chaser_faucet::do_pay() NOEXCEPT
 {

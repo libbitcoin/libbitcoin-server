@@ -78,6 +78,10 @@ public:
         const system::chain::script& payee,
         faucet::claim_handler&& handler) NOEXCEPT;
 
+    /// Funds and limits of faucet client (thread safe).
+    virtual void get_faucet_state(const std::string& client,
+        faucet::state_handler&& handler) NOEXCEPT;
+
 protected:
     /// Session attachments.
     /// -----------------------------------------------------------------------

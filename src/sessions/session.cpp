@@ -63,6 +63,12 @@ void session::claim_faucet(const std::string& client,
     node_.claim_faucet(client, payee, std::move(handler));
 }
 
+void session::get_faucet_state(const std::string& client,
+    faucet::state_handler&& handler) const NOEXCEPT
+{
+    node_.get_faucet_state(client, std::move(handler));
+}
+
 void session::get_snapshot(
     node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT
 {

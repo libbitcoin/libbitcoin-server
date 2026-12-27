@@ -44,6 +44,10 @@ public:
     void claim(const std::string& client, const system::chain::script& payee,
         faucet::claim_handler&& handler) NOEXCEPT;
 
+    /// Funds and limits of client.
+    void get_state(const std::string& client,
+        faucet::state_handler&& handler) NOEXCEPT;
+
 protected:
     virtual bool handle_chase(const code& ec,
         node::event_value value) NOEXCEPT;
@@ -56,6 +60,8 @@ protected:
     virtual void do_claim(const std::string& client,
         const system::chain::script& payee,
         const faucet::claim_handler& handler) NOEXCEPT;
+    virtual void do_get_state(const std::string& client,
+        const faucet::state_handler& handler) NOEXCEPT;
 
 private:
     struct request

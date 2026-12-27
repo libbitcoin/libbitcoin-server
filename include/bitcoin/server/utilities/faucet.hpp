@@ -44,6 +44,17 @@ public:
         time at{};
     };
 
+    /// Funds and limits of client, no remaining if day is not limited.
+    struct state
+    {
+        uint64_t spendable{};
+        std::chrono::seconds next_claim{};
+        std::optional<uint64_t> daily_remaining{};
+        std::chrono::seconds daily_reset{};
+    };
+
+    using state_handler = std::function<void(const code&, const state&)>;
+
     /// Maximum inputs of payment.
     static constexpr size_t maximum_inputs = 100;
 
@@ -79,6 +90,10 @@ public:
     /// Select coins mature above top to pay payee, or faucet_unfunded.
     code fund(database::outpoints& out, size_t top,
         const system::chain::script& payee) const NOEXCEPT;
+
+    /// State of client at time, funds mature above top.
+    state get_state(const std::string& client, time at,
+        size_t top) const NOEXCEPT;
 
 private:
     using clients = std::unordered_map<std::string, time>;

@@ -180,32 +180,30 @@ BC_FIXTURE_TEST_SUITE(native_tests, native_ten_block_setup_fixture)
 // faucet
 // ----------------------------------------------------------------------------
 
+BC_AUTO_TEST_CASE(native__faucet_claim__no_key__not_implemented)
+{
+    BC_REQUIRE(post_response("/v1/faucet?format=json", PAYEE_ADDRESS).result() == http::status::not_implemented);
+}
+
 BC_AUTO_TEST_CASE(native__faucet__no_key__not_implemented)
 {
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=json", "").result() == http::status::not_implemented);
+    BC_REQUIRE(get_response("/v1/faucet?format=json").result() == http::status::not_implemented);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__get__method_not_allowed)
+BC_AUTO_TEST_CASE(native__faucet__text_or_data__not_acceptable)
 {
-    const auto response = get_response("/v1/faucet/" PAYEE_ADDRESS "?format=json");
-    BC_REQUIRE(response.result() == http::status::method_not_allowed);
-    BC_REQUIRE_EQUAL(response[http::field::allow], "POST");
+    BC_REQUIRE(get_response("/v1/faucet?format=text").result() == http::status::not_acceptable);
+    BC_REQUIRE(get_response("/v1/faucet?format=data").result() == http::status::not_acceptable);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__no_payee__bad_request)
+BC_AUTO_TEST_CASE(native__faucet_claim__extra_segment__bad_request)
 {
-    BC_REQUIRE(get_response("/v1/faucet?format=json").result() == http::status::bad_request);
-    BC_REQUIRE(post_response("/v1/faucet?format=json", "").result() == http::status::bad_request);
+    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=json", PAYEE_ADDRESS).result() == http::status::bad_request);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__extra_segment__bad_request)
+BC_AUTO_TEST_CASE(native__faucet_claim__no_media__not_acceptable)
 {
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "/extra?format=json", "").result() == http::status::bad_request);
-}
-
-BC_AUTO_TEST_CASE(native__faucet__no_media__not_acceptable)
-{
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS, "").result() == http::status::not_acceptable);
+    BC_REQUIRE(post_response("/v1/faucet", PAYEE_ADDRESS).result() == http::status::not_acceptable);
 }
 
 BC_AUTO_TEST_CASE(native__configuration__no_faucet_key__null_faucet_address)
@@ -214,6 +212,7 @@ BC_AUTO_TEST_CASE(native__configuration__no_faucet_key__null_faucet_address)
     const auto& wallet = response.as_object().at("wallet").as_object();
     BC_REQUIRE(wallet.at("faucet_address").is_null());
     BC_REQUIRE_EQUAL(wallet.at("faucet_amount").as_int64(), 100'000);
+    BC_REQUIRE_EQUAL(wallet.at("faucet_fee_rate").as_double(), 1.0);
     BC_REQUIRE_EQUAL(wallet.at("faucet_cooldown_minutes").as_int64(), 10);
     BC_REQUIRE_EQUAL(wallet.at("faucet_daily_limit").as_int64(), 10'000'000);
 }
@@ -222,38 +221,64 @@ BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(native_faucet_tests, native_faucet_setup_fixture)
 
-BC_AUTO_TEST_CASE(native__faucet__invalid_address__bad_request)
+BC_AUTO_TEST_CASE(native__faucet_claim__no_address__bad_request)
 {
-    BC_REQUIRE(post_response("/v1/faucet/invalid?format=json", "").result() == http::status::bad_request);
+    BC_REQUIRE(post_response("/v1/faucet?format=json", "").result() == http::status::bad_request);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__other_network_address__bad_request)
+BC_AUTO_TEST_CASE(native__faucet_claim__data__bad_request)
 {
-    BC_REQUIRE(post_response("/v1/faucet/tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx?format=json", "").result() == http::status::bad_request);
+    BC_REQUIRE(post_response("/v1/faucet?format=json", PAYEE_ADDRESS, "application/octet-stream").result() == http::status::bad_request);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__faucet_address__bad_request)
+BC_AUTO_TEST_CASE(native__faucet_claim__invalid_address__bad_request)
 {
-    BC_REQUIRE(post_response("/v1/faucet/" FAUCET_ADDRESS "?format=json", "").result() == http::status::bad_request);
+    BC_REQUIRE(post_response("/v1/faucet?format=json", "invalid").result() == http::status::bad_request);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__unfunded__service_unavailable_faucet_unfunded)
+BC_AUTO_TEST_CASE(native__faucet_claim__other_network_address__bad_request)
 {
-    const auto response = post_response("/v1/faucet/" PAYEE_ADDRESS "?format=json", "");
+    BC_REQUIRE(post_response("/v1/faucet?format=json", "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx").result() == http::status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(native__faucet_claim__faucet_address__bad_request)
+{
+    BC_REQUIRE(post_response("/v1/faucet?format=json", FAUCET_ADDRESS).result() == http::status::bad_request);
+}
+
+BC_AUTO_TEST_CASE(native__faucet_claim__unfunded__service_unavailable_faucet_unfunded)
+{
+    const auto response = post_response("/v1/faucet?format=json", PAYEE_ADDRESS);
     BC_REQUIRE(response.result() == http::status::service_unavailable);
     BC_REQUIRE_EQUAL(response.body(), "faucet_unfunded");
 }
 
-BC_AUTO_TEST_CASE(native__faucet__unfunded_twice__not_held_or_limited)
+BC_AUTO_TEST_CASE(native__faucet_claim__unfunded_twice__not_held_or_limited)
 {
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=json", "").result() == http::status::service_unavailable);
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=json", "").body(), "faucet_unfunded");
+    BC_REQUIRE(post_response("/v1/faucet?format=json", PAYEE_ADDRESS).result() == http::status::service_unavailable);
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=json", PAYEE_ADDRESS).body(), "faucet_unfunded");
 }
 
-BC_AUTO_TEST_CASE(native__ws_faucet__unfunded__faucet_unfunded)
+BC_AUTO_TEST_CASE(native__faucet__unfunded__expected)
+{
+    const auto response = get_json("/v1/faucet?format=json");
+    const auto& state = response.as_object();
+    BC_REQUIRE_EQUAL(state.at("spendable").to_number<uint64_t>(), 0u);
+    BC_REQUIRE_EQUAL(state.at("next_claim_seconds").as_int64(), 0);
+    BC_REQUIRE_EQUAL(state.at("daily_remaining").to_number<uint64_t>(), 10'000'000u);
+    BC_REQUIRE_EQUAL(state.at("daily_reset_seconds").as_int64(), 0);
+}
+
+BC_AUTO_TEST_CASE(native__ws_faucet__unfunded__object)
 {
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE(ws_get_text("/v1/faucet/" PAYEE_ADDRESS "?format=json").find("faucet_unfunded") != std::string::npos);
+    BC_REQUIRE(ws_get_text("/v1/faucet?format=json").find("\"spendable\":0") != std::string::npos);
+}
+
+BC_AUTO_TEST_CASE(native__ws_faucet_claim__unfunded__faucet_unfunded)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/faucet?format=json\n" PAYEE_ADDRESS).find("faucet_unfunded") != std::string::npos);
 }
 
 BC_AUTO_TEST_CASE(native__configuration__faucet_key__faucet_address_without_key)
@@ -268,67 +293,73 @@ BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(native_faucet_event_tests, native_faucet_setup_fixture)
 
-BC_AUTO_TEST_CASE(native__faucet__funding_block__paid)
+BC_AUTO_TEST_CASE(native__faucet_claim__funding_block__paid)
 {
     BC_REQUIRE(confirm(query_, funded2, 2));
     deliver(node::chases::block{ to_link(query_, funded2) });
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").result() == http::status::ok);
+    BC_REQUIRE(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).result() == http::status::ok);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__funding_block_unannounced__faucet_unfunded)
+BC_AUTO_TEST_CASE(native__faucet_claim__funding_block_unannounced__faucet_unfunded)
 {
     BC_REQUIRE(confirm(query_, funded2, 2));
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body(), "faucet_unfunded");
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body(), "faucet_unfunded");
 }
 
-BC_AUTO_TEST_CASE(native__faucet__funding_block_missed__paid)
+BC_AUTO_TEST_CASE(native__faucet_claim__funding_block_missed__paid)
 {
     BC_REQUIRE(confirm(query_, funded2, 2));
     BC_REQUIRE(confirm(query_, empty3, 3));
     deliver(node::chases::block{ to_link(query_, empty3) });
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").result() == http::status::ok);
+    BC_REQUIRE(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).result() == http::status::ok);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__loaded_blocks_announced__paid)
+BC_AUTO_TEST_CASE(native__faucet_claim__loaded_blocks_announced__paid)
 {
     BC_REQUIRE(confirm(query_, funded2, 2));
     BC_REQUIRE(confirm(query_, empty3, 3));
     deliver(node::chases::block{ to_link(query_, empty3) });
     deliver(node::chases::block{ to_link(query_, funded2) });
     deliver(node::chases::block{ to_link(query_, empty3) });
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").result() == http::status::ok);
+    BC_REQUIRE(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).result() == http::status::ok);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__unapplied_block_reorganized__pooling_disabled)
+BC_AUTO_TEST_CASE(native__faucet_claim__unapplied_block_reorganized__pooling_disabled)
 {
     BC_REQUIRE(query_.set(funded2, database::context{ 0, 2, 0 }, {}, false, false));
     deliver(node::chases::reorganized{ to_link(query_, funded2) });
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body(), "pooling disabled");
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body(), "pooling disabled");
 }
 
-BC_AUTO_TEST_CASE(native__faucet__block_after_unapplied_block_reorganized__paid)
+BC_AUTO_TEST_CASE(native__faucet_claim__block_after_unapplied_block_reorganized__paid)
 {
     BC_REQUIRE(confirm(query_, funded2, 2));
     deliver(node::chases::reorganized{ to_link(query_, funded2) });
     deliver(node::chases::block{ to_link(query_, funded2) });
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").result() == http::status::ok);
+    BC_REQUIRE(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).result() == http::status::ok);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__unconfirmed_deposit__faucet_unfunded)
+BC_AUTO_TEST_CASE(native__faucet_claim__unconfirmed_deposit__faucet_unfunded)
 {
     BC_REQUIRE(query_.set(deposit));
     deliver(node::chases::transaction{ query_.to_tx(deposit.hash(false)).value });
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body(), "faucet_unfunded");
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body(), "faucet_unfunded");
 }
 
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(native_faucet_funded_tests, native_faucet_funded_setup_fixture)
 
-BC_AUTO_TEST_CASE(native__faucet__funded__paid_from_deposit)
+BC_AUTO_TEST_CASE(native__faucet__funded__deposit_spendable)
+{
+    const auto response = get_json("/v1/faucet?format=json");
+    BC_REQUIRE_EQUAL(response.as_object().at("spendable").to_number<uint64_t>(), 1'000'000u);
+}
+
+BC_AUTO_TEST_CASE(native__faucet_claim__funded__paid_from_deposit)
 {
     system::hash_digest hash{};
-    const auto response = post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "");
+    const auto response = post_response("/v1/faucet?format=text", PAYEE_ADDRESS);
     BC_REQUIRE(response.result() == http::status::ok);
     BC_REQUIRE(system::decode_base16(hash, response.body()));
 
@@ -341,12 +372,12 @@ BC_AUTO_TEST_CASE(native__faucet__funded__paid_from_deposit)
     BC_REQUIRE(tx->outputs_ptr()->back()->script() == faucet_script());
 }
 
-BC_AUTO_TEST_CASE(native__faucet__funded_twice__second_paid_from_change)
+BC_AUTO_TEST_CASE(native__faucet_claim__funded_twice__second_paid_from_change)
 {
     system::hash_digest hash1{};
     system::hash_digest hash2{};
-    BC_REQUIRE(system::decode_base16(hash1, post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body()));
-    BC_REQUIRE(system::decode_base16(hash2, post_response("/v1/faucet/" OTHER_ADDRESS "?format=text", "").body()));
+    BC_REQUIRE(system::decode_base16(hash1, post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body()));
+    BC_REQUIRE(system::decode_base16(hash2, post_response("/v1/faucet?format=text", OTHER_ADDRESS).body()));
 
     const auto tx = query_.get_transaction(query_.to_tx(hash2), true);
     BC_REQUIRE(tx);
@@ -355,68 +386,88 @@ BC_AUTO_TEST_CASE(native__faucet__funded_twice__second_paid_from_change)
     BC_REQUIRE_EQUAL(tx->inputs_ptr()->front()->point().index(), 1u);
 }
 
-BC_AUTO_TEST_CASE(native__ws_faucet__funded__hash)
+BC_AUTO_TEST_CASE(native__ws_faucet_claim__funded__hash)
 {
     system::hash_digest hash{};
     BC_REQUIRE(!ws_upgrade());
-    BC_REQUIRE(system::decode_base16(hash, ws_get_text("/v1/faucet/" PAYEE_ADDRESS "?format=text")));
+    BC_REQUIRE(system::decode_base16(hash, ws_get_text("/v1/faucet?format=text\n" PAYEE_ADDRESS)));
     BC_REQUIRE(!query_.to_tx(hash).is_terminal());
 }
 
-BC_AUTO_TEST_CASE(native__faucet__deposit_reorganized__faucet_unfunded)
+BC_AUTO_TEST_CASE(native__faucet_claim__deposit_reorganized__faucet_unfunded)
 {
     BC_REQUIRE(query_.pop_confirmed());
     deliver(node::chases::reorganized{ to_link(query_, funded1) });
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body(), "faucet_unfunded");
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body(), "faucet_unfunded");
 }
 
-BC_AUTO_TEST_CASE(native__faucet__deposit_reorganized_and_reconfirmed__paid)
+BC_AUTO_TEST_CASE(native__faucet_claim__deposit_reorganized_and_reconfirmed__paid)
 {
     BC_REQUIRE(query_.pop_confirmed());
     deliver(node::chases::reorganized{ to_link(query_, funded1) });
     BC_REQUIRE(query_.push_confirmed(query_.to_header(funded1.hash()), true));
     deliver(node::chases::block{ to_link(query_, funded1) });
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").result() == http::status::ok);
+    BC_REQUIRE(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).result() == http::status::ok);
 }
 
-BC_AUTO_TEST_CASE(native__faucet__deposit_spent_by_other_tx__faucet_unfunded)
+BC_AUTO_TEST_CASE(native__faucet_claim__deposit_spent_by_other_tx__faucet_unfunded)
 {
     using namespace system::chain;
     const transaction spend{ 1, inputs{ { point{ deposit.hash(false), 0 }, {}, max_uint32 } }, outputs{ { 1, script{} } }, 0 };
     BC_REQUIRE(query_.set(spend));
     deliver(node::chases::transaction{ query_.to_tx(spend.hash(false)).value });
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body(), "faucet_unfunded");
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body(), "faucet_unfunded");
 }
 
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(native_faucet_cooldown_tests, native_faucet_cooldown_setup_fixture)
 
-BC_AUTO_TEST_CASE(native__faucet__paid_client__too_many_requests_faucet_cooldown)
+BC_AUTO_TEST_CASE(native__faucet_claim__paid_client__too_many_requests_faucet_cooldown)
 {
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").result() == http::status::ok);
+    BC_REQUIRE(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).result() == http::status::ok);
 
-    const auto response = post_response("/v1/faucet/" OTHER_ADDRESS "?format=text", "");
+    const auto response = post_response("/v1/faucet?format=text", OTHER_ADDRESS);
     BC_REQUIRE(response.result() == http::status::too_many_requests);
     BC_REQUIRE_EQUAL(response.body(), "faucet_cooldown");
+}
+
+BC_AUTO_TEST_CASE(native__faucet__paid_client__limited)
+{
+    BC_REQUIRE(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).result() == http::status::ok);
+
+    const auto response = get_json("/v1/faucet?format=json");
+    const auto& state = response.as_object();
+    BC_REQUIRE_GT(state.at("next_claim_seconds").as_int64(), 0);
+    BC_REQUIRE_LE(state.at("next_claim_seconds").as_int64(), 600);
+    BC_REQUIRE_EQUAL(state.at("daily_remaining").to_number<uint64_t>(), 9'900'000u);
+    BC_REQUIRE_GT(state.at("daily_reset_seconds").as_int64(), 0);
+    BC_REQUIRE_LE(state.at("daily_reset_seconds").as_int64(), 86'400);
 }
 
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(native_faucet_stale_tests, native_faucet_stale_setup_fixture)
 
-BC_AUTO_TEST_CASE(native__faucet__not_current__service_unavailable_pooling_disabled)
+BC_AUTO_TEST_CASE(native__faucet_claim__not_current__service_unavailable_pooling_disabled)
 {
-    const auto response = post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "");
+    const auto response = post_response("/v1/faucet?format=text", PAYEE_ADDRESS);
     BC_REQUIRE(response.result() == http::status::service_unavailable);
     BC_REQUIRE_EQUAL(response.body(), "pooling disabled");
 }
 
-BC_AUTO_TEST_CASE(native__faucet__submission_refused_twice__not_limited)
+BC_AUTO_TEST_CASE(native__faucet__not_current__service_unavailable_pooling_disabled)
+{
+    const auto response = get_response("/v1/faucet?format=json");
+    BC_REQUIRE(response.result() == http::status::service_unavailable);
+    BC_REQUIRE_EQUAL(response.body(), "pooling disabled");
+}
+
+BC_AUTO_TEST_CASE(native__faucet_claim__submission_refused_twice__not_limited)
 {
     deliver(node::chases::block{ to_link(query_, funded1) });
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body(), "pooling disabled");
-    BC_REQUIRE_EQUAL(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=text", "").body(), "pooling disabled");
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body(), "pooling disabled");
+    BC_REQUIRE_EQUAL(post_response("/v1/faucet?format=text", PAYEE_ADDRESS).body(), "pooling disabled");
 }
 
 BC_AUTO_TEST_SUITE_END()
@@ -425,7 +476,12 @@ BC_FIXTURE_TEST_SUITE(native_faucet_no_address_tests, native_faucet_no_address_s
 
 BC_AUTO_TEST_CASE(native__faucet__address_index_disabled__not_implemented)
 {
-    BC_REQUIRE(post_response("/v1/faucet/" PAYEE_ADDRESS "?format=json", "").result() == http::status::not_implemented);
+    BC_REQUIRE(get_response("/v1/faucet?format=json").result() == http::status::not_implemented);
+}
+
+BC_AUTO_TEST_CASE(native__faucet_claim__address_index_disabled__not_implemented)
+{
+    BC_REQUIRE(post_response("/v1/faucet?format=json", PAYEE_ADDRESS).result() == http::status::not_implemented);
 }
 
 BC_AUTO_TEST_SUITE_END()

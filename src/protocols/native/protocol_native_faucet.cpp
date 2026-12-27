@@ -34,8 +34,8 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 // handle_post_faucet
 // ----------------------------------------------------------------------------
 
-void protocol_native::handle_post_faucet(const code& ec, interface::faucet,
-    uint8_t, uint8_t media, const std::string& payee) NOEXCEPT
+void protocol_native::handle_post_faucet(const code& ec,
+    interface::faucet_claim, uint8_t, uint8_t media, const std::string& payee) NOEXCEPT
 {
     BC_ASSERT(stranded());
 
@@ -101,6 +101,77 @@ void protocol_native::complete_faucet(const code& ec,
     }
 
     complete_submit_tx(ec, tx, media, gate);
+}
+
+// handle_get_faucet
+// ----------------------------------------------------------------------------
+
+void protocol_native::handle_get_faucet(const code& ec, interface::faucet,
+    uint8_t, uint8_t media) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped(ec))
+        return;
+
+    if (media != json)
+    {
+        send_not_acceptable();
+        return;
+    }
+
+    if (!server_settings().wallet.faucet_address ||
+        !archive().address_enabled())
+    {
+        send_not_implemented();
+        return;
+    }
+
+    get_faucet_state(opposite().host(),
+        BIND(handle_faucet_state, _1, _2, gate()));
+}
+
+// private
+void protocol_native::handle_faucet_state(const code& ec,
+    const server::faucet::state& state, const gate_t::ptr& gate) NOEXCEPT
+{
+    POST(complete_faucet_state, ec, state, gate);
+}
+
+// private
+void protocol_native::complete_faucet_state(const code& ec,
+    const server::faucet::state& state, const gate_t::ptr&) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
+    if (ec == node::error::pooling_disabled)
+    {
+        send_refused(ec);
+        return;
+    }
+
+    if (ec)
+    {
+        send_internal_server_error(ec);
+        return;
+    }
+
+    using namespace system::json;
+    const auto& remaining = state.daily_remaining;
+    const auto left = remaining ? value(*remaining) : value(nullptr);
+    const auto reset = remaining ? value(state.daily_reset.count()) :
+        value(nullptr);
+
+    send_json(object
+    {
+        { "spendable", state.spendable },
+        { "next_claim_seconds", state.next_claim.count() },
+        { "daily_remaining", left },
+        { "daily_reset_seconds", reset }
+    });
 }
 
 // private

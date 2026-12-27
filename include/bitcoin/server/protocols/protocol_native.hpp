@@ -287,8 +287,10 @@ protected:
         interface::txs_unconfirmed_details, uint8_t version,
         uint8_t media) NOEXCEPT;
 
-    void handle_post_faucet(const code& ec, interface::faucet,
+    void handle_post_faucet(const code& ec, interface::faucet_claim,
         uint8_t version, uint8_t media, const std::string& payee) NOEXCEPT;
+    void handle_get_faucet(const code& ec, interface::faucet,
+        uint8_t version, uint8_t media) NOEXCEPT;
 
 protected:
     using media_type = network::http::media_type;
@@ -619,6 +621,10 @@ private:
     void complete_faucet(const code& ec,
         const system::chain::transaction::cptr& tx, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
+    void handle_faucet_state(const code& ec,
+        const server::faucet::state& state, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_faucet_state(const code& ec,
+        const server::faucet::state& state, const gate_t::ptr& gate) NOEXCEPT;
     void send_refused(const code& reason) NOEXCEPT;
 
     // Utilities.
@@ -626,7 +632,11 @@ private:
 
     static media_type to_media(bool stop, uint8_t media) NOEXCEPT;
     static bool takes_body(const std::string& method) NOEXCEPT;
-    static bool is_post(const std::string& method) NOEXCEPT;
+    static void to_post(network::rpc::request_t& model) NOEXCEPT;
+    static bool set_body(network::rpc::request_t& model,
+        const std::string& body) NOEXCEPT;
+    static bool set_body(network::rpc::request_t& model,
+        const system::data_chunk& body) NOEXCEPT;
     static void erase_witness_sizes(system::json::object& object) NOEXCEPT;
     static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;

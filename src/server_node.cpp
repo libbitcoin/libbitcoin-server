@@ -82,6 +82,12 @@ void server_node::claim_faucet(const std::string& client,
     chaser_faucet_.claim(client, payee, std::move(handler));
 }
 
+void server_node::get_faucet_state(const std::string& client,
+    faucet::state_handler&& handler) NOEXCEPT
+{
+    chaser_faucet_.get_state(client, std::move(handler));
+}
+
 // Sequences.
 // ----------------------------------------------------------------------------
 

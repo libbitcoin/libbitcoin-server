@@ -259,5 +259,38 @@ code faucet::fund(database::outpoints& out, size_t top,
     return error::faucet_unfunded;
 }
 
+// state
+// ----------------------------------------------------------------------------
+
+faucet::state faucet::get_state(const std::string& client, time at,
+    size_t top) const NOEXCEPT
+{
+    using namespace std::chrono;
+    const auto until = [&](const time& end) NOEXCEPT
+    {
+        return end > at ? ceil<seconds>(end - at) : seconds::zero();
+    };
+
+    state out{};
+    for (const auto& coin: coins_)
+        if (is_mature(coin.second, top))
+            out.spendable = ceilinged_add(out.spendable,
+                coin.second.out.value());
+
+    const auto claimed = clients_.find(client);
+    if (claimed != clients_.end())
+        out.next_claim = until(claimed->second + cooldown_);
+
+    if (is_zero(daily_limit_))
+        return out;
+
+    const auto open = !is_zero(paid_) && at - day_ < day;
+    out.daily_remaining = floored_subtract(daily_limit_, open ? paid_ : zero);
+    if (open)
+        out.daily_reset = until(day_ + day);
+
+    return out;
+}
+
 } // namespace server
 } // namespace libbitcoin

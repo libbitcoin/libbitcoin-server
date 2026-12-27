@@ -586,10 +586,6 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
     }
     else if (target == "faucet")
     {
-        if (segment == segments.size())
-            return error::missing_component;
-
-        params["payee"] = std::string{ segments[segment++] };
         method = "faucet";
     }
     else
