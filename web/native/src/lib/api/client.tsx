@@ -392,6 +392,8 @@ export interface BlockchainClient {
     outputIndices: number[],
     known?: TransactionOutputSpend[]
   ): Promise<TransactionOutputSpend[]>;
+  /** Confirmed satoshis of the address, immature included. */
+  getAddressBalance(address: string): Promise<number>;
   getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs>;
   /** Every output received by the address, spent or not. */
   getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs>;

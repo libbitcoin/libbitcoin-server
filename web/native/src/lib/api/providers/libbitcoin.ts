@@ -50,7 +50,7 @@ import {
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
 import { transactionRate } from '@/lib/utils/format';
 import { claimFaucet, readFaucetState } from '@/lib/faucet';
-import { isAddressPath } from '@/lib/utils/routes';
+import { addressPath, isAddressPath } from '@/lib/utils/routes';
 import { replyStatus, requestPool, type PoolLease, type PoolListener, type SocketReply } from '@/lib/api/request-pool';
 
 interface LibbitcoinClientOptions {
@@ -1805,6 +1805,10 @@ export function createLibbitcoinClient({
           return { outputIndex, status: 'unknown' };
         }
       });
+    },
+
+    async getAddressBalance(address: string): Promise<number> {
+      return z.number().int().nonnegative().parse(await fetchJson<unknown>(baseUrl, `${addressPath(address)}/balance`));
     },
 
     async getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs> {

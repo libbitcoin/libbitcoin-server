@@ -4,8 +4,9 @@ import { type ReactNode, useState } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { SocketStatus } from '@/components/live-status';
 import { Link } from 'react-router-dom';
-import { type BlockSummary, useServerInfo } from '@/lib/api/client';
+import { type BlockSummary, type Faucet, useServerInfo } from '@/lib/api/client';
 import {
+  useAddressBalance,
   useBlockStats,
   useBlockchainEventStatus,
   useFees,
@@ -24,6 +25,7 @@ import {
   formatSats,
   formatTimestamp,
   formatVirtualSize,
+  satsToBtc,
   transactionRate,
 } from '@/lib/utils/format';
 import { HashText } from '@/components/hash-text';
@@ -33,7 +35,6 @@ import { WeakBranchBadge } from '@/components/branch-notice';
 import { Spinner } from '@/components/spinner';
 import QRCode from 'react-qr-code';
 import { CopyButton } from '@/components/copy-button';
-import { FaucetCard } from '@/components/faucet-card';
 import { coinUnit } from '@/lib/wallet';
 import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE, TABLE_FRAME, TABLE_HEADER } from '@/lib/utils/styles';
 import {
@@ -42,6 +43,7 @@ import {
   blockByHeightPath,
   blocksPath,
   configurationPath,
+  faucetPath,
   feesPath,
   topPath,
   transactionPath,
@@ -131,13 +133,14 @@ export function DashboardPage() {
       </header>
 
       <section
-        className={`grid gap-4 sm:grid-cols-2 ${donateAddress || faucet ? 'xl:grid-cols-4' : 'xl:grid-cols-6'}`}
+        className={`grid gap-4 sm:grid-cols-2 ${donateAddress && faucet ? 'xl:grid-cols-5' : donateAddress || faucet ? 'xl:grid-cols-4' : 'xl:grid-cols-6'}`}
       >
         {donateAddress && (
           <Donate
             address={donateAddress}
             name={configuration?.donateName}
             message={configuration?.donateMessage}
+            wide={faucet ? 'xl:col-span-3' : ''}
             onClose={() => {
               sessionStorage.setItem(DONATE_CLOSED_KEY, 'true');
               setDonateClosed(true);
@@ -145,7 +148,7 @@ export function DashboardPage() {
           />
         )}
         {faucet && configuration && (
-          <FaucetCard faucet={faucet} unit={coinUnit(configuration.coin, configuration.network)} />
+          <FaucetTotal faucet={faucet} unit={coinUnit(configuration.coin, configuration.network)} />
         )}
         <OverviewCard
           label="Top Block"
@@ -198,7 +201,10 @@ export function DashboardPage() {
               : '—'
           }
         />
-        <MinerShareCard count={DASHBOARD_BLOCK_SAMPLE_SIZE} />
+        <MinerShareCard
+          count={DASHBOARD_BLOCK_SAMPLE_SIZE}
+          wide={faucet ? `sm:col-span-2 ${donateAddress ? 'xl:col-span-1' : ''}` : ''}
+        />
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(20rem,1fr)]">
@@ -579,19 +585,41 @@ function PanelStat({ label, value }: { label: string; value: ReactNode }) {
 
 // The node's donation name linked to its address, the address copyable, its
 // message and its code.
+// What the faucet of the node holds and pays for a claim.
+function FaucetTotal({ faucet, unit }: { faucet: Faucet; unit: string }) {
+  const { data: balance, isLoading } = useAddressBalance(faucet.address);
+  const coins = (sats: number) => formatNumber(satsToBtc(sats), { maximumFractionDigits: 8 });
+  return (
+    <OverviewCard
+      label="Faucet"
+      value={
+        <>
+          <Link to={faucetPath()} className="text-accent hover:text-accentSecondary">
+            {balance === undefined ? (isLoading ? '…' : '—') : coins(balance)}
+          </Link>{' '}
+          {balance !== undefined && <span className="text-textMuted text-base font-normal">{unit}</span>}
+        </>
+      }
+      detail={faucet.amount === undefined ? '—' : `${coins(faucet.amount)} ${unit} per claim`}
+    />
+  );
+}
+
 function Donate({
   address,
   name,
   message,
+  wide,
   onClose,
 }: {
   address: string;
   name?: string;
   message?: string;
+  wide: string;
   onClose: () => void;
 }) {
   return (
-    <div className="border-accent/30 bg-surface/80 relative flex items-center gap-4 rounded-2xl border p-5 sm:col-span-2">
+    <div className={`border-accent/30 bg-surface/80 relative flex items-center gap-4 rounded-2xl border p-5 sm:col-span-2 ${wide}`}>
       <button
         type="button"
         aria-label="Close"
