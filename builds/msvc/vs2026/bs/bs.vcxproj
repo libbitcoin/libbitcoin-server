@@ -246,6 +246,7 @@
     <None Include="..\..\..\..\web\native\src\components\confirmation-analyzer.tsx" />
     <None Include="..\..\..\..\web\native\src\components\copy-button.tsx" />
     <None Include="..\..\..\..\web\native\src\components\error-notice.tsx" />
+    <None Include="..\..\..\..\web\native\src\components\faucet-card.tsx" />
     <None Include="..\..\..\..\web\native\src\components\fee-chart.tsx" />
     <None Include="..\..\..\..\web\native\src\components\fit-hash.tsx" />
     <None Include="..\..\..\..\web\native\src\components\graph-inspector.tsx" />
@@ -284,10 +285,12 @@
     <None Include="..\..\..\..\web\native\src\lib\api\request-pool.ts" />
     <None Include="..\..\..\..\web\native\src\lib\api\transaction-graph.ts" />
     <None Include="..\..\..\..\web\native\src\lib\confirmation.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\faucet.ts" />
     <None Include="..\..\..\..\web\native\src\lib\graph-export.ts" />
     <None Include="..\..\..\..\web\native\src\lib\graph-package.ts" />
     <None Include="..\..\..\..\web\native\src\lib\graph-workspace.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useBlockchainData.ts" />
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useFaucetClaim.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphData.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphLive.ts" />
     <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphWorkspace.ts" />
@@ -343,6 +346,7 @@
     <None Include="..\..\..\..\web\native\src\routes\blocks.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\configuration.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\dashboard.tsx" />
+    <None Include="..\..\..\..\web\native\src\routes\faucet.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\fees.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\investigations.tsx" />
     <None Include="..\..\..\..\web\native\src\routes\not-found.tsx" />
@@ -362,6 +366,7 @@
     <None Include="..\..\..\..\web\native\tailwind.config.js" />
     <None Include="..\..\..\..\web\native\test\lib\address-feed.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\confirmation.test.ts" />
+    <None Include="..\..\..\..\web\native\test\lib\faucet.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\miner.test.ts" />
     <None Include="..\..\..\..\web\native\test\lib\mining\mining.test.ts" />

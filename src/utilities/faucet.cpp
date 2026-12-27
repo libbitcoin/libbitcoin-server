@@ -18,7 +18,6 @@
  */
 #include <bitcoin/server/utilities/faucet.hpp>
 
-#include <chrono>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/error/error.hpp>
 
@@ -34,7 +33,7 @@ constexpr std::chrono::hours day{ 24 };
 // payment
 // ----------------------------------------------------------------------------
 
-// Coinbase outputs are spendable by the next block at coinbase maturity.
+// Coinbase is spendable in next block at maturity.
 static bool is_mature(const database::unspent_output& unspent,
     size_t top) NOEXCEPT
 {
@@ -45,19 +44,6 @@ static bool is_mature(const database::unspent_output& unspent,
 static script to_change(const short_hash& hash) NOEXCEPT
 {
     return { script::to_pay_witness_key_hash_pattern(hash) };
-}
-
-faucet::balance faucet::to_balance(const database::unspent_outputs& unspent,
-    size_t top) NOEXCEPT
-{
-    balance out{};
-    for (const auto& output: unspent)
-    {
-        auto& value = is_mature(output, top) ? out.spendable : out.immature;
-        value = ceilinged_add(value, output.out.value());
-    }
-
-    return out;
 }
 
 uint64_t faucet::to_fee(size_t count, const script& payee,
@@ -113,7 +99,7 @@ transaction::cptr faucet::to_payment(const database::outpoints& spent,
     if (change >= minimum_change)
         pays.emplace_back(change, to_change(hash));
 
-    // A witness key hash is signed under its key hash output script (bip143).
+    // Witness key hash is signed under key hash script (bip143).
     const transaction payment{ payment_version, spends, pays, zero };
     const script subscript{ script::to_pay_key_hash_pattern(hash) };
 
@@ -133,10 +119,10 @@ transaction::cptr faucet::to_payment(const database::outpoints& spent,
         }, max_input_sequence);
     }
 
-    return to_shared<transaction>(payment_version, spends, pays, zero);
+    return to_shared<transaction>(payment_version, spends, pays, 0_u32);
 }
 
-// claims
+// limits
 // ----------------------------------------------------------------------------
 
 faucet::faucet(uint64_t amount, double fee_rate, uint32_t cooldown_minutes,
@@ -161,27 +147,20 @@ bool faucet::limited(Claims& claims, const typename Claims::key_type& key,
     return claims.contains(key);
 }
 
-// private
-void faucet::release(const claim& closed) NOEXCEPT
+code faucet::open(const claim& claim) NOEXCEPT
 {
-    for (const auto& prevout: closed.spent)
-        held_.erase(prevout.point());
-}
-
-code faucet::open(size_t& out, const std::string& client,
-    const hash_digest& payee, time at) NOEXCEPT
-{
-    // Each is evaluated, as both erase their expired claims.
-    const auto client_limited = limited(clients_, client, at);
-    const auto payee_limited = limited(payees_, payee, at);
+    // Both are evaluated, as each erases expired claims.
+    const auto payee = claim.payee.hash();
+    const auto client_limited = limited(clients_, claim.client, claim.at);
+    const auto payee_limited = limited(payees_, payee, claim.at);
     if (client_limited || payee_limited)
         return error::faucet_cooldown;
 
-    // The day starts with its first claim.
-    if (is_zero(paid_) || at - day_ >= day)
+    // Day starts with first claim.
+    if (is_zero(paid_) || claim.at - day_ >= day)
     {
         paid_ = zero;
-        day_ = at;
+        day_ = claim.at;
     }
 
     const auto paid = ceilinged_add(paid_, amount_);
@@ -189,98 +168,128 @@ code faucet::open(size_t& out, const std::string& client,
         return error::faucet_exhausted;
 
     paid_ = paid;
-    clients_[client] = at;
-    payees_[payee] = at;
-    out = ++sequence_;
-    claims_.emplace(out, claim{ client, payee, at });
+    clients_[claim.client] = claim.at;
+    payees_[payee] = claim.at;
     return error::success;
 }
 
-code faucet::fund(database::outpoints& out, size_t claim,
-    const database::unspent_outputs& unspent, size_t top,
-    const script& payee) NOEXCEPT
+void faucet::release(const claim& claim) NOEXCEPT
 {
-    BC_ASSERT(claims_.contains(claim));
-
-    out.clear();
-    uint64_t funds{};
-    for (const auto& output: unspent)
+    const auto payee = claim.payee.hash();
+    std::erase_if(clients_, [&](const auto& limit) NOEXCEPT
     {
-        if (out.size() == maximum_inputs)
-            break;
+        return limit.first == claim.client && limit.second == claim.at;
+    });
 
-        if (!is_mature(output, top) || held_.contains(output.out.point()))
-            continue;
+    std::erase_if(payees_, [&](const auto& limit) NOEXCEPT
+    {
+        return limit.first == payee && limit.second == claim.at;
+    });
 
-        out.push_back(output.out);
-        funds = ceilinged_add(funds, output.out.value());
+    // Claim of previous day is not counted in this one.
+    if (claim.at >= day_)
+        paid_ = floored_subtract(paid_, amount_);
+}
+
+// coins
+// ----------------------------------------------------------------------------
+
+void faucet::clear() NOEXCEPT
+{
+    coins_.clear();
+    spent_.clear();
+}
+
+void faucet::update(const watched_tx& tx, bool payment) NOEXCEPT
+{
+    using unspent = database::unspent_output;
+
+    for (const auto& input: tx.inputs)
+    {
+        spent_.insert(input.prevout);
+        coins_.erase(input.prevout);
+    }
+
+    const auto confirmed = tx.height.has_value();
+    const auto height = tx.height.value_or(unspent::unused_height);
+    const auto position = confirmed ? tx.position :
+        unspent::unconfirmed_position;
+
+    for (const auto& output: tx.outputs)
+    {
+        const point out{ tx.hash, output.index };
+        if ((confirmed || payment) && !spent_.contains(out))
+            coins_.insert_or_assign(out,
+                unspent{ { out, output.value }, height, position });
+        else
+            coins_.erase(out);
+    }
+}
+
+code faucet::fund(database::outpoints& out, size_t top,
+    const script& payee) const NOEXCEPT
+{
+    out.clear();
+    database::unspent_outputs mature{};
+    mature.reserve(coins_.size());
+    for (const auto& coin: coins_)
+        if (is_mature(coin.second, top))
+            mature.push_back(coin.second);
+
+    // Confirmed first, then value descending.
+    std::ranges::sort(mature, [](const auto& left, const auto& right) NOEXCEPT
+    {
+        return left.confirmed() == right.confirmed() ?
+            left.out.value() > right.out.value() : left.confirmed();
+    });
+
+    if (mature.size() > maximum_inputs)
+        mature.resize(maximum_inputs);
+
+    uint64_t funds{};
+    for (const auto& coin: mature)
+    {
+        out.push_back(coin.out);
+        funds = ceilinged_add(funds, coin.out.value());
         const auto fee = to_fee(out.size(), payee, fee_rate_);
-        if (funds < ceilinged_add(amount_, fee))
-            continue;
-
-        for (const auto& prevout: out)
-            held_.insert(prevout.point());
-
-        claims_.at(claim).spent = out;
-        return error::success;
+        if (funds >= ceilinged_add(amount_, fee))
+            return error::success;
     }
 
     return error::faucet_unfunded;
 }
 
-void faucet::close(size_t claim, bool paid) NOEXCEPT
+// state
+// ----------------------------------------------------------------------------
+
+faucet::state faucet::get_state(const std::string& client, time at,
+    size_t top) const NOEXCEPT
 {
-    const auto it = claims_.find(claim);
-    BC_ASSERT(it != claims_.end());
-
-    auto& closed = it->second;
-    if (paid)
+    using namespace std::chrono;
+    const auto until = [&](const time& end) NOEXCEPT
     {
-        // A claim opened before the payment may read its outputs as unspent.
-        closed.last = sequence_;
-    }
-    else
-    {
-        std::erase_if(clients_, [&](const auto& limit) NOEXCEPT
-        {
-            return limit.first == closed.client && limit.second == closed.at;
-        });
-
-        std::erase_if(payees_, [&](const auto& limit) NOEXCEPT
-        {
-            return limit.first == closed.payee && limit.second == closed.at;
-        });
-
-        // The claim is of the day unless the day started after it.
-        if (closed.at >= day_)
-            paid_ = floored_subtract(paid_, amount_);
-
-        release(closed);
-        claims_.erase(it);
-    }
-
-    // The outputs of a paid claim are released when no such claim is open.
-    const auto is_open = [](const auto& entry) NOEXCEPT
-    {
-        return is_zero(entry.second.last);
+        return end > at ? ceil<seconds>(end - at) : seconds::zero();
     };
 
-    const auto open = std::find_if(claims_.begin(), claims_.end(), is_open);
-    const auto first = open == claims_.end() ? add1(sequence_) : open->first;
-    std::erase_if(claims_, [&](const auto& entry) NOEXCEPT
-    {
-        const auto& settled = entry.second;
-        if (is_zero(settled.last) || settled.last >= first)
-            return false;
+    state out{};
+    for (const auto& coin: coins_)
+        if (is_mature(coin.second, top))
+            out.spendable = ceilinged_add(out.spendable,
+                coin.second.out.value());
 
-        release(settled);
-        return true;
-    });
-}
+    const auto claimed = clients_.find(client);
+    if (claimed != clients_.end())
+        out.next_claim = until(claimed->second + cooldown_);
 
-uint64_t faucet::paid(time at) const NOEXCEPT
-{
-    return at - day_ >= day ? zero : paid_;
+    if (is_zero(daily_limit_))
+        return out;
+
+    const auto open = !is_zero(paid_) && at - day_ < day;
+    out.daily_remaining = floored_subtract(daily_limit_, open ? paid_ : zero);
+    if (open)
+        out.daily_reset = until(day_ + day);
+
+    return out;
 }
 
 } // namespace server

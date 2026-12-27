@@ -1187,6 +1187,13 @@ BC_AUTO_TEST_CASE(native__embedded__missing_component_accept_html__html)
     BC_REQUIRE_EQUAL(response.body(), "<html></html>");
 }
 
+BC_AUTO_TEST_CASE(native__embedded__faucet_accept_html__html)
+{
+    const auto response = get_response("/v1/faucet", http::field::accept, "text/html");
+    BC_REQUIRE_EQUAL(response.result(), http::status::ok);
+    BC_REQUIRE_EQUAL(response.body(), "<html></html>");
+}
+
 BC_AUTO_TEST_CASE(native__embedded__invalid_target_format_html__html)
 {
     BC_REQUIRE_EQUAL(get_text("/v1/bogus?format=html"), "<html></html>");

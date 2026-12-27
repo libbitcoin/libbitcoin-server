@@ -1,20 +1,17 @@
 import { expect, test } from 'vitest';
 import {
+  FAUCET_TARGET,
   claimFaucet,
-  cooldownEnd,
-  dailyRemaining,
+  claimWait,
   faucetKind,
-  FaucetRefusedError,
-  faucetRefusal,
   faucetEntries,
-  faucetTarget,
   faucetTotals,
   formatCountdown,
-  fundedClaims,
   loadClaims,
-  parseFaucetBalance,
+  readFaucetState,
   saveClaim,
 } from '@/lib/faucet';
+import type { SocketReply } from '@/lib/api/request-pool';
 import { walletEntries, type WalletTx } from '@/lib/wallet';
 
 const address = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx';
@@ -42,90 +39,34 @@ function storage(): Storage {
   } as Storage;
 }
 
-// A fetch that records its request and answers with the status and body.
-function answering(status: number, body: string) {
-  const calls: { url: string; init?: RequestInit }[] = [];
-  const request = ((url: string, init?: RequestInit) => {
-    calls.push({ url, init });
-    return Promise.resolve(new Response(body, { status }));
-  }) as typeof fetch;
-  return { calls, request };
+// Socket that records targets and answers each with reply.
+function answering(reply: SocketReply) {
+  const targets: string[] = [];
+  const ask = (target: string) => {
+    targets.push(target);
+    return Promise.resolve(reply);
+  };
+  return { targets, ask };
 }
 
-test('faucetTarget__address__json_target', () => {
-  expect(faucetTarget(address)).toBe(`/v1/faucet/${address}?format=json`);
+test('claimFaucet__paid__posts_address_and_returns_txid', async () => {
+  const { targets, ask } = answering(`"${txid}"`);
+  await expect(claimFaucet(address, ask)).resolves.toBe(txid);
+  expect(targets).toEqual([`/v1/faucet?format=json\n${address}`]);
 });
 
-test('faucetTarget__reserved_characters__encoded', () => {
-  expect(faucetTarget('a/b?c')).toBe('/v1/faucet/a%2Fb%3Fc?format=json');
+test('claimFaucet__not_a_txid__reply_text', async () => {
+  const { ask } = answering('faucet_cooldown\n');
+  await expect(claimFaucet(address, ask)).rejects.toThrow('faucet_cooldown');
 });
 
-test('claimFaucet__paid__posts_without_body_and_returns_txid', async () => {
-  const { calls, request } = answering(200, `"${txid}"`);
-  await expect(claimFaucet('http://node', address, request)).resolves.toBe(txid);
-  expect(calls).toEqual([{ url: `http://node/v1/faucet/${address}?format=json`, init: { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: '' } }]);
+test('claimFaucet__empty_reply__invalid_response', async () => {
+  const { ask } = answering('');
+  await expect(claimFaucet(address, ask)).rejects.toThrow('Invalid response from the faucet.');
 });
 
-test('claimFaucet__refused__status_and_reason', async () => {
-  const { request } = answering(429, 'faucet_cooldown\n');
-  await expect(claimFaucet('http://node', address, request)).rejects.toMatchObject({ name: 'FaucetRefusedError', status: 429, reason: 'faucet_cooldown' });
-});
-
-test('claimFaucet__malformed_txid__type_error', async () => {
-  const { request } = answering(200, '"not a txid"');
-  await expect(claimFaucet('http://node', address, request)).rejects.toBeInstanceOf(TypeError);
-});
-
-test('faucetRefusal__faucet_reasons__messages', () => {
-  expect([
-    faucetRefusal(new FaucetRefusedError(429, 'faucet_cooldown'), 10),
-    faucetRefusal(new FaucetRefusedError(429, 'faucet_cooldown')),
-    faucetRefusal(new FaucetRefusedError(429, 'faucet_exhausted')),
-    faucetRefusal(new FaucetRefusedError(503, 'faucet_unfunded')),
-  ]).toEqual([
-    'Already claimed. One claim per address and client every 10 minutes.',
-    'Already claimed, try again later.',
-    'The faucet has paid its limit for today.',
-    'The faucet is empty.',
-  ]);
-});
-
-test('faucetRefusal__statuses__messages', () => {
-  expect([
-    faucetRefusal(new FaucetRefusedError(400, 'Bad Request')),
-    faucetRefusal(new FaucetRefusedError(401, '')),
-    faucetRefusal(new FaucetRefusedError(403, '')),
-    faucetRefusal(new FaucetRefusedError(501, '')),
-    faucetRefusal(new FaucetRefusedError(500, '')),
-  ]).toEqual(['The address was not accepted.', 'Not authorized.', 'Not authorized.', 'The faucet is not enabled.', 'The claim failed (HTTP 500).']);
-});
-
-test('faucetRefusal__not_a_refusal__unreachable', () => {
-  expect(faucetRefusal(new TypeError('Failed to fetch'))).toBe('The faucet could not be reached.');
-});
-
-test('parseFaucetBalance reads the spendable and immature satoshis', () => {
-  expect(
-    parseFaucetBalance({ address: 'tb1q', spendable: 150_000, immature: 5_000_000_000, unconfirmed: 7 })
-  ).toEqual({
-    spendable: 150_000,
-    immature: 5_000_000_000,
-    unconfirmed: 7,
-  });
-});
-
-test('parseFaucetBalance rejects a malformed balance', () => {
-  expect(() => parseFaucetBalance({ spendable: -1, immature: 0, unconfirmed: 0 })).toThrow(TypeError);
-  expect(() => parseFaucetBalance({ spendable: 1, immature: 0 })).toThrow(TypeError);
-  expect(() => parseFaucetBalance(null)).toThrow(TypeError);
-});
-
-test('fundedClaims__balance_of_two_and_a_half__two', () => {
-  expect(fundedClaims(250_000, 100_000)).toBe(2);
-});
-
-test('fundedClaims__amount_unknown__undefined', () => {
-  expect(fundedClaims(250_000)).toBeUndefined();
+test('claimFaucet__socket_failure__error', async () => {
+  await expect(claimFaucet(address, () => Promise.reject(new TypeError('The socket closed.')))).rejects.toThrow('The socket closed.');
 });
 
 test('loadClaims__nothing_saved__empty', () => {
@@ -156,13 +97,42 @@ test('loadClaims__malformed_entries__dropped', () => {
   expect(loadClaims('faucet', kept)).toEqual([{ txid, address, time: 2 }]);
 });
 
-test('cooldownEnd__claims__cooldown_after_latest', () => {
-  expect(cooldownEnd([{ txid, address, time: 5_000 }, { txid, address, time: 1_000 }], 10)).toBe(605_000);
+test('readFaucetState__limited__asks_target_and_returns_state', async () => {
+  const { targets, ask } = answering('{"spendable":5,"next_claim_seconds":4,"daily_remaining":3,"daily_reset_seconds":2}');
+  await expect(readFaucetState(ask)).resolves.toEqual({
+    spendable: 5,
+    nextClaimSeconds: 4,
+    dailyRemaining: 3,
+    dailyResetSeconds: 2,
+  });
+  expect(targets).toEqual([FAUCET_TARGET]);
 });
 
-test('cooldownEnd__no_claims_or_no_cooldown__undefined', () => {
-  expect(cooldownEnd([], 10)).toBeUndefined();
-  expect(cooldownEnd([{ txid, address, time: 5_000 }], 0)).toBeUndefined();
+test('readFaucetState__unlimited__null_limits', async () => {
+  const { ask } = answering('{"spendable":5,"next_claim_seconds":0,"daily_remaining":null,"daily_reset_seconds":null}');
+  await expect(readFaucetState(ask)).resolves.toMatchObject({ dailyRemaining: null, dailyResetSeconds: null });
+});
+
+test('readFaucetState__other_reply__invalid_response', async () => {
+  const { ask } = answering('{}');
+  await expect(readFaucetState(ask)).rejects.toThrow('Invalid response from the faucet.');
+});
+
+const state = { spendable: 0, nextClaimSeconds: 60, dailyRemaining: 100, dailyResetSeconds: 7_200 };
+
+test('claimWait__amount_remaining__cooldown', () => {
+  expect(claimWait(state, 100)).toBe(60);
+  expect(claimWait({ ...state, dailyRemaining: null, dailyResetSeconds: null }, 100)).toBe(60);
+});
+
+test('claimWait__daily_limit_exhausted__later_of_cooldown_and_reset', () => {
+  expect(claimWait(state, 101)).toBe(7_200);
+  expect(claimWait({ ...state, dailyResetSeconds: 10 }, 101)).toBe(60);
+});
+
+test('formatCountdown__hours__shown', () => {
+  expect(formatCountdown(3_599_000)).toBe('59:59');
+  expect(formatCountdown(7_265_000)).toBe('2:01:05');
 });
 
 test('formatCountdown__part_of_a_second__rounded_up', () => {
@@ -201,25 +171,4 @@ test('faucetEntries__paid__payments_latest_first', () => {
 
 test('faucetEntries__funding__receipts_within_limit', () => {
   expect(faucetEntries(history(), false, 1).map((entry) => entry.tx.hash)).toEqual([hash('b')]);
-});
-
-test('parseFaucetBalance__daily_paid__served', () => {
-  expect(parseFaucetBalance({ spendable: 5, immature: 0, unconfirmed: 0, daily_paid: 3 })).toEqual({ spendable: 5, immature: 0, unconfirmed: 0, dailyPaid: 3 });
-});
-
-test('parseFaucetBalance__negative_daily_paid__type_error', () => {
-  expect(() => parseFaucetBalance({ spendable: 5, immature: 0, unconfirmed: 0, daily_paid: -1 })).toThrow(TypeError);
-});
-
-test('dailyRemaining__limit_partly_paid__difference', () => {
-  expect(dailyRemaining(1_000, 300)).toBe(700);
-});
-
-test('dailyRemaining__paid_over_limit__zero', () => {
-  expect(dailyRemaining(1_000, 1_200)).toBe(0);
-});
-
-test('dailyRemaining__unlimited_or_not_served__undefined', () => {
-  expect(dailyRemaining(0, 300)).toBeUndefined();
-  expect(dailyRemaining(1_000)).toBeUndefined();
 });

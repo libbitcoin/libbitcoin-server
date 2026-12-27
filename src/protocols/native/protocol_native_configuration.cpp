@@ -143,6 +143,7 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "donate_message", nullable(wallet.donate_message) },
                 { "faucet_address", nullable(wallet.faucet_address.encoded()) },
                 { "faucet_amount", wallet.faucet_amount },
+                { "faucet_fee_rate", wallet.faucet_fee_rate },
                 { "faucet_cooldown_minutes", wallet.faucet_cooldown_minutes },
                 { "faucet_daily_limit", wallet.faucet_daily_limit }
             }

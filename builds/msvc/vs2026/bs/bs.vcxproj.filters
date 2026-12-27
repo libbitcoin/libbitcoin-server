@@ -550,6 +550,9 @@
     <None Include="..\..\..\..\web\native\src\components\error-notice.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\components\faucet-card.tsx">
+      <Filter>web\native\src\components</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\components\fee-chart.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
@@ -664,6 +667,9 @@
     <None Include="..\..\..\..\web\native\src\lib\confirmation.ts">
       <Filter>web\native\src\lib</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\lib\faucet.ts">
+      <Filter>web\native\src\lib</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\lib\graph-export.ts">
       <Filter>web\native\src\lib</Filter>
     </None>
@@ -674,6 +680,9 @@
       <Filter>web\native\src\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\hooks\useBlockchainData.ts">
+      <Filter>web\native\src\lib\hooks</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\src\lib\hooks\useFaucetClaim.ts">
       <Filter>web\native\src\lib\hooks</Filter>
     </None>
     <None Include="..\..\..\..\web\native\src\lib\hooks\useGraphData.ts">
@@ -841,6 +850,9 @@
     <None Include="..\..\..\..\web\native\src\routes\dashboard.tsx">
       <Filter>web\native\src\routes</Filter>
     </None>
+    <None Include="..\..\..\..\web\native\src\routes\faucet.tsx">
+      <Filter>web\native\src\routes</Filter>
+    </None>
     <None Include="..\..\..\..\web\native\src\routes\fees.tsx">
       <Filter>web\native\src\routes</Filter>
     </None>
@@ -896,6 +908,9 @@
       <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\confirmation.test.ts">
+      <Filter>web\native\test\lib</Filter>
+    </None>
+    <None Include="..\..\..\..\web\native\test\lib\faucet.test.ts">
       <Filter>web\native\test\lib</Filter>
     </None>
     <None Include="..\..\..\..\web\native\test\lib\mining\format.test.ts">

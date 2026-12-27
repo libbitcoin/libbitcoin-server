@@ -1,101 +1,44 @@
+import type { FaucetState } from '@/lib/api/client';
+import type { SocketReply } from '@/lib/api/request-pool';
 import type { WalletEntry, WalletLedger } from '@/lib/wallet';
 
 const TXID = /^[0-9a-f]{64}$/u;
 
-/** A claim the faucet refused, with the http status and the reason served. */
-export class FaucetRefusedError extends Error {
-  constructor(
-    readonly status: number,
-    readonly reason: string
-  ) {
-    super(`Faucet claim refused ${String(status)}: ${reason}`);
-    this.name = 'FaucetRefusedError';
-  }
-}
-
-/** The native target of the faucet balance. */
-export const FAUCET_BALANCE_TARGET = '/v1/faucet?format=json';
-
-/** Satoshis of the faucet: what claims can spend, coinbase not yet mature,
- * deposits not yet confirmed, and what it paid within the day if served. */
-export interface FaucetBalance {
-  spendable: number;
-  immature: number;
-  unconfirmed: number;
-  dailyPaid?: number;
-}
-
-function isSatoshis(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-/** The faucet balance served by the node. */
-export function parseFaucetBalance(raw: unknown): FaucetBalance {
-  const { spendable, immature, unconfirmed, daily_paid: dailyPaid } = (raw ?? {}) as Record<string, unknown>;
-  if (!isSatoshis(spendable) || !isSatoshis(immature) || !isSatoshis(unconfirmed))
-    throw new TypeError('Invalid faucet balance.');
-  if (dailyPaid !== undefined && !isSatoshis(dailyPaid)) throw new TypeError('Invalid faucet balance.');
-  return { spendable, immature, unconfirmed, ...(dailyPaid === undefined ? {} : { dailyPaid }) };
-}
-
-/** The native target that claims a faucet payment to the address. */
-export function faucetTarget(address: string): string {
-  return `/v1/faucet/${encodeURIComponent(address)}?format=json`;
-}
-
-/** Why a claim was refused, for the claimant. */
-export function faucetRefusal(error: unknown, cooldownMinutes?: number): string {
-  if (!(error instanceof FaucetRefusedError)) return 'The faucet could not be reached.';
-  switch (error.reason) {
-    case 'faucet_cooldown':
-      return cooldownMinutes === undefined
-        ? 'Already claimed, try again later.'
-        : `Already claimed. One claim per address and client every ${String(cooldownMinutes)} minutes.`;
-    case 'faucet_exhausted':
-      return 'The faucet has paid its limit for today.';
-    case 'faucet_unfunded':
-      return 'The faucet is empty.';
-  }
-  switch (error.status) {
-    case 400:
-      return 'The address was not accepted.';
-    case 401:
-    case 403:
-      return 'Not authorized.';
-    case 501:
-      return 'The faucet is not enabled.';
-  }
-  return `The claim failed (HTTP ${String(error.status)}).`;
-}
+/** The native target of the faucet: read for its state, posted an address for a payment. */
+export const FAUCET_TARGET = '/v1/faucet?format=json';
 
 /** Claim a faucet payment to the address, the id of the paying tx. */
 export async function claimFaucet(
-  baseUrl: string,
   address: string,
-  request: typeof fetch = fetch
+  ask: (target: string) => Promise<SocketReply>
 ): Promise<string> {
-  // A claim is posted, as it pays: not a request to repeat or prefetch.
-  const response = await request(`${baseUrl}${faucetTarget(address)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain' },
-    body: '',
-  });
-  const text = (await response.text()).trim();
-  if (!response.ok) throw new FaucetRefusedError(response.status, text);
+  const reply = await ask(`${FAUCET_TARGET}\n${address}`);
+  const text = typeof reply === 'string' ? reply.trim() : '';
   const txid = text.replace(/^"|"$/gu, '');
-  if (!TXID.test(txid)) throw new TypeError('Invalid response from the faucet.');
+  if (!TXID.test(txid)) throw new Error(text || 'Invalid response from the faucet.');
   return txid;
 }
 
-/** The satoshis the day still pays: undefined if the day is unlimited or its
- * payments are not served. */
-export function dailyRemaining(dailyLimit?: number, dailyPaid?: number): number | undefined {
-  return !dailyLimit || dailyPaid === undefined ? undefined : Math.max(0, dailyLimit - dailyPaid);
+const isCount = (value: unknown): value is number => typeof value === 'number' && value >= 0;
+
+/** The funds of the faucet and the limits of this client. */
+export async function readFaucetState(ask: (target: string) => Promise<SocketReply>): Promise<FaucetState> {
+  const reply = await ask(FAUCET_TARGET);
+  const state = JSON.parse(typeof reply === 'string' ? reply : 'null') as Record<string, unknown> | null;
+  const { spendable, next_claim_seconds: next, daily_remaining: remaining, daily_reset_seconds: reset } = state ?? {};
+  if (!isCount(spendable) || !isCount(next)) throw new Error('Invalid response from the faucet.');
+  return {
+    spendable,
+    nextClaimSeconds: next,
+    dailyRemaining: isCount(remaining) ? remaining : null,
+    dailyResetSeconds: isCount(reset) ? reset : null,
+  };
 }
 
-/** The claims of the balance: how many payments of the amount it funds, fees aside. */
-export function fundedClaims(spendable: number, amount?: number): number | undefined {
-  return amount === undefined || amount <= 0 ? undefined : Math.floor(spendable / amount);
+/** Seconds until the limits of the faucet allow this client a claim of the amount. */
+export function claimWait(state: FaucetState, amount = 0): number {
+  const exhausted = state.dailyRemaining !== null && state.dailyRemaining < amount;
+  return Math.max(state.nextClaimSeconds, exhausted ? (state.dailyResetSeconds ?? 0) : 0);
 }
 
 /** A claim paid to this browser: the paying tx, the address paid and when (ms). */
@@ -142,16 +85,13 @@ export function saveClaim(faucet: string, claim: PaidClaim, storage: Storage | n
   return claims;
 }
 
-/** When (ms) the cooldown of the latest claim ends, if the faucet has one. */
-export function cooldownEnd(claims: readonly PaidClaim[], cooldownMinutes?: number): number | undefined {
-  if (!cooldownMinutes || claims.length === 0) return undefined;
-  return Math.max(...claims.map((claim) => claim.time)) + cooldownMinutes * 60_000;
-}
-
-/** A span of milliseconds as minutes and seconds. */
+/** A span of milliseconds as minutes and seconds, with hours if any. */
 export function formatCountdown(milliseconds: number): string {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
-  return `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = String(Math.floor(seconds / 60) % 60);
+  const rest = String(seconds % 60).padStart(2, '0');
+  return hours > 0 ? `${String(hours)}:${minutes.padStart(2, '0')}:${rest}` : `${minutes}:${rest}`;
 }
 
 /** What a tx is to the faucet: a payment of a claim, a block reward or a deposit. */

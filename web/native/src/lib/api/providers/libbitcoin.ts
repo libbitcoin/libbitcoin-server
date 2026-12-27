@@ -21,6 +21,7 @@ import {
   BlockReference,
   BranchHeader,
   ChainBranch,
+  FaucetState,
   HeaderTop,
   SocketChannel,
   PoolFees,
@@ -48,7 +49,7 @@ import {
 } from './libbitcoin-mapper';
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
 import { transactionRate } from '@/lib/utils/format';
-import { claimFaucet, FAUCET_BALANCE_TARGET, parseFaucetBalance, type FaucetBalance } from '@/lib/faucet';
+import { claimFaucet, readFaucetState } from '@/lib/faucet';
 import { isAddressPath } from '@/lib/utils/routes';
 import { replyStatus, requestPool, type PoolLease, type PoolListener, type SocketReply } from '@/lib/api/request-pool';
 
@@ -137,10 +138,15 @@ function servicePool(baseUrl: string): ReturnType<typeof requestPool> | undefine
 }
 
 // The reply to a target of a service, over its request sockets.
-async function poolRequest(baseUrl: string, target: string, signal?: AbortSignal): Promise<SocketReply> {
+async function poolReply(baseUrl: string, target: string, signal?: AbortSignal, timeoutMs?: number): Promise<SocketReply> {
   const pool = servicePool(baseUrl);
   if (!pool) throw new TypeError(`No websocket for ${baseUrl}.`);
-  const reply = await pool(target, signal, isAddressPath(target) ? ADDRESS_REQUEST_TIMEOUT_MS : undefined);
+  return pool(target, signal, timeoutMs);
+}
+
+// As poolReply, throwing error reply.
+async function poolRequest(baseUrl: string, target: string, signal?: AbortSignal): Promise<SocketReply> {
+  const reply = await poolReply(baseUrl, target, signal, isAddressPath(target) ? ADDRESS_REQUEST_TIMEOUT_MS : undefined);
   if (typeof reply === 'string') {
     const status = replyStatus(reply);
     if (status !== undefined) {
@@ -1821,11 +1827,11 @@ export function createLibbitcoinClient({
     },
 
     claimFaucet(address: string): Promise<string> {
-      return claimFaucet(baseUrl, address);
+      return claimFaucet(address, (target) => poolReply(baseUrl, target, undefined, ADDRESS_REQUEST_TIMEOUT_MS));
     },
 
-    async getFaucetBalance(): Promise<FaucetBalance> {
-      return parseFaucetBalance(await fetchJson<unknown>(baseUrl, FAUCET_BALANCE_TARGET));
+    getFaucetState(): Promise<FaucetState> {
+      return readFaucetState((target) => poolRequest(baseUrl, target));
     },
 
     holdAddressOutputs(hash: string, turbo: boolean): AddressOutputsHold {

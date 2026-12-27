@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import type { FaucetBalance } from '@/lib/faucet';
 import type { Miner } from '@/lib/utils/miner';
 import { createLibbitcoinClient } from './providers/libbitcoin';
 import type { PoolLease, PoolListener } from './request-pool';
@@ -332,6 +331,18 @@ export interface Faucet {
   dailyLimit?: number;
 }
 
+/** The funds of a faucet and the limits of this client. */
+export interface FaucetState {
+  /** Satoshis the faucet can spend. */
+  spendable: number;
+  /** Seconds until the cooldown of this client ends. */
+  nextClaimSeconds: number;
+  /** Satoshis left of the daily limit, null if unlimited. */
+  dailyRemaining: number | null;
+  /** Seconds until the daily limit resets, null if unlimited. */
+  dailyResetSeconds: number | null;
+}
+
 export interface BlockchainClient {
   metadata: BlockchainClientMetadata;
   getConfiguration(): Promise<BlockchainClientConfiguration>;
@@ -387,8 +398,8 @@ export interface BlockchainClient {
   getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]>;
   /** Claim a faucet payment to the address, the id of the paying tx. */
   claimFaucet?(address: string): Promise<string>;
-  /** The spendable and immature satoshis of the faucet. */
-  getFaucetBalance?(): Promise<FaucetBalance>;
+  /** The funds of the faucet and the limits of this client. */
+  getFaucetState?(): Promise<FaucetState>;
   /** The outputs of an address (script hash) held by its subscription. */
   holdAddressOutputs?(hash: string, turbo: boolean): AddressOutputsHold;
   subscribeToEvents(handler: BlockchainEventHandler): () => void;

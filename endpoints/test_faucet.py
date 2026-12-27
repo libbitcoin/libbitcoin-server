@@ -4,17 +4,17 @@ Tests for the faucet of the libbitcoin-server native interface.
 With [wallet] faucet_private_key configured the native interface pays claims
 from the unspent outputs of the witness key hash address of the key:
 
-    GET  /v1/faucet            {address, spendable, immature, unconfirmed,
-                               daily_paid}
-    POST /v1/faucet/<address>  the hash of the tx paying the address
+    GET /v1/faucet   the funds and the limits of the client
+    POST /v1/faucet  the hash of the tx paying the address in the body
 
 A claim is refused with 429 (faucet_cooldown, faucet_exhausted) or with 503
-(faucet_unfunded), the reason as text. Without the key both are 501.
+(faucet_unfunded), the reason as text. Without the key it is 501.
 
-The limits are read from /v1/configuration and the funds from /v1/faucet, and
+The limits are read from /v1/configuration and the funds from /v1/address, and
 each claim is expected to be paid or refused as they imply, so the suite runs
 against any faucet: an unfunded one refuses every claim. The limits are held
 in memory, so a claim paid by an earlier run counts until the server restarts.
+The claims are skipped while the chain of the server is not current.
 
 A faucet is funded and its payments are confirmed by a bitcoind wallet that
 is a peer of the server, on regtest (--faucet-wallet). With it the suite
@@ -43,10 +43,10 @@ import requests
 
 from test_stratum_v1 import decode_segwit, encode_segwit, native_top
 
-_BALANCE = {"address", "spendable", "immature", "unconfirmed", "daily_paid"}
 _COOLDOWN = (429, "faucet_cooldown")
 _EXHAUSTED = (429, "faucet_exhausted")
 _UNFUNDED = (503, "faucet_unfunded")
+_CLOSED = (503, "pooling disabled")
 
 # Satoshis above the amount that fund any payment (its fee and change).
 _MARGIN = 10_000
@@ -54,6 +54,9 @@ _MARGIN = 10_000
 # Deposits made with --faucet-wallet, each of this many claims.
 _DEPOSITS = 3
 _DEPOSIT_CLAIMS = 100
+
+# Confirmations of a spendable coinbase.
+_MATURITY = 100
 
 _CONCURRENT = 12
 _SEQUENTIAL = 6
@@ -81,9 +84,10 @@ def get(config: dict, target: str, media: str = "json") -> requests.Response:
     return requests.get(url, timeout=config["timeout"])
 
 
-def post(config: dict, target: str) -> requests.Response:
-    url = f"{config['base_url']}/{target}?format=json"
-    return requests.post(url, timeout=config["timeout"])
+def post(config: dict, address: str) -> requests.Response:
+    url = f"{config['base_url']}/faucet?format=json"
+    return requests.post(url, data=address, timeout=config["timeout"],
+        headers={"Content-Type": "text/plain"})
 
 
 def settings(config: dict) -> dict:
@@ -93,17 +97,14 @@ def settings(config: dict) -> dict:
     return response.json().get("wallet", {})
 
 
-def balance(config: dict) -> dict:
-    response = get(config, "faucet")
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
 def claim(config: dict, address: str) -> tuple[int, str]:
     """The status with the hash of the payment, or the reason of a refusal."""
-    response = post(config, f"faucet/{address}")
+    response = post(config, address)
     paid = response.status_code == 200
-    return response.status_code, response.json() if paid else response.text
+    result = response.status_code, response.json() if paid else response.text
+    if result == _CLOSED:
+        pytest.skip("the chain is not current")
+    return result
 
 
 def mnemonic(address: str) -> str:
@@ -149,17 +150,56 @@ def fresh(faucet: dict) -> str:
     return encode_segwit(faucet["prefix"], 0, secrets.token_bytes(20))
 
 
-def room(faucet: dict, before: dict) -> int:
-    """The claims the daily limit leaves."""
+def room(faucet: dict) -> int:
+    """The most claims the daily limit leaves, as others may have claimed."""
     if not faucet["limit"]:
         return _CONCURRENT + _SEQUENTIAL
-    return max(faucet["limit"] - before["daily_paid"], 0) // faucet["amount"]
+    return max(faucet["limit"] // faucet["amount"] - len(_paid), 0)
 
 
 def spends(config: dict, hash_: str) -> list[tuple[str, int]]:
     """The outputs spent by a tx."""
     tx = get(config, f"tx/{hash_}").json()
     return [(i["point"]["hash"], i["point"]["index"]) for i in tx["inputs"]]
+
+
+def outpoints(config: dict, faucet: dict, view: str) -> list[dict]:
+    """The unspent outputs of the faucet address."""
+    response = get(config, f"address/{faucet['address']}/{view}")
+    if response.status_code == 404:
+        return []
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def is_payment(config: dict, faucet: dict, hash_: str) -> bool:
+    """Whether each input of a tx spends the script of the faucet."""
+    script = mnemonic(faucet["address"])
+    return all(get(config, f"output/{prevout}/{index}").json()["script"] ==
+        script for prevout, index in spends(config, hash_))
+
+
+def is_spent(config: dict, point: dict) -> bool:
+    """Whether any tx spends the output, as an unconfirmed one may."""
+    response = get(config, f"output/{point['hash']}/{point['index']}/spenders")
+    return response.status_code == 200 and bool(response.json())
+
+
+def balance(config: dict, faucet: dict) -> dict:
+    """The value of the outputs that are spendable, immature or deposits."""
+    out = {"spendable": 0, "immature": 0, "unconfirmed": 0}
+    next_height = native_top(config)["height"] + 1
+    for item in outpoints(config, faucet, "confirmed"):
+        if is_spent(config, item["point"]):
+            continue
+        tx = get(config, f"tx/{item['point']['hash']}/details").json()
+        mature = not tx["coinbase"] or \
+            next_height >= tx["confirmed"]["height"] + _MATURITY
+        out["spendable" if mature else "immature"] += item["value"]
+    for item in outpoints(config, faucet, "unconfirmed"):
+        paid = is_payment(config, faucet, item["point"]["hash"])
+        out["spendable" if paid else "unconfirmed"] += item["value"]
+    return out
 
 
 def check_payment(config: dict, faucet: dict, hash_: str, address: str):
@@ -195,20 +235,17 @@ def check_claim(config: dict, faucet: dict, before: dict, address: str,
     """One claim at a time is paid or refused as the balance before implies."""
     status, body = result
     amount = faucet["amount"]
-    after = balance(config)
     if status == 200:
-        assert room(faucet, before) > 0, before
+        assert room(faucet) > 0, _paid
         assert before["spendable"] >= amount, before
-        assert after["daily_paid"] == before["daily_paid"] + amount, after
         check_payment(config, faucet, body, address)
         _paid.append(body)
         return
 
-    assert after["daily_paid"] == before["daily_paid"], after
     if result == _COOLDOWN:
         assert faucet["cooldown"] > 0, result
     elif result == _EXHAUSTED:
-        assert room(faucet, before) == 0, before
+        assert faucet["limit"] > 0, result
     elif result == _UNFUNDED:
         assert before["spendable"] < amount + _MARGIN, before
     else:
@@ -262,60 +299,68 @@ def test_not_configured_is_not_implemented(config: dict):
         pytest.skip("the server has no faucet")
     if wallet["faucet_address"]:
         pytest.skip("a faucet is configured")
-    assert get(config, "faucet").status_code == 501
-    assert post(config, f"faucet/{_OTHER['tb']}").status_code == 501
+    assert post(config, _OTHER['tb']).status_code == 501
 
 
-def test_configuration_serves_faucet(faucet: dict):
+def test_configuration_serves_faucet(config: dict, faucet: dict):
     prefix, version, program = decode_segwit(faucet["address"])
     assert prefix in _OTHER
     assert (version, len(program)) == (0, 20)
     assert isinstance(faucet["amount"], int) and faucet["amount"] > 0
     assert isinstance(faucet["cooldown"], int) and faucet["cooldown"] >= 0
     assert isinstance(faucet["limit"], int) and faucet["limit"] >= 0
+    assert settings(config)["faucet_fee_rate"] >= 0
 
 
-# ─── Balance ─────────────────────────────────────────────────────────────────
+# ─── State ───────────────────────────────────────────────────────────────────
 
-def test_balance_json(config: dict, faucet: dict):
-    data = balance(config)
-    assert set(data) == _BALANCE
-    assert data["address"] == faucet["address"]
-    amounts = [data[name] for name in _BALANCE - {"address"}]
-    assert all(isinstance(value, int) and value >= 0 for value in amounts)
-    assert not faucet["limit"] or data["daily_paid"] <= faucet["limit"]
-
-
-def test_balance_text_and_data_are_spendable(config: dict, faucet: dict):
-    spendable = balance(config)["spendable"]
-    text = get(config, "faucet", "text")
-    data = get(config, "faucet", "data")
-    assert (text.status_code, data.status_code) == (200, 200)
-    assert int.from_bytes(bytes.fromhex(text.text), "little") == spendable
-    assert int.from_bytes(data.content, "little") == spendable
+def state(config: dict) -> dict:
+    """The funds of the faucet and the limits of this client."""
+    response = get(config, "faucet")
+    if (response.status_code, response.text) == _CLOSED:
+        pytest.skip("the chain is not current")
+    assert response.status_code == 200, response.text
+    return response.json()
 
 
-def test_balance_post_not_allowed(config: dict, faucet: dict):
-    assert post(config, "faucet").status_code == 405
+def test_state_is_json_only(config: dict, faucet: dict):
+    assert get(config, "faucet", "text").status_code == 406
+    assert get(config, "faucet", "data").status_code == 406
+
+
+def test_state_matches_balance_and_limits(config: dict, faucet: dict):
+    value = state(config)
+    assert value["spendable"] == balance(config, faucet)["spendable"]
+    assert 0 <= value["next_claim_seconds"] <= faucet["cooldown"] * 60
+    if faucet["limit"]:
+        assert 0 <= value["daily_remaining"] <= faucet["limit"]
+        assert 0 <= value["daily_reset_seconds"] <= 24 * 60 * 60
+    else:
+        assert value["daily_remaining"] is None
+        assert value["daily_reset_seconds"] is None
 
 
 # ─── Invalid claims ──────────────────────────────────────────────────────────
 
-def test_claim_get_not_allowed(config: dict, faucet: dict):
-    assert get(config, f"faucet/{fresh(faucet)}").status_code == 405
+def test_claim_without_address(config: dict, faucet: dict):
+    assert post(config, "").status_code == 400
+
+
+def test_address_in_target_is_bad_request(config: dict, faucet: dict):
+    assert get(config, f"faucet/{fresh(faucet)}").status_code == 400
 
 
 def test_claim_invalid_address(config: dict, faucet: dict):
-    before = balance(config)
-    assert post(config, "faucet/invalid").status_code == 400
-    assert balance(config) == before
+    before = balance(config, faucet)
+    assert post(config, "invalid").status_code == 400
+    assert balance(config, faucet) == before
 
 
 def test_claim_address_of_other_network(config: dict, faucet: dict):
-    before = balance(config)
+    before = balance(config, faucet)
     other = _OTHER[faucet["prefix"]]
-    assert post(config, f"faucet/{other}").status_code == 400
-    assert balance(config) == before
+    assert post(config, other).status_code == 400
+    assert balance(config, faucet) == before
 
 
 # ─── Deposits (--faucet-wallet) ──────────────────────────────────────────────
@@ -323,7 +368,7 @@ def test_claim_address_of_other_network(config: dict, faucet: dict):
 def test_confirmed_deposits_are_spendable(config: dict, faucet: dict,
     wallet: Wallet):
     synchronize(config, wallet)
-    before = balance(config)
+    before = balance(config, faucet)
     value = _DEPOSIT_CLAIMS * faucet["amount"]
     for _ in range(_DEPOSITS):
         _confirmed.append(wallet.deposit(faucet["address"], value))
@@ -332,26 +377,26 @@ def test_confirmed_deposits_are_spendable(config: dict, faucet: dict,
 
     # An earlier deposit confirms with these, and a coinbase may mature.
     spendable = before["spendable"] + before["unconfirmed"] + _DEPOSITS * value
-    assert until(lambda: balance(config)["spendable"] >= spendable)
-    assert balance(config)["unconfirmed"] == 0
+    assert until(lambda: balance(config, faucet)["spendable"] >= spendable)
+    assert balance(config, faucet)["unconfirmed"] == 0
 
 
 def test_coinbase_is_immature(config: dict, faucet: dict, wallet: Wallet):
-    before = balance(config)
+    before = balance(config, faucet)
     wallet.mine(faucet["address"])
     synchronize(config, wallet)
-    assert until(lambda: balance(config)["immature"] > before["immature"])
-    assert balance(config)["spendable"] == before["spendable"]
+    assert until(lambda: balance(config, faucet)["immature"] > before["immature"])
+    assert balance(config, faucet)["spendable"] == before["spendable"]
 
 
 def test_unconfirmed_deposit_is_not_spendable(config: dict, faucet: dict,
     wallet: Wallet):
-    before = balance(config)
+    before = balance(config, faucet)
     value = _DEPOSIT_CLAIMS * faucet["amount"]
     _pending.append(wallet.deposit(faucet["address"], value))
     unconfirmed = before["unconfirmed"] + value
-    assert until(lambda: balance(config)["unconfirmed"] == unconfirmed)
-    assert balance(config)["spendable"] == before["spendable"]
+    assert until(lambda: balance(config, faucet)["unconfirmed"] == unconfirmed)
+    assert balance(config, faucet)["spendable"] == before["spendable"]
 
 
 # ─── Claims ──────────────────────────────────────────────────────────────────
@@ -359,7 +404,7 @@ def test_unconfirmed_deposit_is_not_spendable(config: dict, faucet: dict,
 @pytest.fixture(scope="module")
 def first(config: dict, faucet: dict) -> dict:
     """The first claim of the run."""
-    before = balance(config)
+    before = balance(config, faucet)
     address = fresh(faucet)
     result = claim(config, address)
     return {"before": before, "address": address, "result": result}
@@ -369,39 +414,50 @@ def test_claim_paid_or_refused(config: dict, faucet: dict, first: dict):
     check_claim(config, faucet, first["before"], first["address"],
         first["result"])
 
-    # Sufficient funds and limits pay the claim.
+    # Sufficient funds without limits pay the claim.
     funded = first["before"]["spendable"] >= faucet["amount"] + _MARGIN
-    if funded and room(faucet, first["before"]) and not faucet["cooldown"]:
+    if funded and not faucet["limit"] and not faucet["cooldown"]:
         assert first["result"][0] == 200, first["result"]
+
+
+def test_state_after_paid_claim_is_limited(config: dict, faucet: dict,
+    first: dict):
+    if first["result"][0] != 200:
+        pytest.skip("needs a paid claim")
+    value = state(config)
+    assert (value["next_claim_seconds"] > 0) == (faucet["cooldown"] > 0)
+    if faucet["limit"]:
+        assert value["daily_remaining"] <= faucet["limit"] - faucet["amount"]
+        assert value["daily_reset_seconds"] > 0
 
 
 def test_claim_of_client_within_cooldown_refused(config: dict, faucet: dict,
     first: dict):
     if not faucet["cooldown"] or first["result"][0] != 200:
         pytest.skip("needs a cooldown and a paid claim")
-    before = balance(config)
+    before = balance(config, faucet)
     assert claim(config, fresh(faucet)) == _COOLDOWN
     assert claim(config, first["address"]) == _COOLDOWN
-    assert balance(config) == before
+    assert balance(config, faucet) == before
 
 
 def test_concurrent_claims_within_cooldown_refused(config: dict, faucet: dict,
     first: dict):
     if not faucet["cooldown"] or first["result"][0] != 200:
         pytest.skip("needs a cooldown and a paid claim")
-    before = balance(config)
+    before = balance(config, faucet)
     addresses = [fresh(faucet) for _ in range(_CONCURRENT)]
     with ThreadPoolExecutor(_CONCURRENT) as pool:
         results = list(pool.map(lambda to: claim(config, to), addresses))
     assert results == [_COOLDOWN] * _CONCURRENT
-    assert balance(config) == before
+    assert balance(config, faucet) == before
 
 
 def test_concurrent_claims_spend_different_outputs(config: dict,
     faucet: dict):
     if faucet["cooldown"]:
         pytest.skip("needs no cooldown (one client)")
-    before = balance(config)
+    before = balance(config, faucet)
     addresses = [fresh(faucet) for _ in range(_CONCURRENT)]
     with ThreadPoolExecutor(_CONCURRENT) as pool:
         results = list(pool.map(lambda to: claim(config, to), addresses))
@@ -410,33 +466,31 @@ def test_concurrent_claims_spend_different_outputs(config: dict,
         if status == 200]
     refused = {result for result in results if result[0] != 200}
     assert refused <= {_UNFUNDED, _EXHAUSTED}, refused
-    assert len(paid) <= room(faucet, before)
-    assert _EXHAUSTED not in refused or len(paid) == room(faucet, before)
+    assert len(paid) <= room(faucet)
+    assert _EXHAUSTED not in refused or faucet["limit"]
     for hash_, address in paid:
         check_payment(config, faucet, hash_, address)
     _paid.extend(hash_ for hash_, _ in paid)
 
-    # Each of the deposits funds a claim, at least.
-    funded = before["spendable"] >= faucet["amount"] + _MARGIN
-    least = _DEPOSITS if _confirmed else int(funded)
-    assert len(paid) >= min(least, room(faucet, before)), results
+    # Payments are sequential, so one deposit funds all of its claims.
+    funded = before["spendable"] >= _CONCURRENT * (faucet["amount"] + _MARGIN)
+    if funded and not faucet["limit"]:
+        assert len(paid) == _CONCURRENT, results
 
     spent = [point for hash_, _ in paid for point in spends(config, hash_)]
     assert len(set(spent)) == len(spent), spent
-    daily = before["daily_paid"] + len(paid) * faucet["amount"]
-    assert balance(config)["daily_paid"] == daily
 
 
 def test_sequential_claims_spend_change(config: dict, faucet: dict):
     if faucet["cooldown"]:
         pytest.skip("needs no cooldown (one client)")
     for _ in range(_SEQUENTIAL):
-        before = balance(config)
+        before = balance(config, faucet)
         address = fresh(faucet)
         result = claim(config, address)
         check_claim(config, faucet, before, address, result)
         funded = before["spendable"] >= faucet["amount"] + _MARGIN
-        if funded and room(faucet, before):
+        if funded and not faucet["limit"]:
             assert result[0] == 200, result
 
 
@@ -463,4 +517,4 @@ def test_payments_confirm(config: dict, faucet: dict, wallet: Wallet):
     block = wallet.call("getblock", wallet.mine())
     assert set(_paid) <= set(block["tx"])
     synchronize(config, wallet)
-    assert until(lambda: balance(config)["unconfirmed"] == 0)
+    assert until(lambda: balance(config, faucet)["unconfirmed"] == 0)

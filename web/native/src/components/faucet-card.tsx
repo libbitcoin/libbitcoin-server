@@ -9,7 +9,7 @@ import { addressPath, faucetPath, transactionPath } from '@/lib/utils/routes';
 
 /** The faucet of the node: claim its payment to an address. */
 export function FaucetCard({ faucet, unit }: { faucet: Faucet; unit: string }) {
-  const { address, valid, claim, claiming, balance, edit, submit } = useFaucetClaim(faucet);
+  const { address, valid, claim, claiming, edit, submit } = useFaucetClaim(faucet);
   const coins = (sats: number) => `${formatNumber(satsToBtc(sats), { maximumFractionDigits: 8 })} ${unit}`.trim();
   const amount = faucet.amount === undefined ? undefined : coins(faucet.amount);
 
@@ -32,7 +32,7 @@ export function FaucetCard({ faucet, unit }: { faucet: Faucet; unit: string }) {
           onChange={(event) => {
             edit(event.target.value);
           }}
-          placeholder="Your address"
+          placeholder="Receiving address"
           aria-label="Address to pay"
           autoComplete="off"
           spellCheck={false}
@@ -43,16 +43,9 @@ export function FaucetCard({ faucet, unit }: { faucet: Faucet; unit: string }) {
           disabled={claiming || !valid}
           className="border-accent/40 text-accent hover:bg-accentSecondary/20 shrink-0 rounded-md border px-4 py-2 text-sm disabled:opacity-50"
         >
-          {amount ? `Send ${amount}` : 'Send'}
+          Get
         </button>
       </form>
-      {balance.data && (
-        <p className="text-textMuted text-sm">
-          <span className="text-textPrimary">{coins(balance.data.spendable)}</span> available
-          {balance.data.immature > 0 && <>, {coins(balance.data.immature)} maturing</>}
-          {balance.data.unconfirmed > 0 && <>, {coins(balance.data.unconfirmed)} unconfirmed</>}
-        </p>
-      )}
       <div className="min-h-5 text-sm">
         {claim.state === 'claiming' && (
           <Spinner label="Paying" />

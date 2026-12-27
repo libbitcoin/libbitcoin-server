@@ -417,6 +417,13 @@ void native_setup_fixture::notify(node::event_value value)
     server_.notify(node::error::success, value);
 }
 
+// Events and binding request are ordered by node strand.
+void native_setup_fixture::deliver(node::event_value value)
+{
+    notify(value);
+    server_.binding();
+}
+
 code native_setup_fixture::submit(const chain::transaction& tx)
 {
     std::promise<code> submitted{};

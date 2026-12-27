@@ -116,6 +116,7 @@
     <ClCompile Include="..\..\..\..\src\channels\channel_accounting.cpp" />
     <ClCompile Include="..\..\..\..\src\channels\channel_bitcoind.cpp" />
     <ClCompile Include="..\..\..\..\src\channels\channel_mining.cpp" />
+    <ClCompile Include="..\..\..\..\src\chasers\chaser_faucet.cpp" />
     <ClCompile Include="..\..\..\..\src\configuration.cpp" />
     <ClCompile Include="..\..\..\..\src\define.cpp" />
     <ClCompile Include="..\..\..\..\src\error\bitcoind_error_t.cpp" />
@@ -242,6 +243,8 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v2.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_zmq.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channels.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\chasers\chaser_faucet.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\chasers\chasers.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\configuration.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\define.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\error\bitcoind_error_t.hpp" />

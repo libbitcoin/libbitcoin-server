@@ -62,6 +62,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/channels/channel_accounting.cpp \
     ${srcdir}/../../src/channels/channel_bitcoind.cpp \
     ${srcdir}/../../src/channels/channel_mining.cpp \
+    ${srcdir}/../../src/chasers/chaser_faucet.cpp \
     ${srcdir}/../../src/error/bitcoind_error_t.cpp \
     ${srcdir}/../../src/error/btcd_error_t.cpp \
     ${srcdir}/../../src/error/electrum_error_t.cpp \
@@ -222,6 +223,13 @@ include_bitcoin_server_channels_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v2.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_zmq.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channels.hpp
+
+include_bitcoin_server_chasersdir = \
+    ${includedir}/bitcoin/server/chasers
+
+include_bitcoin_server_chasers_HEADERS = \
+    ${srcdir}/../../include/bitcoin/server/chasers/chaser_faucet.hpp \
+    ${srcdir}/../../include/bitcoin/server/chasers/chasers.hpp
 
 include_bitcoin_server_errordir = \
     ${includedir}/bitcoin/server/error

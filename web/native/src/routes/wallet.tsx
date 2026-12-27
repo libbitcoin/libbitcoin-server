@@ -1242,7 +1242,7 @@ function LedgerLegend() {
 const groupKey = (group: SpendGroup) => `${String(group.coin)}:${group.spends.join()}`;
 
 // A balance in muted brackets if tainted by unconfirmed or immature value.
-function braced(amount: string, tainted: boolean): ReactNode {
+export function braced(amount: string, tainted: boolean): ReactNode {
   if (!tainted) return amount;
   return (
     <>

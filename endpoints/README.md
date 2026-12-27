@@ -28,7 +28,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Stratum local** | TCP/websocket + Cap'n Proto | `test_stratum_sl.py` | 61 |
 | **ZMQ** (bitcoind notifications) | ZMTP 3.1 publisher | `test_zmq.py` | 34 |
 | **Admin** (node state and feeds) | HTTP + JSON/text, websocket | `test_admin.py` | 40 |
-| **Faucet** (native claims) | HTTP + JSON, bitcoind wallet JSON-RPC | `test_faucet.py` | 19 |
+| **Faucet** (native claims) | HTTP + JSON, bitcoind wallet JSON-RPC | `test_faucet.py` | 20 |
 
 Test counts are test functions; parametrized cases run more (about 2,200 in
 all).
@@ -789,19 +789,19 @@ pytest test_admin.py --admin-port=19080 --native-port=19081 \
 ### test_faucet.py — Faucet
 
 With `[wallet] faucet_private_key` configured the native interface pays
-claims from the unspent outputs of the key's address: `GET /v1/faucet` is its
-balance and `POST /v1/faucet/<address>` pays the address and answers the hash
-of the payment. The tests read the limits from `/v1/configuration` and the
-funds from `/v1/faucet`, and expect each claim to be paid or refused as they
-imply, so they run against any faucet, and skip without one.
+claims from the unspent outputs of the key's address: `POST /v1/faucet` pays
+the address in its body and answers the hash of the payment.
+The tests read the limits from `/v1/configuration` and the funds from
+`/v1/address`, and expect each claim to be paid or refused as they imply, so
+they run against any faucet, and skip without one.
 
-- **Balance:** fields, the spendable amount as text and data
+- **State:** `GET /v1/faucet` answers the spendable funds and the limits of
+  the client, as the address and the configuration imply
 - **Invalid claims:** an invalid address and one of another network are 400
 - **Claims:** a payment spends only outputs of the faucet, pays the amount
   and returns the change; refusals are `faucet_unfunded` (503),
-  `faucet_cooldown` and `faucet_exhausted` (429) and count nothing
-- **Concurrent claims:** no output is spent by two payments, and the amount
-  paid within the day is that of the paid claims
+  `faucet_cooldown` and `faucet_exhausted` (429)
+- **Concurrent claims:** no output is spent by two payments
 - **Sequential claims:** each is paid while the payments before it are
   unconfirmed, from their change where no other output is left
 

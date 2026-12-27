@@ -18,7 +18,6 @@
  */
 #include <bitcoin/server/configuration.hpp>
 
-#include <cmath>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/settings.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>

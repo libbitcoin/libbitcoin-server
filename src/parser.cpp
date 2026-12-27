@@ -1492,7 +1492,7 @@ options_metadata parser::load_settings() THROWS
     (
         "wallet.faucet_daily_limit",
         setting<uint64_t>(&configured.server.wallet.faucet_daily_limit),
-        "The satoshis paid by the faucet within a day at most, defaults to {} (0 is unlimited)."
+        "The satoshis claimed from the faucet within a day at most, fees excluded, defaults to {} (0 is unlimited)."
     )
 
     /* [signet] */

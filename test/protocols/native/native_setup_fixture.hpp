@@ -87,6 +87,9 @@ struct native_setup_fixture
     // 0_32 vs {} for xcode variant issue.
     void notify(node::event_value value);
 
+    // As above, returning once passed to subscribers.
+    void deliver(node::event_value value);
+
     // Validate and pool the tx (requires start).
     network::code submit(const system::chain::transaction& tx);
 

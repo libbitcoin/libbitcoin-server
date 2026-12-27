@@ -90,22 +90,14 @@ public:
     /// The node metrics collector.
     const node::chaser_metrics& metrics() const NOEXCEPT;
 
-    /// Open a claim of the client paying the payee.
-    void open_claim(const std::string& client,
-        const system::hash_digest& payee,
-        faucet::open_handler&& handler) const NOEXCEPT;
-
-    /// Hold the unspent outputs that fund the open claim.
-    void fund_claim(size_t claim,
-        const std::shared_ptr<database::unspent_outputs>& unspent, size_t top,
+    /// Pay faucet claim of client to payee.
+    void claim_faucet(const std::string& client,
         const system::chain::script& payee,
-        faucet::fund_handler&& handler) const NOEXCEPT;
+        faucet::claim_handler&& handler) const NOEXCEPT;
 
-    /// Close the open claim, paid or not.
-    void close_claim(size_t claim, bool paid) const NOEXCEPT;
-
-    /// The satoshis of the claims of the day, paid or open.
-    void fetch_claimed(faucet::paid_handler&& handler) const NOEXCEPT;
+    /// Funds and limits of faucet client.
+    void get_faucet_state(const std::string& client,
+        faucet::state_handler&& handler) const NOEXCEPT;
 
     /// The latest metrics snapshot, null if none.
     void get_snapshot(
