@@ -1,4 +1,4 @@
-import type { MetricsSnapshot, RecentEvent, RecentLog, TelemetryBucket } from './live-metrics';
+import type { MetricsSnapshot, TelemetryBucket } from './live-metrics';
 import type { ConnectionStatus } from './reconnecting-websocket';
 import type { LogQuery, LogWindow } from './log-window';
 import type { EventQuery, EventWindow } from './event-window';
@@ -38,12 +38,10 @@ export type TelemetryCommand =
   | { type: 'stop' };
 
 export interface MetricsUpdate {
-  summary: Omit<MetricsSnapshot, 'buckets' | 'recentLogs' | 'recentEvents'>;
+  summary: Omit<MetricsSnapshot, 'buckets'>;
   reset: boolean;
   firstBucketTime: number;
   buckets: readonly TelemetryBucket[];
-  recentLogs: readonly RecentLog[] | null;
-  recentEvents: readonly RecentEvent[] | null;
 }
 
 export type TelemetryResponse =
@@ -71,7 +69,7 @@ export function createMetricsUpdate(
   current: MetricsSnapshot,
   previous: MetricsSnapshot | null
 ): MetricsUpdate {
-  const { buckets, recentLogs, recentEvents, ...summary } = current;
+  const { buckets, ...summary } = current;
   // The store reuses unchanged buckets by reference, one per second.
   const priorBuckets = new Set(previous?.buckets);
   return {
@@ -79,8 +77,6 @@ export function createMetricsUpdate(
     reset: previous === null,
     firstBucketTime: buckets[0]?.time ?? current.now,
     buckets: buckets.filter((bucket) => !priorBuckets.has(bucket)),
-    recentLogs: recentLogs === previous?.recentLogs ? null : recentLogs,
-    recentEvents: recentEvents === previous?.recentEvents ? null : recentEvents,
   };
 }
 
@@ -112,20 +108,13 @@ export function applyMetricsUpdate(
     }
   }
   for (const bucket of changed.values()) buckets.push(bucket);
-  return {
-    ...update.summary,
-    miningRigs,
-    buckets,
-    recentLogs: reuseRows(update.reset ? [] : previous.recentLogs, update.recentLogs),
-    recentEvents: reuseRows(update.reset ? [] : previous.recentEvents, update.recentEvents),
-  };
+  return { ...update.summary, miningRigs, buckets };
 }
 
 export function reuseRows<T extends { id: number }>(
   previous: readonly T[],
-  incoming: readonly T[] | null
+  incoming: readonly T[]
 ): readonly T[] {
-  if (incoming === null) return previous;
   if (incoming.length === 0 || previous.length === 0) return [...incoming];
   const prior = new Map<number, T>();
   for (const row of previous) prior.set(row.id, row);

@@ -4,6 +4,7 @@ import { selectChartData } from '@/lib/chart-data';
 import { selectEventWindow } from '@/lib/event-window';
 import { LiveMetricsStore } from '@/lib/live-metrics';
 import { selectLogWindow } from '@/lib/log-window';
+import { STREAM_WINDOW_LIMIT } from '@/lib/stream-window';
 import { applyMetricsUpdate, createMetricsUpdate, reuseRows } from '@/lib/telemetry-worker-protocol';
 
 // Header archived events (0) of consecutive values from one.
@@ -34,6 +35,39 @@ test('live_metrics__recent_logs__busy_level__fault_retained', () => {
 function ingestLogs(store: LiveMetricsStore, count: number): void {
   for (let time = 1; time <= count; time += 1) store.ingest({ level: 1, message: 'news', time });
 }
+
+test('initial and incremental chart updates leave stream history in the worker', () => {
+  const store = new LiveMetricsStore(() => 1_000, false);
+  ingestHeaders(store, 1_000);
+  ingestLogs(store, 1_000);
+  store.flush();
+  const first = store.getSnapshot();
+  const initial = createMetricsUpdate(first, null);
+
+  store.ingest({ event: 0, value: 1_001, time: 1_000 });
+  store.ingest({ level: 1, message: 'latest', time: 1_000 });
+  store.flush();
+  const update = createMetricsUpdate(store.getSnapshot(), first);
+  for (const message of [initial, update]) {
+    for (const key of ['recentEvents', 'recentLogs']) {
+      expect(message).not.toHaveProperty(key);
+      expect(message.summary).not.toHaveProperty(key);
+    }
+  }
+  const displayed = applyMetricsUpdate(first, structuredClone(update));
+  expect(displayed).toMatchObject({ totalLogs: 1_001, totalEvents: 1_001 });
+  expect(displayed.signalLatest['event:0']?.value).toBe(1_001);
+
+  const query = { offset: 0, search: '' };
+  const logs = selectLogWindow(store.getRecentLogs(), { ...query, filter: ALL_LOG_FILTER });
+  const events = selectEventWindow(store.getRecentEvents(), { ...query, category: 'all' });
+  expect(logs.retained).toBe(1_000);
+  expect(events.retained).toBe(1_000);
+  expect(logs.logs).toHaveLength(STREAM_WINDOW_LIMIT);
+  expect(events.events).toHaveLength(STREAM_WINDOW_LIMIT);
+  expect(logs.logs[0].message).toBe('latest');
+  expect(events.events[0].value).toBe(1_001);
+});
 
 test('live_metrics__sync_reset__filtered_log_keeps_the_new_fault', () => {
   const store = new LiveMetricsStore(() => 0, false);
