@@ -21,6 +21,7 @@ import {
   BlockReference,
   BranchHeader,
   ChainBranch,
+  FaucetState,
   HeaderTop,
   SocketChannel,
   PoolFees,
@@ -48,7 +49,7 @@ import {
 } from './libbitcoin-mapper';
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
 import { transactionRate } from '@/lib/utils/format';
-import { claimFaucet } from '@/lib/faucet';
+import { claimFaucet, readFaucetState } from '@/lib/faucet';
 import { isAddressPath } from '@/lib/utils/routes';
 import { replyStatus, requestPool, type PoolLease, type PoolListener, type SocketReply } from '@/lib/api/request-pool';
 
@@ -1827,6 +1828,10 @@ export function createLibbitcoinClient({
 
     claimFaucet(address: string): Promise<string> {
       return claimFaucet(address, (target) => poolReply(baseUrl, target, undefined, ADDRESS_REQUEST_TIMEOUT_MS));
+    },
+
+    getFaucetState(): Promise<FaucetState> {
+      return readFaucetState((target) => poolRequest(baseUrl, target));
     },
 
     holdAddressOutputs(hash: string, turbo: boolean): AddressOutputsHold {

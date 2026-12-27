@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { type Faucet, useBlockchainClient } from '@/lib/api/client';
 import { errorText } from '@/components/error-notice';
-import { loadClaims, saveClaim, type PaidClaim } from '@/lib/faucet';
+import { claimWait, loadClaims, saveClaim, type PaidClaim } from '@/lib/faucet';
 import { inferAddressType } from '@/lib/utils/address';
 
 export type FaucetClaim =
@@ -9,6 +9,30 @@ export type FaucetClaim =
   | { state: 'claiming' }
   | { state: 'paid'; txid: string; address: string }
   | { state: 'refused'; message: string };
+
+/** When (ms) the limits of the faucet allow this client a claim, read anew on each change. */
+export function useNextClaim(faucet: Faucet, ...changes: unknown[]): number | undefined {
+  const client = useBlockchainClient();
+  const [next, setNext] = useState<number>();
+  const change = JSON.stringify(changes);
+
+  useEffect(() => {
+    let current = true;
+    client.getFaucetState?.().then(
+      (state) => {
+        if (current) setNext(Date.now() + claimWait(state, faucet.amount) * 1000);
+      },
+      () => {
+        if (current) setNext(undefined);
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [client, faucet.amount, change]);
+
+  return next;
+}
 
 /** A claim of the faucet as it is made and the claims paid to this browser. */
 export function useFaucetClaim(faucet: Faucet) {

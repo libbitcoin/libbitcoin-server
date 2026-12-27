@@ -1,13 +1,14 @@
 import { expect, test } from 'vitest';
 import {
+  FAUCET_TARGET,
   claimFaucet,
-  cooldownEnd,
+  claimWait,
   faucetKind,
   faucetEntries,
-  faucetTarget,
   faucetTotals,
   formatCountdown,
   loadClaims,
+  readFaucetState,
   saveClaim,
 } from '@/lib/faucet';
 import type { SocketReply } from '@/lib/api/request-pool';
@@ -48,18 +49,10 @@ function answering(reply: SocketReply) {
   return { targets, ask };
 }
 
-test('faucetTarget__address__json_target', () => {
-  expect(faucetTarget(address)).toBe(`/v1/faucet/${address}?format=json`);
-});
-
-test('faucetTarget__reserved_characters__encoded', () => {
-  expect(faucetTarget('a/b?c')).toBe('/v1/faucet/a%2Fb%3Fc?format=json');
-});
-
-test('claimFaucet__paid__asks_target_and_returns_txid', async () => {
+test('claimFaucet__paid__posts_address_and_returns_txid', async () => {
   const { targets, ask } = answering(`"${txid}"`);
   await expect(claimFaucet(address, ask)).resolves.toBe(txid);
-  expect(targets).toEqual([faucetTarget(address)]);
+  expect(targets).toEqual([`/v1/faucet?format=json\n${address}`]);
 });
 
 test('claimFaucet__not_a_txid__reply_text', async () => {
@@ -104,13 +97,42 @@ test('loadClaims__malformed_entries__dropped', () => {
   expect(loadClaims('faucet', kept)).toEqual([{ txid, address, time: 2 }]);
 });
 
-test('cooldownEnd__claims__cooldown_after_latest', () => {
-  expect(cooldownEnd([{ txid, address, time: 5_000 }, { txid, address, time: 1_000 }], 10)).toBe(605_000);
+test('readFaucetState__limited__asks_target_and_returns_state', async () => {
+  const { targets, ask } = answering('{"spendable":5,"next_claim_seconds":4,"daily_remaining":3,"daily_reset_seconds":2}');
+  await expect(readFaucetState(ask)).resolves.toEqual({
+    spendable: 5,
+    nextClaimSeconds: 4,
+    dailyRemaining: 3,
+    dailyResetSeconds: 2,
+  });
+  expect(targets).toEqual([FAUCET_TARGET]);
 });
 
-test('cooldownEnd__no_claims_or_no_cooldown__undefined', () => {
-  expect(cooldownEnd([], 10)).toBeUndefined();
-  expect(cooldownEnd([{ txid, address, time: 5_000 }], 0)).toBeUndefined();
+test('readFaucetState__unlimited__null_limits', async () => {
+  const { ask } = answering('{"spendable":5,"next_claim_seconds":0,"daily_remaining":null,"daily_reset_seconds":null}');
+  await expect(readFaucetState(ask)).resolves.toMatchObject({ dailyRemaining: null, dailyResetSeconds: null });
+});
+
+test('readFaucetState__other_reply__invalid_response', async () => {
+  const { ask } = answering('{}');
+  await expect(readFaucetState(ask)).rejects.toThrow('Invalid response from the faucet.');
+});
+
+const state = { spendable: 0, nextClaimSeconds: 60, dailyRemaining: 100, dailyResetSeconds: 7_200 };
+
+test('claimWait__amount_remaining__cooldown', () => {
+  expect(claimWait(state, 100)).toBe(60);
+  expect(claimWait({ ...state, dailyRemaining: null, dailyResetSeconds: null }, 100)).toBe(60);
+});
+
+test('claimWait__daily_limit_exhausted__later_of_cooldown_and_reset', () => {
+  expect(claimWait(state, 101)).toBe(7_200);
+  expect(claimWait({ ...state, dailyResetSeconds: 10 }, 101)).toBe(60);
+});
+
+test('formatCountdown__hours__shown', () => {
+  expect(formatCountdown(3_599_000)).toBe('59:59');
+  expect(formatCountdown(7_265_000)).toBe('2:01:05');
 });
 
 test('formatCountdown__part_of_a_second__rounded_up', () => {

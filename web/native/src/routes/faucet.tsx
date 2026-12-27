@@ -11,17 +11,16 @@ import { RelativeTime } from '@/components/relative-time';
 import { Spinner } from '@/components/spinner';
 import { Toggle } from '@/components/toggle';
 import {
-  cooldownEnd,
+  FAUCET_TARGET,
   faucetEntries,
   faucetKind,
-  faucetTarget,
   faucetTotals,
   formatCountdown,
   type FaucetKind,
   type PaidClaim,
 } from '@/lib/faucet';
 import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
-import { useFaucetClaim } from '@/lib/hooks/useFaucetClaim';
+import { useFaucetClaim, useNextClaim } from '@/lib/hooks/useFaucetClaim';
 import { useNow } from '@/lib/hooks/useNow';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { formatHash, formatNumber, formatTimestamp, satsToBtc } from '@/lib/utils/format';
@@ -34,7 +33,6 @@ const CARD = 'border-accent/30 bg-surface/80 rounded-2xl border p-6';
 const CARD_LABEL = 'text-accentSecondary text-xs tracking-wide uppercase';
 const LINK = 'text-accent hover:text-accentSecondary';
 const ACTIVITY_ROWS = 10;
-const PAYEE = '<receiving_address>';
 
 type Listed = 'paid' | 'funding';
 
@@ -153,10 +151,11 @@ function FaucetView({
   );
 
   const coins = (sats: number) => `${formatNumber(satsToBtc(sats), { maximumFractionDigits: 8 })} ${unit}`.trim();
+  const aligned = (sats?: number) => (sats === undefined ? '—' : `${formatAmount(sats, false)} ${unit}`);
   const amount = faucet.amount === undefined ? undefined : coins(faucet.amount);
-  const cooldown = faucet.cooldownMinutes;
+  const next = useNextClaim(faucet, claim.state, status, account?.height, ledger?.length);
   const base = client.metadata.endpoint ?? globalThis.location.origin;
-  const url = `${base}${faucetTarget(payee || PAYEE).replace(encodeURIComponent(PAYEE), PAYEE)}`;
+  const url = `${base}${FAUCET_TARGET}`;
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -234,35 +233,6 @@ function FaucetView({
         {claims.length > 0 && <OwnClaims claims={claims} />}
       </div>
 
-      <section className="grid grid-cols-2 gap-6 lg:grid-cols-4">
-        <Tile
-          label="Next claim"
-          value={<NextClaim claims={claims} cooldownMinutes={cooldown} />}
-          detail={
-            faucet.dailyLimit === undefined
-              ? '\u00a0'
-              : faucet.dailyLimit === 0
-                ? 'No daily limit'
-                : `Daily limit ${coins(faucet.dailyLimit)}`
-          }
-        />
-        <Tile
-          label="Claims paid"
-          value={totals ? formatNumber(totals.payments, { maximumFractionDigits: 0 }) : '—'}
-          detail={totals ? `${coins(totals.paid)} with fees` : ' '}
-        />
-        <Tile
-          label="Last 24 hours"
-          value={totals ? formatNumber(totals.dayPayments, { maximumFractionDigits: 0 }) : '—'}
-          detail={totals ? `${coins(totals.dayPaid)} with fees` : ' '}
-        />
-        <Tile
-          label="Last payout"
-          value={totals?.latest ? <RelativeTime timestamp={totals.latest} /> : totals ? 'None yet' : '—'}
-          detail={totals?.latest ? formatTimestamp(totals.latest) : ' '}
-        />
-      </section>
-
       <section className="grid gap-6 lg:grid-cols-2">
         <div className={`${CARD} flex flex-col gap-5`}>
           <div className="space-y-1">
@@ -283,10 +253,10 @@ function FaucetView({
             </p>
           </div>
           <dl className="space-y-2 text-sm">
-            <Rule label="Confirmed" value={balance ? coins(balance.confirmed) : '—'} />
-            <Rule label="Maturing block rewards" value={balance ? coins(balance.immature) : '—'} />
-            <Rule label="Unconfirmed" value={balance ? coins(balance.expected) : '—'} />
-            <Rule label="Total received" value={totals ? coins(totals.received) : '—'} />
+            <Rule label="Confirmed" value={aligned(balance?.confirmed)} />
+            <Rule label="Immature" value={aligned(balance?.immature)} />
+            <Rule label="Unconfirmed" value={aligned(balance?.expected)} />
+            <Rule label="Total received" value={aligned(totals?.received)} />
           </dl>
         </div>
 
@@ -320,6 +290,35 @@ function FaucetView({
         </div>
       </section>
 
+      <section className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+        <Tile
+          label="Next claim"
+          value={<NextClaim at={next} />}
+          detail={
+            faucet.dailyLimit === undefined
+              ? '\u00a0'
+              : faucet.dailyLimit === 0
+                ? 'No daily limit'
+                : `Daily limit ${coins(faucet.dailyLimit)}`
+          }
+        />
+        <Tile
+          label="Claims paid"
+          value={totals ? formatNumber(totals.payments, { maximumFractionDigits: 0 }) : '—'}
+          detail={totals ? `${coins(totals.paid)} with fees` : ' '}
+        />
+        <Tile
+          label="Last 24 hours"
+          value={totals ? formatNumber(totals.dayPayments, { maximumFractionDigits: 0 }) : '—'}
+          detail={totals ? `${coins(totals.dayPaid)} with fees` : ' '}
+        />
+        <Tile
+          label="Last payout"
+          value={totals?.latest ? <RelativeTime timestamp={totals.latest} /> : totals ? 'None yet' : '—'}
+          detail={totals?.latest ? formatTimestamp(totals.latest) : ' '}
+        />
+      </section>
+
       <Activity entries={entries} listed={listed} onListed={setListed} total={ledger?.length} status={status} unit={unit} descriptor={descriptor} />
     </>
   );
@@ -344,11 +343,11 @@ function Rule({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
-// When this browser may claim again, by the claims it was paid.
-function NextClaim({ claims, cooldownMinutes }: { claims: readonly PaidClaim[]; cooldownMinutes?: number }) {
+// When this client may claim again, by the limits of the faucet.
+function NextClaim({ at }: { at?: number }) {
   const now = useNow(1_000);
-  const end = cooldownEnd(claims, cooldownMinutes);
-  return end !== undefined && end > now ? `in ${formatCountdown(end - now)}` : 'Now';
+  if (at === undefined) return '—';
+  return at > now ? `in ${formatCountdown(at - now)}` : 'Now';
 }
 
 function OwnClaims({ claims }: { claims: readonly PaidClaim[] }) {
