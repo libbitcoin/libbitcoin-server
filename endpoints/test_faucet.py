@@ -4,7 +4,8 @@ Tests for the faucet of the libbitcoin-server native interface.
 With [wallet] faucet_private_key configured the native interface pays claims
 from the unspent outputs of the witness key hash address of the key:
 
-    POST /v1/faucet/<address>  the hash of the tx paying the address
+    GET /v1/faucet   the funds and the limits of the client
+    POST /v1/faucet  the hash of the tx paying the address in the body
 
 A claim is refused with 429 (faucet_cooldown, faucet_exhausted) or with 503
 (faucet_unfunded), the reason as text. Without the key it is 501.
@@ -83,9 +84,10 @@ def get(config: dict, target: str, media: str = "json") -> requests.Response:
     return requests.get(url, timeout=config["timeout"])
 
 
-def post(config: dict, target: str) -> requests.Response:
-    url = f"{config['base_url']}/{target}?format=json"
-    return requests.post(url, timeout=config["timeout"])
+def post(config: dict, address: str) -> requests.Response:
+    url = f"{config['base_url']}/faucet?format=json"
+    return requests.post(url, data=address, timeout=config["timeout"],
+        headers={"Content-Type": "text/plain"})
 
 
 def settings(config: dict) -> dict:
@@ -97,7 +99,7 @@ def settings(config: dict) -> dict:
 
 def claim(config: dict, address: str) -> tuple[int, str]:
     """The status with the hash of the payment, or the reason of a refusal."""
-    response = post(config, f"faucet/{address}")
+    response = post(config, address)
     paid = response.status_code == 200
     result = response.status_code, response.json() if paid else response.text
     if result == _CLOSED:
@@ -177,11 +179,19 @@ def is_payment(config: dict, faucet: dict, hash_: str) -> bool:
         script for prevout, index in spends(config, hash_))
 
 
+def is_spent(config: dict, point: dict) -> bool:
+    """Whether any tx spends the output, as an unconfirmed one may."""
+    response = get(config, f"output/{point['hash']}/{point['index']}/spenders")
+    return response.status_code == 200 and bool(response.json())
+
+
 def balance(config: dict, faucet: dict) -> dict:
     """The value of the outputs that are spendable, immature or deposits."""
     out = {"spendable": 0, "immature": 0, "unconfirmed": 0}
     next_height = native_top(config)["height"] + 1
     for item in outpoints(config, faucet, "confirmed"):
+        if is_spent(config, item["point"]):
+            continue
         tx = get(config, f"tx/{item['point']['hash']}/details").json()
         mature = not tx["coinbase"] or \
             next_height >= tx["confirmed"]["height"] + _MATURITY
@@ -289,41 +299,67 @@ def test_not_configured_is_not_implemented(config: dict):
         pytest.skip("the server has no faucet")
     if wallet["faucet_address"]:
         pytest.skip("a faucet is configured")
-    assert post(config, f"faucet/{_OTHER['tb']}").status_code == 501
+    assert post(config, _OTHER['tb']).status_code == 501
 
 
-def test_configuration_serves_faucet(faucet: dict):
+def test_configuration_serves_faucet(config: dict, faucet: dict):
     prefix, version, program = decode_segwit(faucet["address"])
     assert prefix in _OTHER
     assert (version, len(program)) == (0, 20)
     assert isinstance(faucet["amount"], int) and faucet["amount"] > 0
     assert isinstance(faucet["cooldown"], int) and faucet["cooldown"] >= 0
     assert isinstance(faucet["limit"], int) and faucet["limit"] >= 0
+    assert settings(config)["faucet_fee_rate"] >= 0
 
 
-# ─── Balance ─────────────────────────────────────────────────────────────────
+# ─── State ───────────────────────────────────────────────────────────────────
 
-def test_balance_target_is_bad_request(config: dict, faucet: dict):
-    assert get(config, "faucet").status_code == 400
-    assert post(config, "faucet").status_code == 400
+def state(config: dict) -> dict:
+    """The funds of the faucet and the limits of this client."""
+    response = get(config, "faucet")
+    if (response.status_code, response.text) == _CLOSED:
+        pytest.skip("the chain is not current")
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_state_is_json_only(config: dict, faucet: dict):
+    assert get(config, "faucet", "text").status_code == 406
+    assert get(config, "faucet", "data").status_code == 406
+
+
+def test_state_matches_balance_and_limits(config: dict, faucet: dict):
+    value = state(config)
+    assert value["spendable"] == balance(config, faucet)["spendable"]
+    assert 0 <= value["next_claim_seconds"] <= faucet["cooldown"] * 60
+    if faucet["limit"]:
+        assert 0 <= value["daily_remaining"] <= faucet["limit"]
+        assert 0 <= value["daily_reset_seconds"] <= 24 * 60 * 60
+    else:
+        assert value["daily_remaining"] is None
+        assert value["daily_reset_seconds"] is None
 
 
 # ─── Invalid claims ──────────────────────────────────────────────────────────
 
-def test_claim_get_not_allowed(config: dict, faucet: dict):
-    assert get(config, f"faucet/{fresh(faucet)}").status_code == 405
+def test_claim_without_address(config: dict, faucet: dict):
+    assert post(config, "").status_code == 400
+
+
+def test_address_in_target_is_bad_request(config: dict, faucet: dict):
+    assert get(config, f"faucet/{fresh(faucet)}").status_code == 400
 
 
 def test_claim_invalid_address(config: dict, faucet: dict):
     before = balance(config, faucet)
-    assert post(config, "faucet/invalid").status_code == 400
+    assert post(config, "invalid").status_code == 400
     assert balance(config, faucet) == before
 
 
 def test_claim_address_of_other_network(config: dict, faucet: dict):
     before = balance(config, faucet)
     other = _OTHER[faucet["prefix"]]
-    assert post(config, f"faucet/{other}").status_code == 400
+    assert post(config, other).status_code == 400
     assert balance(config, faucet) == before
 
 
@@ -382,6 +418,17 @@ def test_claim_paid_or_refused(config: dict, faucet: dict, first: dict):
     funded = first["before"]["spendable"] >= faucet["amount"] + _MARGIN
     if funded and not faucet["limit"] and not faucet["cooldown"]:
         assert first["result"][0] == 200, first["result"]
+
+
+def test_state_after_paid_claim_is_limited(config: dict, faucet: dict,
+    first: dict):
+    if first["result"][0] != 200:
+        pytest.skip("needs a paid claim")
+    value = state(config)
+    assert (value["next_claim_seconds"] > 0) == (faucet["cooldown"] > 0)
+    if faucet["limit"]:
+        assert value["daily_remaining"] <= faucet["limit"] - faucet["amount"]
+        assert value["daily_reset_seconds"] > 0
 
 
 def test_claim_of_client_within_cooldown_refused(config: dict, faucet: dict,
