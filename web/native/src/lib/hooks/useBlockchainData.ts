@@ -561,6 +561,15 @@ export function useTransactionInputScriptHex(
   });
 }
 
+export function useAddressBalance(address: string) {
+  return useBlockchainQuery({
+    queryKey: ['address', address, 'balance'],
+    queryFn: (client) => client.getAddressBalance(address),
+    enabled: Boolean(address.trim()),
+    blockRefresh: 'always',
+  });
+}
+
 export function useAddressUtxos(address: string, turbo: boolean, enabled = true) {
   return useBlockchainQuery({
     queryKey: ['address', address, 'utxos', turbo],

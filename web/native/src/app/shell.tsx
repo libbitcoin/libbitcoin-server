@@ -10,7 +10,6 @@ import { useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import {
   blocksPath,
   dashboardPath,
-  faucetPath,
   investigationsPath,
   isAddressPath,
   transactionsPath,
@@ -89,18 +88,6 @@ export function AppShell() {
               >
                 Wallet
               </NavLink>
-              {configuration?.faucet && (
-                <NavLink
-                  to={faucetPath()}
-                  className={({ isActive }) =>
-                    `text-textMuted hover:text-accent rounded-md px-3 py-1 transition ${
-                      isActive ? 'bg-accentSecondary/20 text-accent' : ''
-                    }`
-                  }
-                >
-                  Faucet
-                </NavLink>
-              )}
               <NavLink
                 to={investigationsPath()}
                 className={({ isActive }) =>

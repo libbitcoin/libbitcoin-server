@@ -45,7 +45,7 @@ function slicePath(start: number, end: number) {
   return `M 50 50 L ${point(start)} A 50 50 0 ${String(large)} 1 ${point(end)} Z`;
 }
 
-export function MinerShareCard({ count }: { count: number }) {
+export function MinerShareCard({ count, wide = '' }: { count: number; wide?: string }) {
   const { data, isError } = useRecentMiners(count);
   const minable = hasMiningService(useServerConfiguration().data?.server);
   const shares = useMemo(() => (data ? toShares(data.miners) : []), [data]);
@@ -84,7 +84,7 @@ export function MinerShareCard({ count }: { count: number }) {
   );
 
   return (
-    <div className="border-accent/30 bg-surface/80 space-y-2 rounded-2xl border p-5">
+    <div className={`border-accent/30 bg-surface/80 space-y-2 rounded-2xl border p-5 ${wide}`}>
       <p className="text-accentSecondary text-xs tracking-wide uppercase">Miners</p>
       {total > 0 ? (
         <div className="flex items-center gap-3">
