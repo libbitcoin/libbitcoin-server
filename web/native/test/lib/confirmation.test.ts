@@ -5,6 +5,7 @@ import {
   analyzeSpenders,
   confirmationRoot,
   poolPosition,
+  transactionWithHeader,
 } from '@/lib/confirmation';
 
 const id = 'a'.repeat(64);
@@ -52,6 +53,25 @@ function node(name: string, responses: Record<string, unknown>) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+test('the newer tip supplies confirmation data while full inputs survive confirmation and reorganization', () => {
+  const full = { ...tx, tipRevision: 1, inputs: [{ index: 0, prevTxId: parent, prevOutputIndex: 0 }] };
+  const header = {
+    ...tx, tipRevision: 2, status: 'confirmed' as const, confirmable: false,
+    blockHeight: 101, blockHash: funding, confirmations: 1, receivedTime: 123, sigops: 4,
+  };
+  const confirmed = transactionWithHeader(full, header)!;
+  expect(confirmed).toEqual({ ...header, inputs: full.inputs });
+  expect(transactionWithHeader(confirmed, tx)).toBe(confirmed);
+  const replaced = transactionWithHeader(confirmed, { ...tx, tipRevision: 3, receivedTime: 100 })!;
+  expect(replaced).toMatchObject({ ...full, tipRevision: 3, receivedTime: 100 });
+  expect(replaced.blockHeight).toBeUndefined();
+  expect(replaced.blockHash).toBeUndefined();
+  expect(replaced.sigops).toBeUndefined();
+  expect(transactionWithHeader(replaced, header)).toBe(replaced);
+  expect(transactionWithHeader(undefined, header)).toBe(header);
+  expect(transactionWithHeader(full, undefined)).toBe(full);
 });
 
 test('the transaction rate uses the native virtual size before and after confirmation', async () => {

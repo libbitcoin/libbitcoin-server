@@ -195,6 +195,8 @@ export interface TransactionSummary {
   txid: string;
   hash: string;
   wtxid?: string;
+  /** Local order of the chain tips used by the header and full transaction reads. */
+  tipRevision?: number;
   status: 'unconfirmed' | 'confirmed';
   /** Not confirmed and not conflicted by a confirmed tx. */
   confirmable?: boolean;
