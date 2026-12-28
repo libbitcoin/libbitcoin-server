@@ -112,11 +112,13 @@ jobs:
         id: runner
         shell: bash
         env:
-          # unix time of the last heartbeat of the self-hosted runner
-          SEEN: ${{ vars.SELF_HOSTED_SEEN }}
+          # public file holding the unix time of the runner's last heartbeat
+          HEARTBEAT: "https://gist.githubusercontent.com/eynhaender/e6dab0a030369b022b3eab0efb26a2cd/raw/seen"
 
         run: |
           NOW=$(date +%s)
+          # the query defeats the five minute cache of the raw file
+          SEEN=$(curl -sSf -m 10 "${HEARTBEAT}?t=${NOW}" || true)
           if [[ "${SEEN}" =~ ^[0-9]+$ ]] && (( NOW - SEEN < 300 )); then
             STATE="online"
           else
