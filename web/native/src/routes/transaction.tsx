@@ -22,6 +22,7 @@ import {
   useTransactionOutputSpends,
 } from '@/lib/hooks/useBlockchainData';
 import { errorStatus } from '@/lib/api/errors';
+import { transactionWithHeader } from '@/lib/confirmation';
 import { RelativeTime } from '@/components/relative-time';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
@@ -81,7 +82,7 @@ export function TransactionPage() {
     isError: detailIsError,
     error: detailError,
   } = useTransaction(identifier);
-  const tx = detailTx ?? headerTx;
+  const tx = useMemo(() => transactionWithHeader(detailTx, headerTx), [detailTx, headerTx]);
   const nominalOnly = tx?.size === undefined && tx?.nominal !== undefined;
   const size = tx?.size ?? tx?.nominal;
   const pruned = detailIsError && errorStatus(detailError) === 404;
@@ -297,7 +298,7 @@ export function TransactionPage() {
         )}
       </RollupCard>
 
-      {!targetKind && tx?.status === 'unconfirmed' && headerTx?.status !== 'confirmed' &&
+      {!targetKind && tx?.status === 'unconfirmed' &&
         !tx.coinbase && !tx.inputs[0]?.isCoinbase && (
           <RollupCard title="Confirmation analyzer">
             <ConfirmationAnalyzer

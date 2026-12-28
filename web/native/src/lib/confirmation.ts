@@ -13,6 +13,18 @@ import { graphRequestQueue } from './utils/transaction-graph';
 const MAX_ANCESTORS = 24;
 const MAX_INPUTS = 24;
 
+// A header can refresh before a full transaction has finished loading its
+// inputs. Use the latest chain state in either direction, including a reorg.
+export function transactionWithHeader(
+  full: TransactionSummary | undefined,
+  header: TransactionSummary | undefined
+): TransactionSummary | undefined {
+  if (!full) return header;
+  if (!header || (header.tipRevision ?? 0) <= (full.tipRevision ?? 0)) return full;
+  const { tipRevision, status, confirmable, confirmations, blockHeight, blockHash, receivedTime, sigops } = header;
+  return { ...full, tipRevision, status, confirmable, confirmations, blockHeight, blockHash, receivedTime, sigops };
+}
+
 export function confirmationRoot(
   tx: TransactionSummary,
   inputs?: TransactionInput[]

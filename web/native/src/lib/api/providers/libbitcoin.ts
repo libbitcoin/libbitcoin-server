@@ -924,6 +924,9 @@ export function createLibbitcoinClient({
   let lastBlockHash: string | null = null;
   // A newer top can be lower or at the same height after a reorganization.
   let topRevision = 0;
+  // Only published block changes affect transaction reads. Probes can
+  // advance topRevision without changing the chain.
+  let tipRevision = 0;
   let configuration: BlockchainClientConfiguration | null = null;
   let configurationPromise: Promise<BlockchainClientConfiguration> | null = null;
   const websocketUrl = resolveWebSocketUrl(baseUrl);
@@ -1077,13 +1080,12 @@ export function createLibbitcoinClient({
 
     // The first top observed starts the branch rather than changing it.
     const contiguous = lastBlockHash === null || header.previous === lastBlockHash;
-    // A branch change can occur while the old transaction reads are in flight.
-    // Let their callers finish, but don't share those replies with the recheck.
-    if (!contiguous) {
-      for (const url of inFlightRequests.keys()) {
-        if (url.startsWith(`${baseUrl}/v1/tx/`) && /\/(header|details)\?/u.test(url)) {
-          inFlightRequests.delete(url);
-        }
+    // Even an ordinary block can confirm a pending transaction. A recheck
+    // must not join a header or details read from the previous tip.
+    tipRevision = revision;
+    for (const url of inFlightRequests.keys()) {
+      if (url.startsWith(`${baseUrl}/v1/tx/`) && /\/(header|details)\?/u.test(url)) {
+        inFlightRequests.delete(url);
       }
     }
     topCache.set(baseUrl, {
@@ -1098,6 +1100,51 @@ export function createLibbitcoinClient({
     confirmedUtxosCache.clear();
     for (const listener of listeners) {
       listener({ type: 'block.new', payload: summary, contiguous });
+    }
+  }
+
+  function transactionState(txid: string) {
+    return {
+      revision: tipRevision,
+      header: fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
+      tip: fetchTopHeightCached(baseUrl).catch(() => null),
+      details: fetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
+    };
+  }
+
+  // A block can arrive while resolving previous outputs. Keep the newest
+  // header read available to older readers until the last of them finishes.
+  const activeTransactions = new Map<string, {
+    readers: number;
+    latest: ReturnType<typeof transactionState>;
+  }>();
+
+  async function transactionAtTip<T, D>(
+    txid: string,
+    content: Promise<T>,
+    detailsOf: (details: Promise<TxDetailsResponse>) => Promise<D>
+  ) {
+    let state = transactionState(txid);
+    const active = activeTransactions.get(txid) ?? { readers: 0, latest: state };
+    active.readers += 1;
+    active.latest = state;
+    activeTransactions.set(txid, active);
+    try {
+      for (;;) {
+        const mutable = Promise.all([state.header, state.tip, detailsOf(state.details)]).catch((error: unknown) => {
+          if (state.revision === tipRevision) throw error;
+          return null;
+        });
+        const [data, current] = await Promise.all([content, mutable]);
+        if (current && state.revision === tipRevision) {
+          const [header, tip, details] = current;
+          return { data, revision: state.revision, header, tip, details };
+        }
+        if (active.latest.revision !== tipRevision) active.latest = transactionState(txid);
+        state = active.latest;
+      }
+    } finally {
+      if (--active.readers === 0) activeTransactions.delete(txid);
     }
   }
 
@@ -1676,22 +1723,20 @@ export function createLibbitcoinClient({
 
     async getTransaction(txid: string): Promise<TransactionSummary> {
       const networkParams = await resolveNetworkParams();
-      // Sent together, so the tx header query's same reads are shared.
-      const [tx, header, tip, details] = await Promise.all([
-        fetchJson<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`),
-        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
-        fetchTopHeightCached(baseUrl).catch(() => null),
-        tryFetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
-      ]);
-      const prevouts = await mapWithConcurrency(tx.inputs, (input) => {
-        const isCoinbase = /^0{64}$/u.test(input.point.hash);
-        if (isCoinbase) return Promise.resolve(null);
-        return resolvePrevout(input.point.hash, input.point.index);
+      const content = fetchJson<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`).then(async (tx) => {
+        const prevouts = await mapWithConcurrency(tx.inputs, (input) => {
+          const isCoinbase = /^0{64}$/u.test(input.point.hash);
+          if (isCoinbase) return Promise.resolve(null);
+          return resolvePrevout(input.point.hash, input.point.index);
+        });
+        return { tx, prevouts };
       });
+      const { data, revision, header, tip, details } =
+        await transactionAtTip(txid, content, (request) => request.catch(() => null));
 
       const mapped = mapTransaction(
-        tx,
-        prevouts,
+        data.tx,
+        data.prevouts,
         networkParams,
         {
           blockHeight: header?.height,
@@ -1701,6 +1746,7 @@ export function createLibbitcoinClient({
         },
         typeof details?.fee === 'number' ? details.fee : undefined
       );
+      mapped.tipRevision = revision;
       return applyTxDetails(mapped, details);
     },
 
@@ -1726,16 +1772,13 @@ export function createLibbitcoinClient({
       const outputsPromise = fetchJsonOrNullOnNotFound<TxResponse>(baseUrl, `/v1/tx/${txid}?format=json`).then(
         (tx) => tx?.outputs ?? fetchJson<TxOutputResponse[]>(baseUrl, `/v1/output/${txid}?format=json`)
       );
-      const [details, outputs, header, tip] = await Promise.all([
-        fetchJson<TxDetailsResponse>(baseUrl, `/v1/tx/${txid}/details?format=json`),
-        outputsPromise,
-        fetchJsonOrNullOnNotFound<BlockHeaderResponse>(baseUrl, `/v1/tx/${txid}/header?format=json`),
-        fetchTopHeightCached(baseUrl).catch(() => null),
-      ]);
+      const { data: outputs, revision, header, tip, details } =
+        await transactionAtTip(txid, outputsPromise, (request) => request);
       const height = header?.height;
       return {
         txid,
         hash: txid,
+        tipRevision: revision,
         status: typeof height === 'number' ? 'confirmed' : 'unconfirmed',
         confirmable: details.confirmable === true,
         coinbase: details.coinbase === true,
@@ -1749,6 +1792,7 @@ export function createLibbitcoinClient({
         nominal: details.nominal,
         size: details.maximal,
         weight: details.weight,
+        sigops: details.confirmed?.sigops,
         totalInput: inputTotal(details),
         totalOutput: details.spend ?? 0,
         inputs: [],
