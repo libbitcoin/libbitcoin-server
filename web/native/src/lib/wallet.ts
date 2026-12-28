@@ -158,6 +158,24 @@ export function saveAccounts(accounts: readonly string[], storage: Storage | nul
   saveList(STORAGE_KEY, accounts, storage);
 }
 
+export interface WalletSession {
+  isRestored: (descriptor: string) => boolean;
+  remove: (descriptor: string) => void;
+}
+
+// New entries are saved before the node replies. Remember the descriptors
+// restored on entry so a refusal can only remove a new addition.
+export function walletSession(accounts: readonly string[], onRemove: (descriptor: string) => void): WalletSession {
+  const restored = new Set(accounts);
+  return {
+    isRestored: (descriptor) => restored.has(descriptor),
+    remove: (descriptor) => {
+      restored.delete(descriptor);
+      onRemove(descriptor);
+    },
+  };
+}
+
 export function loadCollapsed(storage: Storage | null = tabStorage()): string[] {
   return loadList(COLLAPSED_KEY, storage);
 }
@@ -1185,7 +1203,8 @@ export function openAccountFeed(
   client: Pick<BlockchainClient, 'leaseSocket'>,
   listener: (frame: WalletFrame) => void,
   status: (phase: WalletPhase) => void,
-  turbo: () => boolean = () => true
+  turbo: () => boolean = () => true,
+  isRestored: (descriptor: string) => boolean = () => false
 ): AccountFeed {
   let stopped = false;
   let wanted: readonly string[] = [];
@@ -1228,8 +1247,8 @@ export function openAccountFeed(
       return;
     }
     // The node can also refuse a valid descriptor when it reaches a limit.
-    // Keep an account that previously opened and offer to scan it again.
-    if (frame.kind === 'rejected' && named.has(descriptor)) {
+    // A tab reload loses the feed's record of previously opened accounts.
+    if (frame.kind === 'rejected' && (named.has(descriptor) || isRestored(descriptor))) {
       fail(descriptor, `The node refused to reload this account because ${frame.text}.`);
       return;
     }

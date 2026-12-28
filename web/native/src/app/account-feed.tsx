@@ -6,12 +6,14 @@ import {
   accountName,
   coinUnit,
   feedAccounts,
+  loadAccounts,
   mergeAccounts,
   openAccountFeed,
   updateNotice,
   type AccountFeed,
   type WalletAccount,
   type WalletPhase,
+  type WalletSession,
 } from '@/lib/wallet';
 
 /** How an account is loading: the feed's phase, when its load began, why it
@@ -40,7 +42,7 @@ interface AccountFeedState {
   error?: string;
   setError: (error?: string) => void;
   feed?: AccountFeed;
-  hold: (accounts: readonly string[], rejected: (descriptor: string) => void) => () => void;
+  hold: (accounts: readonly string[], wallet?: WalletSession) => () => void;
 }
 
 const AccountFeedContext = createContext<AccountFeedState | null>(null);
@@ -75,7 +77,7 @@ export function AccountFeedProvider({ children }: { children: ReactNode }) {
   const { data: configuration } = useServerConfiguration();
   const unit = useRef('');
   const parallel = useRef(true);
-  const rejecting = useRef(new Set<(descriptor: string) => void>());
+  const wallets = useRef(new Set<WalletSession>());
   const held = useRef(new Map<string, number>());
   const released = useRef(new Map<string, number>());
   const loaded = useRef<Readonly<Record<string, WalletAccount>>>({});
@@ -94,12 +96,12 @@ export function AccountFeedProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const hold = useCallback(
-    (accounts: readonly string[], rejected: (descriptor: string) => void) => {
+    (accounts: readonly string[], wallet?: WalletSession) => {
       for (const account of accounts) {
         held.current.set(account, (held.current.get(account) ?? 0) + 1);
         released.current.delete(account);
       }
-      rejecting.current.add(rejected);
+      if (wallet) wallets.current.add(wallet);
       refresh();
       return () => {
         const now = Date.now();
@@ -111,7 +113,7 @@ export function AccountFeedProvider({ children }: { children: ReactNode }) {
             if (account in loaded.current) released.current.set(account, now);
           }
         }
-        rejecting.current.delete(rejected);
+        if (wallet) wallets.current.delete(wallet);
         refresh();
       };
     },
@@ -139,13 +141,17 @@ export function AccountFeedProvider({ children }: { children: ReactNode }) {
           setLoading((current) => without(current, frame.descriptor));
           setError(`The node refused ${accountName(frame.descriptor)}: ${frame.text}.`);
           setRefused((current) => [...current, frame.descriptor]);
-          for (const rejected of rejecting.current) rejected(frame.descriptor);
+          for (const wallet of wallets.current) wallet.remove(frame.descriptor);
         } else if (frame.kind === 'error') {
           setError(frame.text);
         }
       },
       setPhase,
-      () => parallel.current
+      () => parallel.current,
+      // A saved account can be opened on its own page before entering Wallet.
+      (descriptor) => wallets.current.size === 0
+        ? loadAccounts().includes(descriptor)
+        : [...wallets.current].some((wallet) => wallet.isRestored(descriptor))
     );
     setFeed(opening);
     return () => {
@@ -178,22 +184,20 @@ export function AccountFeedProvider({ children }: { children: ReactNode }) {
 }
 
 /** The accounts of descriptors, scanned by the node and kept current, each update announced. */
-export function useAccountFeed(accounts: readonly string[], onRejected?: (descriptor: string) => void) {
+export function useAccountFeed(accounts: readonly string[], wallet?: WalletSession) {
   const state = useContext(AccountFeedContext);
   if (!state) throw new Error('AccountFeedProvider missing in component tree');
-  const { phase, opened, refused, loading, failed, error, setError, feed, hold } = state;
-  const rejected = useRef(onRejected);
-  useEffect(() => {
-    rejected.current = onRejected;
-  }, [onRejected]);
-  useEffect(
-    () =>
-      hold(accounts, (descriptor) => {
-        if (accounts.includes(descriptor)) rejected.current?.(descriptor);
-      }),
-    [hold, accounts]
-  );
+  const { opened, refused, error, setError, hold } = state;
+  useEffect(() => hold(accounts, wallet), [hold, accounts, wallet]);
 
+  return { ...accountFeedView(accounts, state), opened, refused, error, setError };
+}
+
+/** Account availability and balance status for the descriptors on this page. */
+export function accountFeedView(
+  accounts: readonly string[],
+  { phase, opened, refused, loading, failed, feed }: Pick<AccountFeedState, 'phase' | 'opened' | 'refused' | 'loading' | 'failed' | 'feed'>
+) {
   // A successful scan on another socket says nothing about this account.
   const refusals = new Set(refused);
   const unavailable = (descriptor: string) =>
@@ -227,5 +231,5 @@ export function useAccountFeed(accounts: readonly string[], onRejected?: (descri
   else if (missing > 0) status = 'incomplete';
   else if (hasStale) status = 'stale';
 
-  return { status, opened, refused, pending, load, error, setError };
+  return { status, pending, load };
 }
