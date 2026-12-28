@@ -17,6 +17,7 @@ import { AddressQueriesDisabledError } from '@/lib/api/errors';
 import { openAddressFeed, type AddressPhase } from '@/lib/address-feed';
 import { AddressQRCode } from '@/components/qr-code';
 import { CopyButton } from '@/components/copy-button';
+import { Fiat } from '@/components/fiat';
 import { HashText } from '@/components/hash-text';
 import { LiveStatus } from '@/components/live-status';
 import { SaveBookmarkButton } from '@/components/save-bookmark';
@@ -229,11 +230,11 @@ export function AddressPage() {
         {!disabled && (
           <div className="border-accent/30 bg-surface/80 grid gap-4 rounded-xl border p-6 text-sm sm:grid-cols-3">
             <InfoItem label="Received outputs" value={outputs.isLoading ? <Spinner label="Loading…" /> : (outputs.data?.length.toLocaleString() ?? '—')} />
-            <InfoItem label="Total received" value={outputs.isLoading ? <Spinner label="Loading…" /> : amount(received)} />
+            <InfoItem label="Total received" value={outputs.isLoading ? <Spinner label="Loading…" /> : <>{amount(received)}<Fiat sats={received} /></>} />
             <InfoItem label="Address type" value={scriptInfo?.type ?? '—'} />
             <InfoItem
               label="Confirmed balance"
-              value={utxos.isPending ? <Spinner label="Checking spends…" /> : utxos.isError ? 'Unavailable' : amount(utxos.data.total)}
+              value={utxos.isPending ? <Spinner label="Checking spends…" /> : utxos.isError ? 'Unavailable' : <>{amount(utxos.data.total)}<Fiat sats={utxos.data.total} /></>}
             />
             <InfoItem label="Confirmed unspent" value={utxos.isPending ? <Spinner label="Checking spends…" /> : utxos.isError ? '—' : utxos.data.length.toLocaleString()} />
           </div>

@@ -1,6 +1,7 @@
 import { ErrorPanel, errorText } from '@/components/error-notice';
+import { Fiat } from '@/components/fiat';
 import { Spinner } from '@/components/spinner';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { FeeChart } from '@/components/fee-chart';
 import { PoolStrand } from '@/components/pool-strand';
 import { Toggle } from '@/components/toggle';
@@ -14,6 +15,8 @@ const integer = new Intl.NumberFormat();
 const rate = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
 const STORAGE_KEY = 'libbitcoin.fees.mode';
+// The virtual size of a payment of one segregated input to two such outputs.
+const PAYMENT_VIRTUAL = 141;
 
 const MODES: ReadonlyArray<{ id: EstimateMode; label: string }> = [
   { id: 'economical', label: 'Economical' },
@@ -110,12 +113,13 @@ export function FeesPage() {
                     key={target}
                     label={label}
                     value={typeof value === 'number' ? `${rate.format(value)} sat/vB` : '—'}
+                    detail={typeof value === 'number' && <Fiat sats={value * PAYMENT_VIRTUAL}> for {PAYMENT_VIRTUAL} vB</Fiat>}
                   />
                 );
               })}
               <Item label="Transactions" value={integer.format(fees.count)} />
               <Item label="Virtual size" value={`${integer.format(fees.virtual)} vB`} />
-              <Item label="Fees" value={`${integer.format(fees.fee)} sat`} />
+              <Item label="Fees" value={`${integer.format(fees.fee)} sat`} detail={<Fiat sats={fees.fee} />} />
             </div>
           </section>
           {fees.estimates === null && (
@@ -139,11 +143,12 @@ export function FeesPage() {
   );
 }
 
-function Item({ label, value }: { label: string; value: string }) {
+function Item({ label, value, detail }: { label: string; value: string; detail?: ReactNode }) {
   return (
     <div>
       <p className="text-textMuted text-xs tracking-wide uppercase">{label}</p>
       <p className="text-textPrimary mt-1 font-medium tabular-nums">{value}</p>
+      {detail}
     </div>
   );
 }

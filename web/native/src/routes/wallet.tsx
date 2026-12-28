@@ -1,4 +1,5 @@
 import { ErrorLine } from '@/components/error-notice';
+import { Fiat } from '@/components/fiat';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { LiveStatus } from '@/components/live-status';
 import { ChevronDownIcon, XMarkIcon } from '@heroicons/react/24/outline';
@@ -191,6 +192,7 @@ export function WalletHeader({
         <h1 tabIndex={-1} className={`${PAGE_TITLE} tabular-nums`}>
           {!summary && status !== 'empty' ? '—' : braced(formatAmount(balance, inSatoshis), summary?.tainted ?? false)}{' '}
           <UnitToggle unit={inSatoshis ? satoshiUnit(unit) : unit} onToggle={onUnit} className="text-base font-normal" />
+          {summary && <Fiat sats={balance} className="text-textMuted block text-sm font-normal" />}
         </h1>
         <p className={PAGE_SUBTITLE}>
           {pending > 0 ? (

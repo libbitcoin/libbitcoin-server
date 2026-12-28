@@ -1,4 +1,5 @@
 import { ErrorPanel } from '@/components/error-notice';
+import { Fiat } from '@/components/fiat';
 import { hasWitnessSizes } from '@/lib/api/providers/libbitcoin-mapper';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -274,14 +275,14 @@ export function BlockPage() {
         <InfoItem
           label="Fees"
           value={
-            typeof feesSats === 'number' ? formatSats(feesSats) : showStatsPlaceholder ? '…' : '—'
+            typeof feesSats === 'number' ? <>{formatSats(feesSats)}<Fiat sats={feesSats} /></> : showStatsPlaceholder ? '…' : '—'
           }
         />
         <InfoItem
           label="Subsidy"
           value={
             typeof subsidySats === 'number'
-              ? formatSats(subsidySats)
+              ? <>{formatSats(subsidySats)}<Fiat sats={subsidySats} /></>
               : showStatsPlaceholder
                 ? '…'
                 : '—'
