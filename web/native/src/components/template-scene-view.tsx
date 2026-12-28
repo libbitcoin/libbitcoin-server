@@ -22,6 +22,8 @@ interface TemplateSceneViewProps {
   // The templates move out over this many milliseconds, the next pool set
   // then moves in over as many.
   departing?: number;
+  // The txs of the filter, the others drawn dim; all where null.
+  filtered?: ReadonlySet<number> | null;
 }
 
 export function readPalette(): ScenePalette {
@@ -46,6 +48,7 @@ export function TemplateSceneView({
   onSelect,
   kept = false,
   departing,
+  filtered = null,
 }: TemplateSceneViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<TemplateScene | null>(null);
@@ -88,6 +91,10 @@ export function TemplateSceneView({
   useEffect(() => {
     scene.current?.setPool(pool);
   }, [pool]);
+
+  useEffect(() => {
+    scene.current?.setFiltered(filtered);
+  }, [filtered]);
 
   useEffect(() => {
     scene.current?.setPalette(readPalette());

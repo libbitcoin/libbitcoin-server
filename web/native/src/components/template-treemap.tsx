@@ -24,7 +24,12 @@ interface TemplateTreemapProps {
   template: number;
   selected: number | null;
   onSelect: (transaction: number) => void;
+  // The txs of the filter, the others faded; all where null.
+  filtered?: ReadonlySet<number> | null;
 }
+
+// A tile left out by the filter.
+const FADED = 0.15;
 
 // The plot is 16:10; tiles are laid out in that aspect and placed in percent.
 const WIDTH = 1.6;
@@ -66,6 +71,7 @@ export function TemplateTreemap({
   template,
   selected,
   onSelect,
+  filtered = null,
 }: TemplateTreemapProps) {
   const tiles = useMemo(() => templateTiles(pool, template, WIDTH, HEIGHT), [pool, template]);
   const marks = useMemo(() => {
@@ -190,7 +196,7 @@ export function TemplateTreemap({
             transform: `translate(${String(view.x * 100)}%, ${String(view.y * 100)}%) scale(${String(view.scale)})`,
           }}
         >
-          <Tiles pool={pool} tiles={tiles} onSelect={onSelect} />
+          <Tiles pool={pool} tiles={tiles} filtered={filtered} onSelect={onSelect} />
           {marks.map((tile) => (
             <div
               key={tile.transaction}
@@ -209,16 +215,19 @@ export function TemplateTreemap({
   );
 }
 
-// Tiles depend only on the template, so a selection change does not
-// re-render them. They are left out of the tab order: a template holds
-// thousands, and the chunk list and template cards reach the same details.
+// Tiles depend only on the template and the filter, so a selection change
+// does not re-render them. They are left out of the tab order: a template
+// holds thousands, and the chunk list and template cards reach the same
+// details.
 const Tiles = memo(function Tiles({
   pool,
   tiles,
+  filtered,
   onSelect,
 }: {
   pool: PoolTemplates;
   tiles: TemplateTile[];
+  filtered: ReadonlySet<number> | null;
   onSelect: (transaction: number) => void;
 }) {
   return tiles.map((tile) => {
@@ -236,7 +245,11 @@ const Tiles = memo(function Tiles({
           onSelect(tile.transaction);
         }}
         className="absolute border-0 p-0 shadow-[inset_0_0_0_0.5px_var(--theme-surface)] hover:brightness-125"
-        style={{ ...placement(tile), background: rateMix(rate, related) }}
+        style={{
+          ...placement(tile),
+          background: rateMix(rate, related),
+          opacity: filtered === null || filtered.has(tile.transaction) ? undefined : FADED,
+        }}
       />
     );
   });

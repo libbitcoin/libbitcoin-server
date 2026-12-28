@@ -21,7 +21,7 @@ import {
 } from '@/lib/utils/pool-strand-scene';
 import { formatTemplateRate } from '@/lib/utils/pool-template';
 import { TX_CLASS_GROUPS, TxClass, type TxClassKey } from '@/lib/utils/tx-classes';
-import { usePoolClasses } from '@/lib/hooks/usePoolClasses';
+import { useTxClasses } from '@/lib/hooks/useTxClasses';
 import { transactionInputPath, transactionOutputPath, transactionPath } from '@/lib/utils/routes';
 import { loadSectionExpanded, saveSectionExpanded } from '@/lib/utils/template-settings';
 import { PanelRows, StepButton, type PanelRow } from './block-viewer';
@@ -74,7 +74,7 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
   const mask = [...filter].reduce((sum, key) => sum | (key === 'template' ? IN_TEMPLATE : TxClass[key]), 0);
   // Only the classes of the tx itself need it read.
   const reading = (mask & ~IN_TEMPLATE) !== 0;
-  const classes = usePoolClasses(matched, expanded && reading);
+  const classes = useTxClasses(matched, expanded && reading, true);
   const { data: tops } = useLatestBlocks(STRAND_BLOCKS);
   const mined = useBlocksTransactionHashes(
     useMemo(() => (expanded ? (tops ?? []).map((top) => top.hash) : []), [expanded, tops])

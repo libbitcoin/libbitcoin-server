@@ -61,6 +61,10 @@ interface Box {
   sideZ: string;
 }
 
+// The shares of muted in the surface of a box left out by the filter.
+const DIM_TOP = 14;
+const DIM_SIDE = 8;
+
 type Face = number[];
 
 function templateCenter(template: number): number {
@@ -186,6 +190,9 @@ export class TemplateScene extends CanvasScene {
   private mode: HeightMode = 'chunk';
   private template = 0;
   private selected = -1;
+  // Where set, the txs of the filter; the others are drawn dim.
+  private filtered: ReadonlySet<number> | null = null;
+  private dim: [string, string, string] = ['', '', ''];
   private orbit = false;
   private last = 0;
   // The move of the templates as they are replaced.
@@ -299,6 +306,12 @@ export class TemplateScene extends CanvasScene {
     this.request();
   }
 
+  // The txs of the filter, null for all.
+  setFiltered(filtered: ReadonlySet<number> | null): void {
+    this.filtered = filtered;
+    this.request();
+  }
+
   getView(): Camera {
     return { ...this.camera, ...this.goal };
   }
@@ -323,6 +336,8 @@ export class TemplateScene extends CanvasScene {
   }
 
   private paint(): void {
+    const { muted, surface } = this.palette;
+    this.dim = [mixColor(muted, surface, DIM_TOP), mixColor(muted, surface, DIM_SIDE, 0.8), mixColor(muted, surface, DIM_SIDE, 0.9)];
     for (const box of this.boxes) {
       const color = (name: ThemeColor): Rgb => (box.related && name === 'accent' ? AMBER : this.palette[name]);
       const [tint, base, share] = [color(box.blend.tint), color(box.blend.base), box.blend.share];
@@ -518,11 +533,13 @@ export class TemplateScene extends CanvasScene {
     }
 
     const seam = rgba(palette.surface, 0.55);
+    const { filtered, dim } = this;
     this.hits = [];
     for (const index of this.order) {
       const box = boxes[index];
       const faces: Face[] = [];
-      prism([box.x0, box.x1, 0, heights[index], box.z0, box.z1], [box.top, box.sideX, box.sideZ], seam, faces);
+      const colors = filtered === null || filtered.has(box.transaction) ? [box.top, box.sideX, box.sideZ] : dim;
+      prism([box.x0, box.x1, 0, heights[index], box.z0, box.z1], colors, seam, faces);
       this.hits.push({ box: index, faces });
     }
 

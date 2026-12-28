@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { Spinner } from '@/components/spinner';
 import { Toggle } from '@/components/toggle';
+import { TxFilter, type FilterMatch } from '@/components/tx-filter';
+import { useTxClasses } from '@/lib/hooks/useTxClasses';
+import { TX_CLASS_GROUPS, TxClass, type TxClassKey } from '@/lib/utils/tx-classes';
 import { formatInteger } from '@/lib/utils/format';
 import {
   chunkRate,
@@ -55,6 +59,7 @@ export function BlockViewer({
   elements,
   height,
   coinbase,
+  hashes,
   positionPath,
   forceExpanded = false,
   focus,
@@ -64,6 +69,8 @@ export function BlockViewer({
   elements: readonly TemplateElement[];
   height: number;
   coinbase: boolean;
+  // The tx hashes in the order of the elements, which the filter reads.
+  hashes?: readonly string[];
   positionPath?: (position: number) => string;
   forceExpanded?: boolean;
   // A request, new by its key, to select and show the tx at a position.
@@ -83,6 +90,25 @@ export function BlockViewer({
   const [display, setDisplay] = useState(loadTemplateDisplay);
   const [mode, setMode] = useState<HeightMode>(loadHeightMode);
   const coinbaseElement = coinbase ? elements.at(0) : undefined;
+  const viewHashes = useMemo(
+    () => (hashes?.length === elements.length ? (coinbase ? hashes.slice(1) : hashes) : undefined),
+    [hashes, elements, coinbase]
+  );
+  const [filter, setFilter] = useState<ReadonlySet<TxClassKey>>(() => new Set());
+  const [match, setMatch] = useState<FilterMatch>('any');
+  const mask = [...filter].reduce((sum, key) => sum | TxClass[key], 0);
+  const classes = useTxClasses(viewHashes, expanded && mask !== 0);
+  const filtered = useMemo(() => {
+    if (mask === 0 || !viewHashes) return null;
+    const kept = new Set<number>();
+    viewHashes.forEach((hash, index) => {
+      const flags = classes.flags.get(hash) ?? 0;
+      if (match === 'any' ? (flags & mask) !== 0 : (flags & mask) === mask) kept.add(index);
+    });
+    return kept;
+    // The flags are read in place, renewed as more are read.
+  }, [mask, match, viewHashes, classes.flags, classes.read]);
+  const filteredSize = filtered ? [...filtered].reduce((sum, index) => sum + txs[index].virtual, 0) : 0;
   const [selection, setSelection] = useState<Selection | null>(null);
   // A new height (as followed in place) starts without a selection.
   const [shown, setShown] = useState(height);
@@ -156,6 +182,9 @@ export function BlockViewer({
           <div className="border-accent/20 space-y-4 border-t p-6">
       <header className="flex flex-wrap items-end justify-end gap-4">
         <div className="flex flex-wrap gap-2 text-sm">
+          {viewHashes && (
+            <TxFilter groups={TX_CLASS_GROUPS} selected={filter} match={match} onChange={setFilter} onMatch={setMatch} />
+          )}
           {display !== '2d' && (
             <Toggle label="Box height" options={heights} value={mode} onChange={updateMode} />
           )}
@@ -169,6 +198,8 @@ export function BlockViewer({
             <p className="text-textMuted text-xs tabular-nums">
               {formatInteger(current.count)} txs · {formatInteger(size)} of{' '}
               {formatInteger(pool.capacity)} vB · {formatBitcoin(current.fee)}
+              {filtered &&
+                ` · ${formatInteger(filtered.size)} txs · ${formatInteger(filteredSize)} vB match`}
             </p>
           )}
           {display !== '2d' ? (
@@ -181,6 +212,7 @@ export function BlockViewer({
               onSelect={select}
               kept
               departing={departing ? MOVE : undefined}
+              filtered={filtered}
             />
           ) : (
             <TemplateTreemap
@@ -188,6 +220,12 @@ export function BlockViewer({
               template={0}
               selected={viewed}
               onSelect={select}
+              filtered={filtered}
+            />
+          )}
+          {filtered && viewHashes && classes.read < viewHashes.length && (
+            <Spinner
+              label={`Classifying the block: ${formatInteger(classes.read)} of ${formatInteger(viewHashes.length)} txs…`}
             />
           )}
           <Legend
@@ -197,6 +235,8 @@ export function BlockViewer({
             Each transaction of the block, less its coinbase, is a tile whose area is its virtual
             size and whose color is its own fee rate. In 3D each is a box, its height the measure
             chosen as box height, and 4D turns the view. Click a transaction to show it beside the view.
+            The filter dims the txs of none, or not all, of the chosen classes;
+            each tx is read and classified in the browser from its own bytes.
           </p>
         </div>
         <TransactionPanel
