@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { accountFeedView } from '@/app/account-feed';
 import {
   accountName,
   coinUnit,
@@ -39,6 +40,7 @@ import {
   outcomeNames,
   walletUnspent,
   walletSummary,
+  walletSession,
   isTainted,
   spendGroups,
   walletStopTarget,
@@ -790,6 +792,72 @@ test('wallet__open_account_feed__refused_rescan__keeps_account_for_retry', () =>
   expect(socket.sent.at(-1)).toBe(walletTarget('addr(x)'));
   socket.binary(socket.sent.length - 1, accountData());
   expect(frames.at(-1)?.kind).toBe('account');
+  feed.close();
+});
+
+test('wallet__restored_account__refused_across_reloads__incomplete_until_retry', () => {
+  const storage = memoryStorage();
+  const accounts = ['addr(a)', 'addr(x)'];
+  saveAccounts(accounts, storage);
+
+  for (const retry of [false, true]) {
+    const restored = loadAccounts(storage);
+    const wallet = walletSession(restored, (descriptor) => {
+      saveAccounts(restored.filter((item) => item !== descriptor), storage);
+    });
+    const socket = fakeSocket();
+    const opened: Record<string, WalletAccount> = {};
+    const failed: Record<string, string> = {};
+    const feed = openAccountFeed(socket.client, (frame) => {
+      if (frame.kind === 'account') opened[frame.account.descriptor] = frame.account;
+      if (frame.kind === 'loading') delete failed[frame.descriptor];
+      if (frame.kind === 'failed') failed[frame.descriptor] = frame.text;
+      if (frame.kind === 'rejected') wallet.remove(frame.descriptor);
+    }, quiet, undefined, wallet.isRestored);
+    const view = () => accountFeedView(loadAccounts(storage), { phase: 'connected', opened, failed, loading: {}, refused: [], feed });
+    feed.set(restored);
+    socket.reply(0, JSON.stringify(update('addr(a)', [])));
+    socket.reply(1, 'Bad Request');
+    expect(loadAccounts(storage)).toEqual(accounts);
+    expect(view().status).toBe('incomplete');
+    expect(view().load('addr(x)').failure).toContain('limits');
+    if (retry) {
+      view().load('addr(x)').retry();
+      expect(socket.sent.at(-1)).toBe(walletTarget('addr(x)'));
+      expect(view().status).toBe('incomplete');
+      socket.binary(socket.sent.length - 1, accountData());
+      expect(view().status).toBe('live');
+      expect(view().load('addr(x)').failure).toBeUndefined();
+    }
+    feed.close();
+  }
+});
+
+test('wallet__restored_account__removed_after_refusal__new_entry_can_be_rejected', () => {
+  const storage = memoryStorage();
+  saveAccounts(['addr(x)'], storage);
+  const wallet = walletSession(loadAccounts(storage), (descriptor) => {
+    saveAccounts(loadAccounts(storage).filter((item) => item !== descriptor), storage);
+  });
+  const socket = fakeSocket();
+  const feed = openAccountFeed(socket.client, (frame) => {
+    if (frame.kind === 'rejected') wallet.remove(frame.descriptor);
+  }, quiet, undefined, wallet.isRestored);
+  feed.set(loadAccounts(storage));
+  socket.reply(0, 'Bad Request');
+  expect(loadAccounts(storage)).toEqual(['addr(x)']);
+
+  wallet.remove('addr(x)');
+  expect(loadAccounts(storage)).toEqual([]);
+  feed.set(loadAccounts(storage));
+  const sent = socket.sent.length;
+  feed.retry('addr(x)');
+  expect(socket.sent).toHaveLength(sent);
+
+  saveAccounts(['addr(x)'], storage);
+  feed.set(loadAccounts(storage));
+  socket.reply(socket.sent.length - 1, 'Bad Request');
+  expect(loadAccounts(storage)).toEqual([]);
   feed.close();
 });
 
