@@ -382,6 +382,8 @@ export interface BlockchainClient {
   getRecentMiners(count: number, signal?: AbortSignal): Promise<RecentMiners>;
   getTransactionHeader(txid: string): Promise<TransactionSummary>;
   getTransaction(txid: string): Promise<TransactionSummary>;
+  /** The tx in its wire encoding, witnesses included. */
+  getTransactionData(txid: string, signal?: AbortSignal): Promise<Uint8Array>;
   getPrunedInputs(txid: string): Promise<TransactionInput[]>;
   getTransactionInputScriptHex(txid: string, inputIndex: number): Promise<string>;
   getTransactionOutputScriptHex(txid: string, outputIndex: number): Promise<string>;

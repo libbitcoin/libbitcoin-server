@@ -20,10 +20,13 @@ import {
   type StrandFocus,
 } from '@/lib/utils/pool-strand-scene';
 import { formatTemplateRate } from '@/lib/utils/pool-template';
+import { TX_CLASS_GROUPS, TxClass, type TxClassKey } from '@/lib/utils/tx-classes';
+import { usePoolClasses } from '@/lib/hooks/usePoolClasses';
 import { transactionInputPath, transactionOutputPath, transactionPath } from '@/lib/utils/routes';
 import { loadSectionExpanded, saveSectionExpanded } from '@/lib/utils/template-settings';
 import { PanelRows, StepButton, type PanelRow } from './block-viewer';
 import { Toggle } from './toggle';
+import { TxFilter, type FilterGroup, type FilterMatch } from './tx-filter';
 import { PoolStrandView } from './pool-strand-view';
 
 type StrandDisplay = '3d' | '4d';
@@ -37,6 +40,16 @@ const colors: Array<{ id: StrandColor; label: string }> = [
   { id: 'age', label: 'Age' },
   { id: 'rate', label: 'Rate' },
   { id: 'cluster', label: 'Size' },
+];
+
+type FilterKey = TxClassKey | 'template';
+
+// The template is not read from the tx, so it takes the bit above its classes.
+const IN_TEMPLATE = 2 ** Object.keys(TxClass).length;
+
+const filters: ReadonlyArray<FilterGroup<FilterKey>> = [
+  { label: 'Block', classes: [{ id: 'template', label: 'In template' }] },
+  ...TX_CLASS_GROUPS,
 ];
 
 interface PoolStrandProps {
@@ -56,7 +69,12 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const [display, setDisplay] = useState<StrandDisplay>('3d');
   const [color, setColor] = useState<StrandColor>('age');
-  const [only, setOnly] = useState(false);
+  const [filter, setFilter] = useState<ReadonlySet<FilterKey>>(() => new Set());
+  const [match, setMatch] = useState<FilterMatch>('any');
+  const mask = [...filter].reduce((sum, key) => sum | (key === 'template' ? IN_TEMPLATE : TxClass[key]), 0);
+  // Only the classes of the tx itself need it read.
+  const reading = (mask & ~IN_TEMPLATE) !== 0;
+  const classes = usePoolClasses(matched, expanded && reading);
   const { data: tops } = useLatestBlocks(STRAND_BLOCKS);
   const mined = useBlocksTransactionHashes(
     useMemo(() => (expanded ? (tops ?? []).map((top) => top.hash) : []), [expanded, tops])
@@ -77,6 +95,15 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
   const { data: template } = useTemplateTransactionHashes((top?.height ?? 0) + 1, {
     enabled: expanded && top !== undefined,
   });
+  const listed = useMemo(() => new Set(template), [template]);
+  const filtered = useMemo(() => {
+    if (mask === 0 || !matched) return null;
+    return matched.filter((hash) => {
+      const flags = (classes.flags.get(hash) ?? 0) | (listed.has(hash) ? IN_TEMPLATE : 0);
+      return match === 'any' ? (flags & mask) !== 0 : (flags & mask) === mask;
+    });
+    // The flags are read in place, renewed as more are read.
+  }, [mask, match, matched, listed, classes.flags, classes.read]);
 
   // The selection follows its hash as the pool changes.
   const index = picked && matched ? matched.indexOf(picked) : -1;
@@ -133,20 +160,7 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
           <div className="border-accent/20 space-y-4 border-t p-6">
       <header className="flex flex-wrap items-end justify-end gap-4">
         <div className="flex flex-wrap gap-2 text-sm">
-          <button
-          type="button"
-          aria-pressed={only}
-          onClick={() => {
-            setOnly(!only);
-          }}
-          className={`rounded-md border px-3 py-2 font-medium ${
-            only
-              ? 'border-accent/40 bg-accentSecondary/20 text-accent'
-              : 'border-accent/30 text-textMuted hover:text-accent hover:bg-accentSecondary/10'
-          }`}
-        >
-          Template
-        </button>
+        <TxFilter groups={filters} selected={filter} match={match} onChange={setFilter} onMatch={setMatch} />
         <Toggle label="Color" options={colors} value={color} onChange={setColor} />
           <Toggle label="Display" options={displays} value={display} onChange={setDisplay} />
         </div>
@@ -154,13 +168,19 @@ export function PoolStrand({ txs, hashes }: PoolStrandProps) {
 
       <div className="flex flex-wrap items-start gap-6">
       <div className="min-w-0 flex-[999_1_560px] space-y-3">
-        <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} template={template} rotate={display === '4d'} only={only} color={color} onSelect={select} onDeselect={() => setPicked(null)} />
-        <Legend color={color} oldest={layout.oldest} marked={!only && (template?.length ?? 0) > 0} />
+        <PoolStrandView layout={layout} hashes={matched} blocks={blocks} focus={focus} template={template} rotate={display === '4d'} color={color} filtered={filtered} onSelect={select} onDeselect={() => setPicked(null)} />
+        <Legend color={color} oldest={layout.oldest} marked={(template?.length ?? 0) > 0} />
+        {reading && matched && classes.read < matched.length && (
+          <Spinner label={`Classifying the pool: ${formatInteger(classes.read)} of ${formatInteger(matched.length)} txs…`} />
+        )}
         <p className="text-textMuted text-sm">
           Each cluster is a dodecahedron, a lone tx a bead. Height is the time its oldest tx has
           been in the pool, newest at the top, and the higher the fee rate, the nearer the axis. A
           selected cluster opens into its txs in pool order. Those in the next block's template
-          glow green. New txs drop in, mined ones rise into their block.
+          glow green. New txs drop in, mined ones rise into their block. The filter shows only the
+          clusters with a tx of any or all of the chosen classes. Each
+          tx is read and classified in the browser from its own bytes, without its prevouts, so an
+          input's address type is that of its scripts.
         </p>
       </div>
 

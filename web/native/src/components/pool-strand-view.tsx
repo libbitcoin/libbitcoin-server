@@ -17,14 +17,14 @@ interface PoolStrandViewProps {
   // The hashes of the txs of the next block's template, where known.
   template?: readonly string[];
   rotate: boolean;
-  // Only the clusters in the next block's template are shown.
-  only: boolean;
   color: StrandColor;
+  // Only the clusters with one of these txs are shown, all where null.
+  filtered: readonly string[] | null;
   onSelect: (transaction: number) => void;
   onDeselect: () => void;
 }
 
-export function PoolStrandView({ layout, hashes, blocks, focus, template = NONE, rotate, only, color, onSelect, onDeselect }: PoolStrandViewProps) {
+export function PoolStrandView({ layout, hashes, blocks, focus, template = NONE, rotate, color, filtered, onSelect, onDeselect }: PoolStrandViewProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const scene = useRef<PoolStrandScene | null>(null);
   const select = useRef(onSelect);
@@ -75,8 +75,8 @@ export function PoolStrandView({ layout, hashes, blocks, focus, template = NONE,
   }, [color]);
 
   useEffect(() => {
-    scene.current?.setOnly(only);
-  }, [only]);
+    scene.current?.setFiltered(filtered);
+  }, [filtered]);
 
   useEffect(() => {
     scene.current?.setFocus(focus);

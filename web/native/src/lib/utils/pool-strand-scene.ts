@@ -236,8 +236,9 @@ export class PoolStrandScene extends CanvasScene {
   private template: ReadonlySet<string> = new Set();
   private listed = new Uint8Array(0);
   private ringed = new Uint8Array(0);
-  // Only the clusters with a tx in the template are shown, without glow.
-  private only = false;
+  // Where set, only the clusters with one of these txs are shown.
+  private filtered: ReadonlySet<string> | null = null;
+  private kept = new Uint8Array(0);
   private rotate = false;
   private color: StrandColor = 'age';
   private last = 0;
@@ -345,12 +346,6 @@ export class PoolStrandScene extends CanvasScene {
 
   // The selected tx and its inputs and outputs, as far as known.
   // The txs of the next block's template, which glow in the pool.
-  setOnly(only: boolean): void {
-    this.only = only;
-    this.stale = true;
-    this.request();
-  }
-
   setTemplate(hashes: readonly string[]): void {
     this.template = new Set(hashes);
     this.mark();
@@ -358,14 +353,30 @@ export class PoolStrandScene extends CanvasScene {
     this.request();
   }
 
-  // Marks the txs of the pool in the template, and the clusters with one.
+  // The txs of the filter, null for all.
+  setFiltered(hashes: readonly string[] | null): void {
+    this.filtered = hashes && new Set(hashes);
+    this.mark();
+    this.stale = true;
+    this.request();
+  }
+
+  // Marks the txs of the pool in the template, and the clusters with one,
+  // and the clusters with a tx of the filter.
   private mark(): void {
-    const { hashes, template, group } = this;
+    const { hashes, template, filtered, group } = this;
     this.listed = Uint8Array.from(group, (_, index) => (hashes && template.has(hashes[index]) ? 1 : 0));
     this.ringed = new Uint8Array(this.groups.length);
-    this.listed.forEach((listed, index) => {
-      if (listed) this.ringed[group[index]] = 1;
+    this.kept = new Uint8Array(this.groups.length);
+    group.forEach((at, index) => {
+      if (this.listed[index]) this.ringed[at] = 1;
+      if (hashes && filtered?.has(hashes[index])) this.kept[at] = 1;
     });
+  }
+
+  // A cluster left out by the filter.
+  private hidden(at: number): boolean {
+    return this.filtered !== null && !this.kept[at];
   }
 
   setFocus(focus: StrandFocus | null): void {
@@ -730,7 +741,7 @@ export class PoolStrandScene extends CanvasScene {
       // cluster opened over it.
       let [seen, near, far] = [0, 0, Infinity];
       groups.forEach((cluster, at) => {
-        if (this.only && !this.ringed[at]) {
+        if (this.hidden(at)) {
           for (const index of cluster.transactions) screenR[index] = depths[index] = 0;
           return;
         }
@@ -780,7 +791,7 @@ export class PoolStrandScene extends CanvasScene {
       shade.beginPath();
       for (let item = 0; item < seen; item += 1) {
         const at = order[item];
-        if (this.only || !ringed[at]) continue;
+        if (!ringed[at]) continue;
         const reach = (shapeR[at] * GLOW_REACH + GLOW_EDGE) / SHADE;
         shade.moveTo(shapeX[at] / SHADE + reach, shapeY[at] / SHADE);
         shade.arc(shapeX[at] / SHADE, shapeY[at] / SHADE, reach, 0, TURN);
@@ -836,7 +847,7 @@ export class PoolStrandScene extends CanvasScene {
     context.globalAlpha = dim;
     for (let at = this.landed; at < drops.length && since > delays[drops[at]]; at += 1) {
       const index = drops[at];
-      if (this.only && !this.ringed[group[index]]) continue;
+      if (this.hidden(group[index])) continue;
       this.place(layout, index, since);
       if (!show(index, layout.radius[index])) continue;
       const radius = screenR[index];
@@ -973,7 +984,7 @@ export class PoolStrandScene extends CanvasScene {
     });
     context.stroke();
     for (const index of members)
-      if (!this.only && this.listed[index] && screenR[index]) this.halo(context, screenX[index], screenY[index], screenR[index]);
+      if (this.listed[index] && screenR[index]) this.halo(context, screenX[index], screenY[index], screenR[index]);
     for (const index of [...members].sort((left, right) => depths[left] - depths[right]))
       if (screenR[index]) this.sphere(context, this.levels[index], screenX[index], screenY[index], screenR[index], amber);
     if (along < 1) this.request();
