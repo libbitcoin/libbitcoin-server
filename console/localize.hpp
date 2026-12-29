@@ -487,11 +487,11 @@
 #define BS_MEMORY_BELOW_RECOMMENDED \
     "Memory is below the amount recommended for initial block download."
 #define BS_MEMORY_PHYSICAL \
-    "Physical memory: {} GiB."
+    "Physical memory: {} GiB ({} GiB recommended)."
 #define BS_SPACE_BELOW_REQUIRED \
     "Free disk space is below that required to complete initial block download."
 #define BS_SPACE_AVAILABLE \
-    "Free disk space: {} GiB."
+    "Free disk space: {} GiB ({} GiB required)."
 #define BS_STORAGE_NOT_INTERNAL \
     "The database is not on an internal solid state drive."
 #define BS_WALLET_FAUCET_KEY \
