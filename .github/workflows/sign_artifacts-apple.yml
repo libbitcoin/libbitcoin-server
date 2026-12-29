@@ -1,0 +1,309 @@
+###############################################################################
+#  Copyright (c) 2014-2026 libbitcoin-server developers (see COPYING).
+#
+#         GENERATED SOURCE CODE, DO NOT EDIT EXCEPT EXPERIMENTALLY
+#
+###############################################################################
+
+name: Sign Artifacts with Apple Certificates
+
+on:
+  workflow_call:
+    inputs:
+      artifact-kind:
+        description: >
+          Discriminator for how matched paths are signed and notarized.
+          One of: macho | pkg | bundle | dsym
+            macho  — Mach-O binaries (Application cert, zip notary)
+            pkg    — installer packages (Installer cert, per-file notary)
+            bundle — .app and/or .dmg (Application cert, per-item notary)
+            dsym   — debug symbol archives (skip sign/notary; upload as-is)
+        type: string
+        required: true
+
+      notarize:
+        description: If true (default), submit to Apple notary after signing.
+        type: boolean
+        required: false
+        default: true
+
+      require-signing:
+        description: >
+          If true, fail when APPLE_SIGNING_ENABLED is unset (ignored for dsym).
+          If false (default), skip sign/notarize/upload when disabled.
+        type: boolean
+        required: false
+        default: false
+
+      artifact-name:
+        description: Name or pattern matching the artifacts to download.
+        type: string
+        required: true
+
+      exact-name:
+        description: Indicates whether artifact-name is a name or pattern.
+        type: boolean
+        required: false
+        default: true
+
+      file-glob:
+        description: Glob relative to artifacts/ for candidate files
+        type: string
+        required: true
+
+      output-name:
+        description: Name for the uploaded signed aggregate artifact.
+        type: string
+        required: true
+
+      environment:
+        description: GitHub environment containing the signing configuration.
+        type: string
+        required: false
+
+      retention-days:
+        description: Artifact retention days. Empty → vars.ARTIFACT_RETENTION or 1.
+        type: string
+        required: false
+
+    outputs:
+      signed:
+        description: Whether signing was performed
+        value: ${{ jobs.sign.outputs.signed }}
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    name: Sign (Apple Developer)
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: ${{ inputs.environment != '' && inputs.environment || null }}
+
+    outputs:
+      signed: ${{ steps.gate.outputs.signed }}
+
+    steps:
+      - name: Validate artifact-kind
+        shell: bash
+        env:
+          KIND: ${{ inputs.artifact-kind }}
+        run: |
+          set -euo pipefail
+          case "${KIND}" in
+            macho|pkg|bundle|dsym) echo "artifact-kind=${KIND}" ;;
+            *)
+              echo "::error::artifact-kind must be one of: macho, pkg, bundle, dsym (got '${KIND}')"
+              exit 1
+              ;;
+          esac
+
+      - name: Gate on Apple signing configuration
+        id: gate
+        shell: bash
+        env:
+          APPLE_SIGNING_ENABLED: ${{ vars.APPLE_SIGNING_ENABLED }}
+          REQUIRE_SIGNING: ${{ inputs.require-signing && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          if [ -n "${APPLE_SIGNING_ENABLED}" ]; then
+            echo "signed=true" >> "${GITHUB_OUTPUT}"
+            echo "Apple Developer signing is configured."
+          else
+            echo "signed=false" >> "${GITHUB_OUTPUT}"
+            if [ "${REQUIRE_SIGNING}" = "true" ]; then
+              echo "::error::APPLE_SIGNING_ENABLED is not set but require-signing=true"
+              exit 1
+            fi
+            echo "Apple Developer signing not configured; skipping."
+          fi
+
+      - name: Retrieve artifacts
+        if: steps.gate.outputs.signed == 'true'
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ inputs.exact-name && inputs.artifact-name || '' }}
+          pattern: ${{ inputs.exact-name && '' || inputs.artifact-name }}
+          path: artifacts
+
+      - name: Apple signature + notarization
+        if: steps.gate.outputs.signed == 'true'
+        working-directory: artifacts
+        shell: bash
+        env:
+          # Secrets only via env — never ${{ secrets.* }} inside run: text
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSPHRASE: ${{ secrets.APPLE_CERTIFICATE_PASSPHRASE }}
+          API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_WAIT_TIMEOUT: ${{ vars.APPLE_WAIT_TIMEOUT }}
+          FILE_GLOB: ${{ inputs.file-glob }}
+          KIND: ${{ inputs.artifact-kind }}
+          DO_NOTARY: ${{ inputs.notarize && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+
+          RELEASE="apple-codesign-0.29.0-x86_64-unknown-linux-musl"
+          curl -sSfL -o "${RUNNER_TEMP}/rcodesign.tar.gz" \
+            "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/${RELEASE}.tar.gz"
+          echo "dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002  ${RUNNER_TEMP}/rcodesign.tar.gz" | \
+            sha256sum --check
+          tar -xzf "${RUNNER_TEMP}/rcodesign.tar.gz" -C "${RUNNER_TEMP}"
+          RCODESIGN="${RUNNER_TEMP}/${RELEASE}/rcodesign"
+
+          KEYS="${RUNNER_TEMP}/apple"
+          mkdir -m 0700 "${KEYS}"
+          cleanup() { rm -rf "${KEYS}"; }
+          trap cleanup EXIT
+
+          # Materialize secrets only on a restricted temp path; never echo them
+          printf '%s' "${CERTIFICATE}" | base64 --decode > "${KEYS}/certificate.p12"
+          printf '%s' "${CERTIFICATE_PASSPHRASE}" > "${KEYS}/password"
+          chmod 0600 "${KEYS}/certificate.p12" "${KEYS}/password"
+
+          if [ "${DO_NOTARY}" = "true" ]; then
+            printf '%s\n' "${API_KEY}" > "${KEYS}/key.p8"
+            chmod 0600 "${KEYS}/key.p8"
+            "${RCODESIGN}" encode-app-store-connect-api-key -o "${KEYS}/key.json" \
+              "${API_ISSUER}" "${API_KEY_ID}" "${KEYS}/key.p8"
+            chmod 0600 "${KEYS}/key.json"
+          fi
+
+          shopt -s nullglob globstar
+          # shellcheck disable=SC2206
+          CANDIDATES=(${FILE_GLOB})
+          ITEMS=()
+
+          is_macho() { file -b "$1" 2>/dev/null | grep -q 'Mach-O'; }
+          is_xar()   { file -b "$1" 2>/dev/null | grep -qiE 'xar archive|XAR'; }
+
+          for PATH_ITEM in "${CANDIDATES[@]}"; do
+            BASE="$(basename "${PATH_ITEM}")"
+
+            case "${KIND}" in
+              macho)
+                if [[ ! -f "${PATH_ITEM}" ]]; then
+                  echo "::error::macho kind expects files; got: ${PATH_ITEM}"
+                  exit 1
+                fi
+                if [[ "${BASE}" == *.dSYM || "${BASE}" == *.dSYM.zip \
+                   || "${BASE}" == *.pkg || "${BASE}" == *.dmg ]]; then
+                  echo "::error::macho kind rejected: ${PATH_ITEM}"
+                  exit 1
+                fi
+                if ! is_macho "${PATH_ITEM}"; then
+                  echo "::error::Not Mach-O: ${PATH_ITEM}"
+                  file "${PATH_ITEM}"
+                  exit 1
+                fi
+                ITEMS+=("${PATH_ITEM}")
+                ;;
+
+              pkg)
+                if [[ ! -f "${PATH_ITEM}" ]]; then
+                  echo "::error::pkg kind expects files; got: ${PATH_ITEM}"
+                  exit 1
+                fi
+                if [[ "${BASE}" == *.pkg ]] || is_xar "${PATH_ITEM}"; then
+                  ITEMS+=("${PATH_ITEM}")
+                else
+                  echo "::error::pkg kind rejected: ${PATH_ITEM}"
+                  file "${PATH_ITEM}"
+                  exit 1
+                fi
+                ;;
+
+              bundle)
+                if [[ -d "${PATH_ITEM}" ]]; then
+                  if [[ "${BASE}" == *.app || "${PATH_ITEM}" == *.app ]]; then
+                    ITEMS+=("${PATH_ITEM}")
+                  else
+                    echo "::error::bundle kind: expected .app directory: ${PATH_ITEM}"
+                    exit 1
+                  fi
+                elif [[ -f "${PATH_ITEM}" && "${BASE}" == *.dmg ]]; then
+                  ITEMS+=("${PATH_ITEM}")
+                else
+                  echo "::error::bundle kind expects .app or .dmg: ${PATH_ITEM}"
+                  exit 1
+                fi
+                ;;
+
+              dsym)
+                if [[ -d "${PATH_ITEM}" ]]; then
+                  if [[ "${BASE}" == *.dSYM || "${PATH_ITEM}" == *.dSYM ]]; then
+                    ITEMS+=("${PATH_ITEM}")
+                  else
+                    echo "::error::dsym kind: expected *.dSYM directory: ${PATH_ITEM}"
+                    exit 1
+                  fi
+                elif [[ -f "${PATH_ITEM}" && "${BASE}" == *.dSYM.zip ]]; then
+                  ITEMS+=("${PATH_ITEM}")
+                else
+                  echo "::error::dsym kind expects *.dSYM or *.dSYM.zip: ${PATH_ITEM}"
+                  exit 1
+                fi
+                ;;
+            esac
+          done
+
+          if [ "${#ITEMS[@]}" -eq 0 ]; then
+            echo "::error::No paths matched file-glob='${FILE_GLOB}' for artifact-kind=${KIND}"
+            ls -laR . || true
+            exit 1
+          fi
+
+          echo "artifact-kind=${KIND} count=${#ITEMS[@]} notarize=${DO_NOTARY}"
+          printf '  %s\n' "${ITEMS[@]}"
+
+          sign_artifact() {
+            local target="$1"
+            local -a args=(
+              sign
+              --p12-file "${KEYS}/certificate.p12"
+              --p12-password-file "${KEYS}/password"
+            )
+            # Application-oriented codesign options; omit for Installer .pkg
+            if [ "${KIND}" != "pkg" ]; then
+              args+=(--for-notarization)
+            fi
+            echo "Signing: ${target}"
+            "${RCODESIGN}" "${args[@]}" "${target}"
+          }
+
+          for F in "${ITEMS[@]}"; do
+            sign_artifact "${F}"
+          done
+
+          if [ "${DO_NOTARY}" != "true" ]; then
+            echo "notarize=false: sign-only complete (${KIND})."
+            exit 0
+          fi
+
+          WAIT_TIMEOUT="${APPLE_WAIT_TIMEOUT:-600}"
+          notary_submit() {
+            echo "Notary submit: $1"
+            "${RCODESIGN}" notary-submit \
+              --api-key-file "${KEYS}/key.json" \
+              --wait --max-wait-seconds "${WAIT_TIMEOUT}" \
+              "$1"
+          }
+
+          ZIP="${KEYS}/machos-notarize.zip"
+          zip -j "${ZIP}" "${ITEMS[@]}"
+          notary_submit "${ZIP}"
+
+          echo "Sign + notarize complete (${KIND})."
+
+      - name: Upload Apple Developer-signed artifacts
+        if: steps.gate.outputs.signed == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.output-name }}
+          path: artifacts/**
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days != '' && inputs.retention-days || vars.ARTIFACT_RETENTION || '1' }}

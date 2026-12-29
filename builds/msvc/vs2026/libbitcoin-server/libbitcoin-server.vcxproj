@@ -116,6 +116,7 @@
     <ClCompile Include="..\..\..\..\src\channels\channel_accounting.cpp" />
     <ClCompile Include="..\..\..\..\src\channels\channel_bitcoind.cpp" />
     <ClCompile Include="..\..\..\..\src\channels\channel_mining.cpp" />
+    <ClCompile Include="..\..\..\..\src\chasers\chaser_faucet.cpp" />
     <ClCompile Include="..\..\..\..\src\configuration.cpp" />
     <ClCompile Include="..\..\..\..\src\define.cpp" />
     <ClCompile Include="..\..\..\..\src\error\bitcoind_error_t.cpp" />
@@ -181,6 +182,7 @@
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_address.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_block.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_configuration.cpp" />
+    <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_faucet.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_input.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_output.cpp" />
     <ClCompile Include="..\..\..\..\src\protocols\native\protocol_native_tx.cpp" />
@@ -213,6 +215,7 @@
     <ClCompile Include="..\..\..\..\src\utilities\chain.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\coinbase.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\electrum_version.cpp" />
+    <ClCompile Include="..\..\..\..\src\utilities\faucet.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\merkle.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\mining_view.cpp" />
     <ClCompile Include="..\..\..\..\src\utilities\native_watcher.cpp" />
@@ -240,6 +243,8 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_stratum_v2.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channel_zmq.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\channels\channels.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\chasers\chaser_faucet.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\chasers\chasers.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\configuration.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\define.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\error\bitcoind_error_t.hpp" />
@@ -349,6 +354,7 @@
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\chain.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\coinbase.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\electrum_version.hpp" />
+    <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\faucet.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\merkle.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\mining_view.hpp" />
     <ClInclude Include="..\..\..\..\include\bitcoin\server\utilities\native_watcher.hpp" />

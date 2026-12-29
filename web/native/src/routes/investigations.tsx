@@ -1,5 +1,5 @@
 import { ErrorLine } from '@/components/error-notice';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useSavedInvestigations } from '@/app/saved-investigations';
 import {
@@ -29,7 +29,16 @@ export function InvestigationsPage() {
   const info = useServerInfo();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const selected = data.investigations.find((item) => item.id === params.get('investigation'));
+  const groups = useMemo(() => new Map(data.investigations.map((item) => [item.id, item])), [data.investigations]);
+  const counts = useMemo(() => {
+    const result = new Map<string, number>();
+    for (const { investigationId } of data.bookmarks) {
+      result.set(investigationId, (result.get(investigationId) ?? 0) + 1);
+    }
+    return result;
+  }, [data.bookmarks]);
+  const selection = params.get('investigation');
+  const selected = selection === null ? undefined : groups.get(selection);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('all');
   const [newName, setNewName] = useState('');
@@ -44,11 +53,13 @@ export function InvestigationsPage() {
   } | null>(null);
   const { network, params: networkParams } = useNetwork();
   const currentSource = sourceKey(bookmarkSource(info, network));
-  const matching = data.bookmarks
+  const search = query.trim().toLowerCase();
+  const matching = useMemo(() => data.bookmarks
     .filter((item) => {
       if (selected && item.investigationId !== selected.id) return false;
       if (kind !== 'all' && item.target.kind !== kind) return false;
-      const group = data.investigations.find((entry) => entry.id === item.investigationId);
+      if (!search) return true;
+      const group = groups.get(item.investigationId);
       return [
         item.label,
         item.notes,
@@ -56,10 +67,10 @@ export function InvestigationsPage() {
         item.source.providerId,
         item.source.endpoint,
         group?.name ?? '',
-      ].some((value) => value.toLowerCase().includes(query.trim().toLowerCase()));
+      ].some((value) => value.toLowerCase().includes(search));
     })
     // eslint-disable-next-line unicorn/no-array-sort -- filter creates a new array; the app targets ES2022.
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    .sort((a, b) => b.updatedAt - a.updatedAt), [data.bookmarks, groups, kind, search, selected]);
   const [limit, setLimit] = useState(30);
   const selectInvestigation = (id?: string) => {
     setParams(id ? { investigation: id } : {});
@@ -88,7 +99,7 @@ export function InvestigationsPage() {
     }, 1000);
   };
   const visibleCount = selected
-    ? data.bookmarks.filter((item) => item.investigationId === selected.id).length
+    ? (counts.get(selected.id) ?? 0)
     : data.bookmarks.length;
   return (
     <div className="space-y-6">
@@ -175,7 +186,7 @@ export function InvestigationsPage() {
                 }}
               >
                 {item.name} ·{' '}
-                {data.bookmarks.filter((entry) => entry.investigationId === item.id).length}
+                {counts.get(item.id) ?? 0}
               </button>
             ))}
           </div>
@@ -304,7 +315,7 @@ export function InvestigationsPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-accentSecondary text-xs uppercase">
                       {item.target.kind} ·{' '}
-                      {data.investigations.find((entry) => entry.id === item.investigationId)?.name}
+                      {groups.get(item.investigationId)?.name}
                     </p>
                     <h3 className="text-textPrimary mt-1 font-semibold break-words">
                       {item.label}
@@ -410,7 +421,7 @@ export function InvestigationsPage() {
           <p className="text-sm break-words">
             {removing.kind === 'bookmark'
               ? `Remove “${removing.label}” from your bookmarks?`
-              : `Delete “${removing.label}” and its ${String(data.bookmarks.filter((item) => item.investigationId === removing.id).length)} bookmarks?`}
+              : `Delete “${removing.label}” and its ${String(counts.get(removing.id) ?? 0)} bookmarks?`}
           </p>
           <div className="flex gap-3">
             <button

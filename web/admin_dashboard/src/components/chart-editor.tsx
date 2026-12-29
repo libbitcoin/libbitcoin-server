@@ -68,6 +68,18 @@ function groupedSignals() {
 }
 
 const signalGroups = groupedSignals();
+const templateGroups = TEMPLATE_CATEGORIES.map((category) => ({
+  category,
+  templates: CHART_TEMPLATES.filter((template) => template.category === category).map(
+    ({ id, label, description, chart }) => ({
+      id,
+      label,
+      description,
+      key: chartSignals(chart),
+      needsMetrics: metricsOnly(chart),
+    })
+  ),
+}));
 
 function signalOptionLabel(signal: (typeof SIGNAL_DEFINITIONS)[number]): string {
   const measure = signal.allowedMeasures.find((item) => item.startsWith('payload-'));
@@ -87,10 +99,24 @@ export function ChartEditor({
   miningRigs = [],
   metricsDisabled = false,
 }: ChartEditorProps) {
-  const unavailable = (template: (typeof CHART_TEMPLATES)[number]) => metricsDisabled && metricsOnly(template.chart);
-  const unpolled = (signal: (typeof SIGNAL_DEFINITIONS)[number]) => metricsDisabled && signal.source === 'metrics';
-  const added = useMemo(() => new Set(charts.map(chartSignals)), [charts]);
-  const isAdded = (template: (typeof CHART_TEMPLATES)[number]) => added.has(chartSignals(template.chart));
+  const added = useMemo(() => new Set(charts.map((item) => chartSignals(item))), [charts]);
+  // The signal menu is identical for every series, even while typing a label.
+  const signalOptions = useMemo(() => {
+    if (mode !== 'edit') return null;
+    return signalGroups.map(([category, signals]) => (
+      <optgroup key={category} label={category}>
+        {signals.map((signal) => (
+          <option
+            key={signal.id}
+            value={signal.id}
+            disabled={metricsDisabled && signal.source === 'metrics'}
+          >
+            {signalOptionLabel(signal)}
+          </option>
+        ))}
+      </optgroup>
+    ));
+  }, [mode, metricsDisabled]);
   const [draft, setDraft] = useState(() => cloneChart(chart));
   const validationError = chartValidationError(draft);
   const axisUnit = chartAxisUnit(draft);
@@ -147,28 +173,22 @@ export function ChartEditor({
   }
 
   function addSeries() {
-    if (!isTimeSeriesChart(draft)) return;
-    if (draft.series.length >= MAX_CHART_SERIES) return;
-    const currentUnit = chartAxisUnit(draft);
-    const signal = SIGNAL_DEFINITIONS.find((candidate) =>
-      !unpolled(candidate) &&
-      candidate.allowedMeasures.some(
-        (measure) =>
-          currentUnit === null || getMeasureDefinition(candidate, measure).unit === currentUnit
-      )
-    );
-    if (!signal) return;
-    const measure =
-      signal.allowedMeasures.find(
-        (item) => currentUnit === null || getMeasureDefinition(signal, item).unit === currentUnit
-      ) ?? signal.defaultMeasure;
-    const next: ChartSeriesDefinition = {
-      id: `series-${Date.now().toString(36)}-${String(draft.series.length + 1)}`,
-      signalId: signal.id,
-      measure,
-      color: CHART_COLORS[draft.series.length % CHART_COLORS.length] ?? CHART_COLORS[0],
-    };
-    updateTimeSeries((current) => ({ ...current, series: [...current.series, next] }));
+    if (!isTimeSeriesChart(draft) || draft.series.length >= MAX_CHART_SERIES) return;
+    for (const signal of SIGNAL_DEFINITIONS) {
+      if (metricsDisabled && signal.source === 'metrics') continue;
+      const measure = signal.allowedMeasures.find(
+        (item) => axisUnit === null || getMeasureDefinition(signal, item).unit === axisUnit
+      );
+      if (!measure) continue;
+      const next: ChartSeriesDefinition = {
+        id: `series-${Date.now().toString(36)}-${String(draft.series.length + 1)}`,
+        signalId: signal.id,
+        measure,
+        color: CHART_COLORS[draft.series.length % CHART_COLORS.length],
+      };
+      updateTimeSeries((current) => ({ ...current, series: [...current.series, next] }));
+      return;
+    }
   }
 
   function submit(event: SyntheticEvent<HTMLFormElement>) {
@@ -210,9 +230,10 @@ export function ChartEditor({
         {mode === 'add' && (
           <div className="px-4 py-3">
             <div className="space-y-3">
-              {TEMPLATE_CATEGORIES.map((category) => {
-                const templates = CHART_TEMPLATES.filter((template) => template.category === category);
-                const missing = templates.filter((template) => !isAdded(template) && !unavailable(template));
+              {templateGroups.map(({ category, templates }) => {
+                const missing = templates.filter(
+                  (template) => !added.has(template.key) && !(metricsDisabled && template.needsMetrics)
+                );
                 return (
                   <section key={category}>
                     <div className="mb-1 flex items-center justify-between">
@@ -235,18 +256,18 @@ export function ChartEditor({
                         <button
                           key={template.id}
                           type="button"
-                          disabled={unavailable(template)}
-                          title={unavailable(template) ? 'Requires node metrics' : undefined}
+                          disabled={metricsDisabled && template.needsMetrics}
+                          title={metricsDisabled && template.needsMetrics ? 'Requires node metrics' : undefined}
                           onClick={() => {
                             onSave(createChartFromTemplate(template.id));
                           }}
                           className={`hover:border-accent disabled:hover:border-accent/30 flex flex-col justify-start rounded-md border px-2.5 py-2 text-left disabled:cursor-not-allowed disabled:opacity-40 ${
-                            isAdded(template) ? 'border-accent bg-accent/10' : 'border-accent/30 bg-background'
+                            added.has(template.key) ? 'border-accent bg-accent/10' : 'border-accent/30 bg-background'
                           }`}
                         >
                           <span className="text-textPrimary flex items-baseline justify-between gap-2 text-sm font-medium">
                             {template.label}
-                            {isAdded(template) && <span className="text-accent text-xs font-normal">Added</span>}
+                            {added.has(template.key) && <span className="text-accent text-xs font-normal">Added</span>}
                           </span>
                           <span className="text-textMuted mt-0.5 block text-xs leading-4">
                             {template.description}
@@ -431,15 +452,7 @@ export function ChartEditor({
                             }}
                             className="border-accent/40 bg-background text-textPrimary focus:border-accent w-full rounded-md border px-2 py-2 text-sm focus:ring-0"
                           >
-                            {signalGroups.map(([category, signals]) => (
-                              <optgroup key={category} label={category}>
-                                {signals.map((option) => (
-                                  <option key={option.id} value={option.id} disabled={unpolled(option)}>
-                                    {signalOptionLabel(option)}
-                                  </option>
-                                ))}
-                              </optgroup>
-                            ))}
+                            {signalOptions}
                           </select>
                         </label>
                         <label className="space-y-1.5">

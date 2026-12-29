@@ -39,6 +39,8 @@
 #include <bitcoin/server/channels/channel_stratum_v2.hpp>
 #include <bitcoin/server/channels/channel_zmq.hpp>
 #include <bitcoin/server/channels/channels.hpp>
+#include <bitcoin/server/chasers/chaser_faucet.hpp>
+#include <bitcoin/server/chasers/chasers.hpp>
 #include <bitcoin/server/error/bitcoind_error_t.hpp>
 #include <bitcoin/server/error/btcd_error_t.hpp>
 #include <bitcoin/server/error/electrum_error_t.hpp>
@@ -141,6 +143,7 @@
 #include <bitcoin/server/utilities/chain.hpp>
 #include <bitcoin/server/utilities/coinbase.hpp>
 #include <bitcoin/server/utilities/electrum_version.hpp>
+#include <bitcoin/server/utilities/faucet.hpp>
 #include <bitcoin/server/utilities/merkle.hpp>
 #include <bitcoin/server/utilities/mining_view.hpp>
 #include <bitcoin/server/utilities/native_watcher.hpp>

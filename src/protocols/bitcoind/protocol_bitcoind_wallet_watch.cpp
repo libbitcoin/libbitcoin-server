@@ -1568,6 +1568,13 @@ void protocol_bitcoind_wallet::do_scan_wallet(const wallet_scan_ptr& scan,
     BC_ASSERT(!stranded());
 
     const auto& query = archive();
+    if (!query.address_enabled())
+    {
+        POST(complete_wallet_scan, error::bitcoind::method_not_found, scan,
+            gate);
+        return;
+    }
+
     const auto limit = options().maximum_history;
     scan->height = query.get_top_confirmed();
     scan->hash = query.get_top_confirmed_hash();

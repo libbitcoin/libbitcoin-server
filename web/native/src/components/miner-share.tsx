@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useRecentMiners } from '@/lib/hooks/useBlockchainData';
+import { useRecentMiners, useServerConfiguration } from '@/lib/hooks/useBlockchainData';
 import { formatNumber } from '@/lib/utils/format';
 import type { Miner } from '@/lib/utils/miner';
 import { webMinerPath } from '@/lib/utils/routes';
+import { hasMiningService } from '@/lib/utils/services';
 
 const SLICE_COLORS = ['var(--chart-series-1)', 'var(--chart-series-2)', 'var(--chart-series-3)'];
 const LISTED_MINERS = SLICE_COLORS.length;
@@ -44,8 +45,9 @@ function slicePath(start: number, end: number) {
   return `M 50 50 L ${point(start)} A 50 50 0 ${String(large)} 1 ${point(end)} Z`;
 }
 
-export function MinerShareCard({ count }: { count: number }) {
+export function MinerShareCard({ count, wide = '' }: { count: number; wide?: string }) {
   const { data, isError } = useRecentMiners(count);
+  const minable = hasMiningService(useServerConfiguration().data?.server);
   const shares = useMemo(() => (data ? toShares(data.miners) : []), [data]);
   const total = data?.miners.length ?? 0;
   const percent = (value: number) =>
@@ -57,34 +59,42 @@ export function MinerShareCard({ count }: { count: number }) {
     slices.push({ ...share, start, end: start + share.count / total });
   }
 
+  const pie = (
+    <svg viewBox="0 0 100 100" className="h-14 w-14 shrink-0" role="img">
+      <title>Blocks by miner</title>
+      {slices.map((slice) =>
+        slice.end - slice.start >= 1 ? (
+          <circle key={slice.name} cx="50" cy="50" r="50" fill={slice.color}>
+            <title>{`${slice.name}: ${percent(slice.count)}`}</title>
+          </circle>
+        ) : (
+          <path
+            key={slice.name}
+            d={slicePath(slice.start, slice.end)}
+            fill={slice.color}
+            stroke="var(--theme-surface)"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          >
+            <title>{`${slice.name}: ${percent(slice.count)}`}</title>
+          </path>
+        )
+      )}
+    </svg>
+  );
+
   return (
-    <div className="border-accent/30 bg-surface/80 space-y-2 rounded-2xl border p-5">
+    <div className={`border-accent/30 bg-surface/80 space-y-2 rounded-2xl border p-5 ${wide}`}>
       <p className="text-accentSecondary text-xs tracking-wide uppercase">Miners</p>
       {total > 0 ? (
         <div className="flex items-center gap-3">
-          <Link to={webMinerPath()} aria-label="Web miner" title="Web miner" className="shrink-0 rounded-full hover:opacity-80">
-          <svg viewBox="0 0 100 100" className="h-14 w-14" role="img">
-            <title>Blocks by miner</title>
-            {slices.map((slice) =>
-              slice.end - slice.start >= 1 ? (
-                <circle key={slice.name} cx="50" cy="50" r="50" fill={slice.color}>
-                  <title>{`${slice.name}: ${percent(slice.count)}`}</title>
-                </circle>
-              ) : (
-                <path
-                  key={slice.name}
-                  d={slicePath(slice.start, slice.end)}
-                  fill={slice.color}
-                  stroke="var(--theme-surface)"
-                  strokeWidth="3"
-                  strokeLinejoin="round"
-                >
-                  <title>{`${slice.name}: ${percent(slice.count)}`}</title>
-                </path>
-              )
-            )}
-          </svg>
-          </Link>
+          {minable ? (
+            <Link to={webMinerPath()} aria-label="Web miner" title="Web miner" className="shrink-0 rounded-full hover:opacity-80">
+              {pie}
+            </Link>
+          ) : (
+            pie
+          )}
           <ul className="min-w-0 flex-1 text-xs leading-tight">
             {shares.map((share) => (
               <li key={share.name} className="flex items-center gap-1.5">

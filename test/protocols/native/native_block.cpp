@@ -686,7 +686,21 @@ BC_AUTO_TEST_CASE(native__block_header_context__json__expected)
     BC_REQUIRE(!forks.at("bip360").as_bool());
     BC_REQUIRE(!forks.at("bip_csmux").as_bool());
     BC_REQUIRE(!forks.at("bip_panic").as_bool());
-    BC_REQUIRE(!forks.at("bip_hashcover").as_bool());
+    BC_REQUIRE(!forks.at("bip_p521").as_bool());
+}
+
+BC_AUTO_TEST_CASE(native__block_header_context__bip_p521_context__only_bip_p521)
+{
+    BC_REQUIRE(query_.set(test::mock_block10, database::context{ chain::flags::bip_p521_rule, 10, 0 }, {}, false, false));
+    BC_REQUIRE(query_.push_confirmed(query_.to_header(test::mock_block10.hash()), true));
+    const auto response = get_json("/v1/block/confirmed/10/header/context?format=json");
+    BC_REQUIRE(response.is_object());
+
+    const auto& forks = response.as_object().at("forks").as_object();
+    BC_REQUIRE(forks.at("bip_p521").as_bool());
+    BC_REQUIRE(!forks.at("bip_panic").as_bool());
+    BC_REQUIRE(!forks.at("bip_csmux").as_bool());
+    BC_REQUIRE(!forks.at("bip360").as_bool());
 }
 
 BC_AUTO_TEST_CASE(native__block_header_context__candidate_unpushed__not_found)
@@ -1186,6 +1200,13 @@ BC_AUTO_TEST_CASE(native__embedded__head__header_only)
 BC_AUTO_TEST_CASE(native__embedded__missing_component_accept_html__html)
 {
     const auto response = get_response("/v1/block", http::field::accept, "text/html");
+    BC_REQUIRE_EQUAL(response.result(), http::status::ok);
+    BC_REQUIRE_EQUAL(response.body(), "<html></html>");
+}
+
+BC_AUTO_TEST_CASE(native__embedded__faucet_accept_html__html)
+{
+    const auto response = get_response("/v1/faucet", http::field::accept, "text/html");
     BC_REQUIRE_EQUAL(response.result(), http::status::ok);
     BC_REQUIRE_EQUAL(response.body(), "<html></html>");
 }

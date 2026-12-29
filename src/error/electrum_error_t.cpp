@@ -61,6 +61,9 @@ code translate(const code& ec, error_t failure) NOEXCEPT
     if (ec == database::error::depth_limited)
         return excessive_history;
 
+    if (ec == database::error::table_disabled)
+        return method_not_found;
+
     if (database::error::error_category::contains(ec))
         return daemon_error;
 

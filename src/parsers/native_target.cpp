@@ -584,6 +584,10 @@ code native_target(request_t& out, const std::string_view& path) NOEXCEPT
 
         method = name;
     }
+    else if (target == "faucet")
+    {
+        method = "faucet";
+    }
     else
     {
         return error::invalid_target;

@@ -19,9 +19,11 @@
 #ifndef LIBBITCOIN_SERVER_FULL_NODE_HPP
 #define LIBBITCOIN_SERVER_FULL_NODE_HPP
 
+#include <bitcoin/server/chasers/chasers.hpp>
 #include <bitcoin/server/configuration.hpp>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/sessions/sessions.hpp>
+#include <bitcoin/server/utilities/utilities.hpp>
 
 namespace libbitcoin {
 namespace server {
@@ -68,6 +70,18 @@ public:
     void set_connections(uint8_t service, size_t count) NOEXCEPT override;
     std::vector<size_t> service_connections() const NOEXCEPT override;
 
+    /// Faucet.
+    /// -----------------------------------------------------------------------
+
+    /// Pay faucet claim of client to payee (thread safe).
+    virtual void claim_faucet(const std::string& client,
+        const system::chain::script& payee,
+        faucet::claim_handler&& handler) NOEXCEPT;
+
+    /// Funds and limits of faucet client (thread safe).
+    virtual void get_faucet_state(const std::string& client,
+        faucet::state_handler&& handler) NOEXCEPT;
+
 protected:
     /// Session attachments.
     /// -----------------------------------------------------------------------
@@ -90,7 +104,9 @@ protected:
 
     /// Virtual handlers.
     /// -----------------------------------------------------------------------
+    void do_start(const result_handler& handler) NOEXCEPT override;
     void do_run(const result_handler& handler) NOEXCEPT override;
+    void do_close() NOEXCEPT override;
 
 private:
     using service_counts = std::array<std::atomic<size_t>,
@@ -113,6 +129,9 @@ private:
     // These are thread safe.
     const configuration& config_;
     service_counts connections_{};
+
+    // This is protected by strand.
+    chaser_faucet chaser_faucet_;
 };
 
 } // namespace server

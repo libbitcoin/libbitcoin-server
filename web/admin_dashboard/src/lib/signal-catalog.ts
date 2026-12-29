@@ -6,7 +6,7 @@ import {
   eventValueInMilliseconds,
   getEventDefinition,
 } from './admin-contract';
-import { ADMIN_METRIC_SIGNALS, type AdminMetricId, type AdminMetricSignal } from './admin-metrics';
+import { ADMIN_METRIC_SIGNALS, type AdminMetricSignal } from './admin-metrics';
 
 type SignalSource = 'event' | 'log' | 'native' | 'pool' | 'mining' | 'metrics';
 type SignalPayloadKind =
@@ -66,7 +66,7 @@ export interface MeasureDefinition {
 export interface SignalDefinition {
   id: string;
   source: SignalSource;
-  sourceId: number | 'top' | 'count' | 'virtual' | 'fee' | MiningMetric | AdminMetricId;
+  sourceId: number | string;
   name: string;
   label: string;
   category: string;
@@ -77,7 +77,6 @@ export interface SignalDefinition {
 }
 
 const occurrenceCharts = ['line', 'area', 'bar'] as const;
-const cumulativeCharts = ['line', 'step', 'area'] as const;
 const gaugeCharts = ['line', 'step', 'area'] as const;
 
 export const MEASURE_DEFINITIONS: Readonly<Record<SignalMeasure, MeasureDefinition>> = {
@@ -100,7 +99,7 @@ export const MEASURE_DEFINITIONS: Readonly<Record<SignalMeasure, MeasureDefiniti
     label: 'Cumulative occurrences',
     description: 'Running number of frames observed during this browser session.',
     unit: 'occurrences',
-    chartTypes: cumulativeCharts,
+    chartTypes: gaugeCharts,
   },
   'payload-latest': {
     id: 'payload-latest',
@@ -114,7 +113,7 @@ export const MEASURE_DEFINITIONS: Readonly<Record<SignalMeasure, MeasureDefiniti
     label: 'Average value',
     description: 'Average payload value within each one-second bucket.',
     unit: 'count',
-    chartTypes: ['line', 'area', 'bar'],
+    chartTypes: occurrenceCharts,
   },
   'payload-minimum': {
     id: 'payload-minimum',
@@ -135,14 +134,14 @@ export const MEASURE_DEFINITIONS: Readonly<Record<SignalMeasure, MeasureDefiniti
     label: 'Value per bucket',
     description: 'Sum of count payloads within each one-second bucket.',
     unit: 'count',
-    chartTypes: ['line', 'area', 'bar'],
+    chartTypes: occurrenceCharts,
   },
   'payload-cumulative': {
     id: 'payload-cumulative',
     label: 'Cumulative value',
     description: 'Running sum of count payloads during this browser session.',
     unit: 'count',
-    chartTypes: cumulativeCharts,
+    chartTypes: gaugeCharts,
   },
   'payload-change-rate': {
     id: 'payload-change-rate',
@@ -257,61 +256,28 @@ export function logSignalId(level: number): string {
 
 export const NATIVE_TOP_SIGNAL_ID = 'native:top';
 
-function eventPayloadKind(valueKind: EventValueKind): SignalPayloadKind {
-  switch (valueKind) {
-    case 'height': {
-      return 'height';
+const eventMeasures = {
+  height: heightMeasures,
+  duration: durationMeasures,
+  count: countMeasures,
+  'fee-rate': [...gaugeMeasures, ...occurrenceMeasures],
+  unknown: occurrenceMeasures,
+} as const;
+
+function eventPayloadKind(kind: EventValueKind): keyof typeof eventMeasures {
+  switch (kind) {
+    case 'height':
+    case 'count':
+    case 'fee-rate': {
+      return kind;
     }
     case 'seconds':
     case 'milliseconds':
     case 'microseconds': {
       return 'duration';
     }
-    case 'count': {
-      return 'count';
-    }
-    case 'fee-rate': {
-      return 'fee-rate';
-    }
     default: {
       return 'unknown';
-    }
-  }
-}
-
-function measuresForPayload(payloadKind: SignalPayloadKind): readonly SignalMeasure[] {
-  switch (payloadKind) {
-    case 'height': {
-      return heightMeasures;
-    }
-    case 'duration': {
-      return durationMeasures;
-    }
-    case 'count': {
-      return countMeasures;
-    }
-    case 'fee-rate': {
-      return [...gaugeMeasures, ...occurrenceMeasures];
-    }
-    default: {
-      return occurrenceMeasures;
-    }
-  }
-}
-
-function defaultMeasureForPayload(payloadKind: SignalPayloadKind): SignalMeasure {
-  switch (payloadKind) {
-    case 'height': {
-      return 'payload-latest';
-    }
-    case 'duration': {
-      return 'payload-average';
-    }
-    case 'count': {
-      return 'payload-sum';
-    }
-    default: {
-      return 'occurrence-rate';
     }
   }
 }
@@ -327,8 +293,8 @@ function createEventSignal(event: number): SignalDefinition {
     label: definition.label,
     category: definition.category === 'chain' ? 'blocks' : definition.category,
     payloadKind,
-    allowedMeasures: measuresForPayload(payloadKind),
-    defaultMeasure: defaultMeasureForPayload(payloadKind),
+    allowedMeasures: eventMeasures[payloadKind],
+    defaultMeasure: payloadKind === 'fee-rate' ? 'occurrence-rate' : eventMeasures[payloadKind][0],
     description:
       event === 9
         ? 'Newly archived transactions, including compact-block recovery. Occurrences measure archival, not all received transactions. Fee rate is normalized to sat/vB.'
@@ -338,14 +304,18 @@ function createEventSignal(event: number): SignalDefinition {
   };
 }
 
-function metricSignal(signal: AdminMetricSignal): SignalDefinition {
+function gaugeSignal(
+  source: 'metrics' | 'pool' | 'mining',
+  signal: AdminMetricSignal | (typeof POOL_SIGNALS)[number] | (typeof MINING_SIGNALS)[number]
+): SignalDefinition {
+  const name = 'field' in signal ? signal.field : signal.id;
   return {
     id: signal.id,
-    source: 'metrics',
-    sourceId: signal.id,
-    name: signal.id,
+    source,
+    sourceId: name,
+    name,
     label: signal.label,
-    category: signal.category,
+    category: 'category' in signal ? signal.category : source,
     payloadKind: signal.payloadKind,
     allowedMeasures: gaugeMeasures,
     defaultMeasure: 'payload-latest',
@@ -354,22 +324,9 @@ function metricSignal(signal: AdminMetricSignal): SignalDefinition {
 }
 
 function metricSignals(category: string): SignalDefinition[] {
-  return ADMIN_METRIC_SIGNALS.filter((signal) => signal.category === category).map(metricSignal);
-}
-
-function poolSignal(signal: (typeof POOL_SIGNALS)[number]): SignalDefinition {
-  return {
-    id: signal.id,
-    source: 'pool',
-    sourceId: signal.field,
-    name: signal.field,
-    label: signal.label,
-    category: 'pool',
-    payloadKind: signal.payloadKind,
-    allowedMeasures: gaugeMeasures,
-    defaultMeasure: 'payload-latest',
-    description: signal.description,
-  };
+  return ADMIN_METRIC_SIGNALS.filter((signal) => signal.category === category).map((signal) =>
+    gaugeSignal('metrics', signal)
+  );
 }
 
 const poolStorageSignal = metricSignals('pool');
@@ -402,7 +359,7 @@ const lastTimingEvent = EVENT_DEFINITIONS.filter(
 function eventSignals(event: number): SignalDefinition[] {
   if (lastTimingEvents.includes(event)) return [];
   if (event === lastTimingEvent)
-    return [createEventSignal(event), ...lastTimingEvents.map(createEventSignal)];
+    return [createEventSignal(event), ...lastTimingEvents.map((id) => createEventSignal(id))];
   if (event === firstBlockEvent) return [nativeTopSignal, createEventSignal(event)];
   if (event === firstPeerEvent) return [...metricSignals('peers'), createEventSignal(event)];
   return [createEventSignal(event)];
@@ -410,21 +367,11 @@ function eventSignals(event: number): SignalDefinition[] {
 
 const declaredSignals: SignalDefinition[] = [
   ...metricSignals('node resources'),
-  ...MINING_SIGNALS.map((signal): SignalDefinition => ({
-    id: signal.id,
-    source: 'mining',
-    sourceId: signal.field,
-    name: signal.field,
-    label: signal.label,
-    category: 'mining',
-    payloadKind: signal.payloadKind,
-    allowedMeasures: gaugeMeasures,
-    defaultMeasure: 'payload-latest',
-    description: signal.description,
-  })),
-  ...POOL_SIGNALS.flatMap((signal) =>
-    signal.id === 'pool:vsize' ? [...poolStorageSignal, poolSignal(signal)] : [poolSignal(signal)]
-  ),
+  ...MINING_SIGNALS.map((signal) => gaugeSignal('mining', signal)),
+  ...POOL_SIGNALS.flatMap((signal) => {
+    const gauge = gaugeSignal('pool', signal);
+    return signal.id === 'pool:vsize' ? [...poolStorageSignal, gauge] : [gauge];
+  }),
   ...EVENT_DEFINITIONS.filter(
     (definition) =>
       definition.name !== 'unknown' &&
@@ -459,34 +406,31 @@ export function getSignalDefinition(signalId: string): SignalDefinition {
   };
 }
 
+function payloadUnit(kind: SignalPayloadKind): SignalUnit {
+  switch (kind) {
+    case 'duration': {
+      return 'milliseconds';
+    }
+    case 'fee-rate': {
+      return 'sat-per-vbyte';
+    }
+    case 'unknown':
+    case 'text': {
+      return 'count';
+    }
+    default: {
+      return kind;
+    }
+  }
+}
+
 export function getMeasureDefinition(
   signal: SignalDefinition,
   measure: SignalMeasure
 ): MeasureDefinition {
   const base = MEASURE_DEFINITIONS[measure];
-  if (measure.startsWith('occurrence')) return base;
-  if (measure === 'cumulative-occurrences') return base;
-
-  const unit =
-    measure === 'payload-change-rate'
-      ? 'height-per-second'
-      : signal.payloadKind === 'height'
-        ? 'height'
-        : signal.payloadKind === 'duration'
-          ? 'milliseconds'
-          : signal.payloadKind === 'fee-rate'
-            ? 'sat-per-vbyte'
-            : signal.payloadKind === 'transactions' ||
-                signal.payloadKind === 'vbytes' ||
-                signal.payloadKind === 'bytes' ||
-                signal.payloadKind === 'satoshis' ||
-                signal.payloadKind === 'hashes-per-second' ||
-                signal.payloadKind === 'shares-per-minute' ||
-                signal.payloadKind === 'percent' ||
-                signal.payloadKind === 'seconds' ||
-                signal.payloadKind === 'bytes-per-second'
-              ? signal.payloadKind
-              : 'count';
+  if (!measure.startsWith('payload-')) return base;
+  const unit = measure === 'payload-change-rate' ? 'height-per-second' : payloadUnit(signal.payloadKind);
   return { ...base, unit };
 }
 

@@ -15,7 +15,7 @@ import {
   type StrandCluster,
   type StrandLayout,
 } from './pool-strand';
-import { mixColor, type Rgb, type ScenePalette } from './template-scene';
+import { CanvasScene, mixColor, rgba, type Camera, type Rgb, type ScenePalette } from './canvas-scene';
 
 // The pool's clusters drawn in 3D on a 2D canvas, turning on the age axis:
 // each a dodecahedron, a lone tx a bead, the selected one opened into its
@@ -94,15 +94,6 @@ export interface StrandFocus {
   outputs: number;
 }
 
-interface Camera {
-  azimuth: number;
-  elevation: number;
-  distance: number;
-  x: number;
-  y: number;
-  z: number;
-}
-
 // A tx that left the pool, drawn until it reached the block or faded.
 interface Ghost {
   x: number;
@@ -115,15 +106,6 @@ interface Ghost {
   mined: boolean;
   start: number;
   delay: number;
-}
-
-interface Drag {
-  x: number;
-  y: number;
-  startX: number;
-  startY: number;
-  pan: boolean;
-  moved: boolean;
 }
 
 function homeCamera(): Camera {
@@ -182,17 +164,13 @@ const LIGHT: Vector = [-0.5, 0.6, 0.6];
 const ease = (share: number) => 1 - (1 - Math.min(1, Math.max(0, share))) ** 3;
 const lerp = (from: number, to: number, share: number) => from + (to - from) * share;
 
-const rgba = (color: readonly number[], alpha: number) =>
-  `rgba(${String(color[0])},${String(color[1])},${String(color[2])},${String(alpha)})`;
-
 export function ageLabel(seconds: number): string {
   if (seconds < 3_600) return `${String(Math.max(1, Math.round(seconds / 60)))} min`;
   if (seconds < 86_400) return `${String(Math.round(seconds / 3_600))} h`;
   return `${String(Math.round(seconds / 86_400))} d`;
 }
 
-export class PoolStrandScene {
-  private readonly context: CanvasRenderingContext2D;
+export class PoolStrandScene extends CanvasScene {
   // The pool at rest, kept between frames, and the view it was drawn for.
   private readonly pool: CanvasRenderingContext2D;
   private view = '';
@@ -201,7 +179,6 @@ export class PoolStrandScene {
   // The dodecahedrons of the color steps, and the view they were drawn for.
   private readonly solids: CanvasRenderingContext2D;
   private carved = '';
-  private readonly observer: ResizeObserver;
   private layout: StrandLayout | null = null;
   private hashes: readonly string[] | null = null;
   private fromX = new Float32Array(0);
@@ -251,7 +228,6 @@ export class PoolStrandScene {
   private sorted = new Uint32Array(0);
   private slices = new Uint8Array(0);
   private readonly runs = new Uint32Array(SLICES * LEVELS + 1);
-  private camera = keptCamera ? { ...keptCamera } : homeCamera();
   private selected = -1;
   private focus: StrandFocus | null = null;
   // The txs of the next block's template, and the txs and clusters of the
@@ -262,32 +238,17 @@ export class PoolStrandScene {
   private ringed = new Uint8Array(0);
   // Only the clusters with a tx in the template are shown, without glow.
   private only = false;
-  private hover = -1;
-  private pointer: [number, number] | null = null;
-  private drag: Drag | null = null;
-  private touches = new Map<number, [number, number]>();
-  private frame = 0;
   private rotate = false;
   private color: StrandColor = 'age';
   private last = 0;
-  private ratio = 1;
-  private palette: ScenePalette = {
-    surface: [31, 33, 28],
-    accent: [255, 160, 34],
-    text: [237, 237, 237],
-    muted: [207, 207, 207],
-    font: 'sans-serif',
-  };
 
   constructor(
-    private readonly canvas: HTMLCanvasElement,
+    canvas: HTMLCanvasElement,
     // The tx clicked, or -1 for a click on free space.
     private readonly onSelect: (transaction: number) => void,
     private readonly animate: boolean
   ) {
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Canvas 2D context unavailable.');
-    this.context = context;
+    super(canvas, keptCamera ? { ...keptCamera } : homeCamera(), 0.05, 1.5);
     const pool = document.createElement('canvas').getContext('2d');
     const shade = document.createElement('canvas').getContext('2d');
     const solids = document.createElement('canvas').getContext('2d');
@@ -296,14 +257,6 @@ export class PoolStrandScene {
     this.shade = shade;
     this.solids = solids;
     [solids.canvas.width, solids.canvas.height] = [LEVELS * CELL, SPRITE];
-    canvas.addEventListener('pointerdown', this.pointerDown);
-    canvas.addEventListener('pointermove', this.pointerMove);
-    canvas.addEventListener('pointerup', this.pointerUp);
-    canvas.addEventListener('pointercancel', this.pointerCancel);
-    canvas.addEventListener('pointerleave', this.pointerLeave);
-    canvas.addEventListener('contextmenu', this.contextMenu);
-    canvas.addEventListener('wheel', this.wheel, { passive: false });
-    canvas.addEventListener('keydown', this.keyDown);
     this.dye();
     [this.glow.width, this.glow.height] = [GLOW_SIZE, GLOW_SIZE];
     const glow = this.glow.getContext('2d');
@@ -316,23 +269,12 @@ export class PoolStrandScene {
       glow.fillStyle = fade;
       glow.fillRect(0, 0, GLOW_SIZE, GLOW_SIZE);
     }
-    this.observer = new ResizeObserver(this.resize);
-    this.observer.observe(canvas);
-    this.resize();
+    this.start();
   }
 
-  destroy(): void {
+  override destroy(): void {
     keptCamera = { ...this.camera };
-    cancelAnimationFrame(this.frame);
-    this.observer.disconnect();
-    this.canvas.removeEventListener('pointerdown', this.pointerDown);
-    this.canvas.removeEventListener('pointermove', this.pointerMove);
-    this.canvas.removeEventListener('pointerup', this.pointerUp);
-    this.canvas.removeEventListener('pointercancel', this.pointerCancel);
-    this.canvas.removeEventListener('pointerleave', this.pointerLeave);
-    this.canvas.removeEventListener('contextmenu', this.contextMenu);
-    this.canvas.removeEventListener('wheel', this.wheel);
-    this.canvas.removeEventListener('keydown', this.keyDown);
+    super.destroy();
   }
 
   // The pool's layout and, where known, its hashes, to animate the change
@@ -654,15 +596,7 @@ export class PoolStrandScene {
     this.tones = Uint8Array.from(groups, step);
   }
 
-  private request(): void {
-    if (this.frame) return;
-    this.frame = requestAnimationFrame((time) => {
-      this.frame = 0;
-      if (this.step(time)) this.request();
-    });
-  }
-
-  private step(time: number): boolean {
+  protected step(time: number): boolean {
     this.time = time;
     let moving = this.changing(time);
     if (this.rotate) {
@@ -681,13 +615,6 @@ export class PoolStrandScene {
     this.draw();
     return moving;
   }
-
-  private readonly resize = (): void => {
-    this.ratio = Math.min(2, globalThis.devicePixelRatio || 1);
-    this.canvas.width = Math.max(1, Math.round(this.canvas.clientWidth * this.ratio));
-    this.canvas.height = Math.max(1, Math.round(this.canvas.clientHeight * this.ratio));
-    this.request();
-  };
 
   private draw(): void {
     const { context, pool, camera, palette } = this;
@@ -1087,36 +1014,20 @@ export class PoolStrandScene {
   private drawHover(layout: StrandLayout, chosen: number, width: number, height: number): void {
     const index = this.hover;
     if (index < 0 || !this.pointer) return;
-    const { context, palette } = this;
     const cluster = this.groups[this.group[index]];
     const age =
       this.group[index] === chosen ? `this tx ${ageLabel(layout.age[index])}` : `oldest tx ${ageLabel(cluster.age)}`;
     const listed = this.group[index] === chosen ? this.listed[index] : this.ringed[this.group[index]];
-    const lines = [
+    const lines: [string, string] = [
       `${formatTemplateRate(clusterRate(cluster))} sat/vB cluster · ${formatInteger(cluster.transactions.length)} txs`,
       `${formatInteger(cluster.size)} vB · ${age} in pool${listed ? ' · next block' : ''}`,
     ];
-    context.font = `12px ${palette.font}`;
-    context.textAlign = 'left';
-    context.textBaseline = 'top';
-    const boxWidth = Math.max(...lines.map((text) => context.measureText(text).width)) + 20;
-    const x = Math.min(this.pointer[0] + 14, width - boxWidth - 6);
-    const y = Math.min(this.pointer[1] + 14, height - 50);
-    context.fillStyle = rgba(palette.surface, 0.95);
-    context.strokeStyle = rgba(palette.accent, 0.6);
-    context.lineWidth = 1;
-    context.beginPath();
-    context.rect(x, y, boxWidth, 42);
-    context.fill();
-    context.stroke();
-    context.fillStyle = rgba(palette.text, 1);
-    context.fillText(lines[0], x + 10, y + 7);
-    context.fillStyle = rgba(palette.muted, 1);
-    context.fillText(lines[1], x + 10, y + 23);
+    this.context.textBaseline = 'top';
+    this.tooltip(this.pointer, width, height, lines);
   }
 
   // Nearest bead in front under the point, or -1.
-  private pick(x: number, y: number): number {
+  protected pick(x: number, y: number): number {
     let best = -1;
     let nearest = Infinity;
     for (let index = 0; index < this.screenR.length; index += 1) {
@@ -1130,157 +1041,14 @@ export class PoolStrandScene {
     return best;
   }
 
-  private local(event: PointerEvent): [number, number] {
-    const bounds = this.canvas.getBoundingClientRect();
-    return [event.clientX - bounds.left, event.clientY - bounds.top];
-  }
-
-  private readonly pointerDown = (event: PointerEvent): void => {
-    this.canvas.setPointerCapture(event.pointerId);
-    const [x, y] = this.local(event);
-    this.touches.set(event.pointerId, [x, y]);
-    if (this.touches.size > 1) {
-      if (this.drag) this.drag.moved = true;
-      return;
-    }
-    this.drag = { x, y, startX: x, startY: y, pan: event.shiftKey || event.button === 2, moved: false };
-    this.hover = -1;
-  };
-
-  private readonly pointerMove = (event: PointerEvent): void => {
-    const [x, y] = this.local(event);
-    const last = this.touches.get(event.pointerId);
-    if (last && this.touches.size > 1) {
-      this.gesture(event.pointerId, last, [x, y]);
-      return;
-    }
-    if (last) this.touches.set(event.pointerId, [x, y]);
-    const drag = this.drag;
-    if (!drag) {
-      this.pointer = [x, y];
-      const hover = this.pick(x, y);
-      if (hover !== this.hover) {
-        this.hover = hover;
-        this.request();
-      }
-      return;
-    }
-
-    const [dx, dy] = [x - drag.x, y - drag.y];
-    [drag.x, drag.y] = [x, y];
-    if (Math.abs(x - drag.startX) + Math.abs(y - drag.startY) > 4) drag.moved = true;
-    if (drag.pan) this.pan(dx, dy);
-    else {
-      this.camera.azimuth -= dx * 0.006;
-      this.camera.elevation = Math.max(0.05, Math.min(1.5, this.camera.elevation + dy * 0.005));
-    }
-    this.request();
-  };
-
-  private readonly pointerUp = (event: PointerEvent): void => {
-    if (this.release(event)) return;
-    const drag = this.drag;
-    this.drag = null;
-    if (!drag || drag.moved) return;
-    this.onSelect(this.pick(...this.local(event)));
-  };
-
-  private readonly pointerCancel = (event: PointerEvent): void => {
-    if (!this.release(event)) this.drag = null;
-  };
-
-  // Ends a pointer, true if others remain, the drag then following one of them.
-  private release(event: PointerEvent): boolean {
-    this.touches.delete(event.pointerId);
-    const [rest] = this.touches.values();
-    if (!rest) return false;
-    const [x, y] = rest;
-    this.drag = { x, y, startX: x, startY: y, pan: false, moved: true };
-    return true;
-  }
-
-  // Two pointers pan by their midpoint, zoom by their spread and turn by
-  // their angle, each following the fingers.
-  private gesture(id: number, last: [number, number], next: [number, number]): void {
-    const other = [...this.touches].find(([key]) => key !== id)?.[1];
-    this.touches.set(id, next);
-    if (!other) return;
-    const [ox, oy] = other;
-    const before = Math.hypot(last[0] - ox, last[1] - oy);
-    const after = Math.hypot(next[0] - ox, next[1] - oy);
-    const angle = Math.atan2(next[1] - oy, next[0] - ox) - Math.atan2(last[1] - oy, last[0] - ox);
-    this.pan((next[0] - last[0]) / 2, (next[1] - last[1]) / 2);
-    this.camera.azimuth += Math.atan2(Math.sin(angle), Math.cos(angle));
-    if (before > 0 && after > 0) this.zoom(before / after, (next[0] + ox) / 2, (next[1] + oy) / 2);
-    this.request();
-  }
-
-  private readonly pointerLeave = (): void => {
-    this.pointer = null;
-    if (this.hover < 0) return;
-    this.hover = -1;
-    this.request();
-  };
-
-  private readonly contextMenu = (event: MouseEvent): void => {
-    event.preventDefault();
-  };
-
-  private readonly wheel = (event: WheelEvent): void => {
-    event.preventDefault();
-    const bounds = this.canvas.getBoundingClientRect();
-    this.zoom(Math.exp(event.deltaY * 0.0012), event.clientX - bounds.left, event.clientY - bounds.top);
-  };
-
-  private readonly keyDown = (event: KeyboardEvent): void => {
-    const camera = this.camera;
-    switch (event.key) {
-      case 'ArrowLeft': {
-        camera.azimuth += 0.08;
-        break;
-      }
-      case 'ArrowRight': {
-        camera.azimuth -= 0.08;
-        break;
-      }
-      case 'ArrowUp': {
-        camera.elevation = Math.min(1.5, camera.elevation + 0.06);
-        break;
-      }
-      case 'ArrowDown': {
-        camera.elevation = Math.max(0.05, camera.elevation - 0.06);
-        break;
-      }
-      case '+':
-      case '=': {
-        this.zoom(0.9);
-        break;
-      }
-      case '-': {
-        this.zoom(1.1);
-        break;
-      }
-      default: {
-        return;
-      }
-    }
-    event.preventDefault();
-    this.request();
-  };
-
-  // Moves the scene with the pointer by pixels across the canvas.
-  private pan(dx: number, dy: number): void {
-    const camera = this.camera;
-    const scale = camera.distance * 0.0016;
-    const [sin, cos] = [Math.sin(camera.azimuth), Math.cos(camera.azimuth)];
-    camera.x += (-dx * cos - dy * sin) * scale;
-    camera.z += (dx * sin - dy * cos) * scale;
+  protected select(index: number): void {
+    this.onSelect(index);
   }
 
   // Moves the eye toward or away from the scene point under a canvas point,
   // the bead there if any, keeping it in place, and without one toward what
   // it looks at.
-  private zoom(factor: number, x?: number, y?: number): void {
+  protected zoom(factor: number, x?: number, y?: number): void {
     const camera = this.camera;
     const lens = this.lens;
     const at = x !== undefined && y !== undefined ? this.pick(x, y) : -1;

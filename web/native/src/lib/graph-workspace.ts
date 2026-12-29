@@ -29,10 +29,17 @@ export const graphViewSchema = z.object({
   viewport: graphViewportSchema.nullable().default(null),
 });
 export type GraphView = z.infer<typeof graphViewSchema>;
-export interface GraphWorkspace {
-  ids: string[];
-  view: GraphView;
-}
+const workspaceSchema = z.object({
+  ids: z.array(hash).max(GRAPH_NODE_LIMIT),
+  view: graphViewSchema,
+});
+export type GraphWorkspace = z.infer<typeof workspaceSchema>;
+export const snapshotViewSchema = z.object({
+  kind: z.literal('libbitcoin-transaction-graph-snapshot'),
+  version: z.literal(1),
+  root: hash,
+  workspace: workspaceSchema,
+});
 export const defaultGraphView = (root: string): GraphView =>
   graphViewSchema.parse({
     selected: root,
@@ -47,13 +54,15 @@ export function normalizeWorkspace(root: string, value: GraphWorkspace): GraphWo
   const hidden = [...new Set(value.view.hidden)]
     .filter((id) => id !== root)
     .slice(-GRAPH_NODE_LIMIT);
+  const excluded = new Set(hidden);
   const ids = graphNodes(
     root,
-    value.ids.filter((id) => !hidden.includes(id))
+    value.ids.filter((id) => !excluded.has(id))
   );
+  const included = new Set(ids);
   const expanded = Object.fromEntries(
     Object.entries(value.view.expanded)
-      .filter(([key]) => ids.includes(key.slice(0, 64)))
+      .filter(([key]) => included.has(key.slice(0, 64)))
       .map(([key, count]) => [key, Math.min(GRAPH_NODE_LIMIT, count)])
   );
   return {
@@ -62,7 +71,7 @@ export function normalizeWorkspace(root: string, value: GraphWorkspace): GraphWo
       ...value.view,
       expanded,
       hidden,
-      selected: ids.includes(value.view.selected) ? value.view.selected : root,
+      selected: included.has(value.view.selected) ? value.view.selected : root,
     },
   };
 }
@@ -78,36 +87,31 @@ export function readGraphView(fragment: string): GraphView | undefined {
   if (fragment.length > 120000) return undefined;
   try {
     const raw = new URLSearchParams(fragment.replace(/^#/u, '')).get('view');
-    const result = graphViewSchema.safeParse(raw ? (JSON.parse(raw) as unknown) : undefined);
-    return result.success ? result.data : undefined;
+    return raw ? graphViewSchema.parse(JSON.parse(raw)) : undefined;
   } catch {
     return undefined;
   }
 }
 
 const STORAGE_KEY = 'transactionGraphWorkspaces';
+const SAVED_VIEWS = 20;
+const HISTORY_LIMIT = 30;
 const savedSchema = z
-  .array(
-    z.object({
-      key: z.string().max(4096),
-      ids: z.array(hash).max(GRAPH_NODE_LIMIT),
-      view: graphViewSchema,
-    })
-  )
-  .max(20);
+  .array(z.object({ key: z.string().max(4096), ...workspaceSchema.shape }))
+  .max(SAVED_VIEWS);
 
 function storedViews() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw || raw.length > 2_000_000) return [];
-    const parsed = savedSchema.safeParse(JSON.parse(raw) as unknown);
-    return parsed.success ? parsed.data : [];
+    return savedSchema.parse(JSON.parse(raw));
   } catch {
     return [];
   }
 }
 export function loadGraphWorkspace(endpoint: string, root: string): GraphWorkspace | undefined {
-  const found = storedViews().find((item) => item.key === JSON.stringify([endpoint, root]));
+  const key = JSON.stringify([endpoint, root]);
+  const found = storedViews().find((item) => item.key === key);
   return found ? normalizeWorkspace(root, found) : undefined;
 }
 export function saveGraphWorkspace(endpoint: string, root: string, state: GraphWorkspace): boolean {
@@ -116,7 +120,7 @@ export function saveGraphWorkspace(endpoint: string, root: string, state: GraphW
     const next = [
       { key, ...normalizeWorkspace(root, state) },
       ...storedViews().filter((item) => item.key !== key),
-    ].slice(0, 20);
+    ].slice(0, SAVED_VIEWS);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     return true;
   } catch {
@@ -138,7 +142,7 @@ export function graphHistory(state: GraphHistory, action: GraphHistoryAction): G
       ? {
           present: previous,
           past: state.past.slice(0, -1),
-          future: [state.present, ...state.future].slice(0, 30),
+          future: [state.present, ...state.future].slice(0, HISTORY_LIMIT),
         }
       : state;
   }
@@ -147,7 +151,7 @@ export function graphHistory(state: GraphHistory, action: GraphHistoryAction): G
     return next
       ? {
           present: next,
-          past: [...state.past, state.present].slice(-30),
+          past: [...state.past, state.present].slice(-HISTORY_LIMIT),
           future: state.future.slice(1),
         }
       : state;
@@ -155,7 +159,11 @@ export function graphHistory(state: GraphHistory, action: GraphHistoryAction): G
   if (JSON.stringify(action.next) === JSON.stringify(state.present)) return state;
   return action.type === 'sync'
     ? { ...state, present: action.next }
-    : { present: action.next, past: [...state.past, state.present].slice(-30), future: [] };
+    : {
+        present: action.next,
+        past: [...state.past, state.present].slice(-HISTORY_LIMIT),
+        future: [],
+      };
 }
 
 export interface GraphBranch {
@@ -183,8 +191,12 @@ export function graphBranches(
       ['other', all, 'Other explored transactions'],
     ] as const
   ).map(([kind, candidates, label]) => {
-    const ids = [...new Set(candidates)].filter((id) => !taken.has(id));
-    for (const id of ids) taken.add(id);
+    const ids: string[] = [];
+    for (const id of candidates) {
+      if (taken.has(id)) continue;
+      taken.add(id);
+      ids.push(id);
+    }
     return { kind, ids, label, key: `${selected}:${kind}` };
   });
 }
@@ -195,16 +207,22 @@ export function visibleGraph(
 ) {
   const ids = [view.selected];
   const clusters: GraphCluster[] = [];
+  const hidden = new Set(view.hidden);
+  const loadedIds = view.autoDiscover ? null : new Set(loaded);
   for (const branch of branches) {
-    const available = branch.ids.filter((id) => !view.hidden.includes(id));
-    if (!view.autoDiscover)
-      available.sort((a, b) => Number(loaded.includes(b)) - Number(loaded.includes(a)));
+    // When paused, keep loaded cards first and preserve discovery order within each group.
+    const ready: string[] = [];
+    const pending: string[] = [];
+    for (const id of branch.ids) {
+      if (hidden.has(id)) continue;
+      if (loadedIds && !loadedIds.has(id)) pending.push(id);
+      else ready.push(id);
+    }
     const limit =
       view.expanded[branch.key] ??
       (branch.kind === 'other' && view.mode === 'focus' ? 0 : GRAPH_GROUP_SIZE);
-    const shown = available
-      .slice(0, limit)
-      .filter((id) => view.autoDiscover || loaded.includes(id));
+    const available = pending.length > 0 ? [...ready, ...pending] : ready;
+    const shown = available.slice(0, limit).filter((id) => !loadedIds || loadedIds.has(id));
     ids.push(...shown);
     if (available.length > shown.length)
       clusters.push({ ...branch, ids: available, shown: shown.length });
@@ -234,13 +252,15 @@ export function connectedGraph(selected: string, edges: readonly GraphEdge[]) {
 
 export function packageSummary(transactions: readonly GraphTransaction[], complete: boolean) {
   const byId = new Map(transactions.map((tx) => [tx.txid, tx]));
-  const pending = [...byId.values()].filter((tx) => tx.status !== 'confirmed');
   const reasons = new Set<string>();
   if (!complete) reasons.add('Exploration is incomplete.');
   const spent = new Map<string, string>();
+  let count = 0;
   let fee = 0;
   let virtual = 0;
-  for (const tx of pending) {
+  for (const tx of byId.values()) {
+    if (tx.status === 'confirmed') continue;
+    count++;
     if (tx.status === 'unconfirmable')
       reasons.add('The selection contains unconfirmable transactions.');
     if (tx.coinbase) reasons.add('An unconfirmed coinbase is not a transaction-pool package.');
@@ -269,7 +289,7 @@ export function packageSummary(transactions: readonly GraphTransaction[], comple
   if (!Number.isSafeInteger(fee) || !Number.isSafeInteger(virtual))
     reasons.add('The totals exceed safe numeric precision.');
   return {
-    count: pending.length,
+    count,
     fee,
     virtual,
     reasons: [...reasons],

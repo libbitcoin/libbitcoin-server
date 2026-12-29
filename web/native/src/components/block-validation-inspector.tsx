@@ -27,8 +27,9 @@ const RULE_DESCRIPTIONS: Partial<Record<string, string>> = {
   bip54_txsize: '64-byte transactions invalid',
   bip54_coinbase: 'Coinbase locktime height',
   bip360: 'Pay to merkle root',
-  bip_csmux: 'Signature scheme multiplexing',
-  bip_panic: 'SHRINCS signatures in script',
+  bip_csmux: 'Tapscript leaf version 0xc2',
+  bip_panic: 'SHRINCS public keys',
+  bip_p521: 'P-521 schnorr public keys',
 };
 
 function ruleLabel(rule: string) {

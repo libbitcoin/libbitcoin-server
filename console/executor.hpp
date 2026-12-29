@@ -81,6 +81,7 @@ private:
     void warn_memory(system::string_list& out) const;
     void warn_space(system::string_list& out) const;
     void warn_storage(system::string_list& out) const;
+    void warn_wallet(system::string_list& out) const;
     bool prompt_warnings() const;
 
     // Store functions.

@@ -37,7 +37,8 @@ BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 server_node::server_node(query& query, const configuration& configuration,
     const logger& log) NOEXCEPT
   : full_node(query, configuration, log),
-    config_(configuration)
+    config_(configuration),
+    chaser_faucet_(*this, configuration.server.wallet)
 {
 }
 
@@ -72,8 +73,44 @@ const settings& server_node::server_settings() const NOEXCEPT
     return config_.server;
 }
 
+// Faucet.
+// ----------------------------------------------------------------------------
+
+void server_node::claim_faucet(const std::string& client,
+    const chain::script& payee, faucet::claim_handler&& handler) NOEXCEPT
+{
+    chaser_faucet_.claim(client, payee, std::move(handler));
+}
+
+void server_node::get_faucet_state(const std::string& client,
+    faucet::state_handler&& handler) NOEXCEPT
+{
+    chaser_faucet_.get_state(client, std::move(handler));
+}
+
 // Sequences.
 // ----------------------------------------------------------------------------
+
+void server_node::do_start(const result_handler& handler) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+
+    if (const auto ec = chaser_faucet_.start())
+    {
+        handler(ec);
+        return;
+    }
+
+    full_node::do_start(handler);
+}
+
+// Base (net) invokes do_close().
+void server_node::do_close() NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    chaser_faucet_.stopping(network::error::service_stopped);
+    full_node::do_close();
+}
 
 void server_node::run(result_handler&& handler) NOEXCEPT
 {

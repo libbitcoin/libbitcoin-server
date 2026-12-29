@@ -26,7 +26,7 @@ path: ""
 defaultUsername: ""
 defaultPassword: ""
 backupIgnore:
-  - data/bs/bitcoin
-  - data/bs/log
+  - data/bs/*/store
+  - data/bs/*/log
 submitter: libbitcoin
 submission: "@SUBMISSION@"

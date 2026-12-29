@@ -3,7 +3,7 @@ import { POOL_STALE_AFTER_MS } from './native-contract';
 import { MINING_STALE_AFTER_MS } from './mining-metrics';
 import { adminMetricLimit } from './admin-metrics';
 import type { ChartDefinition, ChartSeriesDefinition } from './chart-config';
-import type { MetricsSnapshot, SignalBucketSnapshot, TelemetryBucket } from './live-metrics';
+import type { MetricsSnapshot, SignalValueSnapshot, TelemetryBucket } from './live-metrics';
 import {
   getMeasureDefinition,
   getSignalDefinition,
@@ -17,29 +17,17 @@ export interface SelectedChartData {
   hasObservedData: boolean;
 }
 
-interface ObservedValue {
-  value: number;
-  time: number;
-}
-
-function statFor(bucket: TelemetryBucket, signalId: string): SignalBucketSnapshot | undefined {
-  return bucket.signals[signalId];
-}
-
 function totalBeforeRange(
   snapshot: MetricsSnapshot,
   signalId: string,
   cutoff: number,
   kind: 'count' | 'sum'
 ): number {
-  let total =
-    kind === 'count'
-      ? (snapshot.priorSignalCounts[signalId] ?? 0)
-      : (snapshot.priorSignalSums[signalId] ?? 0);
+  const prior = kind === 'count' ? snapshot.priorSignalCounts : snapshot.priorSignalSums;
+  let total = prior[signalId] ?? 0;
   for (const bucket of snapshot.buckets) {
     if (bucket.time >= cutoff) break;
-    const stat = statFor(bucket, signalId);
-    total += kind === 'count' ? (stat?.count ?? 0) : (stat?.sum ?? 0);
+    total += bucket.signals[signalId]?.[kind] ?? 0;
   }
   return total;
 }
@@ -48,11 +36,11 @@ function latestBeforeRange(
   snapshot: MetricsSnapshot,
   signalId: string,
   cutoff: number
-): ObservedValue | null {
-  let latest: ObservedValue | null = snapshot.priorSignalLatest[signalId] ?? null;
+): SignalValueSnapshot | null {
+  let latest: SignalValueSnapshot | null = snapshot.priorSignalLatest[signalId] ?? null;
   for (const bucket of snapshot.buckets) {
     if (bucket.time >= cutoff) break;
-    const stat = statFor(bucket, signalId);
+    const stat = bucket.signals[signalId];
     if (stat?.unavailable) latest = null;
     if (stat?.last !== null && stat?.last !== undefined && stat.lastAt !== null) {
       latest = { value: stat.last, time: stat.lastAt };
@@ -62,16 +50,16 @@ function latestBeforeRange(
 }
 
 function materializeTimeline(snapshot: MetricsSnapshot, cutoff: number): TelemetryBucket[] {
-  const firstBucket =
-    cutoff <= snapshot.sessionStartedAt
-      ? Math.ceil(snapshot.sessionStartedAt / 1_000) * 1_000
-      : Math.ceil(cutoff / 1_000) * 1_000;
-  const lastBucket = Math.floor(snapshot.now / 1_000) * 1_000;
-  const bucketsByTime = new Map(snapshot.buckets.map((bucket) => [bucket.time, bucket]));
+  const start = Math.ceil(Math.max(cutoff, snapshot.sessionStartedAt) / 1_000) * 1_000;
+  const end = Math.floor(snapshot.now / 1_000) * 1_000;
+  // Each bucket is one second wide. Place samples directly in their slots,
+  // including late arrivals, then fill the gaps for the time axis.
   const timeline: TelemetryBucket[] = [];
-
-  for (let time = firstBucket; time <= lastBucket; time += 1_000) {
-    timeline.push(bucketsByTime.get(time) ?? { time, signals: {} });
+  for (const bucket of snapshot.buckets) {
+    if (bucket.time >= start && bucket.time <= end) timeline[(bucket.time - start) / 1_000] = bucket;
+  }
+  for (let time = start; time <= end; time += 1_000) {
+    timeline[(time - start) / 1_000] ??= { time, signals: {} };
   }
   return timeline;
 }
@@ -99,7 +87,10 @@ function selectSeriesValues(
       : definition.measure === 'payload-cumulative'
         ? totalBeforeRange(snapshot, signalId, rangeStart, 'sum')
         : 0;
-  let previous = latestBeforeRange(snapshot, signalId, rangeStart);
+  let previous =
+    definition.measure === 'payload-latest' || definition.measure === 'payload-change-rate'
+      ? latestBeforeRange(snapshot, signalId, rangeStart)
+      : null;
   // A terminated worker cannot emit a disconnect gap. Preserve history, but
   // stop extending its last sample as the dashboard clock advances.
   const failedAt =
@@ -108,7 +99,7 @@ function selectSeriesValues(
       : Infinity;
 
   return visible.map((bucket) => {
-    const stat = statFor(bucket, signalId);
+    const stat = bucket.signals[signalId];
     if (bucket.time >= failedAt && !stat) return null;
     if (stat?.unavailable) {
       previous = null;
@@ -192,16 +183,16 @@ export function selectChartData(
   const values = chart.series.map((item) =>
     selectSeriesValues(snapshot, visible, rangeStart, item)
   );
-  const unobserved = chart.series.filter((item, index) =>
+  const hasObservedData = chart.series.some((item, index) =>
     ['mining', 'metrics'].includes(getSignalDefinition(item.signalId).source)
-      ? !values[index].some((value) => value !== null)
-      : (snapshot.signalTotals[item.signalId] ?? 0) === 0
+      ? values[index].some((value) => value !== null)
+      : (snapshot.signalTotals[item.signalId] ?? 0) !== 0
   );
 
   return {
     data: [visible.map((bucket) => bucket.time / 1_000), ...values] as uPlot.AlignedData,
     unit,
-    hasObservedData: unobserved.length < chart.series.length,
+    hasObservedData,
   };
 }
 
@@ -244,104 +235,31 @@ export function limitedChart(
   return series.length === 0 ? chart : { ...chart, series };
 }
 
+const units: Record<SignalUnit, { label: string; suffix: string }> = {
+  bytes: { label: 'bytes', suffix: ' B' },
+  'hashes-per-second': { label: 'H/s', suffix: ' H/s' },
+  'shares-per-minute': { label: 'shares/min', suffix: ' shares/min' },
+  percent: { label: '%', suffix: '%' },
+  seconds: { label: 's', suffix: ' s' },
+  'bytes-per-second': { label: 'B/s', suffix: ' B/s' },
+  occurrences: { label: 'occurrences', suffix: '' },
+  'occurrences-per-second': { label: 'occurrences/s', suffix: '/s' },
+  height: { label: 'height', suffix: '' },
+  'height-per-second': { label: 'height/s', suffix: ' height/s' },
+  milliseconds: { label: 'ms', suffix: ' ms' },
+  count: { label: 'value', suffix: '' },
+  transactions: { label: 'transactions', suffix: ' tx' },
+  vbytes: { label: 'vB', suffix: ' vB' },
+  satoshis: { label: 'sat', suffix: ' sat' },
+  'sat-per-vbyte': { label: 'sat/vB', suffix: ' sat/vB' },
+};
+
 export function unitLabel(unit: SignalUnit): string {
-  switch (unit) {
-    case 'bytes': {
-      return 'bytes';
-    }
-    case 'hashes-per-second': {
-      return 'H/s';
-    }
-    case 'shares-per-minute': {
-      return 'shares/min';
-    }
-    case 'percent': {
-      return '%';
-    }
-    case 'seconds': {
-      return 's';
-    }
-    case 'bytes-per-second': {
-      return 'B/s';
-    }
-    case 'occurrences': {
-      return 'occurrences';
-    }
-    case 'occurrences-per-second': {
-      return 'occurrences/s';
-    }
-    case 'height': {
-      return 'height';
-    }
-    case 'height-per-second': {
-      return 'height/s';
-    }
-    case 'milliseconds': {
-      return 'ms';
-    }
-    case 'count': {
-      return 'value';
-    }
-    case 'transactions': {
-      return 'transactions';
-    }
-    case 'vbytes': {
-      return 'vB';
-    }
-    case 'satoshis': {
-      return 'sat';
-    }
-    case 'sat-per-vbyte': {
-      return 'sat/vB';
-    }
-  }
+  return units[unit].label;
 }
 
 export function unitSuffix(unit: SignalUnit): string {
-  switch (unit) {
-    case 'bytes': {
-      return ' B';
-    }
-    case 'hashes-per-second': {
-      return ' H/s';
-    }
-    case 'shares-per-minute': {
-      return ' shares/min';
-    }
-    case 'percent': {
-      return '%';
-    }
-    case 'seconds': {
-      return ' s';
-    }
-    case 'bytes-per-second': {
-      return ' B/s';
-    }
-    case 'occurrences-per-second': {
-      return '/s';
-    }
-    case 'height-per-second': {
-      return ' height/s';
-    }
-    case 'milliseconds': {
-      return ' ms';
-    }
-    case 'transactions': {
-      return ' tx';
-    }
-    case 'vbytes': {
-      return ' vB';
-    }
-    case 'satoshis': {
-      return ' sat';
-    }
-    case 'sat-per-vbyte': {
-      return ' sat/vB';
-    }
-    default: {
-      return '';
-    }
-  }
+  return units[unit].suffix;
 }
 
 export function zeroBasedUnit(unit: SignalUnit): boolean {

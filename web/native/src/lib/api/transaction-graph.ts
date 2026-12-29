@@ -9,6 +9,7 @@ const hash = z
 const index = z.number().int().min(0).max(0xffffffff);
 const amount = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const point = z.object({ hash, index });
+const spenders = z.array(point);
 const inputs = z.array(z.object({ point }));
 const outputs = z.array(z.object({ value: amount }));
 const details = z.object({
@@ -32,32 +33,8 @@ export interface GraphTransaction {
   outputs: number[] | null;
 }
 
-/** Read only graph data; do not resolve every input's previous output or fetch witnesses. */
-export async function fetchGraphTransaction(
-  endpoint: string,
-  txid: string,
-  signal: AbortSignal,
-  cached?: GraphTransaction
-): Promise<GraphTransaction> {
-  hash.parse(txid);
-  const [detailResult, inputResult, outputResult] = await Promise.allSettled([
-    fetchJson(endpoint, `/v1/tx/${txid}/details`, undefined, signal).then((raw) =>
-      details.parse(raw)
-    ),
-    cached?.inputs
-      ? Promise.resolve(cached.inputs)
-      : fetchJson(endpoint, `/v1/input/${txid}?format=json&witness=false`, undefined, signal).then(
-          (raw) => inputs.parse(raw).map((input) => input.point)
-        ),
-    cached?.outputs
-      ? Promise.resolve(cached.outputs)
-      : fetchJson(endpoint, `/v1/output/${txid}`, undefined, signal).then((raw) =>
-          outputs.parse(raw).map((output) => output.value)
-        ),
-  ]);
-  signal.throwIfAborted();
-  if (detailResult.status === 'rejected') throw detailResult.reason;
-  const detail = detailResult.value;
+async function readDetails(endpoint: string, txid: string, signal: AbortSignal) {
+  const detail = details.parse(await fetchJson(endpoint, `/v1/tx/${txid}/details`, undefined, signal));
   return {
     txid,
     status: detail.confirmed
@@ -69,6 +46,48 @@ export async function fetchGraphTransaction(
     height: detail.confirmed?.height,
     fee: detail.coinbase ? undefined : detail.fee,
     virtual: detail.virtual,
+  } as const;
+}
+
+async function readInputs(endpoint: string, txid: string, signal: AbortSignal) {
+  const raw = await fetchJson(endpoint, `/v1/input/${txid}?format=json&witness=false`, undefined, signal);
+  return inputs.parse(raw).map((input) => input.point);
+}
+
+async function readOutputs(endpoint: string, txid: string, signal: AbortSignal) {
+  const raw = await fetchJson(endpoint, `/v1/output/${txid}`, undefined, signal);
+  return outputs.parse(raw).map((output) => output.value);
+}
+
+/** Stop at a confirmed parent. Ancestor analysis never needs outputs or witnesses. */
+export async function fetchGraphAncestor(
+  endpoint: string,
+  txid: string,
+  signal: AbortSignal
+): Promise<GraphTransaction> {
+  hash.parse(txid);
+  const detail = await readDetails(endpoint, txid, signal);
+  const points = detail.status === 'confirmed' ? null : await readInputs(endpoint, txid, signal);
+  return { ...detail, inputs: points?.length ? points : null, outputs: null };
+}
+
+/** Read only graph data; do not resolve every input's previous output or fetch witnesses. */
+export async function fetchGraphTransaction(
+  endpoint: string,
+  txid: string,
+  signal: AbortSignal,
+  cached?: GraphTransaction
+): Promise<GraphTransaction> {
+  hash.parse(txid);
+  const [detailResult, inputResult, outputResult] = await Promise.allSettled([
+    readDetails(endpoint, txid, signal),
+    cached?.inputs ?? readInputs(endpoint, txid, signal),
+    cached?.outputs ?? readOutputs(endpoint, txid, signal),
+  ]);
+  signal.throwIfAborted();
+  if (detailResult.status === 'rejected') throw detailResult.reason;
+  return {
+    ...detailResult.value,
     inputs: inputResult.status === 'fulfilled' ? inputResult.value : null,
     outputs: outputResult.status === 'fulfilled' ? outputResult.value : null,
   };
@@ -84,16 +103,8 @@ export async function fetchGraphSpenders(
   hash.parse(txid);
   index.parse(output);
   try {
-    return z
-      .array(point)
-      .parse(
-        await fetchJson(
-          endpoint,
-          `/v1/output/${txid}/${String(output)}/spenders`,
-          undefined,
-          signal
-        )
-      );
+    const path = `/v1/output/${txid}/${String(output)}/spenders`;
+    return spenders.parse(await fetchJson(endpoint, path, undefined, signal));
   } catch (error) {
     // This native endpoint returns 404 when there are no known spenders.
     if (errorStatus(error) === 404) return [];

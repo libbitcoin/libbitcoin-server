@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import type { MiningRig } from '@/lib/admin-contract';
-import { FLEET, FLEET_COLORS, OTHER, assignSlots, canPin, fleetSeries, retain } from '@/lib/mining/fleet';
+import {
+  FLEET,
+  FLEET_COLORS,
+  OTHER,
+  assignSlots,
+  canPin,
+  fleetSeries,
+  fleetShares,
+  retain,
+} from '@/lib/mining/fleet';
 
 function rig(id: string, hashrate: number, history: [number, number][] = []): MiningRig {
   return {
@@ -126,5 +135,22 @@ describe('fleetSeries', () => {
     expect(series.bands.map((band) => band.key)).not.toContain(OTHER);
     expect(series.total).toEqual([7]);
     expect(series.others).toBe(2);
+  });
+});
+
+describe('fleetShares', () => {
+  const share = (time: number) => ({ time, height: 1, difficulty: 1, result: 'accepted' });
+
+  test('merges the shares of the rigs, newest first', () => {
+    const a = { ...rig('a', 1), shares: [share(5), share(1)] };
+    const b = { ...rig('b', 1), shares: [share(4), share(3)] };
+    expect(fleetShares([a, b]).map((entry) => [entry.rig, entry.share.time])).toEqual([
+      ['a', 5],
+      ['b', 4],
+    ]);
+  });
+
+  test('is empty without rigs', () => {
+    expect(fleetShares([])).toEqual([]);
   });
 });

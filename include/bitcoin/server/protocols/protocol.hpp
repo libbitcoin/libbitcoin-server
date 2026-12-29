@@ -135,6 +135,21 @@ public:
         return session_->metrics();
     }
 
+    /// Pay faucet claim of client to payee.
+    inline void claim_faucet(const std::string& client,
+        const system::chain::script& payee,
+        faucet::claim_handler&& handler) const NOEXCEPT
+    {
+        session_->claim_faucet(client, payee, std::move(handler));
+    }
+
+    /// Funds and limits of faucet client.
+    inline void get_faucet_state(const std::string& client,
+        faucet::state_handler&& handler) const NOEXCEPT
+    {
+        session_->get_faucet_state(client, std::move(handler));
+    }
+
     /// The latest metrics snapshot, null if none.
     inline void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT

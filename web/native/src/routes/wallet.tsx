@@ -27,7 +27,7 @@ import {
   loadSatoshis,
   saveSatoshis,
   setUnits,
-  inSatoshiUnits,
+  accountKey,
   loadWalletSatoshis,
   saveWalletSatoshis,
   loadAccounts,
@@ -45,6 +45,7 @@ import {
   walletEntries,
   walletOutcomes,
   walletSummary,
+  walletSession,
   outcomeNames,
   type OutcomeName,
   type TxStatus,
@@ -165,6 +166,7 @@ export function useWalletSatoshis() {
 export function WalletHeader({
   label,
   accounts,
+  totalAccounts = accounts.length,
   pending,
   unit,
   inSatoshis,
@@ -173,6 +175,7 @@ export function WalletHeader({
 }: {
   label: string;
   accounts: readonly WalletAccount[];
+  totalAccounts?: number;
   pending: number;
   unit: string;
   inSatoshis: boolean;
@@ -192,6 +195,8 @@ export function WalletHeader({
         <p className={PAGE_SUBTITLE}>
           {pending > 0 ? (
             <Spinner label={`Loading ${String(pending)} account${pending === 1 ? '' : 's'}`} />
+          ) : status === 'incomplete' ? (
+            `${String(accounts.length)} of ${String(totalAccounts)} accounts loaded`
           ) : summary?.latest ? (
             <>
               Most recent transaction <RelativeTime timestamp={summary.latest} old /> · {formatTimestamp(summary.latest)}
@@ -235,14 +240,18 @@ export function WalletPage() {
   usePageTitle('Wallet');
   const unit = useCoinUnit();
   const [accounts, setAccounts] = useState(loadAccounts);
+  const [wallet] = useState(() => walletSession(accounts, (descriptor) => {
+    setAccounts((current) => current.filter((account) => account !== descriptor));
+  }));
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const [satoshis, setSatoshis] = useSatoshis();
   const [walletSatoshis, setWalletSatoshis] = useWalletSatoshis();
   const [input, setInput] = useState('');
-  const { status, opened, refused, pending, load, error, setError } = useAccountFeed(accounts, (descriptor) => {
-    setAccounts((current) => current.filter((account) => account !== descriptor));
-  });
+  const { status, opened, refused, pending, load, error, setError } = useAccountFeed(accounts, wallet);
   const loaded = useMemo(() => loadedAccounts(accounts, opened), [accounts, opened]);
+  const satoshiKeys = useMemo(() => new Set(satoshis.map((account) => accountKey(account))), [satoshis]);
+  const collapsedKeys = useMemo(() => new Set(collapsed), [collapsed]);
+  const refusedKeys = useMemo(() => new Set(refused), [refused]);
   useEffect(() => {
     saveAccounts(accounts);
   }, [accounts]);
@@ -279,15 +288,12 @@ export function WalletPage() {
     setInput('');
   }
 
-  function remove(descriptor: string) {
-    setAccounts(accounts.filter((account) => account !== descriptor));
-  }
-
   return (
     <div className="space-y-8">
       <WalletHeader
         label="Wallet"
         accounts={loaded}
+        totalAccounts={accounts.length}
         pending={pending}
         unit={unit}
         inSatoshis={walletSatoshis}
@@ -337,15 +343,15 @@ export function WalletPage() {
           key={descriptor}
           descriptor={descriptor}
           account={opened[descriptor]}
-          refused={refused.includes(descriptor)}
+          refused={refusedKeys.has(descriptor)}
           load={load(descriptor)}
           unit={unit}
-          inSatoshis={inSatoshiUnits(satoshis, descriptor)}
+          inSatoshis={satoshiKeys.has(accountKey(descriptor))}
           onUnit={() => {
-            setSatoshis(setUnits(satoshis, [descriptor], !inSatoshiUnits(satoshis, descriptor)));
+            setSatoshis(setUnits(satoshis, [descriptor], !satoshiKeys.has(accountKey(descriptor))));
           }}
           linked
-          collapsed={collapsed.includes(descriptor)}
+          collapsed={collapsedKeys.has(descriptor)}
           onToggle={() => {
             setCollapsed(toggleItem(collapsed, descriptor));
           }}
@@ -364,7 +370,7 @@ export function WalletPage() {
               : undefined
           }
           onRemove={() => {
-            remove(descriptor);
+            wallet.remove(descriptor);
           }}
         />
       ))}
@@ -1239,7 +1245,7 @@ function LedgerLegend() {
 const groupKey = (group: SpendGroup) => `${String(group.coin)}:${group.spends.join()}`;
 
 // A balance in muted brackets if tainted by unconfirmed or immature value.
-function braced(amount: string, tainted: boolean): ReactNode {
+export function braced(amount: string, tainted: boolean): ReactNode {
   if (!tainted) return amount;
   return (
     <>

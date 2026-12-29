@@ -140,7 +140,12 @@ void protocol_native::handle_get_configuration(const code& ec,
             {
                 { "donate_address", nullable(wallet.donate_address.encoded()) },
                 { "donate_name", nullable(wallet.donate_name) },
-                { "donate_message", nullable(wallet.donate_message) }
+                { "donate_message", nullable(wallet.donate_message) },
+                { "faucet_address", nullable(wallet.faucet_address.encoded()) },
+                { "faucet_amount", wallet.faucet_amount },
+                { "faucet_fee_rate", wallet.faucet_fee_rate },
+                { "faucet_cooldown_minutes", wallet.faucet_cooldown_minutes },
+                { "faucet_daily_limit", wallet.faucet_daily_limit }
             }
         },
         { "network", json::object
@@ -182,7 +187,7 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "bip360", fork.bip360 },
                 { "bip_csmux", fork.bip_csmux },
                 { "bip_panic", fork.bip_panic },
-                { "bip_hashcover", fork.bip_hashcover },
+                { "bip_p521", fork.bip_p521 },
                 { "retarget", fork.retarget },
                 { "difficult", fork.difficult },
                 { "time_warp_patch", fork.time_warp_patch },
@@ -201,6 +206,10 @@ void protocol_native::handle_get_configuration(const code& ec,
         json::object accounts{};
         if (wallet.donate_account)
             accounts.emplace("donate", wallet.donate_account.encoded());
+
+        if (wallet.faucet_address)
+            accounts.emplace("faucet",
+                "addr(" + wallet.faucet_address.encoded() + ")");
 
         const auto payout = [&](std::string_view name,
             const auto& service) NOEXCEPT

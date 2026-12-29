@@ -21,6 +21,10 @@ export function feesPath() {
   return '/v1/fees';
 }
 
+export function faucetPath() {
+  return '/v1/faucet';
+}
+
 /** The section suffix of a block or template path (/txs or /txs/details). */
 export function sectionSuffix(pathname: string) {
   if (pathname.endsWith('/txs/details')) return '/txs/details';

@@ -64,6 +64,12 @@ public:
         server.wallet.donate_address_ = text;
         return initialize_wallet();
     }
+
+    code faucet(const std::string& text) NOEXCEPT
+    {
+        server.wallet.faucet_private_key_ = text;
+        return initialize_wallet();
+    }
 };
 
 #define SP_SCAN "spscan1qpa55up5q9zn30790dw2pr7dpx0wn2ef9su2vcgn9jje5mwgvrukqyhxfs4kklqm4x58pywtcm2kzqrpxpj6mtt5rzpk2hyzgfhxclnekj2vrpm"
@@ -112,6 +118,69 @@ BC_AUTO_TEST_CASE(configuration__initialize_wallet__donate_unaddressable_descrip
 {
     accessor instance(system::chain::selection::mainnet, pages, pages);
     BC_REQUIRE_EQUAL(instance.donate("pk(" WPKH_KEY ")"), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__no_faucet_key__no_faucet)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.faucet({}));
+    BC_REQUIRE(!instance.server.wallet.faucet_address);
+    BC_REQUIRE_EQUAL(instance.server.wallet.faucet_private_key, system::null_hash);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_key__key_and_address)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.faucet("KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn"));
+    BC_REQUIRE_EQUAL(instance.server.wallet.faucet_private_key, system::base16_array("0000000000000000000000000000000000000000000000000000000000000001"));
+    BC_REQUIRE_EQUAL(instance.server.wallet.faucet_address.encoded(), "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4");
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_key_removed__no_faucet)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE(!instance.faucet("KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn"));
+    BC_REQUIRE(!instance.faucet({}));
+    BC_REQUIRE(!instance.server.wallet.faucet_address);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_uncompressed_key__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE_EQUAL(instance.faucet("5HpHagT65TZzG1PH3CSu63k8DbpvD8s5ip4nEB3kEsreAnchuDf"), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_other_network_key__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE_EQUAL(instance.faucet("cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA"), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_zero_amount__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    instance.server.wallet.faucet_amount = 0;
+    BC_REQUIRE_EQUAL(instance.faucet("KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn"), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_negative_fee_rate__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    instance.server.wallet.faucet_fee_rate = -1.0;
+    BC_REQUIRE_EQUAL(instance.faucet("KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn"), network::error::invalid_configuration);
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_zero_amount_without_key__success)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    instance.server.wallet.faucet_amount = 0;
+    BC_REQUIRE(!instance.faucet({}));
+}
+
+BC_AUTO_TEST_CASE(configuration__initialize_wallet__faucet_invalid_key__invalid_configuration)
+{
+    accessor instance(system::chain::selection::mainnet, pages, pages);
+    BC_REQUIRE_EQUAL(instance.faucet("invalid"), network::error::invalid_configuration);
 }
 
 BC_AUTO_TEST_SUITE_END()

@@ -433,6 +433,127 @@ BC_AUTO_TEST_CASE(bitcoind_wallet__importdescriptors__ranged_label__invalid_para
     BC_REQUIRE_EQUAL(response.at("result").at(0).at("error").at("code").as_int64(), -8);
 }
 
+// Address index disabled.
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getwalletinfo__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getwalletinfo")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getbalances__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getbalances")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getbalance__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getbalance")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__listunspent__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("listunspent")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getnewaddress__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getnewaddress")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getrawchangeaddress__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(change(), true, true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getrawchangeaddress")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getaddressinfo__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getaddressinfo", R"([")" ABANDON_84_RECEIVE0 R"("])")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__gettransaction__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("gettransaction", param(coinbase_txid(test::block1)))), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__listtransactions__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("listtransactions")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__listsinceblock__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("listsinceblock")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getreceivedbyaddress__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getreceivedbyaddress", param(ABANDON_84_RECEIVE0))), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getreceivedbylabel__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getreceivedbylabel", param("x"))), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__listreceivedbyaddress__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("listreceivedbyaddress")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__listreceivedbylabel__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("listreceivedbylabel")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__setlabel__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("setlabel", R"([")" ABANDON_84_RECEIVE0 R"(", "x"])")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__listlabels__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("listlabels")), -32601);
+}
+
+BC_FIXTURE_TEST_CASE(bitcoind_wallet__getaddressesbylabel__no_address_index__method_not_found, bitcoind_no_address_setup_fixture)
+{
+    rpc("createwallet", R"(["w", true])");
+    rpc("importdescriptors", import(receive(), true));
+    BC_REQUIRE_EQUAL(code_of(rpc("getaddressesbylabel", param("x"))), -32601);
+}
+
 BC_AUTO_TEST_SUITE_END()
 
 BC_FIXTURE_TEST_SUITE(bitcoind_wallet_rival_tests, bitcoind_rival_setup_fixture)

@@ -58,13 +58,14 @@ export async function exploreGraphPackage(options: {
       for (const input of tx.inputs ?? []) if (!/^0{64}$/u.test(input.hash)) next.add(input.hash);
     } else {
       if (tx.outputs === null) reasons.add('Some outputs are unavailable.');
-      for (let start = 0; start < (tx.outputs?.length ?? 0);) {
+      const length = tx.outputs?.length ?? 0;
+      for (let start = 0; start < length;) {
         signal.throwIfAborted();
         if (outputs >= outputLimit) {
           reasons.add(`Stopped at ${String(outputLimit)} output lookups.`);
           break;
         }
-        const count = Math.min(3, (tx.outputs?.length ?? 0) - start, outputLimit - outputs);
+        const count = Math.min(3, length - start, outputLimit - outputs);
         const batch = await Promise.allSettled(
           Array.from({ length: count }, (_, offset) =>
             options.spenders(tx.txid, start + offset, signal)
@@ -80,12 +81,12 @@ export async function exploreGraphPackage(options: {
         options.progress({ transactions: transactions.size, outputs, depth: current.depth });
       }
     }
-    const unseen = [...next].filter((id) => !queued.has(id));
-    if (unseen.length > 0 && current.depth >= options.depth) {
-      reasons.add(`More connections exist beyond depth ${String(options.depth)}.`);
-      continue;
-    }
-    for (const id of unseen) {
+    for (const id of next) {
+      if (queued.has(id)) continue;
+      if (current.depth >= options.depth) {
+        reasons.add(`More connections exist beyond depth ${String(options.depth)}.`);
+        break;
+      }
       if (queued.size >= limit) {
         reasons.add(`Stopped at ${String(limit)} transactions.`);
         break;

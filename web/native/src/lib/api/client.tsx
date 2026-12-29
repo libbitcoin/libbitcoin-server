@@ -137,6 +137,8 @@ export interface BlockchainClientConfiguration {
   donateName?: string;
   /** The donation message of the node. */
   donateMessage?: string;
+  /** The faucet of the node, if it pays claims. */
+  faucet?: Faucet;
   /** Height at and below which tx inputs (scripts and witnesses) are pruned. */
   pruned?: number;
   /** Advertised services, by configuration section name (as served). */
@@ -193,6 +195,8 @@ export interface TransactionSummary {
   txid: string;
   hash: string;
   wtxid?: string;
+  /** Local order of the chain tips used by the header and full transaction reads. */
+  tipRevision?: number;
   status: 'unconfirmed' | 'confirmed';
   /** Not confirmed and not conflicted by a confirmed tx. */
   confirmable?: boolean;
@@ -203,6 +207,7 @@ export interface TransactionSummary {
   receivedTime?: number;
   feeSats?: number | null;
   feeRate?: number | null;
+  virtual?: number;
   nominal?: number;
   size?: number;
   weight?: number;
@@ -317,6 +322,29 @@ export interface BlockchainClientMetadata {
   description?: string;
 }
 
+/** The faucet of a node: the address it pays from, and what and how often it pays. */
+export interface Faucet {
+  address: string;
+  /** Satoshis paid by a claim. */
+  amount?: number;
+  /** Minutes between the claims of a client or address. */
+  cooldownMinutes?: number;
+  /** Satoshis paid within a day at most, zero if unlimited. */
+  dailyLimit?: number;
+}
+
+/** The funds of a faucet and the limits of this client. */
+export interface FaucetState {
+  /** Satoshis the faucet can spend. */
+  spendable: number;
+  /** Seconds until the cooldown of this client ends. */
+  nextClaimSeconds: number;
+  /** Satoshis left of the daily limit, null if unlimited. */
+  dailyRemaining: number | null;
+  /** Seconds until the daily limit resets, null if unlimited. */
+  dailyResetSeconds: number | null;
+}
+
 export interface BlockchainClient {
   metadata: BlockchainClientMetadata;
   getConfiguration(): Promise<BlockchainClientConfiguration>;
@@ -350,7 +378,7 @@ export interface BlockchainClient {
   /** Txs of the template of the block at height, in block order (less the coinbase). */
   getTemplate(height: number): Promise<TemplateTransaction[]>;
   /** Hashes of the txs of the template of the block at height, in block order. */
-  getTemplateTransactionHashes(height: number): Promise<string[]>;
+  getTemplateTransactionHashes(height: number, signal?: AbortSignal): Promise<string[]>;
   /** Pool identified from the block's coinbase, null when unrecognized. */
   getBlockMiner(hashOrHeight: string): Promise<Miner | null>;
   getRecentMiners(count: number, signal?: AbortSignal): Promise<RecentMiners>;
@@ -366,10 +394,16 @@ export interface BlockchainClient {
     outputIndices: number[],
     known?: TransactionOutputSpend[]
   ): Promise<TransactionOutputSpend[]>;
+  /** Confirmed satoshis of the address, immature included. */
+  getAddressBalance(address: string): Promise<number>;
   getAddressUtxos(address: string, turbo: boolean): Promise<AddressOutputs>;
   /** Every output received by the address, spent or not. */
   getAddressOutputs(address: string, turbo: boolean): Promise<AddressOutputs>;
   getAddressTransactions(address: string, turbo: boolean, cursor?: string): Promise<AddressActivityItem[]>;
+  /** Claim a faucet payment to the address, the id of the paying tx. */
+  claimFaucet?(address: string): Promise<string>;
+  /** The funds of the faucet and the limits of this client. */
+  getFaucetState?(): Promise<FaucetState>;
   /** The outputs of an address (script hash) held by its subscription. */
   holdAddressOutputs?(hash: string, turbo: boolean): AddressOutputsHold;
   subscribeToEvents(handler: BlockchainEventHandler): () => void;

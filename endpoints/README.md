@@ -28,6 +28,7 @@ Integration tests for the client-server interfaces of libbitcoin-server
 | **Stratum local** | TCP/websocket + Cap'n Proto | `test_stratum_sl.py` | 61 |
 | **ZMQ** (bitcoind notifications) | ZMTP 3.1 publisher | `test_zmq.py` | 34 |
 | **Admin** (node state and feeds) | HTTP + JSON/text, websocket | `test_admin.py` | 40 |
+| **Faucet** (native claims) | HTTP + JSON, bitcoind wallet JSON-RPC | `test_faucet.py` | 20 |
 
 Test counts are test functions; parametrized cases run more (about 2,200 in
 all).
@@ -160,6 +161,7 @@ All options have localhost defaults.
 | `--accounting-host`, `--accounting-port` | localhost, 9180 | the `[accounting]` feed |
 | `--stratum-sl-host`, `--stratum-sl-port` | localhost, 3338 | stratum local |
 | `--zmq-host`, `--zmq-port` | localhost, 28332 | the `[zmq]` publisher |
+| `--faucet-wallet` | none | URL of a bitcoind wallet (JSON-RPC, regtest) that is a peer of the server: funds the faucet and confirms its payments |
 | `--tls-services` | none | secure bindings for `test_tls.py`, `<service>@<host>:<port>` comma separated |
 | `--tls-auth-service` | none | a secure binding with `cert_auth`, `<service>@<host>:<port>` |
 | `--tls-ca` | none | certificates (.PEM) the server certificates must verify against (default: unverified) |
@@ -721,9 +723,8 @@ checked against the vectors of the
 Any network serves for all but the blocks, which need regtest. The coinbase is
 either closed or open, so cover both by running against a node of each.
 
-Expected failures, each a difference from the specification: a share before
-registration closes the connection without its `invalid-session` response, and
-job identifiers are of the session, not of the server.
+Expected failure, a difference from the specification: job identifiers are of
+the session, not of the server.
 
 ```ini
 [stratum_sl]
@@ -782,6 +783,49 @@ stratum local.
 pytest test_admin.py --admin-port=8080
 pytest test_admin.py --admin-port=19080 --native-port=19081 \
   --stratum-sl-port=19038
+```
+
+### test_faucet.py — Faucet
+
+With `[wallet] faucet_private_key` configured the native interface pays
+claims from the unspent outputs of the key's address: `POST /v1/faucet` pays
+the address in its body and answers the hash of the payment.
+The tests read the limits from `/v1/configuration` and the funds from
+`/v1/address`, and expect each claim to be paid or refused as they imply, so
+they run against any faucet, and skip without one.
+
+- **State:** `GET /v1/faucet` answers the spendable funds and the limits of
+  the client, as the address and the configuration imply
+- **Invalid claims:** an invalid address and one of another network are 400
+- **Claims:** a payment spends only outputs of the faucet, pays the amount
+  and returns the change; refusals are `faucet_unfunded` (503),
+  `faucet_cooldown` and `faucet_exhausted` (429)
+- **Concurrent claims:** no output is spent by two payments
+- **Sequential claims:** each is paid while the payments before it are
+  unconfirmed, from their change where no other output is left
+
+A cooldown limits the one client the tests are to one paid claim, so the
+concurrent and sequential payments need `faucet_cooldown_minutes = 0`, and
+the cooldown tests a value above it. The limits are held in memory: a claim
+paid by an earlier run counts until the server restarts.
+
+With `--faucet-wallet`, a bitcoind wallet on regtest whose node is a peer of
+the server, the tests also deposit to the faucet and mine: confirmed deposits
+are spendable, a coinbase is immature, an unconfirmed deposit is reported and
+not spent, and each payment is in the tx pool of bitcoind and in its next
+block. Each run then extends the chain by three blocks.
+
+```ini
+[wallet]
+faucet_private_key = cMahea7zqjxrtgAbB7LSGbcQUr1uX1ojuat9jZodMN87JcbXMTcA
+faucet_cooldown_minutes = 0
+faucet_daily_limit = 0
+```
+
+```bash
+pytest test_faucet.py --native-port=8181
+pytest test_faucet.py --native-port=18181 \
+  --faucet-wallet=http://user:password@localhost:18443/wallet/name
 ```
 
 ### test_robustness_*.py — Misbehaving clients
@@ -1094,6 +1138,7 @@ def test_new_endpoint(native_config):
 | `btcd_config` | session | host, port, credential |
 | `electrum_config`, `sparrow_config` | session | host, port, protocol range, timeouts |
 | `stratum_v1_config` | session | `host`, `port`, `worker`, `password`, `timeout` |
+| `faucet_config` | session | `wallet` (the `--faucet-wallet` URL), `timeout` |
 | `robust_env` | session | services, process and limits for the robustness suites |
 | `node_log` | session | the `--log` path |
 

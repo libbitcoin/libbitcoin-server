@@ -62,6 +62,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/channels/channel_accounting.cpp \
     ${srcdir}/../../src/channels/channel_bitcoind.cpp \
     ${srcdir}/../../src/channels/channel_mining.cpp \
+    ${srcdir}/../../src/chasers/chaser_faucet.cpp \
     ${srcdir}/../../src/error/bitcoind_error_t.cpp \
     ${srcdir}/../../src/error/btcd_error_t.cpp \
     ${srcdir}/../../src/error/electrum_error_t.cpp \
@@ -128,6 +129,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/protocols/native/protocol_native_address.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_block.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_configuration.cpp \
+    ${srcdir}/../../src/protocols/native/protocol_native_faucet.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_input.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_output.cpp \
     ${srcdir}/../../src/protocols/native/protocol_native_tx.cpp \
@@ -154,6 +156,7 @@ src_libbitcoin_server_la_SOURCES = \
     ${srcdir}/../../src/utilities/chain.cpp \
     ${srcdir}/../../src/utilities/coinbase.cpp \
     ${srcdir}/../../src/utilities/electrum_version.cpp \
+    ${srcdir}/../../src/utilities/faucet.cpp \
     ${srcdir}/../../src/utilities/merkle.cpp \
     ${srcdir}/../../src/utilities/mining_view.cpp \
     ${srcdir}/../../src/utilities/native_watcher.cpp \
@@ -220,6 +223,13 @@ include_bitcoin_server_channels_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/channels/channel_stratum_v2.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channel_zmq.hpp \
     ${srcdir}/../../include/bitcoin/server/channels/channels.hpp
+
+include_bitcoin_server_chasersdir = \
+    ${includedir}/bitcoin/server/chasers
+
+include_bitcoin_server_chasers_HEADERS = \
+    ${srcdir}/../../include/bitcoin/server/chasers/chaser_faucet.hpp \
+    ${srcdir}/../../include/bitcoin/server/chasers/chasers.hpp
 
 include_bitcoin_server_errordir = \
     ${includedir}/bitcoin/server/error
@@ -364,6 +374,7 @@ include_bitcoin_server_utilities_HEADERS = \
     ${srcdir}/../../include/bitcoin/server/utilities/chain.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/coinbase.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/electrum_version.hpp \
+    ${srcdir}/../../include/bitcoin/server/utilities/faucet.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/merkle.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/mining_view.hpp \
     ${srcdir}/../../include/bitcoin/server/utilities/native_watcher.hpp \
@@ -444,6 +455,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/protocols/native/native_address.cpp \
     ${srcdir}/../../test/protocols/native/native_block.cpp \
     ${srcdir}/../../test/protocols/native/native_configuration.cpp \
+    ${srcdir}/../../test/protocols/native/native_faucet.cpp \
     ${srcdir}/../../test/protocols/native/native_input.cpp \
     ${srcdir}/../../test/protocols/native/native_output.cpp \
     ${srcdir}/../../test/protocols/native/native_setup_fixture.cpp \
@@ -463,6 +475,7 @@ test_libbitcoin_server_test_SOURCES = \
     ${srcdir}/../../test/serializers/bitcoind_json.cpp \
     ${srcdir}/../../test/utilities/coinbase.cpp \
     ${srcdir}/../../test/utilities/electrum_version.cpp \
+    ${srcdir}/../../test/utilities/faucet.cpp \
     ${srcdir}/../../test/utilities/merkle.cpp \
     ${srcdir}/../../test/utilities/mining_view.cpp \
     ${srcdir}/../../test/utilities/native_watcher.cpp \

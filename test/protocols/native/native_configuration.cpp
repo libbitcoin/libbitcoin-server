@@ -69,7 +69,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE_EQUAL(prefix.at("hd_public").as_int64(), 0x0488b21e);
 
     const auto& wallet = object.at("wallet").as_object();
-    BC_REQUIRE_EQUAL(wallet.size(), 3u);
+    BC_REQUIRE_EQUAL(wallet.size(), 8u);
     BC_REQUIRE(wallet.at("donate_address").is_null());
     BC_REQUIRE(wallet.at("donate_name").is_null());
     BC_REQUIRE(wallet.at("donate_message").is_null());
@@ -113,7 +113,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE(!forks.at("bip360").as_bool());
     BC_REQUIRE(!forks.at("bip_csmux").as_bool());
     BC_REQUIRE(!forks.at("bip_panic").as_bool());
-    BC_REQUIRE(!forks.at("bip_hashcover").as_bool());
+    BC_REQUIRE(!forks.at("bip_p521").as_bool());
     BC_REQUIRE(forks.at("retarget").as_bool());
     BC_REQUIRE(forks.at("difficult").as_bool());
     BC_REQUIRE(!forks.at("time_warp_patch").as_bool());

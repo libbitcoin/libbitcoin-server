@@ -160,11 +160,22 @@ BC_FIXTURE_TEST_CASE(stratum_sl__register__timeout__dropped, stratum_sl_authoriz
     BC_REQUIRE(receive().empty());
 }
 
-BC_FIXTURE_TEST_CASE(stratum_sl__share__before_registration__dropped, stratum_sl_ten_block_setup_fixture)
+BC_FIXTURE_TEST_CASE(stratum_sl__share__before_registration__invalid_session_dropped, stratum_sl_ten_block_setup_fixture)
 {
-    BC_REQUIRE(!upgrade());
-    send_message(submit_share{});
-    BC_REQUIRE(receive().empty());
+    submit_share share{};
+    share.share_id = 3;
+    share.job_id = 42;
+    const auto upgraded = upgrade();
+    send_message(share);
+    const auto response = receive_message<share_response>();
+    const auto dropped = receive();
+    BC_REQUIRE(!upgraded);
+    BC_REQUIRE(response);
+    BC_REQUIRE(response->status == share_status::rejected);
+    BC_REQUIRE_EQUAL(response->share_id, 3u);
+    BC_REQUIRE_EQUAL(response->job_id, 42u);
+    BC_REQUIRE_EQUAL(response->reason, "invalid-session");
+    BC_REQUIRE(dropped.empty());
 }
 
 // shares

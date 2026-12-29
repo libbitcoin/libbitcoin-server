@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import { SvgSpinnerIcon } from '@/components/spinner';
 import type { GraphTransaction } from '@/lib/api/transaction-graph';
 import {
@@ -13,6 +22,7 @@ import {
   GRAPH_CARD_HEIGHT as H,
   GRAPH_CARD_WIDTH as W,
   formatGraphFeeRate,
+  graphLabelOffsets,
   graphOutputGroups,
   layoutGraph,
   type GraphEdge,
@@ -26,6 +36,15 @@ export interface GraphNodeView {
 }
 const clampZoom = (value: number) => Math.min(GRAPH_MAX_ZOOM, Math.max(GRAPH_MIN_ZOOM, value));
 const initialCamera = { x: 100, y: 200, zoom: 1, width: 1000, height: 650 };
+const LABEL_GAP = 28;
+const LABEL_WIDTH = 205;
+
+// SVG groups have no native button semantics.
+function activateKey(event: KeyboardEvent<SVGGElement>, activate: () => void) {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  activate();
+}
 
 export function TransactionGraph({
   root,
@@ -87,13 +106,13 @@ export function TransactionGraph({
     const result = layoutGraph(ids, [...edges, ...virtual], selected, amounts, true);
     const selectedPoint = result.get(selected);
     if (selectedPoint) {
-      for (const cluster of clusters.filter(
-        (item) => item.kind === 'competitors' || item.kind === 'other'
-      )) {
-        const column = [...result.entries()].filter(
-          ([id, point]) => !id.startsWith('group:') && point.x === selectedPoint.x
-        );
-        const bottom = Math.max(...column.map(([, point]) => point.y + H), selectedPoint.y + H);
+      let bottom = selectedPoint.y + H;
+      for (const [id, point] of result) {
+        if (!id.startsWith('group:') && point.x === selectedPoint.x)
+          bottom = Math.max(bottom, point.y + H);
+      }
+      for (const cluster of clusters) {
+        if (cluster.kind !== 'competitors' && cluster.kind !== 'other') continue;
         result.set(clusterId(cluster), {
           x: selectedPoint.x,
           y: bottom + 45 + (cluster.kind === 'other' ? H + 45 : 0),
@@ -105,6 +124,7 @@ export function TransactionGraph({
     return result;
   }, [nodes, edges, clusters, selected, amounts]);
   const groups = useMemo(() => graphOutputGroups(edges), [edges]);
+  const offsets = useMemo(() => graphLabelOffsets(groups, amounts), [groups, amounts]);
   const related = useMemo(() => {
     const result = connectedGraph(selected, edges);
     for (const group of groups)
@@ -114,30 +134,27 @@ export function TransactionGraph({
     return result;
   }, [selected, edges, groups]);
   const bounds = useMemo(() => {
-    const values = [...positions.values()];
-    const labels = groups
-      .filter((group) => amounts || group.spenders.length > 1)
-      .flatMap((group) => {
-        const point = positions.get(group.from);
-        if (!point) return [];
-        const siblings = groups.filter(
-          (item) => item.from === group.from && (amounts || item.spenders.length > 1)
-        );
-        const y = point.y + H / 2 + (siblings.indexOf(group) - (siblings.length - 1) / 2) * 64;
-        return [
-          { x: point.x + W + 28, y: y - 25 },
-          { x: point.x + W + 233, y: y + 25 },
-        ];
-      });
-    return {
-      left: Math.min(0, ...values.map((point) => point.x)) - 35,
-      top: Math.min(0, ...values.map((point) => point.y), ...labels.map((point) => point.y)) - 45,
-      right:
-        Math.max(W, ...values.map((point) => point.x + W), ...labels.map((point) => point.x)) + 35,
-      bottom:
-        Math.max(H, ...values.map((point) => point.y + H), ...labels.map((point) => point.y)) + 45,
-    };
-  }, [positions, groups, amounts]);
+    let left = 0;
+    let top = 0;
+    let right = W;
+    let bottom = H;
+    for (const { x, y } of positions.values()) {
+      left = Math.min(left, x);
+      right = Math.max(right, x + W);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y + H);
+    }
+    for (const group of groups) {
+      const offset = offsets.get(group.id);
+      const point = positions.get(group.from);
+      if (offset === undefined || !point) continue;
+      const y = point.y + H / 2 + offset;
+      right = Math.max(right, point.x + W + LABEL_GAP + LABEL_WIDTH);
+      top = Math.min(top, y - 25);
+      bottom = Math.max(bottom, y + 25);
+    }
+    return { left: left - 35, top: top - 45, right: right + 35, bottom: bottom + 45 };
+  }, [positions, groups, offsets]);
   const commit = useCallback((value: GraphViewport, user = true) => {
     if (user) adjusted.current = true;
     current.current = { ...value, zoom: clampZoom(value.zoom) };
@@ -466,20 +483,23 @@ export function TransactionGraph({
             {groups.map((group) => {
               const source = positions.get(group.from);
               if (!source) return null;
-              const siblings = groups.filter(
-                (item) => item.from === group.from && (amounts || item.spenders.length > 1)
-              );
-              const slot = siblings.indexOf(group);
-              const y = source.y + H / 2 + (slot < 0 ? 0 : (slot - (siblings.length - 1) / 2) * 64);
+              const offset = offsets.get(group.id);
+              const y = source.y + H / 2 + (offset ?? 0);
               const competing = group.spenders.length > 1;
-              const labeled = !micro && (amounts || competing);
-              const labelX = source.x + W + 28;
+              const labeled = !micro && offset !== undefined;
+              const labelX = source.x + W + LABEL_GAP;
+              const inspectOutput = () => {
+                onSelectEdge(group.edges[0]);
+              };
               return (
                 <g key={group.id}>
                   {group.edges.map((edge) => {
                     const target = positions.get(edge.to);
                     if (!target) return null;
-                    const fromX = labeled ? labelX + 205 : source.x + W;
+                    const inspect = () => {
+                      onSelectEdge(edge);
+                    };
+                    const fromX = labeled ? labelX + LABEL_WIDTH : source.x + W;
                     const toY = target.y + H / 2;
                     const path = `M ${String(fromX)} ${String(labeled ? y : source.y + H / 2)} C ${String(fromX + 70)} ${String(y)}, ${String(target.x - 70)} ${String(toY)}, ${String(target.x)} ${String(toY)}`;
                     return (
@@ -487,17 +507,12 @@ export function TransactionGraph({
                         key={edge.id}
                         role="button"
                         tabIndex={0}
+                        onClick={inspect}
+                        onKeyDown={(event) => {
+                          activateKey(event, inspect);
+                        }}
                         className={`graph-edge ${selectedEdge === edge.id ? 'graph-edge-selected' : ''} ${related.has(edge.from) && related.has(edge.to) ? '' : 'graph-muted'}`}
                         aria-label={`Inspect output ${String(edge.output)} of ${formatHash(edge.from, 4)} to input ${String(edge.input)} of ${formatHash(edge.to, 4)}`}
-                        onClick={() => {
-                          onSelectEdge(edge);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            onSelectEdge(edge);
-                          }
-                        }}
                       >
                         <title>{`Output ${String(edge.output)} → input ${String(edge.input)} · Spent output: ${edge.value === undefined ? 'unavailable' : formatSats(edge.value)}`}</title>
                         <path
@@ -519,17 +534,12 @@ export function TransactionGraph({
                     <g
                       role="button"
                       tabIndex={0}
+                      onClick={inspectOutput}
+                      onKeyDown={(event) => {
+                        activateKey(event, inspectOutput);
+                      }}
                       className={`graph-output graph-edge ${competing ? 'graph-competing' : ''}`}
                       aria-label={`Inspect ${competing ? 'competing spends for' : 'spent'} output ${String(group.output)} of ${group.from}`}
-                      onClick={() => {
-                        onSelectEdge(group.edges[0]);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          event.preventDefault();
-                          onSelectEdge(group.edges[0]);
-                        }
-                      }}
                     >
                       <path
                         className="graph-edge-line"
@@ -540,7 +550,7 @@ export function TransactionGraph({
                         className="graph-output-card"
                         x={labelX}
                         y={y - 25}
-                        width="205"
+                        width={LABEL_WIDTH}
                         height="50"
                         rx="8"
                       />
@@ -576,6 +586,10 @@ export function TransactionGraph({
               const anchor = positions.get(selected);
               if (!point || !anchor) return null;
               const parents = cluster.kind === 'parents';
+              const expand = () => {
+                adjusted.current = true;
+                onExpand(cluster);
+              };
               return (
                 <g key={cluster.key}>
                   {(cluster.kind === 'parents' || cluster.kind === 'spenders') && (
@@ -587,22 +601,15 @@ export function TransactionGraph({
                   <g
                     role="button"
                     tabIndex={0}
+                    onClick={expand}
+                    onKeyDown={(event) => {
+                      activateKey(event, expand);
+                    }}
                     className="graph-node graph-cluster"
                     transform={`translate(${String(point.x)} ${String(point.y)})`}
                     aria-label={`Show more ${cluster.label.toLowerCase()}, ${String(cluster.ids.length - cluster.shown)} collapsed`}
-                    onClick={() => {
-                      adjusted.current = true;
-                      onExpand(cluster);
-                    }}
                     onFocus={() => {
                       focus(clusterId(cluster));
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter' || event.key === ' ') {
-                        event.preventDefault();
-                        adjusted.current = true;
-                        onExpand(cluster);
-                      }
                     }}
                   >
                     <rect className="graph-card" width={W} height={H} rx="12" />
@@ -623,26 +630,24 @@ export function TransactionGraph({
               const point = positions.get(node.txid);
               if (!point) return null;
               const status = node.data?.status ?? (node.error ? 'unavailable' : 'loading');
+              const select = () => {
+                onSelect(node.txid);
+              };
               return (
                 <g
                   key={node.txid}
                   transform={`translate(${String(point.x)} ${String(point.y)})`}
                   role="button"
                   tabIndex={0}
+                  onClick={select}
+                  onKeyDown={(event) => {
+                    activateKey(event, select);
+                  }}
                   className={`graph-node graph-${status} ${selected === node.txid ? 'graph-node-selected' : ''} ${related.has(node.txid) ? '' : 'graph-muted'}`}
                   aria-pressed={selected === node.txid}
                   aria-label={`Select transaction ${node.txid}, ${status}`}
-                  onClick={() => {
-                    onSelect(node.txid);
-                  }}
                   onFocus={() => {
                     focus(node.txid);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onSelect(node.txid);
-                    }
                   }}
                 >
                   <title>{`${node.txid} · ${status}${node.error && node.data ? ' · stale' : ''}${node.failure ? ` · ${node.failure}` : ''}`}</title>

@@ -1,0 +1,337 @@
+###############################################################################
+#  Copyright (c) 2014-2026 libbitcoin-server developers (see COPYING).
+#
+#         GENERATED SOURCE CODE, DO NOT EDIT EXCEPT EXPERIMENTALLY
+#
+###############################################################################
+
+name: MacOS pkgbuild
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: >
+          Name (or pattern) of the artifact(s) containing the binaries to package.
+        type: string
+        required: true
+
+      exact-name:
+        description: >
+          If true, artifact-name is an exact artifact name.
+          If false, artifact-name is treated as a pattern; each matching
+          artifact is downloaded into its own subdirectory (no merge).
+        type: boolean
+        required: false
+        default: true
+
+      output-name:
+        description: >
+          Name of the artifact that will contain all generated .pkg files.
+        type: string
+        required: true
+
+      retention-days:
+        description: >
+          Artifact retention days. Empty → vars.ARTIFACT_RETENTION or 1.
+        type: string
+        required: false
+        default: ''
+
+      version:
+        description: >
+          Package version passed to pkgbuild --version (not used in the filename).
+        type: string
+        required: true
+
+      stem-prefix:
+        description: >
+          Prefix of the package stem before {arch}-{slug}.
+          Example: "bs-macos" matches stems of the form bs-macos-{arch}-{slug}.
+          Leave empty to disable parsing (identifier uses the full stem).
+        type: string
+        required: false
+        default: ''
+
+      identifier-prefix:
+        description: >
+          Base reverse-DNS identifier (arch/slug or full stem are appended).
+        type: string
+        required: true
+
+      binary-name:
+        description: >
+          Name under which each binary is installed inside its package.
+        type: string
+        required: true
+
+      install-dir:
+        description: >
+          Directory (relative to install-location) where the binary is placed.
+        type: string
+        required: false
+        default: 'usr/local/bin'
+
+      install-location:
+        description: >
+          Root install location passed to pkgbuild.
+        type: string
+        required: false
+        default: '/'
+
+      runner:
+        description: >
+          Runner label (must support pkgbuild).
+        type: string
+        required: false
+        default: 'macos-latest'
+
+      use-macos:
+        description: Whether to use macOS-specific behavior in those workflows.
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Package (pkgbuild)
+
+    runs-on: ${{ inputs.runner }}
+
+    steps:
+      - name: Resolve macospkg archive for runner OS/arch
+        if: ${{ !inputs.use-macos }}
+        id: tool
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Fixed release: v0.8.0 @ e2a4b9f794dd3a3bb3b40c3fcb44c62c3b2f66d6
+          VERSION=0.8.0
+          TAG_COMMIT=e2a4b9f794dd3a3bb3b40c3fcb44c62c3b2f66d6
+
+          OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          ARCH="$(uname -m)"
+          case "${ARCH}" in
+            x86_64|amd64) ARCH=amd64 ;;
+            aarch64|arm64) ARCH=arm64 ;;
+            *)
+              echo "Unsupported arch: ${ARCH}"
+              exit 1
+              ;;
+          esac
+
+          case "${OS}" in
+            linux)
+              PLATFORM="linux_${ARCH}"
+              ARCHIVE="macospkg_${VERSION}_${PLATFORM}.tar.gz"
+              ;;
+            darwin)
+              # Defensive: runner label did not start with macos, but host is Darwin
+              PLATFORM="darwin_${ARCH}"
+              ARCHIVE="macospkg_${VERSION}_${PLATFORM}.tar.gz"
+              ;;
+            *)
+              echo "Unsupported OS: ${OS} (expected linux or darwin for macospkg path)"
+              exit 1
+              ;;
+          esac
+
+          # Asset SHA-256 digests from macospkg_0.8.0_checksums.txt
+          # https://github.com/deploymenttheory/go-macos-pkg/releases/tag/v0.8.0
+          case "${ARCHIVE}" in
+            macospkg_0.8.0_linux_amd64.tar.gz)
+              EXPECTED_SHA256=5910a317829235e3bf960fd1d0b48f56f489047d8e558b9aceef501da180d6ad
+              ;;
+            macospkg_0.8.0_linux_arm64.tar.gz)
+              EXPECTED_SHA256=88f5947516eb5cec2056dfc851f8c8d2eb37f6037ab0d715523c274ce0350219
+              ;;
+            macospkg_0.8.0_darwin_amd64.tar.gz)
+              EXPECTED_SHA256=8454b4e8a1dcc704280c2ed6b9d84f73ede6c60f04f668fbb23beb0a2710bb1e
+              ;;
+            macospkg_0.8.0_darwin_arm64.tar.gz)
+              EXPECTED_SHA256=35b4be208ebb17546f8ff7b3508e3b192f1894e73335dfb9a125e04af17f6312
+              ;;
+            *)
+              echo "No pinned SHA-256 for ${ARCHIVE}"
+              exit 1
+              ;;
+          esac
+
+          URL="https://github.com/deploymenttheory/go-macos-pkg/releases/download/v${VERSION}/${ARCHIVE}"
+          echo "archive=${ARCHIVE}" >> "$GITHUB_OUTPUT"
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "expected_sha256=${EXPECTED_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "Using ${ARCHIVE} (tag v${VERSION} @ ${TAG_COMMIT}, sha256 ${EXPECTED_SHA256})"
+
+      - name: Install macospkg (SHA-pinned)
+        if: ${{ !inputs.use-macos }}
+        shell: bash
+        env:
+          URL: ${{ steps.tool.outputs.url }}
+          ARCHIVE: ${{ steps.tool.outputs.archive }}
+          EXPECTED_SHA256: ${{ steps.tool.outputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+
+          curl -fsSL -o "${ARCHIVE}" "${URL}"
+
+          ACTUAL="$(sha256sum "${ARCHIVE}" | awk '{print $1}')"
+          if [[ "${ACTUAL}" != "${EXPECTED_SHA256}" ]]; then
+            echo "SHA-256 mismatch for ${ARCHIVE}"
+            echo "  expected: ${EXPECTED_SHA256}"
+            echo "  actual:   ${ACTUAL}"
+            exit 1
+          fi
+          echo "Checksum OK"
+
+          tar -xzf "${ARCHIVE}"
+          BIN="$(find . -maxdepth 2 -type f -name macospkg | head -n1)"
+          if [[ -z "${BIN}" ]]; then
+            echo "macospkg binary not found in archive"
+            tar -tzf "${ARCHIVE}" || true
+            exit 1
+          fi
+          chmod 0755 "${BIN}"
+          sudo install -m 0755 "${BIN}" /usr/local/bin/macospkg
+          command -v macospkg
+          macospkg --help >/dev/null
+
+      - name: Retrieve artifact(s)
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ inputs.exact-name && inputs.artifact-name || '' }}
+          pattern: ${{ inputs.exact-name && '' || inputs.artifact-name }}
+          path: binaries
+
+      - name: Build package
+        shell: bash
+        env:
+          STEM_PREFIX: ${{ inputs.stem-prefix }}
+          VERSION: ${{ inputs.version }}
+          IDENTIFIER_PREFIX: ${{ inputs.identifier-prefix }}
+          BINARY_NAME: ${{ inputs.binary-name }}
+          INSTALL_DIR: ${{ inputs.install-dir }}
+          INSTALL_LOCATION: ${{ inputs.install-location }}
+          USE_MACOSPKG: ${{ !inputs.use-macos && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p packages
+          found=0
+
+          while IFS= read -r -d '' BINARY; do
+            if ! file "${BINARY}" | grep -q 'Mach-O'; then
+              continue
+            fi
+            found=1
+
+            REL="${BINARY#binaries/}"
+            PARENT=$(dirname "${REL}")
+            BASE=$(basename "${BINARY}")
+
+            # ---------------------------------------------------------------
+            # Package stem
+            #   Pattern download → parent directory is the artifact name
+            #                      (bs-macos-arm64-sha3) → use it directly.
+            #   Exact-name / flat → fall back to the binary basename.
+            # ---------------------------------------------------------------
+            if [[ "${PARENT}" != "." ]]; then
+              PKG_STEM="${PARENT}"
+            else
+              PKG_STEM="${BASE}"
+            fi
+
+            # ---------------------------------------------------------------
+            # Architecture + optional slug
+            # When stem-prefix is set, parse {prefix}-{arch}-{slug}.
+            # Otherwise fall back to file(1) and use the full stem as the
+            # identifier suffix.  Always normalize x86_64 → x64.
+            # ---------------------------------------------------------------
+            ARCH=""
+            SLUG=""
+            ID_SUFFIX="${PKG_STEM}"
+
+            if [[ -n "${STEM_PREFIX}" ]]; then
+              # Escape the prefix for safe use in a regex, then match
+              # {prefix}-{arch} or {prefix}-{arch}-{slug}
+              ESCAPED_PREFIX=$(printf '%s\n' "${STEM_PREFIX}" | sed -e 's/[][(){}.^$*+?|\\]/\\&/g')
+              if [[ "${PKG_STEM}" =~ ^${ESCAPED_PREFIX}-([^-]+)(-(.+))?$ ]]; then
+                ARCH="${BASH_REMATCH[1]}"
+                SLUG="${BASH_REMATCH[3]:-}"
+                if [[ -n "${SLUG}" ]]; then
+                  ID_SUFFIX="${ARCH}.${SLUG}"
+                else
+                  ID_SUFFIX="${ARCH}"
+                fi
+              fi
+            fi
+
+            # If parsing did not yield an arch, detect from the binary
+            if [[ -z "${ARCH}" ]]; then
+              if file "${BINARY}" | grep -q 'arm64'; then
+                ARCH=arm64
+              elif file "${BINARY}" | grep -q 'x86_64'; then
+                ARCH=x64
+              else
+                ARCH=unknown
+              fi
+            fi
+
+            echo "Packaging ${REL} → ${PKG_STEM}.pkg  (identifier …${ID_SUFFIX})"
+            echo "Backend: $([[ "${USE_MACOSPKG}" == "true" ]] && echo macospkg || echo pkgbuild)"
+
+            ROOT="$(mktemp -d)"
+            trap 'rm -rf "${ROOT}"' EXIT
+
+            mkdir -p "${ROOT}/${INSTALL_DIR}"
+            install -m 0755 "${BINARY}" \
+              "${ROOT}/${INSTALL_DIR}/${BINARY_NAME}"
+
+            # Filename is exactly the stem + .pkg  (no version in the name)
+            PKG="packages/${PKG_STEM}.pkg"
+
+            if [[ "${USE_MACOSPKG}" == "true" ]]; then
+              macospkg build "${ROOT}" "${PKG}" \
+                --identifier "${IDENTIFIER_PREFIX}.${ID_SUFFIX}" \
+                --version "${VERSION}" \
+                --install-location "${INSTALL_LOCATION}" \
+                --ownership recommended
+              macospkg list "${PKG}" || true
+              macospkg info "${PKG}" || true
+            else
+              pkgbuild \
+                --root "${ROOT}" \
+                --identifier "${IDENTIFIER_PREFIX}.${ID_SUFFIX}" \
+                --version "${VERSION}" \
+                --install-location "${INSTALL_LOCATION}" \
+                --ownership recommended \
+                "${PKG}"
+
+              pkgutil --payload-files "${PKG}" || true
+            fi
+
+            rm -rf "${ROOT}"
+            trap - EXIT
+
+          done < <(find binaries -type f -print0)
+
+          if [ "${found}" -eq 0 ]; then
+            echo "No Mach-O binaries found under binaries/"
+            ls -laR binaries/ || true
+            exit 1
+          fi
+
+          echo "Generated packages:"
+          ls -lah packages/
+
+      - name: Upload packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.output-name }}
+          path: packages/*
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days != '' && inputs.retention-days || vars.ARTIFACT_RETENTION || '1' }}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useMemo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { HashrateSample } from '@/lib/mining/miner';
 import { formatHashrate } from '@/lib/mining/format';
 
@@ -51,29 +51,32 @@ export function HashrateChart({
     };
   }, []);
 
-  const end = history.at(-1)?.time ?? 0;
-  const start = end - span * 1000;
-  const shown = history.filter((sample) => sample.time >= start);
-  const peak = Math.max(0, ...shown.map((sample) => sample.rate));
-  const unit = peak > 0 ? step(peak) : 1;
-  const top = Math.max(unit, Math.ceil((peak * 1.05) / unit) * unit);
-  const plot = Math.max(0, width - LEFT - RIGHT);
-  const x = (time: number) => LEFT + ((time - start) / (span * 1000)) * plot;
-  const y = (rate: number) => TOP + (1 - rate / top) * (HEIGHT - TOP - BOTTOM);
-  const base = y(0);
-  const points = shown.map((sample) => `${x(sample.time).toFixed(1)},${y(sample.rate).toFixed(1)}`);
-  const line = points.length > 1 ? `M${points.join('L')}` : '';
-  const area =
-    points.length > 1
-      ? `${line}L${x(shown[shown.length - 1].time).toFixed(1)},${base.toFixed(1)}L${x(shown[0].time).toFixed(1)},${base.toFixed(1)}Z`
-      : '';
-  const grid = Array.from({ length: Math.round(top / unit) + 1 }, (_, index) => index * unit);
-  // Narrow charts label fewer times.
-  const every = span <= 300 ? 60 : 300;
-  const ticks =
-    plot < 420
-      ? [span, span / 2, 0]
-      : Array.from({ length: Math.floor(span / every) + 1 }, (_, index) => span - index * every);
+  const { shown, peak, line, area, plot, start, end, x, y, base, grid, ticks } = useMemo(() => {
+    const end = history.at(-1)?.time ?? 0;
+    const start = end - span * 1000;
+    const shown = history.filter((sample) => sample.time >= start);
+    const peak = shown.reduce((max, sample) => Math.max(max, sample.rate), 0);
+    const unit = peak > 0 ? step(peak) : 1;
+    const top = Math.max(unit, Math.ceil((peak * 1.05) / unit) * unit);
+    const plot = Math.max(0, width - LEFT - RIGHT);
+    const x = (time: number) => LEFT + ((time - start) / (span * 1000)) * plot;
+    const y = (rate: number) => TOP + (1 - rate / top) * (HEIGHT - TOP - BOTTOM);
+    const base = y(0);
+    const points = shown.map((sample) => `${x(sample.time).toFixed(1)},${y(sample.rate).toFixed(1)}`);
+    const line = points.length > 1 ? `M${points.join('L')}` : '';
+    const area =
+      points.length > 1
+        ? `${line}L${x(shown[shown.length - 1].time).toFixed(1)},${base.toFixed(1)}L${x(shown[0].time).toFixed(1)},${base.toFixed(1)}Z`
+        : '';
+    const grid = Array.from({ length: Math.round(top / unit) + 1 }, (_, index) => index * unit);
+    // Narrow charts label fewer times.
+    const every = span <= 300 ? 60 : 300;
+    const ticks =
+      plot < 420
+        ? [span, span / 2, 0]
+        : Array.from({ length: Math.floor(span / every) + 1 }, (_, index) => span - index * every);
+    return { shown, peak, line, area, plot, start, end, x, y, base, grid, ticks };
+  }, [history, span, width]);
   const hovered = hover === null ? undefined : shown.at(hover);
 
   const onMove = (event: PointerEvent<SVGSVGElement>) => {

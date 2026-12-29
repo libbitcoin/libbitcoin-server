@@ -401,7 +401,7 @@ BC_AUTO_TEST_CASE(parser__parse__balance_unknown__false)
 
 BC_AUTO_TEST_CASE(parser__parse__pool_section__database_and_node_configured)
 {
-    const auto config = write_config("[pool]\ncutoff_rate = 0.00001\nmaximum_outcomes = 8\nbytes_per_sigop = 10\ncompactor_ratio = 20\nminimum_fee_rate = 0.00002\n[mine]\nmaximum_chunk_depth = 5\n");
+    const auto config = write_config("[pool]\ncutoff_rate = 0.00001\nmaximum_outcomes = 8\nbytes_per_sigop = 10\ncompactor_ratio = 20\nminimum_fee_rate = 0.00002\n");
     const char* argv[]{ "bs", "-n", "regtest", "-c", config.c_str() };
     std::ostringstream error{};
     server::parser instance{ selection::mainnet, pages, pages };
@@ -409,7 +409,6 @@ BC_AUTO_TEST_CASE(parser__parse__pool_section__database_and_node_configured)
     BC_REQUIRE_EQUAL(instance.configured.database.cutoff_rate, 0.00001);
     BC_REQUIRE_EQUAL(instance.configured.database.maximum_outcomes, 8u);
     BC_REQUIRE_EQUAL(instance.configured.database.bytes_per_sigop, 10u);
-    BC_REQUIRE_EQUAL(instance.configured.database.maximum_chunk_depth, 5u);
     BC_REQUIRE_EQUAL(instance.configured.database.compactor_ratio, 20u);
     BC_REQUIRE_EQUAL(instance.configured.node.pool.minimum_fee_rate, 0.00002);
 }

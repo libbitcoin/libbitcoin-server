@@ -1,6 +1,7 @@
 import { ErrorLine, ErrorPanel } from '@/components/error-notice';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { RollupCard } from '@/components/rollup-card';
+import { ConfirmationAnalyzer } from '@/components/confirmation-analyzer';
 import { CopyButton } from '@/components/copy-button';
 import { copyTextToClipboard } from '@/lib/utils/clipboard';
 import { StatusPill } from '@/components/status-pill';
@@ -21,6 +22,7 @@ import {
   useTransactionOutputSpends,
 } from '@/lib/hooks/useBlockchainData';
 import { errorStatus } from '@/lib/api/errors';
+import { transactionWithHeader } from '@/lib/confirmation';
 import { RelativeTime } from '@/components/relative-time';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
 import { scriptHashFromAddress } from '@/lib/api/providers/libbitcoin-mapper';
@@ -65,20 +67,22 @@ export function TransactionPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { network, params: networkParams } = useNetwork();
-  const { data: latestBlocks } = useLatestBlocks(1);
+  const { data: latestBlocks, isFetching: loadingTip, refetch: refetchTip } = useLatestBlocks(1);
   const {
     data: headerTx,
+    isFetching: updatingHeader,
     isLoading: headerLoading,
     isError: headerIsError,
     error: headerError,
   } = useTransactionHeader(identifier);
   const {
     data: detailTx,
+    isFetching: updatingDetails,
     isLoading: detailLoading,
     isError: detailIsError,
     error: detailError,
   } = useTransaction(identifier);
-  const tx = detailTx ?? headerTx;
+  const tx = useMemo(() => transactionWithHeader(detailTx, headerTx), [detailTx, headerTx]);
   const nominalOnly = tx?.size === undefined && tx?.nominal !== undefined;
   const size = tx?.size ?? tx?.nominal;
   const pruned = detailIsError && errorStatus(detailError) === 404;
@@ -190,7 +194,8 @@ export function TransactionPage() {
   ) : (
     '—'
   );
-  const latestHeight = latestBlocks?.find((block) => !block.weak)?.height;
+  const tip = latestBlocks?.find((block) => !block.weak);
+  const latestHeight = tip?.height;
   const blockHeight = feed.removed ? null : feed.output ? feed.output.height : tx?.blockHeight;
   const blockHash = blockHeight === tx?.blockHeight ? tx?.blockHash : undefined;
   const confirmations =
@@ -292,6 +297,20 @@ export function TransactionPage() {
           <InfoItem label="Miner" value={<MinerValue coinbase={tx} />} />
         )}
       </RollupCard>
+
+      {!targetKind && tx?.status === 'unconfirmed' &&
+        !tx.coinbase && !tx.inputs[0]?.isCoinbase && (
+          <RollupCard title="Confirmation analyzer">
+            <ConfirmationAnalyzer
+              tx={tx}
+              inputs={inputs}
+              loadingInputs={detailLoading || prunedInputsLoading}
+              updating={loadingTip || updatingHeader || updatingDetails}
+              tip={tip}
+              onRetryTip={() => void refetchTip()}
+            />
+          </RollupCard>
+        )}
 
       {tx && targetKind && !targetAvailable && (
         <ErrorLine>

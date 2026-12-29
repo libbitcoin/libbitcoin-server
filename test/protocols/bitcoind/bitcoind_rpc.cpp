@@ -4237,6 +4237,21 @@ BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__range_too_large__invalid_parame
     BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)#8nhtvxel\", [0, 1000000]]"), -8));
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__private_end_hardened__invalid_parameter)
+{
+    BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"pkh(xprv9uHRZZhk6KAJC1avXpDAp4MDc3sQKNxDiPvvkX8Br5ngLNv1TxvUxt4cV1rGL5hj6KCesnDYUhd7oWgT11eZG7XnxHrnYeSvkzY7d2bhkJ7/1/*)\", [2147483648, 2147483648]]"), -8));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__public_end_hardened__invalid_parameter)
+{
+    BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"pkh(xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/1/*)\", [2147483648, 2147483648]]"), -8));
+}
+
+BC_AUTO_TEST_CASE(bitcoind_rpc__deriveaddresses__private_end_maximum__invalid_parameter)
+{
+    BC_REQUIRE(has_code(rpc("deriveaddresses", "[\"pkh(xprv9uHRZZhk6KAJC1avXpDAp4MDc3sQKNxDiPvvkX8Br5ngLNv1TxvUxt4cV1rGL5hj6KCesnDYUhd7oWgT11eZG7XnxHrnYeSvkzY7d2bhkJ7/1/*)\", [4294967295, 4294967295]]"), -8));
+}
+
 // network
 
 BC_AUTO_TEST_CASE(bitcoind_rpc__addnode__onetry__null)

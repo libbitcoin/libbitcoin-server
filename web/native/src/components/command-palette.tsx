@@ -131,13 +131,13 @@ function labelForRecent(item: RecentItem) {
   return `${prefix} ${formatHash(item.id, 12)}`;
 }
 
-function matchQuery(query: string, item: Pick<PaletteItem, 'label' | 'detail' | 'keywords'>) {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const haystacks = [item.label, item.detail ?? '', ...(item.keywords ?? [])].map((value) =>
-    value.toLowerCase()
+function matching(items: PaletteItem[], query: string) {
+  const text = query.trim().toLowerCase();
+  if (!text) return items;
+  const includes = (value: string) => value.toLowerCase().includes(text);
+  return items.filter(({ label, detail, keywords }) =>
+    includes(label) || (detail && includes(detail)) || keywords?.some((word) => includes(word))
   );
-  return haystacks.some((value) => value.includes(q));
 }
 
 function getCurrentIdentifier(pathname: string) {
@@ -282,13 +282,131 @@ export function CommandPalette() {
 
   if (!isOpen) return null;
 
-  const classification = classifySearchQuery(query);
+  const inputMode = getInputMode(query);
+  const command = inputMode === 'command';
+  const prefix = command ? 'cmd.' : '';
+
+  const go = (path: () => string) => () => {
+    dismissPalette();
+    void navigate(path());
+  };
+
+  const recentAction = (item: RecentItem): PaletteItem => ({
+    id: `recent.${item.kind}.${item.path}`,
+    section: 'Recently Viewed',
+    label: labelForRecent(item),
+    keywords: [item.kind, item.id],
+    onSelect: go(() => item.path),
+  });
+
+  const clearRecentsAction: PaletteItem = {
+    id: 'recent.clear',
+    section: 'History',
+    label: 'Clear recently viewed',
+    keywords: ['recent', 'history', 'clear'],
+    onSelect: () => {
+      setRecents([]);
+      try {
+        storage?.removeItem(RECENTS_STORAGE_KEY);
+      } catch {
+        // Storage may be unavailable.
+      }
+    },
+  };
+
+  function navigationActions(): PaletteItem[] {
+    return [
+      {
+        id: `${prefix}nav.investigations`,
+        section: 'Navigation',
+        label: 'Open saved investigations',
+        keywords: ['investigations', 'saved', 'bookmarks', 'notes'],
+        onSelect: go(investigationsPath),
+      },
+      {
+        id: `${prefix}nav.dashboard`,
+        section: 'Navigation',
+        label: 'Go to Dashboard',
+        keywords: ['dashboard', 'home'],
+        onSelect: go(dashboardPath),
+      },
+      {
+        id: `${prefix}nav.blocks`,
+        section: 'Navigation',
+        label: 'Go to Blocks',
+        keywords: ['blocks', 'block list'],
+        onSelect: go(blocksPath),
+      },
+      {
+        id: `${prefix}nav.latestBlock`,
+        section: 'Navigation',
+        label: 'Go to Latest Block',
+        keywords: ['latest', 'top'],
+        onSelect: go(topPath),
+      },
+    ];
+  }
+
+  function clipboardActions(): PaletteItem[] {
+    const actions: PaletteItem[] = [
+      {
+        id: `${prefix}copy.url`,
+        section: 'Clipboard',
+        label: 'Copy current URL',
+        keywords: command ? ['copy', 'url', 'link'] : ['copy', 'url', 'link', 'share'],
+        onSelect: async () => {
+          const url = (globalThis as { window?: Window }).window?.location.href;
+          if (!url) return;
+          const ok = await copyTextToClipboard(url);
+          showStatus(ok ? 'Copied URL to clipboard' : 'Failed to copy URL');
+        },
+      },
+    ];
+    if (currentIdentifier?.id) {
+      const { id, label, kind } = currentIdentifier;
+      actions.push({
+        id: `${prefix}copy.identifier`,
+        section: 'Clipboard',
+        label: `Copy ${label}`,
+        detail: id,
+        keywords: ['copy', kind, label.toLowerCase()],
+        onSelect: async () => {
+          const ok = await copyTextToClipboard(id);
+          showStatus(ok ? `Copied ${label}` : `Failed to copy ${label}`);
+        },
+      });
+    } else if (command) {
+      actions.push({
+        id: 'cmd.copy.identifier.unavailable',
+        section: 'Clipboard',
+        label: 'Copy identifier (unavailable on this page)',
+        keywords: ['copy', 'id', 'identifier'],
+        onSelect: () => {
+          showStatus('No identifier on this page');
+        },
+      });
+    }
+    const { endpoint } = serverInfo;
+    if (endpoint) {
+      actions.push({
+        id: `${prefix}copy.endpoint`,
+        section: 'Clipboard',
+        label: 'Copy server endpoint',
+        detail: endpoint,
+        keywords: command ? ['copy', 'endpoint', 'api'] : ['copy', 'endpoint', 'api', 'server', 'url'],
+        onSelect: async () => {
+          const ok = await copyTextToClipboard(endpoint);
+          showStatus(ok ? 'Copied endpoint' : 'Failed to copy endpoint');
+        },
+      });
+    }
+    return actions;
+  }
 
   const items: PaletteItem[] = (() => {
-    const inputMode = getInputMode(query);
     const trimmedStart = query.trimStart();
 
-    if (inputMode === 'command') {
+    if (command) {
       const raw = trimmedStart.slice(1);
       const tokens = tokenize(raw);
       const commandToken = (tokens[0] ?? '').toLowerCase();
@@ -338,15 +456,10 @@ export function CommandPalette() {
         return commandSuggestions;
       }
 
-      const knownCommands = new Set(['turbo', 'copy', 'nav']);
-      if (!knownCommands.has(commandToken)) {
-        const matches = commandSuggestions.filter((item) =>
-          matchQuery(commandToken, {
-            label: item.label,
-            detail: item.detail,
-            keywords: item.keywords,
-          })
-        );
+      if (commandToken === 'copy') return matching(clipboardActions(), argsText);
+      if (commandToken === 'nav') return matching(navigationActions(), argsText);
+      if (commandToken !== 'turbo') {
+        const matches = matching(commandSuggestions, commandToken);
         return matches.length > 0
           ? matches
           : [
@@ -362,176 +475,56 @@ export function CommandPalette() {
             ];
       }
 
-      if (commandToken === 'turbo') {
-        if (!configuration?.turbo) {
-          const reason = configuration
-            ? 'Turbo is disabled by the server'
-            : 'Server configuration unavailable';
-          return [
-            {
-              id: 'cmd.turbo.disabled',
-              section: 'Server',
-              label: reason,
-              onSelect: () => {
-                showStatus(reason);
-              },
-            },
-          ];
-        }
-
-        const normalized = argsText.toLowerCase();
-        const options: PaletteItem[] = [
+      if (!configuration?.turbo) {
+        const reason = configuration
+          ? 'Turbo is disabled by the server'
+          : 'Server configuration unavailable';
+        return [
           {
-            id: 'cmd.turbo.on',
+            id: 'cmd.turbo.disabled',
             section: 'Server',
-            label: `Turbo on${turbo ? ' (current)' : ''}`,
-            keywords: ['turbo', 'on'],
+            label: reason,
             onSelect: () => {
-              dismissPalette();
-              setTurbo(true);
-            },
-          },
-          {
-            id: 'cmd.turbo.off',
-            section: 'Server',
-            label: `Turbo off${turbo ? '' : ' (current)'}`,
-            keywords: ['turbo', 'off'],
-            onSelect: () => {
-              dismissPalette();
-              setTurbo(false);
-            },
-          },
-          {
-            id: 'cmd.turbo.toggle',
-            section: 'Server',
-            label: `Turbo toggle (${turbo ? 'on' : 'off'})`,
-            keywords: ['turbo', 'toggle'],
-            onSelect: () => {
-              dismissPalette();
-              setTurbo(!turbo);
+              showStatus(reason);
             },
           },
         ];
-
-        return normalized ? options.filter((item) => matchQuery(normalized, item)) : options;
       }
 
-      if (commandToken === 'copy') {
-        const normalized = argsText.toLowerCase();
-        const clipboardActions: PaletteItem[] = [
-          {
-            id: 'cmd.copy.url',
-            section: 'Clipboard',
-            label: 'Copy current URL',
-            keywords: ['copy', 'url', 'link'],
-            onSelect: async () => {
-              const window_ = (globalThis as unknown as { window?: Window }).window;
-              const url = window_?.location.href;
-              if (!url) return;
-              const ok = await copyTextToClipboard(url);
-              showStatus(ok ? 'Copied URL to clipboard' : 'Failed to copy URL');
-            },
+      const options: PaletteItem[] = [
+        {
+          id: 'cmd.turbo.on',
+          section: 'Server',
+          label: `Turbo on${turbo ? ' (current)' : ''}`,
+          keywords: ['turbo', 'on'],
+          onSelect: () => {
+            dismissPalette();
+            setTurbo(true);
           },
-          ...(currentIdentifier?.id
-            ? [
-                {
-                  id: 'cmd.copy.identifier',
-                  section: 'Clipboard',
-                  label: `Copy ${currentIdentifier.label}`,
-                  detail: currentIdentifier.id,
-                  keywords: ['copy', currentIdentifier.kind, currentIdentifier.label.toLowerCase()],
-                  onSelect: async () => {
-                    const ok = await copyTextToClipboard(currentIdentifier.id);
-                    showStatus(
-                      ok
-                        ? `Copied ${currentIdentifier.label}`
-                        : `Failed to copy ${currentIdentifier.label}`
-                    );
-                  },
-                } satisfies PaletteItem,
-              ]
-            : [
-                {
-                  id: 'cmd.copy.identifier.unavailable',
-                  section: 'Clipboard',
-                  label: 'Copy identifier (unavailable on this page)',
-                  keywords: ['copy', 'id', 'identifier'],
-                  onSelect: () => {
-                    showStatus('No identifier on this page');
-                  },
-                },
-              ]),
-          ...(serverInfo.endpoint
-            ? [
-                {
-                  id: 'cmd.copy.endpoint',
-                  section: 'Clipboard',
-                  label: 'Copy server endpoint',
-                  detail: serverInfo.endpoint,
-                  keywords: ['copy', 'endpoint', 'api'],
-                  onSelect: async () => {
-                    const ok = await copyTextToClipboard(serverInfo.endpoint ?? '');
-                    showStatus(ok ? 'Copied endpoint' : 'Failed to copy endpoint');
-                  },
-                } satisfies PaletteItem,
-              ]
-            : []),
-        ];
+        },
+        {
+          id: 'cmd.turbo.off',
+          section: 'Server',
+          label: `Turbo off${turbo ? '' : ' (current)'}`,
+          keywords: ['turbo', 'off'],
+          onSelect: () => {
+            dismissPalette();
+            setTurbo(false);
+          },
+        },
+        {
+          id: 'cmd.turbo.toggle',
+          section: 'Server',
+          label: `Turbo toggle (${turbo ? 'on' : 'off'})`,
+          keywords: ['turbo', 'toggle'],
+          onSelect: () => {
+            dismissPalette();
+            setTurbo(!turbo);
+          },
+        },
+      ];
 
-        return normalized
-          ? clipboardActions.filter((item) => matchQuery(normalized, item))
-          : clipboardActions;
-      }
-
-      if (commandToken === 'nav') {
-        const normalized = argsText.toLowerCase();
-        const navActions: PaletteItem[] = [
-          {
-            id: 'cmd.nav.investigations',
-            section: 'Navigation',
-            label: 'Open saved investigations',
-            keywords: ['investigations', 'saved', 'bookmarks', 'notes'],
-            onSelect: () => {
-              dismissPalette();
-              void navigate(investigationsPath());
-            },
-          },
-          {
-            id: 'cmd.nav.dashboard',
-            section: 'Navigation',
-            label: 'Go to Dashboard',
-            keywords: ['dashboard', 'home'],
-            onSelect: () => {
-              dismissPalette();
-              void navigate(dashboardPath());
-            },
-          },
-          {
-            id: 'cmd.nav.blocks',
-            section: 'Navigation',
-            label: 'Go to Blocks',
-            keywords: ['blocks', 'block list'],
-            onSelect: () => {
-              dismissPalette();
-              void navigate(blocksPath());
-            },
-          },
-          {
-            id: 'cmd.nav.latestBlock',
-            section: 'Navigation',
-            label: 'Go to Latest Block',
-            keywords: ['latest', 'top'],
-            onSelect: () => {
-              dismissPalette();
-              void navigate(topPath());
-            },
-          },
-        ];
-
-        return normalized ? navActions.filter((item) => matchQuery(normalized, item)) : navActions;
-      }
-
-      return commandSuggestions;
+      return matching(options, argsText);
     }
 
     if (inputMode === 'recents') {
@@ -539,37 +532,12 @@ export function CommandPalette() {
       const tokens = tokenize(raw);
       const first = tokens[0]?.toLowerCase() ?? '';
 
-      const clearRecentsAction: PaletteItem = {
-        id: 'recent.clear',
-        section: 'History',
-        label: 'Clear recently viewed',
-        keywords: ['recent', 'history', 'clear'],
-        onSelect: () => {
-          if (!storage) {
-            setRecents([]);
-            return;
-          }
-          setRecents([]);
-          try {
-            storage.removeItem(RECENTS_STORAGE_KEY);
-          } catch {
-            // ignore
-          }
-        },
-      };
-
       if (first === 'clear') {
         return [clearRecentsAction];
       }
 
-      let kindFilter: RecentKind | null = null;
-      const kind = tokens[0] ? normalizeRecentKind(tokens[0]) : null;
-      let filterTokens = tokens;
-      if (kind) {
-        kindFilter = kind;
-        filterTokens = tokens.slice(1);
-      }
-      const filterText = filterTokens.join(' ').trim().toLowerCase();
+      const kindFilter = tokens[0] ? normalizeRecentKind(tokens[0]) : null;
+      const filterText = (kindFilter ? tokens.slice(1) : tokens).join(' ').trim().toLowerCase();
 
       const recentItems = recents
         .filter((item) => {
@@ -580,19 +548,7 @@ export function CommandPalette() {
           return id.includes(filterText) || path.includes(filterText);
         })
         .slice(0, 25)
-        .map(
-          (item) =>
-            ({
-              id: `recent.${item.kind}.${item.path}`,
-              section: 'Recently Viewed',
-              label: labelForRecent(item),
-              keywords: [item.kind, item.id],
-              onSelect: () => {
-                dismissPalette();
-                void navigate(item.path);
-              },
-            }) satisfies PaletteItem
-        );
+        .map((item) => recentAction(item));
 
       const backAction: PaletteItem = {
         id: 'recent.back',
@@ -610,48 +566,9 @@ export function CommandPalette() {
     }
 
     const trimmed = query.trim();
-
+    const classification = classifySearchQuery(query);
     const baseActions: PaletteItem[] = [
-      {
-        id: 'nav.investigations',
-        section: 'Navigation',
-        label: 'Open saved investigations',
-        keywords: ['investigations', 'saved', 'bookmarks', 'notes'],
-        onSelect: () => {
-          dismissPalette();
-          void navigate(investigationsPath());
-        },
-      },
-      {
-        id: 'nav.dashboard',
-        section: 'Navigation',
-        label: 'Go to Dashboard',
-        keywords: ['dashboard', 'home'],
-        onSelect: () => {
-          dismissPalette();
-          void navigate(dashboardPath());
-        },
-      },
-      {
-        id: 'nav.blocks',
-        section: 'Navigation',
-        label: 'Go to Blocks',
-        keywords: ['blocks', 'block list'],
-        onSelect: () => {
-          dismissPalette();
-          void navigate(blocksPath());
-        },
-      },
-      {
-        id: 'nav.latestBlock',
-        section: 'Navigation',
-        label: 'Go to Latest Block',
-        keywords: ['latest', 'top'],
-        onSelect: () => {
-          dismissPalette();
-          void navigate(topPath());
-        },
-      },
+      ...navigationActions(),
       {
         id: 'recent.open',
         section: 'History',
@@ -687,86 +604,6 @@ export function CommandPalette() {
         ]
       : [];
 
-    const clipboardActions: PaletteItem[] = [
-      {
-        id: 'copy.url',
-        section: 'Clipboard',
-        label: 'Copy current URL',
-        keywords: ['copy', 'url', 'link', 'share'],
-        onSelect: async () => {
-          const window_ = (globalThis as unknown as { window?: Window }).window;
-          const url = window_?.location.href;
-          if (!url) return;
-          const ok = await copyTextToClipboard(url);
-          showStatus(ok ? 'Copied URL to clipboard' : 'Failed to copy URL');
-        },
-      },
-      ...(currentIdentifier?.id
-        ? [
-            {
-              id: 'copy.identifier',
-              section: 'Clipboard',
-              label: `Copy ${currentIdentifier.label}`,
-              detail: currentIdentifier.id,
-              keywords: ['copy', currentIdentifier.kind, currentIdentifier.label.toLowerCase()],
-              onSelect: async () => {
-                const ok = await copyTextToClipboard(currentIdentifier.id);
-                showStatus(
-                  ok
-                    ? `Copied ${currentIdentifier.label}`
-                    : `Failed to copy ${currentIdentifier.label}`
-                );
-              },
-            } satisfies PaletteItem,
-          ]
-        : []),
-      ...(serverInfo.endpoint
-        ? [
-            {
-              id: 'copy.endpoint',
-              section: 'Clipboard',
-              label: 'Copy server endpoint',
-              detail: serverInfo.endpoint,
-              keywords: ['copy', 'endpoint', 'api', 'server', 'url'],
-              onSelect: async () => {
-                const ok = await copyTextToClipboard(serverInfo.endpoint ?? '');
-                showStatus(ok ? 'Copied endpoint' : 'Failed to copy endpoint');
-              },
-            } satisfies PaletteItem,
-          ]
-        : []),
-    ];
-
-    const recentActions: PaletteItem[] = recents.slice(0, 10).map((item) => ({
-      id: `recent.${item.kind}.${item.path}`,
-      section: 'Recently Viewed',
-      label: labelForRecent(item),
-      keywords: [item.kind, item.id],
-      onSelect: () => {
-        dismissPalette();
-        void navigate(item.path);
-      },
-    }));
-
-    const clearRecentsAction: PaletteItem = {
-      id: 'recent.clear',
-      section: 'History',
-      label: 'Clear recently viewed',
-      keywords: ['recent', 'history', 'clear'],
-      onSelect: () => {
-        if (!storage) {
-          setRecents([]);
-          return;
-        }
-        setRecents([]);
-        try {
-          storage.removeItem(RECENTS_STORAGE_KEY);
-        } catch {
-          // ignore
-        }
-      },
-    };
-
     const goToActions: PaletteItem[] = (() => {
       if (!trimmed || classification.type === 'unknown' || !classification.value) return [];
       const value = classification.value;
@@ -781,10 +618,7 @@ export function CommandPalette() {
               label: `Go to output ${String(outputIndex)} of ${formatHash(value, 12)}`,
               detail: `${value}:${String(outputIndex)}`,
               keywords: ['go', 'goto', 'output', 'outpoint', 'transaction', 'txid'],
-              onSelect: () => {
-                dismissPalette();
-                void navigate(transactionOutputPath(value, outputIndex));
-              },
+              onSelect: go(() => transactionOutputPath(value, outputIndex)),
             },
           ];
         }
@@ -795,10 +629,7 @@ export function CommandPalette() {
               section: 'Go To',
               label: `Go to block ${value}`,
               keywords: ['go', 'goto', 'block', 'height'],
-              onSelect: () => {
-                dismissPalette();
-                void navigate(blockByHeightPath(value));
-              },
+              onSelect: go(() => blockByHeightPath(value)),
             },
           ];
         }
@@ -810,10 +641,7 @@ export function CommandPalette() {
               label: `Look up block or transaction ${formatHash(value, 12)}`,
               detail: value,
               keywords: ['go', 'goto', 'block', 'hash', 'transaction', 'txid'],
-              onSelect: () => {
-                dismissPalette();
-                void navigate(searchPath(value));
-              },
+              onSelect: go(() => searchPath(value)),
             },
           ];
         }
@@ -853,10 +681,7 @@ export function CommandPalette() {
             section: 'Go To',
             label: `Search for “${trimmed}”`,
             keywords: ['search'],
-            onSelect: () => {
-              dismissPalette();
-              void navigate(searchPath(trimmed));
-            },
+            onSelect: go(() => searchPath(trimmed)),
           }
         : null;
 
@@ -864,13 +689,13 @@ export function CommandPalette() {
       ...goToActions,
       ...baseActions,
       ...turboActions,
-      ...clipboardActions,
-      ...recentActions,
+      ...clipboardActions(),
+      ...recents.slice(0, 10).map((item) => recentAction(item)),
       clearRecentsAction,
       ...(searchAction ? [searchAction] : []),
     ];
 
-    return all.filter((item) => matchQuery(query, item));
+    return matching(all, query);
   })();
 
   const clampedActiveIndex = items.length > 0 ? Math.min(activeIndex, items.length - 1) : 0;

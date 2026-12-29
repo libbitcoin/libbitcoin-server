@@ -185,15 +185,21 @@ export function AddressPage() {
       <header className={PAGE_HEADER}>
         <div className="min-w-0 flex-1">
           <p className={PAGE_LABEL}>Address</p>
-          <h1 tabIndex={-1} className={PAGE_TITLE}>
-            {addressValue.length > 8 ? `${addressValue.slice(0, 8)}…` : addressValue}
+          <h1 tabIndex={-1} className={`${PAGE_TITLE} wrap-anywhere`}>
+            {formatHash(addressValue, 8)}
           </h1>
           <div className={PAGE_IDENTIFIER}>
-            <p className="font-mono break-all">{addressValue}</p>
+            <p className="min-w-0 font-mono text-balance">
+              {addressValue.match(/.{1,4}/gsu)?.map((group, index) => (
+                <span key={index} className="odd:text-textPrimary inline-block odd:font-bold">
+                  {group}
+                </span>
+              ))}
+            </p>
             <CopyButton value={addressValue} label="Copy address" />
           </div>
         </div>
-        <div className={PAGE_ASIDE}>
+        <div className={`${PAGE_ASIDE} max-sm:w-full max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:justify-between`}>
           {!disabled && canonicalHash !== null && <LiveStatus state={phase === 'connected' ? 'live' : phase} />}
           <div className={PAGE_ACTIONS}>
             {canonicalHash !== null && (

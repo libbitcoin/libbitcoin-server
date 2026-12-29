@@ -60,68 +60,29 @@ function formatNumberAxis(value: number): string {
   return numberFormatter.format(value);
 }
 
-function formatVbytesAxis(value: number): string {
-  return formatScaled(value, 'vB');
-}
-
-function formatSatoshisAxis(value: number): string {
-  return formatScaled(value, 'sat');
-}
-
-function formatBytesAxis(value: number): string {
-  return formatScaled(value, 'B');
-}
-
-function formatBytesRateAxis(value: number): string {
-  return formatScaled(value, 'B/s');
-}
-
 // Stable formatter identities let live updates reuse the existing plot.
+// Scaled formatters include their own suffix.
+const scaledAxes: Partial<Record<SignalUnit, (value: number) => string>> = {
+  bytes: (value) => formatScaled(value, 'B'),
+  'bytes-per-second': (value) => formatScaled(value, 'B/s'),
+  'hashes-per-second': axisRate,
+  vbytes: (value) => formatScaled(value, 'vB'),
+  satoshis: (value) => formatScaled(value, 'sat'),
+};
+
 function formatterForUnit(unit: SignalUnit): (value: number) => string {
-  switch (unit) {
-    case 'bytes': {
-      return formatBytesAxis;
-    }
-    case 'bytes-per-second': {
-      return formatBytesRateAxis;
-    }
-    case 'hashes-per-second': {
-      return axisRate;
-    }
-    case 'vbytes': {
-      return formatVbytesAxis;
-    }
-    case 'satoshis': {
-      return formatSatoshisAxis;
-    }
-    case 'height':
-    case 'occurrences': {
-      return formatIntegerAxis;
-    }
-    default: {
-      return formatNumberAxis;
-    }
-  }
+  if (unit === 'height' || unit === 'occurrences') return formatIntegerAxis;
+  return scaledAxes[unit] ?? formatNumberAxis;
 }
 
 // The host total shared by every series of a chart, as text.
-function hostTotal(signals: readonly string[], host: AdminHost | null): string | undefined {
-  const bases = new Set(signals.map(adminMetricBase));
-  const [base] = bases;
-  if (host === null || bases.size !== 1 || base === undefined) return undefined;
+function hostTotal(chart: DashboardChartDefinition, host: AdminHost | null): string | undefined {
+  if (!host || !isTimeSeriesChart(chart)) return undefined;
+  const base = adminMetricBase(chart.series[0].signalId);
+  if (!base || chart.series.some((item) => adminMetricBase(item.signalId) !== base)) return undefined;
   if (base === 'cores') return `${formatInteger(host.cores)} cores`;
   if (base === 'memory') return formatCapacity(host.memory, true);
   return host.disk === null ? undefined : formatCapacity(host.disk, false);
-}
-
-function suffixForUnit(unit: SignalUnit): string {
-  return unit === 'bytes' ||
-    unit === 'bytes-per-second' ||
-    unit === 'vbytes' ||
-    unit === 'satoshis' ||
-    unit === 'hashes-per-second'
-    ? ''
-    : unitSuffix(unit);
 }
 
 // The columns of the chart grid, two from the xl breakpoint.
@@ -359,7 +320,7 @@ function TelemetryChartCard({
     [shown, sourceSnapshot.miningRigs]
   );
   const valueFormatter = formatterForUnit(selected?.unit ?? 'vbytes');
-  const total = isTimeSeriesChart(chart) ? hostTotal(chart.series.map((item) => item.signalId), host) : undefined;
+  const total = useMemo(() => hostTotal(chart, host), [chart, host]);
   const hoverFormatter = useMemo(
     () => (total === undefined ? undefined : (value: number) => `${valueFormatter(value)}% of ${total}`),
     [total, valueFormatter]
@@ -453,7 +414,7 @@ function TelemetryChartCard({
             scale={chart.scale}
             zeroBased={zeroBasedUnit(selected.unit)}
             valueFormatter={valueFormatter}
-            valueSuffix={suffixForUnit(selected.unit)}
+            valueSuffix={scaledAxes[selected.unit] ? '' : unitSuffix(selected.unit)}
             hoverFormatter={hoverFormatter}
             ceiling={total === undefined ? undefined : 100}
             forceEmpty={!selected.hasObservedData}

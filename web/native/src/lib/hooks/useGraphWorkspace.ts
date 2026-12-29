@@ -13,16 +13,20 @@ import {
 import { readGraphNodes } from '../utils/transaction-graph';
 import { transactionGraphPath } from '../utils/routes';
 
+function workspaceFromHash(root: string, hash: string): GraphWorkspace {
+  return {
+    ids: readGraphNodes(root, hash).ids,
+    view: readGraphView(hash) ?? defaultGraphView(root),
+  };
+}
+
 export function useGraphWorkspace(root: string, endpoint: string) {
   const location = useLocation();
   const navigate = useNavigate();
   const [history, dispatch] = useReducer(graphHistory, undefined, () => {
     const local = location.hash ? undefined : loadGraphWorkspace(endpoint, root);
-    const initial = local ?? {
-      ids: readGraphNodes(root, location.hash).ids,
-      view: readGraphView(location.hash) ?? defaultGraphView(root),
-    };
-    return { present: normalizeWorkspace(root, initial), past: [], future: [] };
+    const present = local ?? normalizeWorkspace(root, workspaceFromHash(root, location.hash));
+    return { present, past: [], future: [] };
   });
   const [storageError, setStorageError] = useState(false);
   const state = history.present;
@@ -50,22 +54,23 @@ export function useGraphWorkspace(root: string, endpoint: string) {
     if (location.hash === lastHash.current) return;
     lastHash.current = location.hash;
     if (location.hash === ownHash.current) return;
-    change(() => ({
-      ids: readGraphNodes(root, location.hash).ids,
-      view: readGraphView(location.hash) ?? defaultGraphView(root),
-    }));
+    change(() => workspaceFromHash(root, location.hash));
   }, [location.hash, root, change]);
   useEffect(() => {
     // Debounce pointer-driven viewport changes; persist the last view on unmount too.
     const save = () => {
       setStorageError(!saveGraphWorkspace(endpoint, root, latest.current));
-      const url = transactionGraphPath(root, latest.current.ids, latest.current.view);
-      const hash = url.includes('#') ? `#${url.split('#')[1]}` : '';
+      const [pathname, fragment] = transactionGraphPath(
+        root,
+        latest.current.ids,
+        latest.current.view
+      ).split('#');
+      const hash = fragment ? `#${fragment}` : '';
       ownHash.current = hash;
       if (hash !== lastHash.current) {
         lastHash.current = hash;
         void navigate(
-          { pathname: url.split('#')[0], search: location.search, hash },
+          { pathname, search: location.search, hash },
           { replace: true, preventScrollReset: true }
         );
       }

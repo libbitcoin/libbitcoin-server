@@ -149,6 +149,10 @@ void protocol_native::start() NOEXCEPT
     SUBSCRIBE_NATIVE(handle_get_txs_confirmed_details, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed, _1, _2, _3, _4);
     SUBSCRIBE_NATIVE(handle_get_txs_unconfirmed_details, _1, _2, _3, _4);
+
+    // Faucet methods.
+    SUBSCRIBE_NATIVE(handle_post_faucet, _1, _2, _3, _4, _5);
+    SUBSCRIBE_NATIVE(handle_get_faucet, _1, _2, _3, _4);
     protocol_html::start();
 }
 
@@ -170,6 +174,9 @@ std::string protocol_native::allowed(
     rpc::request_t model{};
     if (to_target(model, request.target()))
         return protocol_html::allowed(request);
+
+    if (model.method == interface::faucet::name)
+        return "GET, HEAD, POST";
 
     return takes_body(model.method) ? "POST" : "GET, HEAD";
 }
@@ -216,6 +223,7 @@ void protocol_native::handle_receive_post(const code& ec,
         return;
     }
 
+    to_post(model);
     if (!takes_body(model.method))
     {
         send_method_not_allowed();
@@ -236,19 +244,16 @@ void protocol_native::handle_receive_post(const code& ec,
     }
 
     const auto& body = post->body();
-    chain::transaction::cptr tx{};
-    if (body.contains<http::string_value>())
-        tx = to_transaction(body.get<http::string_value>());
-    else if (body.contains<http::data_value>())
-        tx = to_transaction(body.get<http::data_value>());
+    const auto valid = body.contains<http::string_value>() ?
+        set_body(model, body.get<http::string_value>()) :
+        body.contains<http::data_value>() &&
+            set_body(model, body.get<http::data_value>());
 
-    if (!tx)
+    if (!valid)
     {
         send_bad_request();
         return;
     }
-
-    std::get<rpc::object_t>(model.params.value())["transaction"] = tx;
 
     // The credential may be restricted to a subset of interface methods.
     if (!permitted(model.method))
@@ -361,6 +366,9 @@ void protocol_native::dispatch_websocket(const http::request& request) NOEXCEPT
         return;
     }
 
+    if (split != std::string::npos)
+        to_post(model);
+
     // Default to json by simulating a json accept header (format overrides).
     if (!native_query(model, target, { media_type::application_json }))
     {
@@ -376,16 +384,12 @@ void protocol_native::dispatch_websocket(const http::request& request) NOEXCEPT
 
     if (takes_body(model.method))
     {
-        const auto tx = split == std::string::npos ? chain::transaction::cptr{} :
-            to_transaction(frame.substr(add1(split)));
-
-        if (!tx)
+        if (split == std::string::npos ||
+            !set_body(model, frame.substr(add1(split))))
         {
             send_bad_request(request);
             return;
         }
-
-        std::get<rpc::object_t>(model.params.value())["transaction"] = tx;
     }
 
     // The credential may be restricted to a subset of interface methods.
@@ -587,7 +591,47 @@ bool protocol_native::takes_body(const std::string& method) NOEXCEPT
 {
     return
         method == interface::tx_broadcast::name ||
-        method == interface::tx_test::name;
+        method == interface::tx_test::name ||
+        method == interface::faucet_claim::name;
+}
+
+// Target shared by get and post is parsed as get.
+void protocol_native::to_post(rpc::request_t& model) NOEXCEPT
+{
+    if (model.method == interface::faucet::name)
+        model.method = interface::faucet_claim::name;
+}
+
+bool protocol_native::set_body(rpc::request_t& model,
+    const std::string& body) NOEXCEPT
+{
+    auto& params = std::get<rpc::object_t>(model.params.value());
+    if (model.method == interface::faucet_claim::name)
+    {
+        params["payee"] = body;
+        return true;
+    }
+
+    const auto tx = to_transaction(body);
+    if (!tx)
+        return false;
+
+    params["transaction"] = tx;
+    return true;
+}
+
+bool protocol_native::set_body(rpc::request_t& model,
+    const data_chunk& body) NOEXCEPT
+{
+    if (model.method == interface::faucet_claim::name)
+        return false;
+
+    const auto tx = to_transaction(body);
+    if (!tx)
+        return false;
+
+    std::get<rpc::object_t>(model.params.value())["transaction"] = tx;
+    return true;
 }
 
 // An address of the target is resolved to its output script hash.

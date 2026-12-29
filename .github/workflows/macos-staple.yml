@@ -1,0 +1,326 @@
+###############################################################################
+#  Copyright (c) 2014-2026 libbitcoin-server developers (see COPYING).
+#
+#  Reusable workflow: staple notarization tickets onto a collection of
+#  macOS .pkg artifacts using macospkg (go-macos-pkg).
+#
+#  Tool pin (fixed; not a workflow input):
+#    release  v0.8.0
+#    commit   e2a4b9f794dd3a3bb3b40c3fcb44c62c3b2f66d6
+#    assets   SHA-256 from macospkg_0.8.0_checksums.txt
+#
+#  Prerequisites for each package:
+#    - already signed with Developer ID Installer
+#    - already notarized and accepted by Apple (ticket on record)
+#
+#  Stapling does not need App Store Connect credentials; it looks up the
+#  ticket by signature digest from Apple's public database.
+#
+###############################################################################
+
+name: MacOS staple
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: >
+          Name (or pattern) of the artifact(s) containing .pkg files to staple.
+        type: string
+        required: true
+
+      exact-name:
+        description: >
+          If true, artifact-name is an exact artifact name.
+          If false, artifact-name is treated as a pattern; each matching
+          artifact is downloaded into its own subdirectory (no merge).
+        type: boolean
+        required: false
+        default: true
+
+      output-name:
+        description: >
+          Name of the artifact that will contain all stapled .pkg files.
+        type: string
+        required: true
+
+      retention-days:
+        description: >
+          Artifact retention days. Empty → vars.ARTIFACT_RETENTION or 1.
+        type: string
+        required: false
+        default: ''
+
+      runner:
+        description: >
+          Runner label. macospkg staple is pure Go; ubuntu-latest is enough.
+          A macos-* label also works but is not required.
+        type: string
+        required: false
+        default: 'ubuntu-latest'
+
+      use-macos:
+        description: Whether to use macOS-specific behavior in those workflows.
+        required: false
+        type: boolean
+        default: false
+
+      # Optional filters / behavior
+      pkg-glob:
+        description: >
+          Glob (relative to the downloaded tree) of packages to staple.
+          Default: all **/*.pkg under the download root.
+        type: string
+        required: false
+        default: '**/*.pkg'
+
+      require-stapled:
+        description: >
+          After stapling, run macospkg verify --require-stapled on each pkg.
+          Does not use --online (ticket presence only).
+        type: boolean
+        required: false
+        default: true
+
+      fail-fast:
+        description: >
+          If true, stop on the first staple/verify failure.
+          If false, attempt every package and fail the job if any failed.
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  staple:
+    name: Staple (macospkg)
+
+    runs-on: ${{ inputs.runner }}
+
+    steps:
+      # ------------------------------------------------------------------
+      # Install macospkg v0.8.0 @ e2a4b9f794dd3a3bb3b40c3fcb44c62c3b2f66d6
+      # ------------------------------------------------------------------
+      - name: Resolve macospkg archive for runner OS/arch
+        if: ${{ !inputs.use-macos }}
+        id: tool
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION=0.8.0
+          TAG_COMMIT=e2a4b9f794dd3a3bb3b40c3fcb44c62c3b2f66d6
+
+          OS="$(uname -s | tr '[:upper:]' '[:lower:]')"
+          ARCH="$(uname -m)"
+          case "${ARCH}" in
+            x86_64|amd64) ARCH=amd64 ;;
+            aarch64|arm64) ARCH=arm64 ;;
+            *)
+              echo "Unsupported arch: ${ARCH}"
+              exit 1
+              ;;
+          esac
+
+          case "${OS}" in
+            linux)
+              ARCHIVE="macospkg_${VERSION}_linux_${ARCH}.tar.gz"
+              ;;
+            darwin)
+              ARCHIVE="macospkg_${VERSION}_darwin_${ARCH}.tar.gz"
+              ;;
+            *)
+              echo "Unsupported OS: ${OS}"
+              exit 1
+              ;;
+          esac
+
+          case "${ARCHIVE}" in
+            macospkg_0.8.0_linux_amd64.tar.gz)
+              EXPECTED_SHA256=5910a317829235e3bf960fd1d0b48f56f489047d8e558b9aceef501da180d6ad
+              ;;
+            macospkg_0.8.0_linux_arm64.tar.gz)
+              EXPECTED_SHA256=88f5947516eb5cec2056dfc851f8c8d2eb37f6037ab0d715523c274ce0350219
+              ;;
+            macospkg_0.8.0_darwin_amd64.tar.gz)
+              EXPECTED_SHA256=8454b4e8a1dcc704280c2ed6b9d84f73ede6c60f04f668fbb23beb0a2710bb1e
+              ;;
+            macospkg_0.8.0_darwin_arm64.tar.gz)
+              EXPECTED_SHA256=35b4be208ebb17546f8ff7b3508e3b192f1894e73335dfb9a125e04af17f6312
+              ;;
+            *)
+              echo "No pinned SHA-256 for ${ARCHIVE}"
+              exit 1
+              ;;
+          esac
+
+          URL="https://github.com/deploymenttheory/go-macos-pkg/releases/download/v${VERSION}/${ARCHIVE}"
+          {
+            echo "archive=${ARCHIVE}"
+            echo "url=${URL}"
+            echo "expected_sha256=${EXPECTED_SHA256}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Using ${ARCHIVE} (tag v${VERSION} @ ${TAG_COMMIT}, sha256 ${EXPECTED_SHA256})"
+
+      - name: Install macospkg (SHA-pinned)
+        if: ${{ !inputs.use-macos }}
+        shell: bash
+        env:
+          URL: ${{ steps.tool.outputs.url }}
+          ARCHIVE: ${{ steps.tool.outputs.archive }}
+          EXPECTED_SHA256: ${{ steps.tool.outputs.expected_sha256 }}
+        run: |
+          set -euo pipefail
+
+          curl -fsSL -o "${ARCHIVE}" "${URL}"
+
+          ACTUAL="$(sha256sum "${ARCHIVE}" | awk '{print $1}')"
+          if [[ "${ACTUAL}" != "${EXPECTED_SHA256}" ]]; then
+            echo "SHA-256 mismatch for ${ARCHIVE}"
+            echo "  expected: ${EXPECTED_SHA256}"
+            echo "  actual:   ${ACTUAL}"
+            exit 1
+          fi
+          echo "Checksum OK"
+
+          tar -xzf "${ARCHIVE}"
+          BIN="$(find . -maxdepth 2 -type f -name macospkg | head -n1)"
+          if [[ -z "${BIN}" ]]; then
+            echo "macospkg binary not found in archive"
+            tar -tzf "${ARCHIVE}" || true
+            exit 1
+          fi
+          chmod 0755 "${BIN}"
+          sudo install -m 0755 "${BIN}" /usr/local/bin/macospkg
+          command -v macospkg
+          macospkg --help >/dev/null
+
+      # ------------------------------------------------------------------
+      # Download package collection
+      # ------------------------------------------------------------------
+      - name: Retrieve artifact(s)
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ inputs.exact-name && inputs.artifact-name || '' }}
+          pattern: ${{ inputs.exact-name && '' || inputs.artifact-name }}
+          path: incoming
+
+      - name: Inventory incoming packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Download tree:"
+          ls -laR incoming/ || true
+
+      # ------------------------------------------------------------------
+      # Staple each .pkg
+      # ------------------------------------------------------------------
+      - name: Staple packages
+        shell: bash
+        env:
+          PKG_GLOB: ${{ inputs.pkg-glob }}
+          REQUIRE_STAPLED: ${{ inputs.require-stapled && 'true' || 'false' }}
+          FAIL_FAST: ${{ inputs.fail-fast && 'true' || 'false' }}
+          USE_MACOS: ${{ inputs.use-macos && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+
+          mkdir -p stapled
+          failed=0
+          found=0
+
+          while IFS= read -r -d '' SRC; do
+            REL="${SRC#incoming/}"
+
+            if [[ -n "${PKG_GLOB}" && "${PKG_GLOB}" != '**/*.pkg' && "${PKG_GLOB}" != '*.pkg' ]]; then
+              case "${REL}" in
+                ${PKG_GLOB}) ;;
+                *)
+                  echo "Skip (glob): ${REL}"
+                  continue
+                  ;;
+              esac
+            fi
+
+            found=$((found + 1))
+            BASE="$(basename "${SRC}")"
+            DEST_DIR="stapled/$(dirname "${REL}")"
+            mkdir -p "${DEST_DIR}"
+            DEST="${DEST_DIR}/${BASE}"
+
+            echo "----"
+            echo "Stapling ${REL}"
+
+            if [[ "${USE_MACOS}" == "true" ]]; then
+              cp -a "${SRC}" "${DEST}"
+              if ! xcrun stapler validate "${DEST}" >/dev/null 2>&1; then
+                echo "Stapling ${REL} with Apple's stapler"
+                if ! xcrun stapler staple "${DEST}"; then
+                  echo "ERROR: staple failed for ${REL}"
+                  failed=$((failed + 1))
+                  if [[ "${FAIL_FAST}" == "true" ]]; then
+                    exit 1
+                  fi
+                  continue
+                fi
+              else
+                echo "Ticket already present; copying as-is"
+              fi
+            else
+              if macospkg staple --check "${SRC}" 2>/dev/null; then
+                echo "Ticket already present; copying as-is"
+                cp -a "${SRC}" "${DEST}"
+              elif ! macospkg staple "${SRC}" "${DEST}"; then
+                echo "ERROR: staple failed for ${REL}"
+                failed=$((failed + 1))
+                if [[ "${FAIL_FAST}" == "true" ]]; then
+                  exit 1
+                fi
+                continue
+              fi
+            fi
+
+            if [[ "${REQUIRE_STAPLED}" == "true" ]]; then
+              if [[ "${USE_MACOS}" == "true" ]]; then
+                VERIFY=(xcrun stapler validate "${DEST}")
+              else
+                VERIFY=(macospkg verify --require-stapled "${DEST}")
+              fi
+
+              if ! "${VERIFY[@]}"; then
+                echo "ERROR: stapled-package verification failed for ${REL}"
+                failed=$((failed + 1))
+                if [[ "${FAIL_FAST}" == "true" ]]; then
+                  exit 1
+                fi
+                continue
+              fi
+            fi
+
+            if [[ "${USE_MACOS}" != "true" ]]; then
+              macospkg info "${DEST}" || true
+            fi
+          done < <(find incoming -type f -name '*.pkg' -print0)
+
+          if [[ "${found}" -eq 0 ]]; then
+            echo "No packages matched pkg-glob='${PKG_GLOB}'"
+            exit 1
+          fi
+
+          echo "----"
+          echo "Stapled ${found} package(s); failures=${failed}"
+          ls -lahR stapled/
+
+          if [[ "${failed}" -ne 0 ]]; then
+            exit 1
+          fi
+
+      - name: Upload stapled packages
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ${{ inputs.output-name }}
+          path: stapled/**
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days != '' && inputs.retention-days || vars.ARTIFACT_RETENTION || '1' }}

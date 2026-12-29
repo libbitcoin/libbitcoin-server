@@ -90,6 +90,15 @@ public:
     /// The node metrics collector.
     const node::chaser_metrics& metrics() const NOEXCEPT;
 
+    /// Pay faucet claim of client to payee.
+    void claim_faucet(const std::string& client,
+        const system::chain::script& payee,
+        faucet::claim_handler&& handler) const NOEXCEPT;
+
+    /// Funds and limits of faucet client.
+    void get_faucet_state(const std::string& client,
+        faucet::state_handler&& handler) const NOEXCEPT;
+
     /// The latest metrics snapshot, null if none.
     void get_snapshot(
         node::chaser_metrics::snapshot_handler&& handler) const NOEXCEPT;

@@ -287,6 +287,11 @@ protected:
         interface::txs_unconfirmed_details, uint8_t version,
         uint8_t media) NOEXCEPT;
 
+    void handle_post_faucet(const code& ec, interface::faucet_claim,
+        uint8_t version, uint8_t media, const std::string& payee) NOEXCEPT;
+    void handle_get_faucet(const code& ec, interface::faucet,
+        uint8_t version, uint8_t media) NOEXCEPT;
+
 protected:
     using media_type = network::http::media_type;
 
@@ -310,6 +315,9 @@ private:
     {
         all, confirmed, unconfirmed, balance, subscribe, unsubscribe
     };
+
+    template <typename Hash, typename Key>
+    using map = std::unordered_map<Hash, Key>;
 
     struct account_state
     {
@@ -398,14 +406,7 @@ private:
     };
 
     using tx_details = std::vector<tx_detail>;
-
-    ////// Post to notification strand (use POST_NOTIFY()).
-    ////template <class Derived, typename Method, typename... Args>
-    ////inline auto notify(Method&& method, Args&&... args) NOEXCEPT
-    ////{
-    ////    return network::io::post(notification_strand_,
-    ////        BIND_SAFE(BIND_SHARED(method, args)));
-    ////}
+    using fees_ptr = std::shared_ptr<system::json::object>;
 
     // Serializers.
     // ------------------------------------------------------------------------
@@ -552,13 +553,26 @@ private:
     void complete_get_template(const code& ec,
         const node::block_template::cptr& held, uint32_t height,
         template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
-    void send_template_summary(const node::block_template& held) NOEXCEPT;
-    void send_template_txs(const node::block_template& held,
+    void handle_successor(const code& ec,
+        const node::pool_template_cptr& successor,
+        const node::block_template::cptr& held, uint32_t height,
+        template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_get_successor(const code& ec,
+        const node::pool_template_cptr& successor,
+        const node::block_template::cptr& held, uint32_t height,
+        template_view view, uint8_t media, const gate_t::ptr& gate) NOEXCEPT;
+    void send_template_error(const code& ec) NOEXCEPT;
+    void send_template_view(const system::chain::context& context,
+        const database::tx_links& links, uint64_t fees, template_view view,
         uint8_t media) NOEXCEPT;
-    void send_template_txs_details(const node::block_template& held,
+    void send_template_summary(size_t height,
+        const database::tx_links& links, uint64_t fees) NOEXCEPT;
+    void send_template_txs(const database::tx_links& links,
+        uint8_t media) NOEXCEPT;
+    void send_template_txs_details(const system::chain::context& context,
+        const database::tx_links& links, uint64_t fees,
         uint8_t media) NOEXCEPT;
 
-    using fees_ptr = std::shared_ptr<system::json::object>;
     void handle_fees(const code& ec, const node::fee_rates_cptr& rates,
         const gate_t::ptr& gate) NOEXCEPT;
     void complete_get_fees(const code& ec, const node::fee_rates_cptr& rates,
@@ -601,11 +615,28 @@ private:
         const system::chain::transaction::cptr& tx, uint8_t media,
         const gate_t::ptr& gate) NOEXCEPT;
 
+    void handle_claim_faucet(const code& ec,
+        const system::chain::transaction::cptr& tx, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void complete_faucet(const code& ec,
+        const system::chain::transaction::cptr& tx, uint8_t media,
+        const gate_t::ptr& gate) NOEXCEPT;
+    void handle_faucet_state(const code& ec,
+        const server::faucet::state& state, const gate_t::ptr& gate) NOEXCEPT;
+    void complete_faucet_state(const code& ec,
+        const server::faucet::state& state, const gate_t::ptr& gate) NOEXCEPT;
+    void send_refused(const code& reason) NOEXCEPT;
+
     // Utilities.
     // ------------------------------------------------------------------------
 
     static media_type to_media(bool stop, uint8_t media) NOEXCEPT;
     static bool takes_body(const std::string& method) NOEXCEPT;
+    static void to_post(network::rpc::request_t& model) NOEXCEPT;
+    static bool set_body(network::rpc::request_t& model,
+        const std::string& body) NOEXCEPT;
+    static bool set_body(network::rpc::request_t& model,
+        const system::data_chunk& body) NOEXCEPT;
     static void erase_witness_sizes(system::json::object& object) NOEXCEPT;
     static size_t to_root(std::vector<size_t>& roots, size_t index) NOEXCEPT;
     uint64_t to_subsidy(size_t height, bool bip42) const NOEXCEPT;
@@ -664,15 +695,13 @@ private:
     std::atomic_bool silent_queued_{};
 
     // These are protected by strand.
-    std::unordered_map<system::hash_digest, address_subscription>
-        address_subscriptions_{};
-    std::unordered_map<system::hash_digest, size_t> address_holders_{};
-    std::unordered_map<system::chain::point, output_subscription>
-        output_subscriptions_{};
-    std::unordered_map<std::string, account_subscription> accounts_{};
-    std::unordered_map<std::string, uint64_t> pending_accounts_{};
-    uint64_t subscription_id_{};
+    map<system::hash_digest, size_t> address_holders_{};
+    map<system::hash_digest, address_subscription> address_subscriptions_{};
+    map<system::chain::point, output_subscription> output_subscriptions_{};
+    map<std::string, account_subscription> accounts_{};
+    map<std::string, uint64_t> pending_accounts_{};
     database::address_touches held_touches_{};
+    uint64_t subscription_id_{};
     size_t touch_holders_{};
     dispatcher dispatcher_{};
 };
