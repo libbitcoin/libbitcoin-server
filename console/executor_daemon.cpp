@@ -707,8 +707,9 @@ bool executor::service(parser&, std::istream&, std::ostream&)
     // Set by systemd for a Type=notify unit.
     service_ = !is_null(std::getenv("NOTIFY_SOCKET"));
 #elif defined(HAVE_APPLE)
-    // Set by launchd for a managed job.
-    service_ = !is_null(std::getenv("XPC_SERVICE_NAME"));
+    // Set by launchd to the job label, and otherwise inherited from Terminal.
+    const auto label = std::getenv("XPC_SERVICE_NAME");
+    service_ = !is_null(label) && std::string{ label } == BS_SERVICE_LABEL;
 #elif defined(HAVE_FREEBSD)
     // Set by the rc.d script.
     service_ = !is_null(std::getenv(service_variable));
