@@ -45,6 +45,10 @@ protected:
     using network::protocol_http::notify;
     using node::protocol::notify;
 
+    /// Override to serve head as get, the channel omitting the body.
+    void handle_receive_head(const code& ec,
+        const network::http::method::head::cptr& head) NOEXCEPT override;
+
     /// Override to capture websocket and downgraded requests.
     void handle_receive_websocket(const code& ec,
         const network::http::method::websocket::cptr& websocket) NOEXCEPT override;

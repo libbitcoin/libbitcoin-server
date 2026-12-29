@@ -42,6 +42,7 @@ void protocol_html::start() NOEXCEPT
         return;
 
     allow("GET");
+    allow("HEAD");
     protocol_http::start();
 }
 

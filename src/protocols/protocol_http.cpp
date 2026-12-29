@@ -32,6 +32,17 @@ using namespace std::placeholders;
 BC_PUSH_WARNING(NO_VALUE_OR_CONST_REF_SHARED_PTR)
 BC_PUSH_WARNING(SMART_PTR_NOT_NEEDED)
 
+// Head.
+// ----------------------------------------------------------------------------
+
+// The channel does not send the body of a response to head.
+void protocol_http::handle_receive_head(const code& ec,
+    const method::head::cptr& head) NOEXCEPT
+{
+    BC_ASSERT(stranded());
+    handle_receive_get(ec, method::tag_request<verb::get>(head));
+}
+
 // Websocket dispatch.
 // ----------------------------------------------------------------------------
 

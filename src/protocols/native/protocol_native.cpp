@@ -176,9 +176,9 @@ std::string protocol_native::allowed(
         return protocol_html::allowed(request);
 
     if (model.method == interface::faucet::name)
-        return "GET, POST";
+        return "GET, HEAD, POST";
 
-    return takes_body(model.method) ? "POST" : "GET";
+    return takes_body(model.method) ? "POST" : "GET, HEAD";
 }
 
 // Handle post method.

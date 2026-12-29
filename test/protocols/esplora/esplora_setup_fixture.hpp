@@ -37,6 +37,7 @@ struct esplora_setup_fixture
         const configurator& configure={}, bool start=false);
     ~esplora_setup_fixture();
 
+    std::pair<std::string, std::string> get_head(std::string_view target);
     status get_status(std::string_view target);
     status get_status(std::string_view target,
         network::http::field name, std::string_view value);

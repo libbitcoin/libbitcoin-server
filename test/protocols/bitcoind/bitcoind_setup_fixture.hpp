@@ -105,6 +105,7 @@ struct bitcoind_setup_fixture
 
 
     // bitcoind REST over HTTP GET (target under "/rest/...").
+    std::pair<std::string, std::string> rest_head(std::string_view target);
     status rest_status(std::string_view target);
     status rest_status(std::string_view target, const std::string& username,
         const std::string& password);

@@ -161,7 +161,7 @@ BC_AUTO_TEST_CASE(native__tx__post__method_not_allowed)
 {
     const auto response = post_response("/v1/tx/" + coinbase1_hash + "?format=json", "00");
     BC_REQUIRE(response.result() == http::status::method_not_allowed);
-    BC_REQUIRE_EQUAL(response[http::field::allow], "GET");
+    BC_REQUIRE_EQUAL(response[http::field::allow], "GET, HEAD");
 }
 
 BC_AUTO_TEST_CASE(native__tx_broadcast__invalid_encoding__bad_request)

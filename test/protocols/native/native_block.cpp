@@ -140,6 +140,14 @@ BC_AUTO_TEST_CASE(native__top__text__expected)
     BC_REQUIRE_EQUAL(get_text("/v1/top?format=text"), encode_base16(default_tops()));
 }
 
+BC_AUTO_TEST_CASE(native__top__head__header_only)
+{
+    const auto [head, next] = get_head("/v1/top?format=text");
+    BC_REQUIRE(head.starts_with("HTTP/1.1 200 OK\r\n"));
+    BC_REQUIRE(next.starts_with("HTTP/1.1 200 OK\r\n"));
+    BC_REQUIRE(next.ends_with("\r\n\r\n1d0\r\n" + encode_base16(default_tops()) + "\r\n0\r\n\r\n"));
+}
+
 BC_AUTO_TEST_CASE(native__top__data__expected)
 {
     BC_REQUIRE_EQUAL(get_data("/v1/top?format=data"), default_tops());
@@ -1178,6 +1186,15 @@ BC_AUTO_TEST_CASE(native__embedded__missing_target_accept_html__html)
     const auto response = get_response("/v1", http::field::accept, "text/html");
     BC_REQUIRE_EQUAL(response.result(), http::status::ok);
     BC_REQUIRE_EQUAL(response.body(), "<html></html>");
+}
+
+BC_AUTO_TEST_CASE(native__embedded__head__header_only)
+{
+    const auto [head, next] = get_head("/");
+    BC_REQUIRE(head.starts_with("HTTP/1.1 200 OK\r\n"));
+    BC_REQUIRE(head.find("Content-Type: text/html") != std::string::npos);
+    BC_REQUIRE(next.starts_with("HTTP/1.1 200 OK\r\n"));
+    BC_REQUIRE(next.find("<html></html>") != std::string::npos);
 }
 
 BC_AUTO_TEST_CASE(native__embedded__missing_component_accept_html__html)
