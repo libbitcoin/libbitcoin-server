@@ -72,6 +72,12 @@ BC_AUTO_TEST_CASE(native__tx__invalid_hash__bad_request)
     BC_REQUIRE_EQUAL(get_status("/v1/tx/42?format=data"), http::status::bad_request);
 }
 
+BC_AUTO_TEST_CASE(native__ws_tx__invalid_hash__target_named)
+{
+    BC_REQUIRE(!ws_upgrade());
+    BC_REQUIRE(ws_get_text("/v1/tx/42").starts_with("Bad Request [target=/v1/tx/42\n"));
+}
+
 // tx/header
 // ----------------------------------------------------------------------------
 

@@ -89,6 +89,15 @@ BC_AUTO_TEST_CASE(esplora__ws_broadcast__missing_body__bad_request)
     BC_REQUIRE(ws_get_text("/tx").starts_with("Bad Request"));
 }
 
+BC_AUTO_TEST_CASE(esplora__ws_broadcast__missing_body__next_answered)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto missing = ws_get_text("/tx");
+    const auto next = ws_get_text("/blocks/tip/height");
+    BC_REQUIRE_EQUAL(missing, "Bad Request");
+    BC_REQUIRE_EQUAL(next, "9");
+}
+
 BC_AUTO_TEST_CASE(esplora__ws_invalid_target__not_found)
 {
     BC_REQUIRE(!ws_upgrade());

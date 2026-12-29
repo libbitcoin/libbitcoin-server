@@ -265,6 +265,15 @@ void protocol_http::send_internal_server_error(const code& reason) NOEXCEPT
     send_internal_server_error(reason, *reset_request());
 }
 
+void protocol_http::send_bad_target(const code& reason,
+    const std::string& target) NOEXCEPT
+{
+    BC_ASSERT(stranded() && websocket());
+    request message{};
+    message.target(target);
+    send_bad_target(reason, message);
+}
+
 void protocol_http::send_bad_request(const request& request) NOEXCEPT
 {
     network::protocol_http::send_bad_request(request);

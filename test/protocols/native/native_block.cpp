@@ -140,6 +140,15 @@ BC_AUTO_TEST_CASE(native__top__text__expected)
     BC_REQUIRE_EQUAL(get_text("/v1/top?format=text"), encode_base16(default_tops()));
 }
 
+BC_AUTO_TEST_CASE(native__ws_top__invalid_format__next_answered)
+{
+    BC_REQUIRE(!ws_upgrade());
+    const auto invalid = ws_get_text("/v1/top?format=bogus");
+    const auto next = ws_get_text("/v1/top?format=text");
+    BC_REQUIRE_EQUAL(invalid, "Bad Request");
+    BC_REQUIRE_EQUAL(next, encode_base16(default_tops()));
+}
+
 BC_AUTO_TEST_CASE(native__top__data__expected)
 {
     BC_REQUIRE_EQUAL(get_data("/v1/top?format=data"), default_tops());

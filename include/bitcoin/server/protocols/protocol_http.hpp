@@ -43,6 +43,7 @@ protected:
     }
 
     using network::protocol_http::notify;
+    using network::protocol_http::send_bad_target;
     using node::protocol::notify;
 
     /// Override to capture websocket and downgraded requests.
@@ -99,6 +100,10 @@ protected:
     void send_method_not_allowed() NOEXCEPT;
     void send_service_unavailable() NOEXCEPT;
     void send_internal_server_error(const code& reason) NOEXCEPT;
+
+    /// Respond to a websocket message, its target provided by its body.
+    void send_bad_target(const code& reason,
+        const std::string& target) NOEXCEPT;
 
     /// Error senders, responding to the request.
     void send_bad_request(
