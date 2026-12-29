@@ -155,6 +155,19 @@ BC_AUTO_TEST_CASE(admin__native_configuration__json__admin)
     BC_REQUIRE(admin.at("disk").is_number());
 }
 
+BC_AUTO_TEST_CASE(admin__native_configuration__advertised__native_urls)
+{
+    config_.server.native.connections = 1;
+    config_.server.native.advertise = { system::config::url{ "https://example.com:443" }, system::config::url{ "http://example.com:8180" } };
+    const auto response = get_json("/v1/configuration?format=json");
+    const auto& server = response.as_object().at("server").as_object();
+    BC_REQUIRE_EQUAL(server.size(), 1u);
+    const auto& urls = server.at("native").as_object().at("advertise").as_array();
+    BC_REQUIRE_EQUAL(urls.size(), 2u);
+    BC_REQUIRE_EQUAL(urls.at(0).as_string(), "https://example.com:443");
+    BC_REQUIRE_EQUAL(urls.at(1).as_string(), "http://example.com:8180");
+}
+
 BC_AUTO_TEST_CASE(admin__native_configuration__payout_address__payout_accounts)
 {
     config_.server.stratum_v1.connections = 1;

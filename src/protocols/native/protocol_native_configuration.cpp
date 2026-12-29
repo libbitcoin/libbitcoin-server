@@ -84,8 +84,10 @@ void protocol_native::handle_get_configuration(const code& ec,
     };
 
     const auto& services = server_settings();
+    if (administrative())
+        advertise("native", services.native, {});
+
     advertise("admin", services.admin, {});
-    advertise("native", services.native, {});
     advertise("bitcoind", services.bitcoind, {});
     advertise("btcd", services.btcd, {});
     advertise("electrum", services.electrum, {});
