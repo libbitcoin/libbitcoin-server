@@ -216,7 +216,7 @@ jobs:
           BINARY_NAME: ${{ inputs.binary-name }}
           INSTALL_DIR: ${{ inputs.install-dir }}
           INSTALL_LOCATION: ${{ inputs.install-location }}
-          USE_MACOSPKG: ${{ inputs.use-macos && 'true' || 'false' }}
+          USE_MACOSPKG: ${{ !inputs.use-macos && 'true' || 'false' }}
         run: |
           set -euo pipefail
 
