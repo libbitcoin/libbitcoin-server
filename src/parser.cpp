@@ -3420,7 +3420,7 @@ options_metadata parser::load_settings() THROWS
     (
         "pool.maximum_outcomes",
         setting<uint32_t>(&configured.database.maximum_outcomes),
-        "Maximum conflict outcomes evaluated to accept a transaction, defaults to {}."
+        "Maximum outcomes enumerated for a pool conflict, defaults to {}."
     )
     (
         "pool.bytes_per_sigop",
@@ -3458,11 +3458,6 @@ options_metadata parser::load_settings() THROWS
         "mine.coinbase_sigops",
         setting<uint32_t>(&configured.node.mine.coinbase_sigops),
         "Declared sigops of the miner's coinbase transaction, defaults to {}."
-    )
-    (
-        "mine.maximum_chunk_depth",
-        setting<uint32_t>(&configured.database.maximum_chunk_depth),
-        "Maximum ancestor depth of a block template chunk, defaults to {}."
     )
     (
         "mine.template_interval_seconds",
