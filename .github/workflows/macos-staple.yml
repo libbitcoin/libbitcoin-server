@@ -231,16 +231,9 @@ jobs:
           failed=0
           found=0
 
-          mapfile -d '' -t CANDIDATES < <(find incoming -type f -name '*.pkg' -print0)
-
-          if [[ "${#CANDIDATES[@]}" -eq 0 ]]; then
-            echo "No .pkg files found under incoming/"
-            ls -laR incoming/ || true
-            exit 1
-          fi
-
-          for SRC in "${CANDIDATES[@]}"; do
+          while IFS= read -r -d '' SRC; do
             REL="${SRC#incoming/}"
+
             if [[ -n "${PKG_GLOB}" && "${PKG_GLOB}" != '**/*.pkg' && "${PKG_GLOB}" != '*.pkg' ]]; then
               case "${REL}" in
                 ${PKG_GLOB}) ;;
@@ -309,7 +302,7 @@ jobs:
             if [[ "${USE_MACOS}" != "true" ]]; then
               macospkg info "${DEST}" || true
             fi
-          done
+          done < <(find incoming -type f -name '*.pkg' -print0)
 
           if [[ "${found}" -eq 0 ]]; then
             echo "No packages matched pkg-glob='${PKG_GLOB}'"

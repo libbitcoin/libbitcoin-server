@@ -190,7 +190,8 @@ jobs:
                   echo "::error::macho kind expects files; got: ${PATH_ITEM}"
                   exit 1
                 fi
-                if [[ "${BASE}" == *.dSYM || "${BASE}" == *.dSYM.zip   || "${BASE}" == *.pkg || "${BASE}" == *.dmg ]]; then
+                if [[ "${BASE}" == *.dSYM || "${BASE}" == *.dSYM.zip \
+                   || "${BASE}" == *.pkg || "${BASE}" == *.dmg ]]; then
                   echo "::error::macho kind rejected: ${PATH_ITEM}"
                   exit 1
                 fi
@@ -292,16 +293,9 @@ jobs:
               "$1"
           }
 
-          case "${KIND}" in
-            macho)
-              ZIP="${KEYS}/machos-notarize.zip"
-              zip -j "${ZIP}" "${ITEMS[@]}"
-              notary_submit "${ZIP}"
-              ;;
-            pkg|bundle|dsym)
-              for F in "${ITEMS[@]}"; do notary_submit "${F}"; done
-              ;;
-          esac
+          ZIP="${KEYS}/machos-notarize.zip"
+          zip -j "${ZIP}" "${ITEMS[@]}"
+          notary_submit "${ZIP}"
 
           echo "Sign + notarize complete (${KIND})."
 
