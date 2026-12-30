@@ -80,16 +80,29 @@ void executor::warn_memory(system::string_list& out) const
     const auto milestone = !is_zero(
         metadata_.configured.bitcoin.milestone.height());
 
+    uint64_t recommended{};
+
     if (memory < minimum_memory)
+    {
         out.emplace_back(BS_MEMORY_BELOW_MINIMUM);
+        recommended = minimum_memory;
+    }
     else if (!milestone && memory < validate_memory)
+    {
         out.emplace_back(BS_MEMORY_BELOW_VALIDATION);
+        recommended = validate_memory;
+    }
     else if (memory < recommend_memory)
+    {
         out.emplace_back(BS_MEMORY_BELOW_RECOMMENDED);
+        recommended = recommend_memory;
+    }
     else
         return;
 
-    out.emplace_back(std::format(BS_MEMORY_PHYSICAL, (memory / giga)));
+    const auto installed = memory / giga;
+    const auto target = recommended / giga;
+    out.emplace_back(std::format(BS_MEMORY_PHYSICAL, installed, target));
 }
 
 void executor::warn_space(system::string_list& out) const
@@ -114,7 +127,10 @@ void executor::warn_space(system::string_list& out) const
         return;
 
     out.emplace_back(BS_SPACE_BELOW_REQUIRED);
-    out.emplace_back(std::format(BS_SPACE_AVAILABLE, (available / giga)));
+
+    const auto given = available / giga;
+    const auto needed = ceilinged_divide(require, giga);
+    out.emplace_back(std::format(BS_SPACE_AVAILABLE, given, needed));
 }
 
 void executor::warn_storage(system::string_list& out) const
