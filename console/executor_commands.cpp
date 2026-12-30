@@ -43,10 +43,10 @@ bool executor::do_help()
 bool executor::do_hardware()
 {
     log_.stop();
-    dump_hardware();
+    dump_hardware(false);
 
     system::string_list warnings{};
-    warn_hardware(warnings);
+    warn_hardware(warnings, false);
     for (const auto& warning: warnings)
         logger(warning);
 

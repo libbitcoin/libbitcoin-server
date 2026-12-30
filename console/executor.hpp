@@ -67,7 +67,7 @@ private:
     // Store dumps.
     void dump_version(bool stored) const;
     void dump_schema();
-    void dump_hardware() const;
+    void dump_hardware(bool initialized) const;
     void dump_options() const;
     void dump_configuration() const;
     void dump_body_sizes() const;
@@ -77,7 +77,7 @@ private:
     void dump_load_factors() const;
 
     // Warnings.
-    void warn_hardware(system::string_list& out) const;
+    void warn_hardware(system::string_list& out, bool initialized) const;
     void warn_memory(system::string_list& out) const;
     void warn_space(system::string_list& out) const;
     void warn_storage(system::string_list& out) const;

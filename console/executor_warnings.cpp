@@ -41,7 +41,8 @@ constexpr auto bypass_height = 950'000_size;
 // Warnings (emitted only when there is something to report).
 // ----------------------------------------------------------------------------
 
-void executor::warn_hardware(system::string_list& out) const
+void executor::warn_hardware(system::string_list& out,
+    bool initialized) const
 {
     using namespace system;
 
@@ -61,11 +62,12 @@ void executor::warn_hardware(system::string_list& out) const
     if (device && !batched::compiled())
         out.emplace_back(BS_HARDWARE_GPU_UNCOMPILED);
 
-    if (device && node.use_gpu && batched::compiled() &&
-        !batched::accelerated())
+    const auto usable = device && node.use_gpu && batched::compiled();
+    const auto unsupported = initialized && usable && !batched::accelerated();
+    if (unsupported)
         out.emplace_back(BS_HARDWARE_UNSUPPORTED);
 
-    if (node.use_gpu_() && !node.batch_verify_enabled() &&
+    if (usable && !unsupported && !node.batch_verify_enabled() &&
         !node.batch_silent_enabled())
         out.emplace_back(BS_HARDWARE_UNCONFIGURED);
 }
@@ -134,7 +136,7 @@ void executor::warn_wallet(system::string_list& out) const
 bool executor::prompt_warnings() const
 {
     system::string_list warnings{};
-    warn_hardware(warnings);
+    warn_hardware(warnings, true);
     warn_memory(warnings);
     warn_space(warnings);
     warn_storage(warnings);

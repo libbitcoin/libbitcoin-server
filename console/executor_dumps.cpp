@@ -68,7 +68,7 @@ void executor::dump_schema()
 }
 
 // The "try" functions are safe for instructions not compiled in.
-void executor::dump_hardware() const
+void executor::dump_hardware(bool initialized) const
 {
     using namespace system;
 
@@ -83,7 +83,7 @@ void executor::dump_hardware() const
 
     const auto cuda = cuda_device();
     const auto compiled = batched::compiled();
-    const auto incompatible = cuda && compiled &&
+    const auto incompatible = initialized && cuda && compiled &&
         metadata_.configured.node.use_gpu && !batched::accelerated();
 
     if (incompatible)
