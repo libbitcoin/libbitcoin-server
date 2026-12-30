@@ -129,7 +129,7 @@ void executor::warn_space(system::string_list& out) const
     out.emplace_back(BS_SPACE_BELOW_REQUIRED);
 
     const auto given = available / giga;
-    const auto needed = require / giga;
+    const auto needed = ceilinged_divide(require, giga);
     out.emplace_back(std::format(BS_SPACE_AVAILABLE, given, needed));
 }
 
