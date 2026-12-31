@@ -82,20 +82,6 @@ void protocol_bitcoind::handle_receive_options(const code& ec,
     if (stopped(ec))
         return;
 
-    // Enforce http host header (if any hosts are configured).
-    if (!is_allowed_host(*options, options->version()))
-    {
-        send_bad_host(*options);
-        return;
-    }
-
-    // Enforce http origin policy (if any origins are configured).
-    if (!is_allowed_origin(*options, options->version()))
-    {
-        send_forbidden(*options);
-        return;
-    }
-
     send_ok(*options);
 }
 
@@ -111,20 +97,6 @@ void protocol_bitcoind::handle_receive_post(const code& ec,
     // A subgroup protocol has claimed (and responds to) the request.
     if (claimed())
         return;
-
-    // Enforce http host header (if any hosts are configured).
-    if (!is_allowed_host(*post, post->version()))
-    {
-        send_bad_host(*post);
-        return;
-    }
-
-    // Enforce http origin policy (if any origins are configured).
-    if (!is_allowed_origin(*post, post->version()))
-    {
-        send_forbidden(*post);
-        return;
-    }
 
     // Endpoint accepts only json-rpc posts.
     if (!post->body().contains<request>())

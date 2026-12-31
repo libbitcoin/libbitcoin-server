@@ -57,27 +57,6 @@ void protocol_html::handle_receive_get(const code& ec,
     if (stopped(ec))
         return;
 
-    // Enforce http origin form for get.
-    if (!is_origin_form(get->target()))
-    {
-        send_bad_target({}, *get);
-        return;
-    }
-
-    // Enforce http origin policy (if any origins are configured).
-    if (!is_allowed_origin(*get, get->version()))
-    {
-        send_forbidden(*get);
-        return;
-    }
-
-    // Enforce http host header (if any hosts are configured).
-    if (!is_allowed_host(*get, get->version()))
-    {
-        send_bad_host(*get);
-        return;
-    }
-
     // Senders respond to the cached request.
     set_request(get);
 

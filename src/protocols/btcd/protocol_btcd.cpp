@@ -158,9 +158,7 @@ void protocol_btcd::handle_receive_post(const code& ec,
         return;
 
     // Silently defer invalidated requests to the terminal responder.
-    if (!is_allowed_host(*post, post->version()) ||
-        !is_allowed_origin(*post, post->version()) ||
-        !post->body().contains<request>())
+    if (!post->body().contains<request>())
         return;
 
     const auto& message = post->body().get<request>().message;

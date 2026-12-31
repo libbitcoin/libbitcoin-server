@@ -192,24 +192,6 @@ void protocol_native::handle_receive_post(const code& ec,
     if (stopped(ec))
         return;
 
-    if (!http::is_origin_form(post->target()))
-    {
-        send_bad_target({}, *post);
-        return;
-    }
-
-    if (!is_allowed_origin(*post, post->version()))
-    {
-        send_forbidden(*post);
-        return;
-    }
-
-    if (!is_allowed_host(*post, post->version()))
-    {
-        send_bad_host(*post);
-        return;
-    }
-
     set_request(post);
 
     BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)

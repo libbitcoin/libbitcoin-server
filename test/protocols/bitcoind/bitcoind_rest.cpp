@@ -102,6 +102,11 @@ BC_AUTO_TEST_CASE(bitcoind_rest__malformed_hash__bad_request)
     BC_REQUIRE_EQUAL(rest_status("/rest/block/nothex.json"), status::bad_request);
 }
 
+BC_AUTO_TEST_CASE(bitcoind_rest__absolute_target__bad_request)
+{
+    BC_REQUIRE_EQUAL(rest_status("http://localhost/rest/chaininfo.json"), status::bad_request);
+}
+
 BC_AUTO_TEST_CASE(bitcoind_rest__malformed_height__bad_request)
 {
     BC_REQUIRE_EQUAL(rest_status("/rest/blockhashbyheight/abc.json"), status::bad_request);

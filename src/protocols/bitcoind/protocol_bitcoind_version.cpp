@@ -170,9 +170,7 @@ void protocol_bitcoind_version::handle_receive_post(const code& ec,
 
     if (handler_)
     {
-        if (!is_allowed_host(*post, post->version()) ||
-            !is_allowed_origin(*post, post->version()) ||
-            !post->body().contains<rpc::request>() ||
+        if (!post->body().contains<rpc::request>() ||
             !is_negotiation(post->body().get<rpc::request>().message))
         {
             pass_opener();
