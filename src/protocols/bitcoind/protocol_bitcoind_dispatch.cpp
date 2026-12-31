@@ -198,9 +198,7 @@ void CLASS::handle_receive_post(const code& ec,
         return;
 
     // Silently defer invalidated requests to the terminal responder.
-    if (!is_allowed_host(*post, post->version()) ||
-        !is_allowed_origin(*post, post->version()) ||
-        !post->body().template contains<network::rpc::request>())
+    if (!post->body().template contains<network::rpc::request>())
         return;
 
     // Get the parsed json-rpc request object.

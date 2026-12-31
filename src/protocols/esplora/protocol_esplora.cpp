@@ -119,24 +119,6 @@ void protocol_esplora::handle_receive_get(const code& ec,
     if (stopped(ec))
         return;
 
-    if (!is_origin_form(get->target()))
-    {
-        send_bad_target({}, *get);
-        return;
-    }
-
-    if (!is_allowed_origin(*get, get->version()))
-    {
-        send_forbidden(*get);
-        return;
-    }
-
-    if (!is_allowed_host(*get, get->version()))
-    {
-        send_bad_host(*get);
-        return;
-    }
-
     set_request(get);
     if (!try_dispatch_object(*get))
         send_not_found();
@@ -183,24 +165,6 @@ void protocol_esplora::handle_receive_post(const code& ec,
 
     if (stopped(ec))
         return;
-
-    if (!is_origin_form(post->target()))
-    {
-        send_bad_target({}, *post);
-        return;
-    }
-
-    if (!is_allowed_origin(*post, post->version()))
-    {
-        send_forbidden(*post);
-        return;
-    }
-
-    if (!is_allowed_host(*post, post->version()))
-    {
-        send_bad_host(*post);
-        return;
-    }
 
     set_request(post);
     rpc::request_t model{};

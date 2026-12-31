@@ -83,22 +83,6 @@ protected:
         if (claimed())
             return;
 
-        // Enforce http host header (if any hosts are configured).
-        if (!is_allowed_host(*post, post->version()))
-        {
-            set_claimed();
-            send_bad_host(*post);
-            return;
-        }
-
-        // Enforce http origin policy (if any origins are configured).
-        if (!is_allowed_origin(*post, post->version()))
-        {
-            set_claimed();
-            send_forbidden(*post);
-            return;
-        }
-
         // Endpoint accepts only json-rpc posts.
         if (!post->body().template contains<network::rpc::request>())
         {
@@ -165,7 +149,7 @@ protected:
         method_not_allowed(ec, trace);
     }
 
-    /// Cors preflight, with the host and origin policy of post.
+    /// Cors preflight.
     void handle_receive_options(const code& ec,
         const network::http::method::options::cptr& options) NOEXCEPT override
     {
@@ -174,21 +158,6 @@ protected:
             return;
 
         set_claimed();
-
-        // Enforce http host header (if any hosts are configured).
-        if (!is_allowed_host(*options, options->version()))
-        {
-            send_bad_host(*options);
-            return;
-        }
-
-        // Enforce http origin policy (if any origins are configured).
-        if (!is_allowed_origin(*options, options->version()))
-        {
-            send_forbidden(*options);
-            return;
-        }
-
         send_ok(*options);
     }
 

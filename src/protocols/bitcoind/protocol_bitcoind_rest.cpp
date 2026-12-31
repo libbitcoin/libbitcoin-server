@@ -105,20 +105,6 @@ void protocol_bitcoind_rest::handle_receive_get(const code& ec,
     // Claim the request (informs the terminal responder).
     set_claimed();
 
-    // Enforce http host header (if any hosts are configured).
-    if (!is_allowed_host(*get, get->version()))
-    {
-        send_bad_host(*get);
-        return;
-    }
-
-    // Enforce http origin policy (if any origins are configured).
-    if (!is_allowed_origin(*get, get->version()))
-    {
-        send_forbidden(*get);
-        return;
-    }
-
     // Get is saved off during asynchronous handling and used by senders to
     // formulate response headers, isolating handlers from http.
     set_request(get);
