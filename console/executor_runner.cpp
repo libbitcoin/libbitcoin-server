@@ -98,10 +98,6 @@ void executor::subscribe_close()
 
 bool executor::do_run()
 {
-    // Initializes the gpu (expensive), disabling its scan if unavailable.
-    if (!metadata_.configured.node.use_gpu_())
-        metadata_.configured.database.gpu_scan_minimum = max_uint32;
-
     database::file::create_directory(metadata_.configured.log.console_path);
     database::file::create_directory(metadata_.configured.log.events_path);
     database::file::create_directory(metadata_.configured.network.path);
@@ -127,6 +123,14 @@ bool executor::do_run()
         subscribe_capture();
 
     logger(BS_LOG_HEADER);
+
+    if (metadata_.configured.node.use_gpu && system::batched::compiled() &&
+        system::cuda_device())
+        logger(BS_HARDWARE_GPU_STARTING);
+
+    // Initializes the gpu (expensive), disabling its scan if unavailable.
+    if (!metadata_.configured.node.use_gpu_())
+        metadata_.configured.database.gpu_scan_minimum = max_uint32;
 
     if (check_store_path())
     {
@@ -158,7 +162,7 @@ bool executor::do_run()
 
     dump_version(true);
     dump_options();
-    dump_hardware();
+    dump_hardware(true);
 
     if (!prompt_warnings())
     {

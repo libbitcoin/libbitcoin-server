@@ -468,6 +468,8 @@
     "platform.... {}"
 #define BS_HARDWARE_REQUIRED \
     "This processor lacks instruction set extensions compiled into this build."
+#define BS_HARDWARE_GPU_STARTING \
+    "Please wait while gpu is starting (slow on first run)..."
 
 // warnings
 #define BS_HARDWARE_SHA_UNCOMPILED \
