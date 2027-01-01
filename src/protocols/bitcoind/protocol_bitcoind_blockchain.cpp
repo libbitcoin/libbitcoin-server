@@ -274,7 +274,8 @@ void protocol_bitcoind_blockchain::handle_get_block_chain_info(const code& ec,
 
     object_t out{};
     if (!chain_info(out, archive(), system_settings(),
-        node_settings().limited_blocks, is_current_chain(true)))
+        node_settings().limited_blocks, get_pruned_height(),
+        is_current_chain(true)))
     {
         send_error(error::bitcoind::internal_error);
         return;
@@ -1476,37 +1477,20 @@ void protocol_bitcoind_blockchain::do_get_descriptor_activity(
             return;
         }
 
-        constexpr auto witness = true;
         const auto link = query.to_header(hash);
-        if (query.is_pruned_block(link))
-        {
-            POST(fail, error::bitcoind::misc_error, gate);
-            return;
-        }
-
-        const auto block = query.get_block(link, witness);
-        if (!block)
+        if (!query.is_associated(link))
         {
             POST(fail, error::bitcoind::invalid_address_or_key, gate);
             return;
         }
 
-        size_t height{};
-        if (!query.get_height(height, link))
-        {
-            POST(fail, error::bitcoind::internal_error, gate);
-            return;
-        }
-
         // Confirmed spends are unconditional.
-        if (!query.populate_without_metadata(*block))
+        if (!inject_activity(activity, query, link, watch, p2kh_, p2sh_,
+            witness_, flags_))
         {
             POST(fail, error::bitcoind::internal_error, gate);
             return;
         }
-
-        inject_activity(activity, *block, height, encode_hash(hash), watch,
-            p2kh_, p2sh_, witness_, flags_);
     }
 
     if (!include_mempool)
@@ -2202,14 +2186,9 @@ void protocol_bitcoind_blockchain::complete_get_tx_spending_prevout(
             const auto tx = query.to_input_tx(spender);
             result["spendingtxid"] = encode_hash(query.get_tx_key(tx));
 
-            if (return_tx)
+            // A pruned tx is not served whole, so only its hash is returned.
+            if (return_tx && !query.is_pruned_tx(tx))
             {
-                if (query.is_pruned_tx(tx))
-                {
-                    send_error(error::bitcoind::invalid_address_or_key);
-                    return;
-                }
-
                 const auto spending = query.get_transaction(tx, true);
                 if (!spending)
                 {

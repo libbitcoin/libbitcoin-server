@@ -499,18 +499,17 @@ void protocol_esplora::handle_get_tx_outspends(const code& ec,
     }
 
     const auto& query = archive();
-    const auto link = query.to_tx(*hash);
-    const auto tx = query.get_transaction(link, true);
-    if (link.is_terminal() || !tx)
+    const auto count = possible_narrow_cast<uint32_t>(
+        query.output_count(query.to_tx(*hash)));
+
+    // A stored tx has outputs.
+    if (is_zero(count))
     {
         send_not_found();
         return;
     }
 
     const auto links = std::make_shared<database::tx_links>();
-    const auto count = possible_narrow_cast<uint32_t>(
-        tx->outputs_ptr()->size());
-
     for (uint32_t index{}; index < count; ++index)
         get_spender_txs(*links, chain::point{ *hash, index });
 

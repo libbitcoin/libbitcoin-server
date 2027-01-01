@@ -298,9 +298,6 @@ BC_AUTO_TEST_CASE(bitcoind_json__inject_activity__watched_output__receive_and_sp
 {
     using namespace network::rpc;
     BC_REQUIRE(query_.set(test::mock_block13, database::context{ 0, 10, 0 }, {}, false, false));
-    const auto block = query_.get_block(query_.to_header(test::mock_block13.hash()), false);
-    BC_REQUIRE(block);
-    BC_REQUIRE(query_.populate_without_metadata(*block));
 
     const auto& txs = *test::mock_block13.transactions_ptr();
     const auto blockhash = encode_hash(test::mock_block13.hash());
@@ -309,7 +306,7 @@ BC_AUTO_TEST_CASE(bitcoind_json__inject_activity__watched_output__receive_and_sp
 
     const json_t amount{ system::json::decimal{ 9, 8 } };
     array_t out{};
-    inject_activity(out, *block, 10, blockhash, watch, 0x00, 0x05, "bc", 0);
+    BC_REQUIRE(inject_activity(out, query_, query_.to_header(test::mock_block13.hash()), watch, 0x00, 0x05, "bc", 0));
     BC_REQUIRE_EQUAL(out.size(), 2u);
 
     const auto& receive = std::get<object_t>(out.at(0).value());
@@ -337,8 +334,14 @@ BC_AUTO_TEST_CASE(bitcoind_json__inject_activity__watched_output__receive_and_sp
 BC_AUTO_TEST_CASE(bitcoind_json__inject_activity__unwatched__empty)
 {
     network::rpc::array_t out{};
-    inject_activity(out, test::block1, 1, encode_hash(test::block1_hash), {}, 0x00, 0x05, "bc", 0);
+    BC_REQUIRE(inject_activity(out, query_, query_.to_header(test::block1_hash), {}, 0x00, 0x05, "bc", 0));
     BC_REQUIRE(out.empty());
+}
+
+BC_AUTO_TEST_CASE(bitcoind_json__inject_activity__unknown_block__false)
+{
+    network::rpc::array_t out{};
+    BC_REQUIRE(!inject_activity(out, query_, database::header_link{}, {}, 0x00, 0x05, "bc", 0));
 }
 
 BC_AUTO_TEST_SUITE_END()

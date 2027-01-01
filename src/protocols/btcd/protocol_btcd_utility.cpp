@@ -126,7 +126,8 @@ void protocol_btcd::handle_get_block_chain_info(const code& ec,
 
     object_t out{};
     if (!chain_info(out, archive(), system_settings(),
-        node_settings().limited_blocks, is_current_chain(true)))
+        node_settings().limited_blocks, get_pruned_height(),
+        is_current_chain(true)))
     {
         send_error(error::btcd::internal_error);
         return;
