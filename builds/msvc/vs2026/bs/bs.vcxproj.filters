@@ -550,9 +550,6 @@
     <None Include="..\..\..\..\web\native\src\components\error-notice.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
-    <None Include="..\..\..\..\web\native\src\components\faucet-card.tsx">
-      <Filter>web\native\src\components</Filter>
-    </None>
     <None Include="..\..\..\..\web\native\src\components\fee-chart.tsx">
       <Filter>web\native\src\components</Filter>
     </None>
