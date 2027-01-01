@@ -1091,6 +1091,38 @@ BC_AUTO_TEST_CASE(server__settings__initialize_testnet5__offset_ports_testnet_wa
     BC_REQUIRE_EQUAL(instance.stratum_v2.safe_port, 58943u);
 }
 
+BC_AUTO_TEST_CASE(server__settings__initialize_litecoin__offset_ports)
+{
+    const server::settings::embedded_pages pages{};
+    server::settings instance{ selection::litecoin, pages, pages };
+    BC_REQUIRE(instance.network == selection::litecoin);
+    BC_REQUIRE(!instance.initialize(system::wallet::ctx::ltc::main));
+    BC_REQUIRE_EQUAL(instance.admin.bind_port, 10080u);
+    BC_REQUIRE_EQUAL(instance.admin.safe_port, 10043u);
+    BC_REQUIRE_EQUAL(instance.native.bind_port, 10180u);
+    BC_REQUIRE_EQUAL(instance.native.safe_port, 10143u);
+    BC_REQUIRE_EQUAL(instance.bitcoind.bind_port, 10280u);
+    BC_REQUIRE_EQUAL(instance.bitcoind.safe_port, 10243u);
+    BC_REQUIRE_EQUAL(instance.zmq.bind_port, 10380u);
+    BC_REQUIRE_EQUAL(instance.zmq.safe_port, 10343u);
+    BC_REQUIRE_EQUAL(instance.btcd.bind_port, 10480u);
+    BC_REQUIRE_EQUAL(instance.btcd.safe_port, 10443u);
+    BC_REQUIRE_EQUAL(instance.electrum.bind_port, 10580u);
+    BC_REQUIRE_EQUAL(instance.electrum.safe_port, 10543u);
+    BC_REQUIRE_EQUAL(instance.sparrow.bind_port, 10680u);
+    BC_REQUIRE_EQUAL(instance.sparrow.safe_port, 10643u);
+    BC_REQUIRE_EQUAL(instance.esplora.bind_port, 10780u);
+    BC_REQUIRE_EQUAL(instance.esplora.safe_port, 10743u);
+    BC_REQUIRE_EQUAL(instance.stratum_v1.bind_port, 10880u);
+    BC_REQUIRE_EQUAL(instance.stratum_v1.safe_port, 10843u);
+    BC_REQUIRE_EQUAL(instance.stratum_v2.bind_port, 10980u);
+    BC_REQUIRE_EQUAL(instance.stratum_v2.safe_port, 10943u);
+    BC_REQUIRE_EQUAL(instance.stratum_sl.bind_port, 11080u);
+    BC_REQUIRE_EQUAL(instance.stratum_sl.safe_port, 11043u);
+    BC_REQUIRE_EQUAL(instance.accounting.bind_port, 11180u);
+    BC_REQUIRE_EQUAL(instance.accounting.safe_port, 11143u);
+}
+
 BC_AUTO_TEST_CASE(server__settings__initialize_regtest_network__offset_ports)
 {
     const server::settings::embedded_pages pages{};
