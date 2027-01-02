@@ -30,21 +30,47 @@ using namespace system::json;
 
 BC_PUSH_WARNING(NO_THROW_IN_NOEXCEPT)
 
+// The six defined types are named, any other is empty (as bitcoind).
 static std::string sighash_name(uint32_t type) NOEXCEPT
 {
-    std::string name{};
-    switch (type & 0x03_u32)
+    using namespace chain;
+    switch (type)
     {
-        case 0: name = "DEFAULT"; break;
-        case 1: name = "ALL"; break;
-        case 2: name = "NONE"; break;
-        default: name = "SINGLE";
+        case coverage::hash_all: return "ALL";
+        case coverage::all_anyone_can_pay: return "ALL|ANYONECANPAY";
+        case coverage::hash_none: return "NONE";
+        case coverage::none_anyone_can_pay: return "NONE|ANYONECANPAY";
+        case coverage::hash_single: return "SINGLE";
+        case coverage::single_anyone_can_pay: return "SINGLE|ANYONECANPAY";
+        default: return {};
     }
+}
 
-    if (to_bool(type & 0x80_u32))
-        name += "|ANYONECANPAY";
+// Proprietary key data starts with its identifier and subtype (BIP174).
+static bool to_proprietary(object_t& out,
+    const wallet::psbt::entry& entry) NOEXCEPT
+{
+    using namespace wallet::psbt;
+    constexpr auto proprietary = to_value(global_key::proprietary);
+    if (entry.type() != proprietary)
+        return false;
 
-    return name;
+    const auto keydata = entry.keydata();
+    read::bytes::copy source{ keydata };
+    const auto identifier = source.read_bytes(source.read_size(keydata.size()));
+    const auto subtype = source.read_size();
+    if (!source)
+        return false;
+
+    out = object_t
+    {
+        { "identifier", encode_base16(identifier) },
+        { "subtype", to64(subtype) },
+        { "key", encode_base16(entry.key) },
+        { "value", encode_base16(entry.value) }
+    };
+
+    return true;
 }
 
 std::string to_key_path(const std::vector<uint32_t>& path) NOEXCEPT
@@ -55,19 +81,24 @@ std::string to_key_path(const std::vector<uint32_t>& path) NOEXCEPT
     {
         out += "/" + std::to_string(index & ~hardened);
         if (to_bool(index & hardened))
-            out += "'";
+            out += "h";
     }
 
     return out;
 }
 
-object_t to_unknown(const wallet::psbt::entry::list& entries) NOEXCEPT
+void to_others(object_t& unknown, array_t& proprietary,
+    const wallet::psbt::entry::list& entries) NOEXCEPT
 {
-    object_t out{};
     for (const auto& entry: entries)
-        out.emplace(encode_base16(entry.key), encode_base16(entry.value));
-
-    return out;
+    {
+        object_t property{};
+        if (to_proprietary(property, entry))
+            proprietary.emplace_back(std::move(property));
+        else
+            unknown.emplace(encode_base16(entry.key),
+                encode_base16(entry.value));
+    }
 }
 
 static array_t to_derivations(
@@ -165,8 +196,14 @@ object_t decode_psbt_input(const wallet::psbt::input& in, uint8_t p2kh,
     if (in.required_height_locktime.has_value())
         entry.emplace("height_locktime", in.required_height_locktime.value());
 
-    if (!in.others.empty())
-        entry.emplace("unknown", to_unknown(in.others));
+    object_t unknown{};
+    array_t proprietary{};
+    to_others(unknown, proprietary, in.others);
+    if (!proprietary.empty())
+        entry.emplace("proprietary", std::move(proprietary));
+
+    if (!unknown.empty())
+        entry.emplace("unknown", std::move(unknown));
 
     return entry;
 }
@@ -195,8 +232,14 @@ object_t decode_psbt_output(const wallet::psbt::output& out, uint8_t p2kh,
         entry.emplace("script", to_script_public_key(*out.script, p2kh, p2sh,
             witness, flags));
 
-    if (!out.others.empty())
-        entry.emplace("unknown", to_unknown(out.others));
+    object_t unknown{};
+    array_t proprietary{};
+    to_others(unknown, proprietary, out.others);
+    if (!proprietary.empty())
+        entry.emplace("proprietary", std::move(proprietary));
+
+    if (!unknown.empty())
+        entry.emplace("unknown", std::move(unknown));
 
     return entry;
 }

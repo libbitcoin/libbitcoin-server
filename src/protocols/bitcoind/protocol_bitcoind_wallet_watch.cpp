@@ -19,6 +19,7 @@
 #include <bitcoin/server/protocols/protocol_bitcoind_wallet.hpp>
 
 #include <bitcoin/server/define.hpp>
+#include <bitcoin/server/parsers/parsers.hpp>
 #include <bitcoin/server/serializers/serializers.hpp>
 #include <bitcoin/server/utilities/utilities.hpp>
 
@@ -2174,10 +2175,10 @@ bool protocol_bitcoind_wallet::list_entries(json::array& out,
 // Utilities.
 // ----------------------------------------------------------------------------
 
-// A json number as a count, negative as zero.
+// A json number as a count, negative as zero, above the domain as maximum.
 size_t protocol_bitcoind_wallet::to_count(double value) NOEXCEPT
 {
-    return value > 0.0 ? static_cast<size_t>(value) : zero;
+    return to_truncated_integer<size_t>(value);
 }
 
 // The confirmations of a block at height, below or at top.
@@ -2433,34 +2434,27 @@ protocol_bitcoind_wallet::to_descriptor(watch_descriptor& out,
     }
 
     out.end = descriptor.ranged() ? default_range_end : zero;
-    if (const auto end = number("range"))
+    if (const auto range = field("range"); range &&
+        !parse_scan_range(out.begin, out.end, *range))
     {
-        out.end = possible_narrow_cast<uint32_t>(to_count(*end));
-    }
-    else if (const auto range = field("range"); range &&
-        std::holds_alternative<array_t>(range->value()))
-    {
-        const auto& pair = std::get<array_t>(range->value());
-        if (pair.size() != two ||
-            !std::holds_alternative<number_t>(pair.front().value()) ||
-            !std::holds_alternative<number_t>(pair.back().value()))
+        return failure
         {
-            return failure
-            {
-                error::bitcoind::invalid_parameter,
-                "Range should be of the form [begin,end]"
-            };
-        }
-
-        const auto first = std::get<number_t>(pair.front().value());
-        const auto last = std::get<number_t>(pair.back().value());
-        out.begin = possible_narrow_cast<uint32_t>(to_count(first));
-        out.end = possible_narrow_cast<uint32_t>(to_count(last));
+            error::bitcoind::invalid_parameter,
+            "Range should be of the form [begin,end]"
+        };
     }
 
+    // As bitcoind, next_index applies only to a ranged descriptor.
     out.next = out.begin;
-    if (const auto next = number("next_index"))
-        out.next = possible_narrow_cast<uint32_t>(to_count(*next));
+    if (const auto next = number("next_index"); next && descriptor.ranged() &&
+        (!to_integer(out.next, *next) || out.next < out.begin ||
+        out.next > out.end))
+    {
+        return failure
+        {
+            error::bitcoind::invalid_parameter, "next_index is out of range"
+        };
+    }
 
     const auto& time = timestamp->value();
     out.timestamp = std::holds_alternative<number_t>(time) ?

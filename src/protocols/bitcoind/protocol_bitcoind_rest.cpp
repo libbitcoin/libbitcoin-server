@@ -117,6 +117,7 @@ void protocol_bitcoind_rest::handle_receive_get(const code& ec,
     {
         if ((fault == error::invalid_hash) ||
             (fault == error::invalid_number) ||
+            (fault == error::invalid_argument) ||
             (fault == error::missing_hash) ||
             (fault == error::missing_height) ||
             (fault == error::missing_target))
@@ -394,9 +395,15 @@ void protocol_bitcoind_rest::handle_get_block_headers(const code& ec,
     if (stopped(ec))
         return;
 
-    if (!hash || is_zero(count))
+    if (!hash)
     {
         send_not_found();
+        return;
+    }
+
+    if (is_zero(count) || count > messages::peer::max_get_headers)
+    {
+        send_bad_request();
         return;
     }
 
@@ -416,8 +423,7 @@ void protocol_bitcoind_rest::handle_get_block_headers(const code& ec,
     }
 
     constexpr auto header_size = chain::header::serialized_size();
-    const auto limit = lesser(count, messages::peer::max_get_headers);
-    const auto links = query.get_confirmed_headers(height, limit);
+    const auto links = query.get_confirmed_headers(height, count);
     if (links.empty())
     {
         send_not_found();
@@ -643,9 +649,15 @@ void protocol_bitcoind_rest::handle_get_block_filter(const code& ec,
         return;
 
     const auto& query = archive();
-    if (!hash || !query.filter_enabled())
+    if (!hash)
     {
         send_not_found();
+        return;
+    }
+
+    if (!query.filter_enabled())
+    {
+        send_bad_request();
         return;
     }
 
@@ -701,9 +713,16 @@ void protocol_bitcoind_rest::handle_get_block_filter_headers(const code& ec,
         return;
 
     const auto& query = archive();
-    if (!hash || !query.filter_enabled())
+    if (!hash)
     {
         send_not_found();
+        return;
+    }
+
+    if (is_zero(count) || count > messages::peer::max_get_headers ||
+        !query.filter_enabled())
+    {
+        send_bad_request();
         return;
     }
 
@@ -722,8 +741,7 @@ void protocol_bitcoind_rest::handle_get_block_filter_headers(const code& ec,
         return;
     }
 
-    const auto limit = lesser(count, messages::peer::max_get_headers);
-    const auto links = query.get_confirmed_headers(height, limit);
+    const auto links = query.get_confirmed_headers(height, count);
     if (links.empty())
     {
         send_not_found();

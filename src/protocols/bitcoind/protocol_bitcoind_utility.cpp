@@ -234,8 +234,17 @@ void protocol_bitcoind_utility::handle_derive_addresses(const code& ec,
     if (stopped(ec))
         return;
 
+    uint32_t begin{};
+    uint32_t end{};
+    if (range.has_value() && !parse_scan_range(begin, end, range.value()))
+    {
+        send_error(error::bitcoind::invalid_parameter);
+        return;
+    }
+
+    // bitcoind requires the checksum, verified by the descriptor if present.
     const wallet::descriptor parsed{ expression, context_ };
-    if (!parsed)
+    if (!parsed || expression.find('#') == std::string::npos)
     {
         send_error(error::bitcoind::invalid_address_or_key);
         return;
@@ -247,16 +256,10 @@ void protocol_bitcoind_utility::handle_derive_addresses(const code& ec,
         return;
     }
 
-    uint32_t begin{};
-    uint32_t end{};
-    if (range.has_value() && !parse_scan_range(begin, end, range.value()))
-    {
-        send_error(error::bitcoind::invalid_parameter);
-        return;
-    }
-
+    // Addresses are derived on the channel strand, so the range is held below
+    // that of bitcoind.
     constexpr uint32_t maximum_range = 10'000;
-    if (floored_subtract(end, begin) >= maximum_range)
+    if ((end - begin) >= maximum_range)
     {
         send_error(error::bitcoind::invalid_parameter);
         return;

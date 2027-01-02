@@ -145,8 +145,9 @@ protected:
         rpc_interface::precious_block, const std::string& blockhash) NOEXCEPT;
     void handle_scan_blocks(const code& ec,
         rpc_interface::scan_blocks, const std::string& action,
-        const network::rpc::array_t& scanobjects, double start_height,
-        double stop_height, const std::string& filtertype,
+        const std::optional<network::rpc::array_t>& scanobjects,
+        double start_height, double stop_height,
+        const std::string& filtertype,
         const network::rpc::object_t& options) NOEXCEPT;
     void handle_wait_for_block(const code& ec,
         rpc_interface::wait_for_block, const std::string& blockhash,

@@ -63,9 +63,6 @@ static bool to_media(uint8_t& out, const std::string_view& extension) NOEXCEPT
 template <typename Number>
 static bool to_number(Number& out, const std::string_view& token) NOEXCEPT
 {
-    if (token.empty() || (token.size() > one && token.starts_with('0')))
-        return false;
-
     const auto end = std::next(token.data(), token.size());
     const auto result = std::from_chars(token.data(), end, out);
     return result.ec == std::errc{} && result.ptr == end;
@@ -256,7 +253,7 @@ code bitcoind_target(request_t& out, const std::string_view& path) NOEXCEPT
 
         // libbitcoin supports only the "basic" (neutrino) filter type.
         if (segments[segment++] != "basic")
-            return error::invalid_target;
+            return error::invalid_argument;
 
         if (segment == segments.size())
             return error::missing_hash;
@@ -286,7 +283,7 @@ code bitcoind_target(request_t& out, const std::string_view& path) NOEXCEPT
 
         // libbitcoin supports only the "basic" (neutrino) filter type.
         if (segments[segment++] != "basic")
-            return error::invalid_target;
+            return error::invalid_argument;
 
         if (segment == segments.size())
             return error::missing_hash;
