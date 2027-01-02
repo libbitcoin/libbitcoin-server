@@ -244,6 +244,11 @@ void protocol_electrum::do_scripthash_unsubscribe(
 void protocol_electrum::complete_scripthash_unsubscribe(bool found,
     const gate_t::ptr&) NOEXCEPT
 {
+    BC_ASSERT(stranded());
+
+    if (stopped())
+        return;
+
     send_result(found);
 }
 

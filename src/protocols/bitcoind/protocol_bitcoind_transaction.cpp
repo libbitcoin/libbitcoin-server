@@ -1089,6 +1089,36 @@ void protocol_bitcoind_transaction::handle_submit_package(const code& ec,
         txs.push_back(tx);
     }
 
+    // A package is one child with all of its parents, which spend no other.
+    const auto spends = [](const auto& spender, const auto& parent) NOEXCEPT
+    {
+        const auto hash = parent->hash(false);
+        const auto& inputs = *spender->inputs_ptr();
+        return std::any_of(inputs.begin(), inputs.end(),
+            [&hash](const auto& input) NOEXCEPT
+            {
+                return input->point().hash() == hash;
+            });
+    };
+
+    const auto parents = std::span{ txs }.first(sub1(txs.size()));
+    const auto is_parent = [&](const auto& parent) NOEXCEPT
+    {
+        return spends(txs.back(), parent) && std::none_of(parents.begin(),
+            parents.end(), [&](const auto& other) NOEXCEPT
+            {
+                return spends(parent, other);
+            });
+    };
+
+    if (!std::all_of(parents.begin(), parents.end(), is_parent))
+    {
+        send_error_message(error::bitcoind::verify_error,
+            "package topology disallowed. not child-with-parents or parents "
+            "depend on each other.");
+        return;
+    }
+
     const auto& query = archive();
     const auto txs_ptr = to_shared<chain::transaction_cptrs>(std::move(txs));
     for (size_t index{}; index < txs_ptr->size(); ++index)

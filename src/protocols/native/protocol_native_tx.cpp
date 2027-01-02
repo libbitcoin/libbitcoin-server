@@ -177,13 +177,14 @@ void protocol_native::handle_get_tx_details(const code& ec,
     if (query.is_pruned_tx(link))
         erase_witness_sizes(object);
 
-    const auto block = query.find_strong(link);
+    database::tx_link strong{};
+    const auto block = query.find_strong(strong, link);
     if (!block.is_terminal() && query.is_confirmed_block(block))
     {
         size_t position{};
         database::context context{};
         if (!query.get_context(context, block) ||
-            !query.get_tx_position(position, link, block))
+            !query.get_tx_position(position, strong, block))
         {
             send_internal_server_error(database::error::integrity);
             return;

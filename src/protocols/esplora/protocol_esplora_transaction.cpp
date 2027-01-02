@@ -564,7 +564,9 @@ void protocol_esplora::handle_broadcast(const code& ec, interface::broadcast,
         return;
     }
 
-    read::base16::copy hexer{ transaction };
+    // Surrounding whitespace is accepted, as from a file body.
+    const auto hex = trim_copy(transaction);
+    read::base16::copy hexer{ hex };
     const auto tx = to_shared<chain::transaction>(hexer, true);
     if (!tx->is_valid() || !hexer.is_exhausted())
     {

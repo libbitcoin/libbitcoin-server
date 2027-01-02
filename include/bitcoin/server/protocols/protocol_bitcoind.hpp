@@ -238,7 +238,7 @@ private:
     // Diagnostic row capture.
     void handle_row(network::diagnostics::row&& value,
         const network::diagnostics::rows_ptr& captured) NOEXCEPT;
-    void do_add_row(const network::diagnostics::row& value,
+    void do_add_row(network::diagnostics::row& value,
         const network::diagnostics::rows_ptr& captured) NOEXCEPT;
 
     // Totals capture.

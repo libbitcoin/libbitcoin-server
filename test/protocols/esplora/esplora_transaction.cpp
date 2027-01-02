@@ -430,6 +430,12 @@ BC_AUTO_TEST_CASE(esplora__broadcast__untyped_valid__txid)
     BC_REQUIRE_EQUAL(post_untyped_text("/tx", tx1c), encode_hash(test::tx1c.hash(false)));
 }
 
+BC_AUTO_TEST_CASE(esplora__broadcast__trailing_newline__txid)
+{
+    const auto tx1c = encode_base16(test::tx1c.to_data(true)) + "\n";
+    BC_REQUIRE_EQUAL(post_text("/tx", tx1c), encode_hash(test::tx1c.hash(false)));
+}
+
 BC_AUTO_TEST_CASE(esplora__tx_outspend__broadcast_spender__unconfirmed)
 {
     const auto tx1c = encode_base16(test::tx1c.to_data(true));

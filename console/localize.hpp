@@ -314,6 +314,8 @@
 #define BS_COLLISIONS_DISTRIBUTION_ROW \
     "{:<10} {:>15} {:>15} {:>9.6f} {:>8.6f} {:>8.6f} {:>7.4f} {:>7.4f} " \
     "{:>7.4f} {:>7.4f} {:>4}"
+#define BS_COLLISIONS_MULTIMAP_ROW \
+    "{:<10} {:>15} {:>15} {:>9.6f} {:>8.6f} {:>8.6f}"
 #define BS_COLLISIONS_FILTER \
     "\nFilter (measured vs model over growth, fp at load by k)...\n" \
     "table        m   k opt         fp      model       walk      model      " \
