@@ -731,11 +731,6 @@ options_metadata parser::load_settings() THROWS
         "Fix time warp bug, defaults to {} (litecoin)."
     )
     (
-        "forks.ltc_retarget_overflow_patch",
-        setting<bool>(&configured.bitcoin.forks.ltc_retarget_overflow_patch),
-        "Fix target overflow for very low difficulty, defaults to {} (litecoin)."
-    )
-    (
         "forks.ltc_scrypt_proof_of_work",
         setting<bool>(&configured.bitcoin.forks.ltc_scrypt_proof_of_work),
         "Use scrypt hashing for proof of work, defaults to {} (litecoin)."

@@ -120,7 +120,6 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE(!forks.at("block_storm_patch").as_bool());
     BC_REQUIRE(!forks.at("signet").as_bool());
     BC_REQUIRE(!forks.at("ltc_time_warp_patch").as_bool());
-    BC_REQUIRE(!forks.at("ltc_retarget_overflow_patch").as_bool());
     BC_REQUIRE(!forks.at("ltc_scrypt_proof_of_work").as_bool());
 }
 

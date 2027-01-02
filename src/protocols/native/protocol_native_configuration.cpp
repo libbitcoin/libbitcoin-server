@@ -196,7 +196,6 @@ void protocol_native::handle_get_configuration(const code& ec,
                 { "block_storm_patch", fork.block_storm_patch },
                 { "signet", fork.signet },
                 { "ltc_time_warp_patch", fork.ltc_time_warp_patch },
-                { "ltc_retarget_overflow_patch", fork.ltc_retarget_overflow_patch },
                 { "ltc_scrypt_proof_of_work", fork.ltc_scrypt_proof_of_work }
             }
         },
