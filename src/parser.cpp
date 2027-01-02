@@ -3413,6 +3413,11 @@ options_metadata parser::load_settings() THROWS
         "Minimum fee rate for non-conflicting tx acceptance, defaults to {}."
     )
     (
+        "pool.advertised_fee_rate",
+        setting<double>(&configured.node.pool.advertised_fee_rate),
+        "Fee rate advertised to relaying peers, defaults to {}."
+    )
+    (
         "pool.cutoff_rate",
         setting<double>(&configured.database.cutoff_rate),
         "Fee rate on space when resolving template conflicts, defaults to {}."
