@@ -19,6 +19,7 @@
 #include <bitcoin/server/protocols/protocol_bitcoind_blockchain.hpp>
 
 #include <ranges>
+#include <set>
 #include <unordered_set>
 #include <bitcoin/server/define.hpp>
 #include <bitcoin/server/interfaces/interfaces.hpp>
@@ -1698,7 +1699,7 @@ void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
     }
 
     const auto& query = archive();
-    if (!query.filter_enabled())
+    if (!query.address_enabled())
     {
         send_error(error::bitcoind::misc_error);
         return;
@@ -1731,36 +1732,65 @@ void protocol_bitcoind_blockchain::handle_scan_blocks(const code& ec,
         }
     }
 
-    // The pinned ancestry makes the range walk reorg-stable.
-    database::header_links branch{};
-    if (!query.get_ancestry(branch, query.to_confirmed(to), add1(to - from)))
-    {
-        send_error(error::bitcoind::internal_error);
-        return;
-    }
+    hashes keys{};
+    for (const auto& script: scripts)
+        keys.push_back(sha256_hash(script.to_data(false)));
 
-    array_t relevant{};
-    for (auto it = branch.crbegin(); it != branch.crend(); ++it)
+    PARALLEL(do_scan_blocks, emplace_shared<hashes>(std::move(keys)), from, to,
+        gate());
+}
+
+void protocol_bitcoind_blockchain::do_scan_blocks(
+    const std::shared_ptr<hashes>& keys, size_t from, size_t to,
+    const gate_t::ptr& gate) NOEXCEPT
+{
+    BC_ASSERT(!stranded());
+
+    const auto& query = archive();
+    const auto link = query.to_confirmed(to);
+
+    std::set<size_t> heights{};
+    for (const auto& key: *keys)
     {
-        const auto hash = query.get_header_key(*it);
-        neutrino::block_filter filter{ hash, {} };
-        if (!query.get_filter_body(filter.filter, *it))
+        database::histories history{};
+        database::height_link cursor
         {
-            send_error(error::bitcoind::internal_error);
+            possible_narrow_cast<database::height_link::integer>(from)
+        };
+
+        if (query.get_confirmed_history(stopping_, cursor, history, key,
+            max_size_t, database_settings().turbo))
+        {
+            POST(fail, error::bitcoind::internal_error, gate);
             return;
         }
 
-        if (neutrino::match_filter(filter, scripts))
-            relevant.emplace_back(encode_hash(hash));
+        for (const auto& entry: history)
+            if (entry.tx.height() <= to)
+                heights.insert(entry.tx.height());
     }
 
-    send_result(object_t
+    array_t relevant{};
+    for (const auto height: heights)
+        relevant.emplace_back(encode_hash(query.get_header_key(
+            query.to_confirmed(height))));
+
+    // A reorganization across the pinned top voids the scan.
+    if (!query.is_confirmed_block(link))
+    {
+        POST(fail, error::bitcoind::internal_error, gate);
+        return;
+    }
+
+    object_t result
     {
         { "from_height", to64(from) },
         { "to_height", to64(to) },
         { "relevant_blocks", std::move(relevant) },
         { "completed", true }
-    });
+    };
+
+    POST(complete_object, std::move(result), gate);
 }
 
 // Response defers to chase event or timeout (long poll). Saved request context
@@ -2530,10 +2560,26 @@ void protocol_bitcoind_blockchain::next_import(
     submit(tx, test, BIND(handle_import, _1, _2, txs, index, gate));
 }
 
-void protocol_bitcoind_blockchain::handle_import(const code&, size_t,
+void protocol_bitcoind_blockchain::handle_import(const code& ec, size_t,
     const chain::transactions_cptr& txs, size_t index,
     const gate_t::ptr& gate) NOEXCEPT
 {
+    // A tx refused by the pool does not end the import, other failure does.
+    const auto refused = ec == node::error::insufficient_fee ||
+        ec == node::error::duplicate_transaction ||
+        ec == database::error::pool_limit;
+
+    const auto failed = ec && (network::error::error_category::contains(ec) ||
+        node::error::error_category::contains(ec) ||
+        database::error::error_category::contains(ec));
+
+    const auto& query = archive();
+    if ((failed && !refused) || query.is_fault() || query.is_full())
+    {
+        POST(fail, error::bitcoind::misc_error, gate);
+        return;
+    }
+
     POST(next_import, txs, add1(index), gate);
 }
 

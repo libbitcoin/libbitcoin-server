@@ -211,6 +211,8 @@ private:
         const std::shared_ptr<network::rpc::array_t>& objects,
         const gate_t::ptr& gate) NOEXCEPT;
 
+    void do_scan_blocks(const std::shared_ptr<system::hashes>& keys,
+        size_t from, size_t to, const gate_t::ptr& gate) NOEXCEPT;
     void do_get_descriptor_activity(
         const std::shared_ptr<network::rpc::array_t>& blockhashes,
         const std::shared_ptr<network::rpc::array_t>& scanobjects,
