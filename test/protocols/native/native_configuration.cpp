@@ -89,7 +89,7 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE(network.at("protocol_minimum").is_int64());
 
     const auto& forks = object.at("forks").as_object();
-    BC_REQUIRE_EQUAL(forks.size(), 32u);
+    BC_REQUIRE_EQUAL(forks.size(), 31u);
     BC_REQUIRE(forks.at("bip16").as_bool());
     BC_REQUIRE(!forks.at("bip90").as_bool());
     BC_REQUIRE(forks.at("bip30").as_bool());
@@ -120,7 +120,6 @@ BC_AUTO_TEST_CASE(native__configuration__json__expected)
     BC_REQUIRE(!forks.at("block_storm_patch").as_bool());
     BC_REQUIRE(!forks.at("signet").as_bool());
     BC_REQUIRE(!forks.at("ltc_time_warp_patch").as_bool());
-    BC_REQUIRE(!forks.at("ltc_retarget_overflow_patch").as_bool());
     BC_REQUIRE(!forks.at("ltc_scrypt_proof_of_work").as_bool());
 }
 

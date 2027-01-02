@@ -173,6 +173,9 @@ code settings::initialize(const system::wallet::context& prefix) NOEXCEPT
                 return possible_narrow_cast<uint16_t>(base + 40000_u32);
             case system::chain::selection::testnet5:
                 return possible_narrow_cast<uint16_t>(base + 50000_u32);
+            // Below the testnet3 range, as no further 10000 offset fits.
+            case system::chain::selection::litecoin:
+                return possible_narrow_cast<uint16_t>(base + 2000_u32);
             default:
                 return base;
         }
