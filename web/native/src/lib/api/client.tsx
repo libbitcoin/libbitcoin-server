@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import type { Miner } from '@/lib/utils/miner';
+import type { RetargetState } from '@/lib/utils/retarget';
 import { createLibbitcoinClient } from './providers/libbitcoin';
 import type { PoolLease, PoolListener } from './request-pool';
 
@@ -375,6 +376,8 @@ export interface BlockchainClient {
   /** Hash of the tx at position in the block. */
   getBlockTransactionHash(block: BlockReference, position: number): Promise<string>;
   getFees(): Promise<PoolFees>;
+  /** The confirmed headers of the retarget period at the top. */
+  getRetargetState(): Promise<RetargetState>;
   /** Txs of the template of the block at height, in block order (less the coinbase). */
   getTemplate(height: number): Promise<TemplateTransaction[]>;
   /** Hashes of the txs of the template of the block at height, in block order. */

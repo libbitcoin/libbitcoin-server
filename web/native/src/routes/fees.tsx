@@ -4,10 +4,11 @@ import { useMemo, useState } from 'react';
 import { FeeChart } from '@/components/fee-chart';
 import { PoolStrand } from '@/components/pool-strand';
 import { Toggle } from '@/components/toggle';
-import type { EstimateMode } from '@/lib/api/client';
+import type { EstimateMode, PoolFees } from '@/lib/api/client';
 import { errorStatus } from '@/lib/api/errors';
 import { useFees, useUnconfirmedPool } from '@/lib/hooks/useBlockchainData';
 import { usePageTitle } from '@/lib/hooks/usePageTitle';
+import { lowestRate, recommendFees, type RecommendedFees } from '@/lib/utils/recommended-fees';
 import { PAGE_LABEL, PAGE_SUBTITLE, PAGE_TITLE } from '@/lib/utils/styles';
 
 const integer = new Intl.NumberFormat();
@@ -48,6 +49,24 @@ function saveMode(mode: EstimateMode) {
   }
 }
 
+// The virtual size of a typical native segwit tx, to show what a rate costs.
+const TYPICAL = 140;
+
+// The recommended rates by priority, lowest first.
+const PRIORITIES: ReadonlyArray<{ key: keyof RecommendedFees; label: string; detail: string }> = [
+  { key: 'economy', label: 'No priority', detail: 'Twice the lowest rate, or the low priority rate where lower.' },
+  { key: 'hour', label: 'Low priority', detail: 'Usually places the tx between the second and third projected blocks.' },
+  { key: 'half_hour', label: 'Medium priority', detail: 'Usually places the tx between the first and second projected blocks.' },
+  { key: 'fastest', label: 'High priority', detail: 'Places the tx in the first projected block.' },
+];
+
+// The recommended rates from the projected blocks, not below the lowest rate
+// paid in them. Absent without a projection or without a paying tx in it.
+function recommend(fees?: PoolFees) {
+  const floor = fees?.projection ? lowestRate(fees.projection) : undefined;
+  return fees?.projection && floor !== undefined ? recommendFees(fees.projection, floor) : undefined;
+}
+
 // The bins of the projected blocks in turn, and where each block ends.
 function project(blocks?: ReadonlyArray<ReadonlyArray<readonly [number, number]>> | null) {
   if (!blocks || blocks.length === 0) return undefined;
@@ -69,6 +88,7 @@ export function FeesPage() {
   const { data: fees, isLoading, isError, error } = useFees();
   const { data: pool } = useUnconfirmedPool();
   const projection = useMemo(() => project(fees?.projection), [fees?.projection]);
+  const recommended = useMemo(() => recommend(fees), [fees]);
 
   const onMode = (next: EstimateMode) => {
     setMode(next);
@@ -98,6 +118,7 @@ export function FeesPage() {
 
       {fees && (
         <>
+          {recommended && <Priorities fees={recommended} />}
           <section className="border-accent/30 bg-surface/80 space-y-8 rounded-xl border p-6 text-sm">
             <header className="flex justify-start">
               <Toggle label="Estimate mode" options={MODES} value={mode} onChange={onMode} />
@@ -136,6 +157,29 @@ export function FeesPage() {
 
       {pool && pool.txs.length > 0 && <PoolStrand txs={pool.txs} hashes={pool.hashes} />}
     </div>
+  );
+}
+
+// The recommended rates as a band from no priority to high priority.
+function Priorities({ fees }: { fees: RecommendedFees }) {
+  return (
+    <section className="border-accent/30 bg-surface/80 space-y-4 rounded-xl border p-6 text-sm">
+      <h2 className="text-accent text-lg font-semibold">Recommended fees</h2>
+      <div className="grid grid-cols-4 gap-x-4 gap-y-2">
+        <div className="bg-textMuted/30 h-1.5 rounded-full" />
+        <div className="from-accent/30 to-accent col-span-3 h-1.5 rounded-full bg-gradient-to-r" />
+        {PRIORITIES.map(({ key, label, detail }) => (
+          <div key={key} title={detail}>
+            <p className="text-textMuted text-xs tracking-wide uppercase">{label}</p>
+            <p className="text-textPrimary mt-1 font-medium tabular-nums">{`${rate.format(fees[key])} sat/vB`}</p>
+            <p className="text-textMuted text-xs tabular-nums">{`${integer.format(Math.ceil(fees[key] * TYPICAL))} sat`}</p>
+          </div>
+        ))}
+      </div>
+      <p className="text-textMuted text-xs">
+        {`From the projected blocks, with the cost of a ${integer.format(TYPICAL)} vB native segwit tx. The lowest rate in the projected blocks is ${rate.format(fees.minimum)} sat/vB.`}
+      </p>
+    </section>
   );
 }
 

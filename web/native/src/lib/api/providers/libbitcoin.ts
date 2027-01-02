@@ -49,6 +49,7 @@ import {
 } from './libbitcoin-mapper';
 import { identifyMiner, type Miner } from '@/lib/utils/miner';
 import { transactionRate } from '@/lib/utils/format';
+import { difficultyChange, retargetHeights, type RetargetState } from '@/lib/utils/retarget';
 import { claimFaucet, readFaucetState } from '@/lib/faucet';
 import { addressPath, isAddressPath } from '@/lib/utils/routes';
 import { replyStatus, requestPool, type PoolLease, type PoolListener, type SocketReply } from '@/lib/api/request-pool';
@@ -1678,6 +1679,26 @@ export function createLibbitcoinClient({
 
     async getFees(): Promise<PoolFees> {
       return feesSchema.parse(await fetchJson<unknown>(baseUrl, '/v1/fees?format=json'));
+    },
+
+    async getRetargetState(): Promise<RetargetState> {
+      const { height } = await fetchTop(baseUrl);
+      const heights = retargetHeights(height);
+      const header = (at: number) =>
+        fetchJson<BlockHeaderResponse>(baseUrl, `/v1/block/confirmed/${String(at)}/header?format=json`);
+      const [top, start, window, prior] = await Promise.all([
+        header(height),
+        header(heights.start),
+        heights.window === undefined ? undefined : header(heights.window),
+        heights.prior === undefined ? undefined : header(heights.prior),
+      ]);
+      return {
+        height,
+        start: start.timestamp,
+        window: window?.timestamp ?? 0,
+        top: top.timestamp,
+        previous: prior ? difficultyChange(start.bits, prior.bits) : 0,
+      };
     },
 
     async getTemplate(height: number): Promise<TemplateTransaction[]> {
