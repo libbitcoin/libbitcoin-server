@@ -1,0 +1,86 @@
+###############################################################################
+#  Copyright (c) 2014-2027 libbitcoin-server developers (see COPYING).
+#
+#         GENERATED SOURCE CODE, DO NOT EDIT EXCEPT EXPERIMENTALLY
+#
+###############################################################################
+#!/usr/bin/env sh
+set -euo pipefail
+
+postinst_configure() {
+    DIRECTORY=/usr/lib/libbitcoin-server
+    BASELINE=@BASELINE@
+
+    # dispatch from baseline
+    HARDWARE="$("${DIRECTORY}/${BASELINE}" --hardware)" || {
+        echo "libbitcoin-server: failed to probe hardware with ${BASELINE}." >&2
+        exit 1
+    }
+
+    PLATFORM=$(\
+        printf '%s\n' "${HARDWARE}" |\
+        sed -n 's/^platform\.*[[:space:]]*//p' |\
+        head -n1\
+    )
+
+    BUILD=$(\
+        printf '%s\n' "${HARDWARE}" |\
+        sed -n 's/^build\.*[[:space:]]*//p' |\
+       head -n1\
+    )
+
+    if [ -z "${PLATFORM}" ]; then
+        echo "libbitcoin-server: --hardware did not report a platform binary." >&2
+        exit 1
+    fi
+
+    # Names may be printed with or without a path; keep basename only.
+    PLATFORM=$(basename "${PLATFORM}")
+    BUILD=$(basename "${BUILD:-${BASELINE}}")
+
+    if [ -x "${DIRECTORY}/${PLATFORM}" ]; then
+        VARIANT="${PLATFORM}"
+    elif [ -x "${DIRECTORY}/${BUILD}" ]; then
+        echo "libbitcoin-server: platform ${PLATFORM} not packaged; using ${BUILD}." >&2
+        VARIANT="${BUILD}"
+    else
+        echo "libbitcoin-server: neither (${PLATFORM}) nor build (${BUILD}) is packaged." >&2
+        exit 1
+    fi
+
+    ln -sf "${DIRECTORY}/${VARIANT}" /usr/bin/bs
+    echo "libbitcoin-server: installed ${VARIANT} as /usr/bin/bs."
+
+    # Create the service account and store directory, and load the service
+    # unit (not enabled).
+    if command -v systemd-sysusers > /dev/null; then
+        systemd-sysusers /usr/lib/sysusers.d/libbitcoin-server.conf
+    fi
+
+    if command -v systemd-tmpfiles > /dev/null; then
+        systemd-tmpfiles --create /usr/lib/tmpfiles.d/libbitcoin-server.conf || true
+    fi
+
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload
+    fi
+
+    if [ -f /etc/systemd/system/libbitcoin-server.service ]; then
+        echo "libbitcoin-server: found /etc/systemd/system/bs.service (from 'bs -d true')." >&2
+        echo "libbitcoin-server: it conflicts with libbitcoin-server.service, run 'bs -d false' to remove it." >&2
+    fi
+}
+
+case "$1" in
+    configure)
+        postinst_configure
+        ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+    *)
+        echo "postinst called with unknown argument: $1" >&2
+        exit 1
+        ;;
+esac
+
+exit 0
