@@ -178,6 +178,7 @@ uint32_t rig::issue(const job::cptr& job, bool clean) NOEXCEPT
     {
         jobs_.clear();
         hashes_.clear();
+        prior_hashes_.clear();
     }
 
     if (jobs_.size() >= maximum_jobs)
@@ -211,9 +212,16 @@ rig::job::cptr rig::current() const NOEXCEPT
 
 bool rig::accept(const hash_digest& hash) NOEXCEPT
 {
-    if (!hashes_.insert(hash).second)
+    if (prior_hashes_.contains(hash) || hashes_.contains(hash))
         return false;
 
+    if (hashes_.size() >= maximum_hashes)
+    {
+        prior_hashes_ = std::move(hashes_);
+        hashes_.clear();
+    }
+
+    hashes_.insert(hash);
     ++shares_;
     return true;
 }

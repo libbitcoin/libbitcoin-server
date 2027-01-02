@@ -37,6 +37,7 @@ public:
 
     /// Jobs retained for share submission, the oldest dropped first.
     static constexpr size_t maximum_jobs = 16;
+    static constexpr size_t maximum_hashes = 65536;
 
     /// The party that built or is paid by the coinbase of a job.
     enum class party : uint8_t
@@ -174,6 +175,7 @@ private:
     party payee_{};
     std::deque<entry> jobs_{};
     std::unordered_set<system::hash_digest> hashes_{};
+    std::unordered_set<system::hash_digest> prior_hashes_{};
     network::steady_clock::time_point window_;
     double difficulty_;
     double floor_{};
