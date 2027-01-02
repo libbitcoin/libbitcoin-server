@@ -330,6 +330,7 @@ export function BlockPage() {
           elements={sizedDetails}
           height={block.height}
           coinbase
+          hashes={hashes}
           positionPath={(position) => `${blockByHashPath(block.hash)}/tx/${String(position)}`}
           forceExpanded={suffix === '/txs/details'}
           focus={focus}

@@ -271,6 +271,7 @@ export function TemplatePage() {
             elements={txs}
             height={height}
             coinbase
+            hashes={hashes}
             reservation
             forceExpanded={suffix === '/txs/details'}
             focus={focus}

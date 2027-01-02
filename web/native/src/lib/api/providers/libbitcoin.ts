@@ -1555,6 +1555,10 @@ export function createLibbitcoinClient({
       return toHashes(await fetchBytes(baseUrl, '/v1/txs/unconfirmed?format=data'));
     },
 
+    getTransactionData(txid: string, signal?: AbortSignal): Promise<Uint8Array> {
+      return fetchBytes(baseUrl, `/v1/tx/${txid}?format=data`, signal);
+    },
+
     async getUnconfirmedTransactionDetails(): Promise<TemplateTransaction[]> {
       const path = '/v1/txs/unconfirmed/details?format=data';
       return toTemplateDetails(await fetchBytes(baseUrl, path), true);
