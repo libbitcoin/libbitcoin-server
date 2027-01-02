@@ -79,7 +79,8 @@ enum error_t : int32_t
 // No current need for error_code equivalence mapping.
 DECLARE_ERROR_T_CODE_CATEGORY(error, BCS_API);
 
-/// Map foreign category code to btcd code space, where store fault is internal
+/// Map foreign category code to btcd code space, where a reached history limit
+/// is invalid parameter, store fault is internal
 /// and any other failure is reported as given code.
 /// Code of this category passes through unchanged.
 BCS_API code translate(const code& ec, error_t failure) NOEXCEPT;
