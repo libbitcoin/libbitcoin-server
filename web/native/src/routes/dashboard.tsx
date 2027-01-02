@@ -1,5 +1,6 @@
 import { inferAddressType } from '@/lib/utils/address';
 import { ErrorPanel } from '@/components/error-notice';
+import { Fiat } from '@/components/fiat';
 import { type ReactNode, useState } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { SocketStatus } from '@/components/live-status';
@@ -266,7 +267,7 @@ export function DashboardPage() {
               label="Fees"
               value={
                 typeof latestStats?.feesSats === 'number'
-                  ? formatSats(latestStats.feesSats)
+                  ? <>{formatSats(latestStats.feesSats)}<Fiat sats={latestStats.feesSats} /></>
                   : showStatsPlaceholder
                     ? '…'
                     : '—'
@@ -276,7 +277,7 @@ export function DashboardPage() {
               label="Subsidy"
               value={
                 typeof latestStats?.subsidySats === 'number'
-                  ? formatSats(latestStats.subsidySats)
+                  ? <>{formatSats(latestStats.subsidySats)}<Fiat sats={latestStats.subsidySats} /></>
                   : showStatsPlaceholder
                     ? '…'
                     : '—'

@@ -1,4 +1,5 @@
 import { ErrorLine, ErrorPanel } from '@/components/error-notice';
+import { Fiat } from '@/components/fiat';
 import { ChevronDownIcon } from '@heroicons/react/24/outline';
 import { RollupCard } from '@/components/rollup-card';
 import { ConfirmationAnalyzer } from '@/components/confirmation-analyzer';
@@ -279,9 +280,9 @@ export function TransactionPage() {
             )
           }
         />
-        <InfoItem label="Total output" value={totalOutputBtc} />
-        <InfoItem label="Total input" value={totalInputBtc} />
-        <InfoItem label="Fee" value={formatSats(tx?.feeSats)} />
+        <InfoItem label="Total output" value={<>{totalOutputBtc}<Fiat sats={tx?.totalOutput} /></>} />
+        <InfoItem label="Total input" value={<>{totalInputBtc}<Fiat sats={detailTx?.totalInput ?? headerTx?.totalInput} /></>} />
+        <InfoItem label="Fee" value={<>{formatSats(tx?.feeSats)}<Fiat sats={tx?.feeSats} /></>} />
         <InfoItem label="Fee rate" value={feeRate} />
         <InfoItem
           label={nominalOnly ? 'Nominal size' : 'Size'}

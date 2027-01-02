@@ -3,6 +3,7 @@ import { useIsFetching } from '@tanstack/react-query';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { SearchBar } from '@/components/search-bar';
 import { ThemeSelect } from '@/components/theme-select';
+import { PriceSelect } from '@/components/price-select';
 import { CommandPalette } from '@/components/command-palette';
 import { RouteContent } from './route-navigation';
 import { useTurbo } from '@/lib/api/client';
@@ -102,6 +103,7 @@ export function AppShell() {
             </div>
             <div className="order-3 flex w-full flex-wrap items-center gap-3 md:order-3 md:ml-auto md:w-auto md:flex-nowrap">
               <ThemeSelect />
+              <PriceSelect />
               <label
                 className={`text-textMuted flex items-center gap-2 text-xs tracking-wide uppercase ${
                   turboAvailable ? '' : 'opacity-50'
