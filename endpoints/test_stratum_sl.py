@@ -1030,8 +1030,6 @@ def test_rig_in_mining_snapshot(connection: Miner, admin_config: dict):
     assert (block["height"], block["rig"]) == (height, rig["id"])
 
 
-@pytest.mark.xfail(strict=True, reason="job identifiers are of the session, "
-    "specified as of the server (a job is sent to all miners unchanged)")
 def test_job_same_for_each_miner(miner: Miner, stratum_sl_config: dict):
     miner.mine(rolled=6)
     other = Miner(stratum_sl_config)

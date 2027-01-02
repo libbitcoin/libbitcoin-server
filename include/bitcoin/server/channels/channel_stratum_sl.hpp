@@ -56,6 +56,12 @@ public:
         return options_.coinbase_extranonce_size();
     }
 
+    /// A signed job is of the extranonce of its rig.
+    inline bool is_common() const NOEXCEPT override
+    {
+        return !is_signed();
+    }
+
     /// The vendor and firmware of the miner, truncated (requires strand).
     inline void set_client(const std::string& client) NOEXCEPT
     {

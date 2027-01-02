@@ -122,6 +122,11 @@ bool channel_mining::is_signed() const NOEXCEPT
     return !session_->server_settings().signet.keys.empty();
 }
 
+bool channel_mining::is_common() const NOEXCEPT
+{
+    return false;
+}
+
 data_chunk channel_mining::job_prefix(const job& job) const NOEXCEPT
 {
     if (!job.prefix.empty())
@@ -446,8 +451,9 @@ void channel_mining::do_template(const code& ec,
 
     const auto& ctx = held->context;
     const auto& bitcoin = session_->system_settings();
-    const auto minimum = minimum_timestamp(ctx, bitcoin);
-    const auto timestamp = std::max(network::unix_time(), minimum);
+    const auto now = network::unix_time();
+    const auto timestamp = is_common() ? job_timestamp(*held, now, bitcoin) :
+        std::max(now, minimum_timestamp(ctx, bitcoin));
     const auto bits = work_required(ctx, timestamp, bitcoin);
 
     for (const auto& entry: rigs_)
@@ -481,7 +487,8 @@ void channel_mining::do_template(const code& ec,
 }
 
 // The current job is issued again at the rig difficulty and a later time,
-// clean if the work required of that time differs.
+// clean if the work required of that time differs. The time of a common job is
+// later only once that allows minimum difficulty (testnet).
 void channel_mining::refresh(rig& rig) NOEXCEPT
 {
     BC_ASSERT(channel_.stranded());
@@ -493,8 +500,13 @@ void channel_mining::refresh(rig& rig) NOEXCEPT
     const auto& bitcoin = session_->system_settings();
     const auto prior = work_required(ctx, current->timestamp, bitcoin);
 
+    // A common job time is not lowered, as its identifier derives from it.
     auto copy = *current;
-    copy.timestamp = std::max(network::unix_time(), add1(current->timestamp));
+    const auto& held = *current->held;
+    const auto now = network::unix_time();
+    copy.timestamp = is_common() ?
+        std::max(job_timestamp(held, now, bitcoin), current->timestamp) :
+        std::max(now, add1(current->timestamp));
     const auto bits = work_required(ctx, copy.timestamp, bitcoin);
     copy.difficulty = job_difficulty(rig.difficulty(), bits);
     if (is_signed() && !set_suffix(rig, copy))

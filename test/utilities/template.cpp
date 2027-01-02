@@ -27,6 +27,17 @@ static const system::settings mainnet{ selection::mainnet };
 static const system::settings testnet{ selection::testnet3 };
 constexpr uint32_t hard = 0x1b0404cb;
 
+// A template of the sequence and time, easier work from 2'201 on testnet.
+static node::block_template make_template(uint64_t sequence,
+    uint32_t timestamp) NOEXCEPT
+{
+    node::block_template out{};
+    out.sequence = sequence;
+    out.time_held = timestamp;
+    out.context = { flags::bip113_rule, 1'000, 100, 5, 0, hard, 1'000, 0 };
+    return out;
+}
+
 // flags, timestamp, median_time_past, height, minimum_block_version,
 // work_required, previous_timestamp, retarget_timestamp.
 
@@ -118,6 +129,46 @@ BC_AUTO_TEST_CASE(template__work_required__testnet_retarget_height_late__context
 {
     const context ctx{ flags::bip113_rule, 1'000, 100, 2016, 0, hard, 1'000, 0 };
     BC_REQUIRE_EQUAL(work_required(ctx, 9'000, testnet), hard);
+}
+
+BC_AUTO_TEST_CASE(template__job_timestamp__mainnet_late__template_time)
+{
+    BC_REQUIRE_EQUAL(job_timestamp(make_template(1, 1'500), 9'000, mainnet), 1'500u);
+}
+
+BC_AUTO_TEST_CASE(template__job_timestamp__template_before_minimum__minimum)
+{
+    BC_REQUIRE_EQUAL(job_timestamp(make_template(1, 50), 9'000, mainnet), 101u);
+}
+
+BC_AUTO_TEST_CASE(template__job_timestamp__testnet_before_easy__template_time)
+{
+    BC_REQUIRE_EQUAL(job_timestamp(make_template(1, 1'500), 2'200, testnet), 1'500u);
+}
+
+BC_AUTO_TEST_CASE(template__job_timestamp__testnet_after_easy__easy_time)
+{
+    BC_REQUIRE_EQUAL(job_timestamp(make_template(1, 1'500), 9'000, testnet), 2'201u);
+}
+
+BC_AUTO_TEST_CASE(template__job_timestamp__testnet_template_after_easy__template_time)
+{
+    BC_REQUIRE_EQUAL(job_timestamp(make_template(1, 3'000), 9'000, testnet), 3'000u);
+}
+
+BC_AUTO_TEST_CASE(template__job_identifier__mainnet__doubled_sequence)
+{
+    BC_REQUIRE_EQUAL(job_identifier(make_template(21, 1'500), 1'500, mainnet), 42u);
+}
+
+BC_AUTO_TEST_CASE(template__job_identifier__testnet_before_easy__doubled_sequence)
+{
+    BC_REQUIRE_EQUAL(job_identifier(make_template(21, 1'500), 2'200, testnet), 42u);
+}
+
+BC_AUTO_TEST_CASE(template__job_identifier__testnet_easy__second_of_sequence)
+{
+    BC_REQUIRE_EQUAL(job_identifier(make_template(21, 1'500), 2'201, testnet), 43u);
 }
 
 BC_AUTO_TEST_SUITE_END()
